@@ -2,30 +2,112 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, migration/monorepo-foundation]
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    name: Lint & Typecheck
+  # ─── JavaScript / TypeScript ─────────────────────────────────────────────
+  js:
+    name: JavaScript Quality & Builds
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: "npm"
+          node-version: 24
+          cache: pnpm
 
-      - name: Install Dependencies
-        run: npm ci
+      - name: Install Dependencies (frozen)
+        run: pnpm install --frozen-lockfile
 
-      - name: Run TypeScript Typecheck
-        run: npx tsc --noEmit
+      - name: Type-check — web app
+        run: pnpm --filter web exec tsc --noEmit
 
-      - name: Run Linter
-        run: npm run lint
+      - name: Lint — web app
+        run: pnpm --filter web run lint
+
+      - name: Build — Astro site
+        run: pnpm --filter site run build
+        env:
+          ASTRO_TELEMETRY_DISABLED: 1
+
+      - name: Build — React/Vite web app
+        run: pnpm --filter web run build
+
+  # ─── Python / FastAPI ────────────────────────────────────────────────────
+  api:
+    name: Python API Validation
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv==0.13.4
+
+      - name: Validate uv Lockfile
+        run: uv lock --check
+
+      - name: Install API Dependencies (locked)
+        run: uv sync --locked
+
+      - name: Compile Python Source
+        run: uv run --locked python -m compileall -q src
+
+      - name: Lint — ruff
+        run: uv run --locked ruff check src
+
+      - name: Format check — ruff
+        run: uv run --locked ruff format --check src
+
+      - name: Type-check — pyright
+        run: uv run --locked pyright src
+        continue-on-error: true  # Pending: pyright not yet configured in pyproject.toml
+
+      - name: Run unit tests
+        run: uv run --locked pytest src/tests -q --tb=short
+        continue-on-error: true  # Pending: test suite not yet implemented (Phase 2)
+
+  # ─── Pending checks (documented, not yet active) ─────────────────────────
+  # The following checks are planned but blocked on Phase 2 work:
+  #
+  # integration-db:
+  #   - PostgreSQL/pgvector integration tests
+  #   - Requires Alembic baseline (Phase 2 gate)
+  #
+  # integration-redis:
+  #   - Redis integration tests
+  #   - Requires background worker setup (Phase 5)
+  #
+  # api-contract:
+  #   - OpenAPI contract validation
+  #   - Requires full API route implementation (Phase 3+)
+  #
+  # security:
+  #   - Dependency vulnerability scan (pnpm audit / pip-audit)
+  #   - Secret scanning
+  #   - Planned for Phase 1 completion / Phase 2 start
