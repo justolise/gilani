@@ -4,9 +4,10 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit",
-    "build": "NODE_OPTIONS=--max-old-space-size=6144 vite build",
+    "build": "pnpm exec turbo run build --filter=site --filter=web",
+    "build:legacy": "NODE_OPTIONS=--max-old-space-size=6144 vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
@@ -18,7 +19,8 @@
     "cap:sync": "npx cap sync",
     "cap:open": "npx cap open android",
     "cap:build": "npx cap build android",
-    "android:prepare": "node scripts/sync-android-version.cjs && npx cap sync android"
+    "android:prepare": "node scripts/sync-android-version.cjs && npx cap sync android",
+    "dev:legacy": "vite dev"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.39",
@@ -106,6 +108,7 @@
     "nitro": "^3.0.260610-beta",
     "prettier": "^3.7.3",
     "release-it": "^21.1.0",
+    "turbo": "^2.11.13",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^7.3.1",
@@ -133,5 +136,6 @@
     "seroval": "^1.6.8",
     "shell-quote": "^1.12.0",
     "source-map-js": "^1.2.2"
-  }
+  },
+  "packageManager": "pnpm@12.21.0"
 }
