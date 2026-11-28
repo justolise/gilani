@@ -1,0 +1,16 @@
+# GilaniAI Migration Tracker
+
+Track migration progress according to the approved migration plan.
+
+**Branch:** `migration/monorepo-foundation`
+**Status values:** `not started`, `in progress`, `ported`, `verified`, `blocked`
+
+| ID      | Area                             | Old location                     | New location                      | Status      | Tests                                                                                       | Owner | Notes                                                                                                     |
+| ------- | -------------------------------- | -------------------------------- | --------------------------------- | ----------- | ------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------- |
+| MONO-01 | Package manager                  | npm / package-lock.json          | pnpm / pnpm-lock.yaml             | verified    | Frozen install passes; lockfile confirmed up to date                                        | Olise | `package-lock.json` deleted; `pnpm-lock.yaml` is authoritative                                            |
+| MONO-02 | Workspace and task orchestration | Root application                 | pnpm-workspace.yaml / turbo.json  | verified    | Build targets `apps/site` and `apps/web` only; legacy excluded from default build           | Olise | `packages/*` added to workspace; `dev` script runs legacy + new apps                                      |
+| MONO-03 | CI pipeline                      | npm / Node.js 20 workflow        | pnpm / Node.js 24 / uv workflow   | in progress | Local typecheck and lint passed; GitHub Actions execution pending push                      | Olise | CI expanded: web typecheck+lint+build, site build, API lint+format+compile; pending checks documented     |
+| MONO-04 | Application scaffolding          | Root application                 | apps/site, apps/web, apps/api     | verified    | Site builds (Astro); web builds (Vite/React); API compiles and health endpoint returns 200  | Olise | Minimal scaffolds established; no business logic ported                                                   |
+| MONO-05 | Shared packages                  | Root application                 | packages/ui, packages/config      | ported      | Package structure created; no components implemented yet (Phase 1 minimal)                  | Olise | `@gilaniai/ui` and `@gilaniai/config` packages created with minimal entry points                          |
+| MONO-06 | Local infrastructure             | Existing development environment | docker-compose.yml                | ported      | docker-compose.yml created; PostgreSQL+pgvector and Redis already running on expected ports | Olise | MinIO added; existing containers (pgvector:5433, redis:6380) reused; docker-compose.yml covers full stack |
+| MONO-07 | Documentation and acceptance     | —                                | README.md, CONTRIBUTING.md, docs/ | in progress | README, CONTRIBUTING written; API docs in apps/api/README.md; ADRs pending                  | Olise | Phase 1 implementation plan updated; MIGRATION.md updated                                                 |
