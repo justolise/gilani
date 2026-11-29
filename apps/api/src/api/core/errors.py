@@ -60,6 +60,11 @@ class ConflictError(AppError):
         super().__init__("CONFLICT", message, status.HTTP_409_CONFLICT)
 
 
+class BadRequestError(AppError):
+    def __init__(self, message: str = "Bad request.") -> None:
+        super().__init__("BAD_REQUEST", message, status.HTTP_400_BAD_REQUEST)
+
+
 class RateLimitError(AppError):
     def __init__(self, message: str = "Rate limit exceeded.") -> None:
         super().__init__("RATE_LIMITED", message, status.HTTP_429_TOO_MANY_REQUESTS)

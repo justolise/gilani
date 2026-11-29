@@ -10,6 +10,14 @@ export const API_ENDPOINTS = {
     liveness: "/healthz",
     readiness: "/readyz",
   },
+  auth: {
+    sendOtp: "/v1/auth/otp/send",
+    verifyOtp: "/v1/auth/otp/verify",
+    completeProfile: "/v1/auth/complete-profile",
+    refresh: "/v1/auth/refresh",
+    logout: "/v1/auth/logout",
+    googleOAuth: "/v1/auth/google",
+  },
   identity: {
     me: "/v1/me",
   },
@@ -31,5 +39,48 @@ export const API_ENDPOINTS = {
     upload: "/v1/notes/upload",
     list: "/v1/notes",
     get: (id: string) => `/v1/notes/${id}`,
+  },
+  quizzes: {
+    options: "/v1/quizzes/options",
+    list: "/v1/quizzes",
+    generate: "/v1/quizzes/generate",
+    get: (id: string) => `/v1/quizzes/${id}`,
+    submitAttempt: (id: string) => `/v1/quizzes/${id}/attempts`,
+    delete: (id: string) => `/v1/quizzes/${id}`,
+  },
+  studyPlans: {
+    list: "/v1/study-plans",
+    generate: "/v1/study-plans/generate",
+    toggleItem: (id: string, itemId: string) => `/v1/study-plans/${id}/items/${itemId}/toggle`,
+    delete: (id: string) => `/v1/study-plans/${id}`,
+  },
+  teacher: {
+    escalations: "/v1/teacher/escalations",
+    reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
+  },
+  payments: {
+    mpesaInitiate: "/v1/payments/mpesa/initiate",
+    mpesaCallback: "/v1/payments/mpesa/callback",
+    wallet: "/v1/payments/wallet",
+    plans: "/v1/payments/plans",
+    status: (id: string) => `/v1/payments/${id}`,
+  },
+  rateLimits: {
+    status: "/v1/rate-limits/status",
+  },
+  admin: {
+    users: "/v1/admin/users",
+    updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
+    escalations: "/v1/admin/escalations",
+    payments: "/v1/admin/payments",
+    rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
+    resetRateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}/reset`,
+    stats: "/v1/admin/stats",
+    contactMessages: "/v1/admin/contact-messages",
+    newsletterSubscribers: "/v1/admin/newsletter-subscribers",
+  },
+  communications: {
+    contact: "/v1/contact",
+    newsletterSubscribe: "/v1/newsletter/subscribe",
   },
 } as const;

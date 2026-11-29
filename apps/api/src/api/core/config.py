@@ -61,6 +61,25 @@ class Settings(BaseSettings):
     # Background worker
     arq_redis_url: str = ""  # falls back to redis_url if unset
 
+    # M-Pesa (Safaricom Daraja API — required for payments in production)
+    mpesa_env: str = "sandbox"  # "sandbox" | "production"
+    mpesa_consumer_key: str = ""
+    mpesa_consumer_secret: str = ""
+    mpesa_shortcode: str = "174379"  # default: Safaricom sandbox shortcode
+    mpesa_passkey: str = ""
+    mpesa_callback_url: str = ""  # must be HTTPS and publicly reachable
+    mpesa_callback_secret: str = ""  # HMAC secret for callback signature validation
+
+    # Rate limiting (EAT-aligned daily quotas)
+    rate_limit_free_messages: int = 10
+    rate_limit_free_quizzes: int = 2
+    rate_limit_free_planners: int = 2
+    rate_limit_free_notes: int = 2
+    rate_limit_pro_messages: int = 50
+    rate_limit_pro_quizzes: int = 10
+    rate_limit_pro_planners: int = 10
+    rate_limit_pro_notes: int = 5
+
     # Resilience & Timeouts (all configurable via env — sensible defaults)
     db_connect_timeout_seconds: float = 5.0
     db_statement_timeout_seconds: float = 15.0

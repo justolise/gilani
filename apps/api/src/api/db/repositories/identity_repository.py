@@ -31,6 +31,30 @@ class IdentityRepository:
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
+    async def assign_role(self, user_id: uuid.UUID, role_key: str) -> None:
+        """Assign a role to a user if not already assigned."""
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        from api.db.models.identity import Role
+
+        # Ensure role exists in identity.roles
+        await self._session.execute(
+            pg_insert(Role)
+            .values(key=role_key, description=f"{role_key.capitalize()} account")
+            .on_conflict_do_nothing(index_elements=[Role.key])
+        )
+        # Assign role to user
+        await self._session.execute(
+            pg_insert(UserRole)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                role_key=role_key,
+            )
+            .on_conflict_do_nothing(constraint="uq_user_roles_user_role")
+        )
+        await self._session.flush()
+
     async def update_profile(
         self,
         profile: UserProfile,

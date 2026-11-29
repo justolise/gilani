@@ -1,48 +1,36 @@
-from collections.abc import Callable, Coroutine
-from typing import Any
+"""
+Authentication dependencies and guards re-export module.
 
-from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+Maintains backward-compatibility with all existing imports while
+exposing the modern JWTGuard, RoleGuard, and RBAC decorators.
+"""
 
-from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
-from api.auth.token_verifier import JWTTokenVerifier, TokenVerifier
-from api.core.config import settings
-from api.core.errors import ForbiddenError, UnauthorizedError
-from api.db.session import get_db
+from __future__ import annotations
 
-_bearer = HTTPBearer(auto_error=False)
+from api.auth.guards import (
+    JWTGuard,
+    RoleGuard,
+    get_current_principal,
+    get_token_verifier,
+    has_roles,
+    jwt_guard,
+    require_admin,
+    require_roles,
+    require_student,
+    require_teacher,
+)
+from api.auth.provisioning import AuthenticatedPrincipal
 
-
-def get_token_verifier() -> TokenVerifier:
-    return JWTTokenVerifier(
-        issuer=settings.auth_issuer,
-        audience=settings.auth_audience,
-        jwks_url=settings.auth_jwks_url,
-        jwt_secret=settings.auth_jwt_secret,
-    )
-
-
-async def get_current_principal(
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    db: AsyncSession = Depends(get_db),
-    verifier: TokenVerifier = Depends(get_token_verifier),
-) -> AuthenticatedPrincipal:
-    if creds is None or not creds.credentials:
-        raise UnauthorizedError("Missing bearer token.")
-
-    claims = verifier.verify(creds.credentials)
-    return await provision_or_resolve_user(db, claims)
-
-
-def require_roles(
-    *allowed_roles: str,
-) -> Callable[..., Coroutine[Any, Any, AuthenticatedPrincipal]]:
-    async def _dependency(
-        principal: AuthenticatedPrincipal = Depends(get_current_principal),
-    ) -> AuthenticatedPrincipal:
-        if not any(role in allowed_roles for role in principal.roles):
-            raise ForbiddenError("Insufficient permissions for this resource.")
-        return principal
-
-    return _dependency
+__all__ = [
+    "AuthenticatedPrincipal",
+    "JWTGuard",
+    "RoleGuard",
+    "get_current_principal",
+    "get_token_verifier",
+    "has_roles",
+    "jwt_guard",
+    "require_admin",
+    "require_roles",
+    "require_student",
+    "require_teacher",
+]
