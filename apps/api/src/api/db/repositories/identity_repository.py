@@ -1,0 +1,55 @@
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.db.models.identity import User, UserProfile, UserRole
+
+
+class IdentityRepository:
+    """
+    Repository for identity.users, identity.user_profiles, and identity.user_roles.
+    Repositories never commit independently; services own transaction boundaries.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_user_by_id(self, user_id: uuid.UUID) -> User | None:
+        stmt = select(User).where(User.id == user_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_profile(self, user_id: uuid.UUID) -> UserProfile | None:
+        stmt = select(UserProfile).where(UserProfile.user_id == user_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_active_roles(self, user_id: uuid.UUID) -> list[str]:
+        stmt = select(UserRole.role_key).where(
+            UserRole.user_id == user_id,
+            UserRole.revoked_at.is_(None),
+        )
+        return list((await self._session.execute(stmt)).scalars().all())
+
+    async def update_profile(
+        self,
+        profile: UserProfile,
+        *,
+        display_name: str | None = None,
+        curriculum: str | None = None,
+        grade_level: str | None = None,
+        onboarding_completed: bool | None = None,
+        preferences: dict[str, Any] | None = None,
+    ) -> UserProfile:
+        if display_name is not None:
+            profile.display_name = display_name
+        if curriculum is not None:
+            profile.curriculum = curriculum
+        if grade_level is not None:
+            profile.grade_level = grade_level
+        if onboarding_completed is not None:
+            profile.onboarding_completed = onboarding_completed
+        if preferences is not None:
+            profile.preferences = preferences
+        await self._session.flush()
+        return profile
