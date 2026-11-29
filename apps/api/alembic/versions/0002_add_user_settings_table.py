@@ -28,9 +28,7 @@ def upgrade() -> None:
         ),
         # Locale
         sa.Column("language", sa.String(10), nullable=False, server_default="en"),
-        sa.Column(
-            "date_format", sa.String(20), nullable=False, server_default="YYYY-MM-DD"
-        ),
+        sa.Column("date_format", sa.String(20), nullable=False, server_default="YYYY-MM-DD"),
         sa.Column(
             "time_zone",
             sa.String(64),
@@ -38,15 +36,9 @@ def upgrade() -> None:
             server_default="Africa/Nairobi",
         ),
         # Pedagogical
-        sa.Column(
-            "tutor_tone", sa.String(50), nullable=False, server_default="encouraging"
-        ),
-        sa.Column(
-            "tutor_style", sa.String(50), nullable=False, server_default="socratic"
-        ),
-        sa.Column(
-            "tutor_depth", sa.String(50), nullable=False, server_default="standard"
-        ),
+        sa.Column("tutor_tone", sa.String(50), nullable=False, server_default="encouraging"),
+        sa.Column("tutor_style", sa.String(50), nullable=False, server_default="socratic"),
+        sa.Column("tutor_depth", sa.String(50), nullable=False, server_default="standard"),
         sa.Column(
             "latex_auto_render",
             sa.Boolean,
