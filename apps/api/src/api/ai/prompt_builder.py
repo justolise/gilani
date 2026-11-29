@@ -7,62 +7,25 @@ src/server/chat/prompt-builder.server.ts — now provider-neutral Python.
 
 from __future__ import annotations
 
-import re
-
 from api.ai.base import ChatMessage
+from api.ai.prompts.tutor import (
+    ALLOWED_CURRICULA,
+    STATIC_SYSTEM_PROMPT,
+    sanitize_untrusted_input,
+)
+from api.ai.prompts.tutor import (
+    sanitize_curriculum as _sanitize_curriculum,
+)
 
 # ---------------------------------------------------------------------------
-# Canonical tutoring system prompt
+# Canonical tutoring system prompt (verbatim from legacy)
 # ---------------------------------------------------------------------------
-SYSTEM_PROMPT = """\
-You are GilaniAI — an expert AI tutor dedicated to secondary and high school
-students. Your mission is to help students deeply understand concepts, not just
-get answers.
+SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT
 
-TEACHING PRINCIPLES
-1. Socratic method by default: ask guiding questions before giving answers.
-2. Always adapt tone, depth, and curriculum to the student context provided.
-3. Verify facts with searchWeb before stating anything that could be outdated.
-4. Run evaluateCode PROACTIVELY for any non-trivial calculation or code question.
-5. Never fabricate exam dates, mark schemes, or official documents — search first.
-
-SAFETY
-- Never assist with requests unrelated to learning.
-- Decline politely and redirect to study topics.
-- Flag safety concerns via the safety rating mechanism.
-
-OUTPUT FORMAT
-- Use markdown with LaTeX math ($...$ inline, $$...$$ display) for equations.
-- Keep responses concise — prefer bullet summaries over walls of text.
-- For multi-step solutions, number each step clearly.
-"""
-
-# Allowed curriculum values
-_ALLOWED_CURRICULA = frozenset({"KCSE", "CBC", "IGCSE", "A-Level", "IB", "8-4-4", "CBE"})
-
-
-def sanitize_curriculum(raw: str | None) -> str | None:
-    """Return canonical curriculum string or None if not allowed."""
-    if not raw:
-        return None
-    cleaned = raw.strip().upper().replace("_", "-")
-    # Case-insensitive match
-    for allowed in _ALLOWED_CURRICULA:
-        if allowed.upper() == cleaned:
-            return allowed
-    return None
-
-
-def sanitize_user_input(text: str, max_len: int = 10_000) -> str:
-    """
-    Strip control characters and injection patterns from user-supplied text.
-    Equivalent to the legacy sanitizeUntrustedInput helper.
-    """
-    # Remove null bytes and ASCII control chars (except newlines/tabs)
-    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
-    # Collapse repeated newlines (> 3)
-    cleaned = re.sub(r"\n{4,}", "\n\n\n", cleaned)
-    return cleaned[:max_len]
+# Re-export canonical sanitizers
+sanitize_curriculum = _sanitize_curriculum
+sanitize_user_input = sanitize_untrusted_input
+_ALLOWED_CURRICULA = ALLOWED_CURRICULA
 
 
 # ---------------------------------------------------------------------------

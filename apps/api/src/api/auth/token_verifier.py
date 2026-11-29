@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -5,6 +6,9 @@ import jwt
 from jwt import PyJWKClient
 
 from api.core.errors import UnauthorizedError
+
+# Mandatory session lifetime ceiling: all user sessions expire after at most 24h
+MAX_SESSION_LIFETIME_SECONDS = 86_400
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +83,17 @@ class JWTTokenVerifier:
         iss = str(payload.get("iss") or self._issuer or "")
         if not sub or not iss:
             raise UnauthorizedError("Token missing required identity claims.")
+
+        # Enforce 24-hour maximum session lifetime from issuance (iat)
+        iat = payload.get("iat")
+        if iat is not None:
+            try:
+                iat_val = int(iat)
+                now = int(time.time())
+                if now - iat_val > MAX_SESSION_LIFETIME_SECONDS:
+                    raise UnauthorizedError("Session expired (24h lifetime limit exceeded).")
+            except (ValueError, TypeError):
+                pass
 
         email_raw = payload.get("email")
         email = str(email_raw) if email_raw else None

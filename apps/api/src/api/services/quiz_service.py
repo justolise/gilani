@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
+from api.ai.prompts.quiz import build_quiz_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
 from api.core.errors import AppError, NotFoundError, UnprocessableEntityError
@@ -207,26 +208,31 @@ class QuizService:
         curriculum: str,
         rag_context: str,
     ) -> str:
-        intro = (
-            f"Generate exactly {question_count} multiple-choice quiz questions on the topic "
-            f'"{topic}" aligned with the {curriculum} curriculum at {difficulty} difficulty.'
+        prompt_body = build_quiz_prompt(
+            topic=topic,
+            question_count=question_count,
+            difficulty=difficulty,
+            curriculum=curriculum,
+            notes_context=rag_context or None,
         )
-        return f"""{intro}
-Return ONLY a valid JSON object matching this schema:
+        json_contract = f"""
+
+--- JSON RESPONSE FORMAT ---
+You must return ONLY a valid JSON object matching this schema:
 {{
   "questions": [
     {{
-      "question": "string",
+      "question": "string with LaTeX math ($...$)",
       "options": ["A", "B", "C", "D"],
       "correct_index": 0,
-      "explanation": "string",
+      "explanation": "string with LaTeX math",
       "difficulty": "{difficulty}",
-      "topic": "{topic}"
+      "topic": "specific subtopic name"
     }}
   ]
 }}
-DO NOT include markdown code fences (```json). Output raw JSON only.
-{f"Reference notes:\n{rag_context}" if rag_context else ""}"""
+DO NOT include markdown code fences (```json). Output raw JSON only."""
+        return prompt_body + json_contract
 
     def _parse_quiz_json(self, raw_text: str, default_topic: str) -> list[dict[str, Any]]:
         clean_text = raw_text.strip()

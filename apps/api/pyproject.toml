@@ -53,6 +53,9 @@ ignore = [
     "RUF012",  # SQLAlchemy __table_args__ class attributes
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"src/api/ai/prompts/*" = ["E501", "RUF001"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"

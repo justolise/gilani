@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
+from api.ai.prompts.planner import build_planner_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
 from api.core.errors import AppError, NotFoundError, UnprocessableEntityError
@@ -171,30 +172,44 @@ class StudyPlannerService:
         weak_topics: str,
     ) -> str:
         today = date.today().isoformat()
-        heading = (
-            f"Generate a realistic, focused 7-day study plan starting from {today} for goal: "
-            f'"{goal}".'
+        date_instruction = (
+            f"The plan should target the exam date: {exam_date} starting from {today}."
+            if exam_date
+            else f"No fixed exam date was given — build a focused 7-day plan starting from {today}."
         )
-        return f"""{heading}
-Curriculum: {curriculum}
-Subjects: {subjects}
-Target Exam Date: {exam_date}
-Daily study budget: {daily_hours} hours.
-Student's weak topics to prioritize: {weak_topics}.
+        weak_context = (
+            "The student has recently struggled with these specific sub-topics in quizzes — "
+            f"prioritize extra time on these where they overlap: {weak_topics}."
+            if weak_topics
+            else None
+        )
+        base_prompt = build_planner_prompt(
+            exam_name=goal,
+            subjects=subjects,
+            date_instruction=date_instruction,
+            hours_per_day=daily_hours,
+            curriculum=curriculum,
+            weak_topics_context=weak_context,
+        )
+        json_schema_prompt = f"""
 
-Output ONLY valid JSON with this exact schema:
+--- JSON RESPONSE REQUIREMENT ---
+You must return ONLY a valid JSON object matching this schema:
 {{
   "items": [
     {{
       "scheduled_date": "{today}",
       "subject": "Mathematics",
       "topic": "Quadratic Equations",
+      "task": "Complete 10 practice questions on factorising quadratics.",
       "duration_minutes": 60,
+      "priority": "high",
       "completed": false
     }}
   ]
 }}
 Do NOT output code fences (```json). Raw JSON only."""
+        return base_prompt + json_schema_prompt
 
     def _parse_items_json(self, raw_text: str) -> list[dict[str, Any]]:
         clean_text = raw_text.strip()
