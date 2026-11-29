@@ -196,9 +196,7 @@ class SearchService:
                 )
 
             # If user filtered by subject or keyword matched item, bring in matching plans
-            extra_plan_ids = [
-                pid for pid in items_by_plan if pid not in plan_ids
-            ]
+            extra_plan_ids = [pid for pid in items_by_plan if pid not in plan_ids]
             if extra_plan_ids:
                 extra_plans = list(
                     (

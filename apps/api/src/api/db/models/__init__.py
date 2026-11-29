@@ -24,6 +24,7 @@ from api.db.models.identity import (
     UserProfile,
     UserRole,
     UserRoleHistory,
+    UserSettings,
 )
 from api.db.models.knowledge import GlobalNote, GlobalNoteChunk, Note, NoteChunk
 from api.db.models.learning import (
@@ -69,6 +70,7 @@ __all__ = [
     "UserProfile",
     "UserRole",
     "UserRoleHistory",
+    "UserSettings",
     "WalletAccount",
     "WalletLedgerEntry",
 ]

@@ -125,9 +125,7 @@ def test_admin_users_list_success():
     convos_res = MagicMock()
     convos_res.all.return_value = [(TARGET_USER_ID, 3)]
 
-    mock_session.execute = AsyncMock(
-        side_effect=[count_res, users_res, roles_res, convos_res]
-    )
+    mock_session.execute = AsyncMock(side_effect=[count_res, users_res, roles_res, convos_res])
 
     client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
     resp = client.get("/v1/admin/users")
@@ -173,9 +171,7 @@ def test_admin_update_target_user_role_success():
     delete_res = MagicMock()
     insert_role_res = MagicMock()
 
-    mock_session.execute = AsyncMock(
-        side_effect=[user_res, role_res, delete_res, insert_role_res]
-    )
+    mock_session.execute = AsyncMock(side_effect=[user_res, role_res, delete_res, insert_role_res])
 
     client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
     resp = client.patch(

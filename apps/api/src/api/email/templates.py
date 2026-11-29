@@ -127,8 +127,7 @@ def base_email_template(
     )
     tbl_style = f"background-color:{BG_PAGE};padding:40px 16px"
     card_style = (
-        f"background:{BG_CARD};border:1px solid {BORDER};"
-        "border-radius:14px;padding:32px 28px"
+        f"background:{BG_CARD};border:1px solid {BORDER};border-radius:14px;padding:32px 28px"
     )
 
     return f"""<!DOCTYPE html>
@@ -177,9 +176,7 @@ def welcome_email(
     name = user_name or "Student"
     subject = f"Welcome to GilaniAI, {name}!"
     curriculum_info = (
-        f" ({curriculum} &middot; {grade_level})"
-        if curriculum and grade_level
-        else ""
+        f" ({curriculum} &middot; {grade_level})" if curriculum and grade_level else ""
     )
 
     body = f"""
@@ -241,7 +238,7 @@ def contact_admin_notification_email(
       </tr>
       <tr>
         <td style="color:#6b7280;padding-bottom:6px">Subject:</td>
-        <td style="color:#f9fafb;padding-bottom:6px">{escape_html(subject_text or 'N/A')}</td>
+        <td style="color:#f9fafb;padding-bottom:6px">{escape_html(subject_text or "N/A")}</td>
       </tr>
     </table>
     <div style="{box_style}">
@@ -358,8 +355,7 @@ def mpesa_receipt_email(
         "border-radius:10px;padding:16px 20px"
     )
     mono_style = (
-        "font-size:13px;color:#f9fafb;font-weight:700;padding-bottom:8px;"
-        "font-family:monospace"
+        "font-size:13px;color:#f9fafb;font-weight:700;padding-bottom:8px;font-family:monospace"
     )
 
     body = f"""
@@ -406,9 +402,7 @@ def mpesa_receipt_email(
         footer_note="Retain this receipt for your records.",
         app_url=url,
     )
-    plain_text = (
-        f"Payment Confirmed: KES {amount_kes:,} for {plan_label}. Receipt: {mpesa_receipt}"
-    )
+    plain_text = f"Payment Confirmed: KES {amount_kes:,} for {plan_label}. Receipt: {mpesa_receipt}"
     return subject, html_content, plain_text
 
 
@@ -432,8 +426,7 @@ def escalation_resolved_email(
             "border-radius:8px;padding:14px;color:#e5e7eb;font-size:13px"
         )
         tag_style = (
-            "margin:0 0 6px;font-size:11px;color:#6b7280;"
-            "text-transform:uppercase;font-weight:600"
+            "margin:0 0 6px;font-size:11px;color:#6b7280;text-transform:uppercase;font-weight:600"
         )
         notes_html = f"""
         <div style="{n_style}">
@@ -478,8 +471,7 @@ def study_plan_reminder_email(
     name = escape_html(user_name or "Student")
 
     topics_list = "".join(
-        f"<li style='margin-bottom:6px'>{escape_html(t)}</li>"
-        for t in upcoming_topics
+        f"<li style='margin-bottom:6px'>{escape_html(t)}</li>" for t in upcoming_topics
     )
 
     body = f"""

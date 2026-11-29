@@ -4,7 +4,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.db.models.identity import User, UserProfile, UserRole
+from api.db.models.identity import User, UserProfile, UserRole, UserSettings
 
 
 class IdentityRepository:
@@ -77,3 +77,12 @@ class IdentityRepository:
             profile.preferences = preferences
         await self._session.flush()
         return profile
+
+    async def get_or_create_settings(self, user_id: uuid.UUID) -> UserSettings:
+        stmt = select(UserSettings).where(UserSettings.user_id == user_id)
+        settings_obj = (await self._session.execute(stmt)).scalar_one_or_none()
+        if settings_obj is None:
+            settings_obj = UserSettings(user_id=user_id)
+            self._session.add(settings_obj)
+            await self._session.flush()
+        return settings_obj

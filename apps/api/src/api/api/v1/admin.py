@@ -144,9 +144,7 @@ async def update_user_role(
     now = datetime.now(UTC)
 
     # Revoke existing role
-    await db.execute(
-        delete(UserRole).where(UserRole.user_id == user_id)
-    )
+    await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
 
     # Ensure role exists in identity.roles
     await db.execute(
@@ -406,9 +404,7 @@ async def list_admin_newsletter_subscribers(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     stmt = (
-        select(NewsletterSubscriber)
-        .order_by(NewsletterSubscriber.created_at.desc())
-        .limit(limit)
+        select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc()).limit(limit)
     )
     subs = (await db.execute(stmt)).scalars().all()
 

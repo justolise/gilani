@@ -129,3 +129,67 @@ class UserRoleHistory(Base):
     new_role: Mapped[str] = mapped_column(String(32), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UserSettings(TimestampMixin, Base):
+    """
+    Dedicated permanent storage for all user-configurable settings.
+
+    Replaces the loose JSONB preferences blob in UserProfile.
+    One row per user; created on first access, CASCADE deleted with user.
+    """
+
+    __tablename__ = "user_settings"
+    __table_args__ = {"schema": "identity"}
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    # ── Locale ────────────────────────────────────────────────────────────
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="en")
+    date_format: Mapped[str] = mapped_column(String(20), nullable=False, default="YYYY-MM-DD")
+    time_zone: Mapped[str] = mapped_column(String(64), nullable=False, default="Africa/Nairobi")
+
+    # ── Pedagogical ───────────────────────────────────────────────────────
+    tutor_tone: Mapped[str] = mapped_column(String(50), nullable=False, default="encouraging")
+    tutor_style: Mapped[str] = mapped_column(String(50), nullable=False, default="socratic")
+    tutor_depth: Mapped[str] = mapped_column(String(50), nullable=False, default="standard")
+    latex_auto_render: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    code_execution_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+
+    # ── Consent & cookies ─────────────────────────────────────────────────
+    disclaimer_accepted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    cookie_consent: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    cookie_categories: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default='["necessary"]'
+    )
+    analytics_consent: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+
+    # ── Profile extras ────────────────────────────────────────────────────
+    avatar_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+
+    # ── Role-specific blobs (JSONB for forward-compatibility) ─────────────
+    teacher_settings: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    admin_settings: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+
+    # ── Catch-all for future custom prefs ────────────────────────────────
+    custom_preferences: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )

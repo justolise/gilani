@@ -1,0 +1,435 @@
+"""
+Settings Domain Service.
+
+Owns all settings reads, updates, role filtering, audit logging,
+history clearance, data export, and OTP-confirmed account deletion.
+All settings are stored permanently in the identity.user_settings DB table.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import secrets
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.cache import CacheService
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, request_id_ctx
+from api.db.models.audit import AuditLog
+from api.db.models.knowledge import Note
+from api.db.models.learning import Conversation, Message, Quiz, StudyPlan
+from api.db.repositories.identity_repository import IdentityRepository
+from api.schemas.settings import (
+    AccountDeletionResponse,
+    AccountExportResponse,
+    AdminRoleSettings,
+    ConsentSettings,
+    LocaleSettings,
+    PedagogicalSettings,
+    SettingsResponse,
+    SettingsUpdateRequest,
+    TeacherRoleSettings,
+)
+from api.services.email_service import EmailService
+
+logger = logging.getLogger(__name__)
+
+# Account deletion OTP TTL: 10 minutes
+DELETION_OTP_TTL_SECONDS = 600
+# In-memory fallback if Redis is unavailable
+_IN_MEMORY_DELETION_OTPS: dict[uuid.UUID, tuple[str, float]] = {}
+
+
+class SettingsService:
+    """Manages role-aware settings, preferences, and account management."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        cache: CacheService | None = None,
+        email_service: EmailService | None = None,
+    ) -> None:
+        self._s = session
+        self._identity_repo = IdentityRepository(session)
+        self._cache = cache
+        self._email_service = email_service or EmailService(session)
+
+    async def get_settings(self, principal: AuthenticatedPrincipal) -> SettingsResponse:
+        """Fetch role-aware settings tailored to user's permissions from user_settings table."""
+        user = await self._identity_repo.get_user_by_id(principal.user_id)
+        if user is None:
+            raise NotFoundError("User account not found.")
+
+        profile = await self._identity_repo.get_profile(principal.user_id)
+        user_settings = await self._identity_repo.get_or_create_settings(principal.user_id)
+
+        locale = LocaleSettings(
+            language=user_settings.language or "en",
+            date_format=user_settings.date_format or "YYYY-MM-DD",
+            time_zone=user_settings.time_zone or "Africa/Nairobi",
+        )
+
+        pedagogy = PedagogicalSettings(
+            tutor_tone=user_settings.tutor_tone or "encouraging",
+            tutor_style=user_settings.tutor_style or "socratic",
+            tutor_depth=user_settings.tutor_depth or "standard",
+            latex_auto_render=True
+            if user_settings.latex_auto_render is None
+            else bool(user_settings.latex_auto_render),
+            code_execution_enabled=True
+            if user_settings.code_execution_enabled is None
+            else bool(user_settings.code_execution_enabled),
+        )
+
+        consent = ConsentSettings(
+            disclaimer_accepted=bool(user_settings.disclaimer_accepted),
+            cookie_consent=bool(user_settings.cookie_consent),
+            cookie_categories=list(user_settings.cookie_categories)
+            if isinstance(user_settings.cookie_categories, list)
+            else ["necessary"],
+            analytics_consent=bool(user_settings.analytics_consent),
+        )
+
+        roles = set(principal.roles)
+
+        # Role-aware conditional settings
+        teacher_settings: TeacherRoleSettings | None = None
+        if "teacher" in roles or "admin" in roles:
+            teacher_settings = TeacherRoleSettings.model_validate(
+                user_settings.teacher_settings
+                if isinstance(user_settings.teacher_settings, dict)
+                else {}
+            )
+
+        admin_settings: AdminRoleSettings | None = None
+        if "admin" in roles:
+            admin_settings = AdminRoleSettings.model_validate(
+                user_settings.admin_settings
+                if isinstance(user_settings.admin_settings, dict)
+                else {}
+            )
+
+        return SettingsResponse(
+            user_id=user.id,
+            email=user.email,
+            roles=list(principal.roles),
+            display_name=profile.display_name if profile else None,
+            avatar_url=user_settings.avatar_url,
+            curriculum=profile.curriculum if profile else None,
+            grade_level=profile.grade_level if profile else None,
+            onboarding_completed=bool(profile.onboarding_completed) if profile else False,
+            locale=locale,
+            pedagogy=pedagogy,
+            consent=consent,
+            custom_preferences=dict(user_settings.custom_preferences)
+            if isinstance(user_settings.custom_preferences, dict)
+            else {},
+            teacher_settings=teacher_settings,
+            admin_settings=admin_settings,
+            updated_at=user_settings.updated_at
+            or (profile.updated_at if profile else user.created_at),
+        )
+
+    async def update_settings(
+        self,
+        principal: AuthenticatedPrincipal,
+        payload: SettingsUpdateRequest,
+    ) -> SettingsResponse:
+        """Update settings with strict role-based access validation and DB persistence."""
+        roles = set(principal.roles)
+
+        # Strict RBAC enforcement
+        if payload.teacher_settings is not None and not ("teacher" in roles or "admin" in roles):
+            raise ForbiddenError("Teacher settings require the 'teacher' or 'admin' role.")
+
+        if payload.admin_settings is not None and "admin" not in roles:
+            raise ForbiddenError("Admin settings require the 'admin' role.")
+
+        profile = await self._identity_repo.get_profile(principal.user_id)
+        if profile is None:
+            raise NotFoundError("User profile not found.")
+
+        user_settings = await self._identity_repo.get_or_create_settings(principal.user_id)
+
+        # Update profile fields if provided
+        if any(
+            v is not None
+            for v in (
+                payload.display_name,
+                payload.curriculum,
+                payload.grade_level,
+                payload.onboarding_completed,
+            )
+        ):
+            await self._identity_repo.update_profile(
+                profile,
+                display_name=payload.display_name,
+                curriculum=payload.curriculum,
+                grade_level=payload.grade_level,
+                onboarding_completed=payload.onboarding_completed,
+            )
+
+        # Update avatar
+        if payload.avatar_url is not None:
+            user_settings.avatar_url = payload.avatar_url
+
+        # Update locale
+        if payload.locale is not None:
+            user_settings.language = payload.locale.language
+            user_settings.date_format = payload.locale.date_format
+            user_settings.time_zone = payload.locale.time_zone
+
+        # Update pedagogy
+        if payload.pedagogy is not None:
+            user_settings.tutor_tone = payload.pedagogy.tutor_tone
+            user_settings.tutor_style = payload.pedagogy.tutor_style
+            user_settings.tutor_depth = payload.pedagogy.tutor_depth
+            user_settings.latex_auto_render = payload.pedagogy.latex_auto_render
+            user_settings.code_execution_enabled = payload.pedagogy.code_execution_enabled
+
+        # Update consent
+        if payload.consent is not None:
+            user_settings.disclaimer_accepted = payload.consent.disclaimer_accepted
+            user_settings.cookie_consent = payload.consent.cookie_consent
+            user_settings.cookie_categories = payload.consent.cookie_categories
+            user_settings.analytics_consent = payload.consent.analytics_consent
+
+        # Update custom preferences
+        if payload.custom_preferences is not None:
+            user_settings.custom_preferences = payload.custom_preferences
+
+        # Update role-specific settings
+        if payload.teacher_settings is not None:
+            user_settings.teacher_settings = payload.teacher_settings.model_dump()
+        if payload.admin_settings is not None:
+            user_settings.admin_settings = payload.admin_settings.model_dump()
+
+        user_settings.updated_at = datetime.now(UTC)
+
+        # Write audit log
+        self._s.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="settings.updated",
+                subject_id=principal.user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={"updated_fields": list(payload.model_fields_set)},
+                created_at=datetime.now(UTC),
+            )
+        )
+
+        await self._s.commit()
+        return await self.get_settings(principal)
+
+    async def clear_chat_history(self, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+        """Delete all messages and conversation threads belonging strictly to the user."""
+        msg_stmt = delete(Message).where(Message.user_id == principal.user_id)
+        msg_res = await self._s.execute(msg_stmt)
+
+        thread_stmt = delete(Conversation).where(Conversation.user_id == principal.user_id)
+        thread_res = await self._s.execute(thread_stmt)
+
+        self._s.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="settings.chat_history_cleared",
+                subject_id=principal.user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "deleted_messages": msg_res.rowcount,  # type: ignore[attr-defined]
+                    "deleted_threads": thread_res.rowcount,  # type: ignore[attr-defined]
+                },
+                created_at=datetime.now(UTC),
+            )
+        )
+        await self._s.commit()
+        return {
+            "cleared": True,
+            "messages_deleted": msg_res.rowcount,  # type: ignore[attr-defined]
+            "threads_deleted": thread_res.rowcount,  # type: ignore[attr-defined]
+        }
+
+    async def export_data(self, principal: AuthenticatedPrincipal) -> AccountExportResponse:
+        """Export all user data across learning, identity, notes, and study plans."""
+        user = await self._identity_repo.get_user_by_id(principal.user_id)
+        if user is None:
+            raise NotFoundError("User not found.")
+
+        profile = await self._identity_repo.get_profile(principal.user_id)
+        user_settings = await self._identity_repo.get_or_create_settings(principal.user_id)
+
+        t_count = await self._s.scalar(
+            select(func.count(Conversation.id)).where(Conversation.user_id == principal.user_id)
+        )
+        n_count = await self._s.scalar(
+            select(func.count(Note.id)).where(Note.user_id == principal.user_id)
+        )
+        q_count = await self._s.scalar(
+            select(func.count(Quiz.id)).where(Quiz.user_id == principal.user_id)
+        )
+        p_count = await self._s.scalar(
+            select(func.count(StudyPlan.id)).where(StudyPlan.user_id == principal.user_id)
+        )
+
+        return AccountExportResponse(
+            exported_at=datetime.now(UTC),
+            user_id=principal.user_id,
+            email=user.email,
+            roles=list(principal.roles),
+            profile={
+                "display_name": profile.display_name if profile else None,
+                "curriculum": profile.curriculum if profile else None,
+                "grade_level": profile.grade_level if profile else None,
+                "preferences": profile.preferences if profile else {},
+                "settings": {
+                    "language": user_settings.language,
+                    "date_format": user_settings.date_format,
+                    "time_zone": user_settings.time_zone,
+                    "tutor_tone": user_settings.tutor_tone,
+                    "avatar_url": user_settings.avatar_url,
+                },
+            },
+            threads_count=t_count or 0,
+            notes_count=n_count or 0,
+            quizzes_count=q_count or 0,
+            plans_count=p_count or 0,
+        )
+
+    async def request_account_deletion_otp(
+        self, principal: AuthenticatedPrincipal
+    ) -> dict[str, str]:
+        """
+        Generate a secure 6-digit OTP, cache its SHA-256 hash, and email it to the user.
+        Admins cannot request self-deletion.
+        """
+        if "admin" in set(principal.roles):
+            raise ForbiddenError("Admin accounts cannot be self-deleted via automated OTP flow.")
+
+        user = await self._identity_repo.get_user_by_id(principal.user_id)
+        if user is None or not user.email:
+            raise NotFoundError("User email not found for dispatching deletion OTP.")
+
+        # Generate 6-digit numeric OTP
+        otp_number = secrets.randbelow(900_000) + 100_000
+        otp = str(otp_number)
+        otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
+
+        # Cache hashed OTP in Redis or in-memory fallback
+        cache_key = f"deletion_otp:{principal.user_id}"
+        if self._cache is not None:
+            await self._cache.set_json(
+                cache_key,
+                {"hash": otp_hash},
+                ttl_seconds=DELETION_OTP_TTL_SECONDS,
+            )
+        else:
+            _IN_MEMORY_DELETION_OTPS[principal.user_id] = (
+                otp_hash,
+                datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS,
+            )
+
+        # Send email via EmailService
+        html_content = (
+            f"<div style='font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px;'>"
+            f"<h2>Account Deletion Confirmation</h2>"
+            f"<p>You requested to permanently delete your GilaniAI account.</p>"
+            f"<p>Use the following 6-digit verification code to confirm deletion:</p>"
+            f"<div style='font-size: 28px; font-weight: bold; letter-spacing: 4px; "
+            f"background: #fee2e2; color: #b91c1c; padding: 12px 24px; text-align: center; "
+            f"border-radius: 8px; margin: 20px 0;'>{otp}</div>"
+            f"<p>This code will expire in <strong>10 minutes</strong>. "
+            f"If you did not request this, please change your password immediately.</p>"
+            f"</div>"
+        )
+        plain_text = (
+            f"GilaniAI Account Deletion\n\n"
+            f"Your verification code is: {otp}\n\n"
+            f"This code expires in 10 minutes. If you did not make this request, ignore this email."
+        )
+
+        await self._email_service.send_email(
+            to=user.email,
+            subject="GilaniAI: Confirm Account Deletion",
+            html_content=html_content,
+            plain_text=plain_text,
+            user_id=principal.user_id,
+        )
+
+        logger.info("Account deletion OTP sent to user %s", principal.user_id)
+        return {
+            "status": "otp_sent",
+            "message": "A 6-digit verification code has been dispatched to your email address.",
+        }
+
+    async def confirm_delete_account(
+        self, principal: AuthenticatedPrincipal, otp: str
+    ) -> AccountDeletionResponse:
+        """
+        Verify the deletion OTP, permanently delete the user account and all cascaded data.
+        """
+        if "admin" in set(principal.roles):
+            raise ForbiddenError("Admin accounts cannot be deleted.")
+
+        cache_key = f"deletion_otp:{principal.user_id}"
+        expected_hash: str | None = None
+
+        if self._cache is not None:
+            cached_data = await self._cache.get_json(cache_key)
+            if isinstance(cached_data, dict):
+                expected_hash = cached_data.get("hash")
+        else:
+            in_mem = _IN_MEMORY_DELETION_OTPS.get(principal.user_id)
+            if in_mem:
+                h, exp = in_mem
+                if datetime.now(UTC).timestamp() <= exp:
+                    expected_hash = h
+                else:
+                    _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+
+        if not expected_hash:
+            raise BadRequestError("Verification code has expired or was not requested.")
+
+        candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
+        if not secrets.compare_digest(candidate_hash, expected_hash):
+            raise BadRequestError("Invalid verification code. Please check your email.")
+
+        # Invalidate the OTP after single use
+        if self._cache is not None:
+            await self._cache.delete(cache_key)
+        else:
+            _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+
+        # Log audit entry before deletion
+        self._s.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="account.deleted",
+                subject_id=principal.user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={"reason": "user_confirmed_via_email_otp"},
+                created_at=datetime.now(UTC),
+            )
+        )
+
+        # Delete user record (ForeignKeys cascade to profiles, settings, etc.)
+        user = await self._identity_repo.get_user_by_id(principal.user_id)
+        if user is not None:
+            await self._s.delete(user)
+
+        await self._s.commit()
+        logger.info("Account %s successfully deleted via OTP", principal.user_id)
+
+        return AccountDeletionResponse(
+            deleted=True,
+            user_id=principal.user_id,
+            message="Your account and all associated personal data have been permanently removed.",
+        )

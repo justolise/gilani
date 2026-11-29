@@ -86,4 +86,12 @@ export const API_ENDPOINTS = {
   search: {
     query: "/v1/search",
   },
+  settings: {
+    get: "/v1/settings",
+    update: "/v1/settings",
+    clearChat: "/v1/settings/clear-chat",
+    export: "/v1/settings/export",
+    requestDeletion: "/v1/settings/request-deletion",
+    confirmDeletion: "/v1/settings/confirm-deletion",
+  },
 } as const;
