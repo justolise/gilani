@@ -13,4 +13,18 @@ export const API_ENDPOINTS = {
   identity: {
     me: "/v1/me",
   },
+  threads: {
+    list: "/v1/threads",
+    create: "/v1/threads",
+    get: (id: string) => `/v1/threads/${id}`,
+    update: (id: string) => `/v1/threads/${id}`,
+    delete: (id: string) => `/v1/threads/${id}`,
+    messages: (threadId: string) => `/v1/threads/${threadId}/messages`,
+    feedback: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}/feedback`,
+    escalate: (threadId: string) => `/v1/threads/${threadId}/escalate`,
+  },
+  chat: {
+    sendMessage: (threadId: string) => `/v1/chat/${threadId}/message`,
+  },
 } as const;

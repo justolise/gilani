@@ -69,7 +69,15 @@ class Message(TimestampMixin, Base):
 
 class MessageFeedback(TimestampMixin, Base):
     __tablename__ = "message_feedback"
-    __table_args__ = {"schema": "learning"}
+    __table_args__ = (
+        Index(
+            "uq_message_feedback_message_user",
+            "message_id",
+            "user_id",
+            unique=True,
+        ),
+        {"schema": "learning"},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     message_id: Mapped[uuid.UUID] = mapped_column(

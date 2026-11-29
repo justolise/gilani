@@ -10,3 +10,7 @@ os.environ.setdefault(
     "DATABASE_MIGRATION_URL", "postgresql+psycopg://test:test@localhost:5433/test"
 )
 os.environ.setdefault("REDIS_URL", "redis://:test@localhost:6380/0")
+# LLM — not required for unit tests (mocked); kept empty so Settings parses
+os.environ.setdefault("LLM_PROVIDER", "gemini")
+os.environ.setdefault("GEMINI_API_KEY", "test-placeholder")
+os.environ.setdefault("GEMINI_MODEL", "gemini-2.5-flash")

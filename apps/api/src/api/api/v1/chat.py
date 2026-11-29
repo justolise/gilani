@@ -1,0 +1,234 @@
+"""
+SSE chat streaming pipeline for POST /v1/chat/{thread_id}/message.
+
+Architecture:
+  1. Auth & ownership check (get_current_principal + thread lookup)
+  2. Persist user message to DB (pre-stream)
+  3. Load profile + run RAG (parallelised)
+  4. Build prompt via prompt_builder.build_chat_messages
+  5. Stream via LLMProvider.stream() → yield SSE lines
+  6. Persist assistant message + AuditLog post-stream (best-effort)
+
+SSE wire format is compatible with the Vercel AI SDK useChat() hook:
+  data: <json>\n\n
+  data: [DONE]\n\n
+
+All secrets come from environment variables. No LLM SDK is imported in this
+file — only the LLMProvider protocol and its factory.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.ai.base import ChatMessage
+from api.ai.factory import get_llm_provider
+from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_user_input
+from api.auth.dependencies import get_current_principal
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.dependencies import get_db
+from api.core.errors import request_id_ctx
+from api.db.models.audit import AuditLog
+from api.db.repositories.learning_repository import LearningRepository
+from api.schemas.learning import SendMessageRequest
+
+router = APIRouter(tags=["chat"])
+
+# Whitelist of model identifiers clients may request via the request body.
+# Adding a new model: append here + configure in .env.
+_ALLOWED_MODELS: frozenset[str] = frozenset(
+    {
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+    }
+)
+_DEFAULT_MODEL = "gemini-2.5-flash"
+
+
+def _sse_data(payload: dict) -> str:
+    """Format a dict as a Vercel AI-SDK-compatible SSE data line."""
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _sse_text_delta(text: str) -> str:
+    return _sse_data({"type": "text-delta", "textDelta": text})
+
+
+def _sse_message_id(message_id: str) -> str:
+    return _sse_data({"type": "message-annotations", "annotations": [{"messageId": message_id}]})
+
+
+def _sse_error(message: str) -> str:
+    return _sse_data({"type": "error", "error": message})
+
+
+def _sse_done() -> str:
+    return "data: [DONE]\n\n"
+
+
+async def _stream_chat(
+    *,
+    principal: AuthenticatedPrincipal,
+    thread_id: uuid.UUID,
+    payload: SendMessageRequest,
+    db: AsyncSession,
+) -> AsyncIterator[str]:
+    """
+    Core streaming generator. Yields SSE-formatted strings.
+    Handles pre-stream DB writes, LLM streaming, and post-stream persistence.
+    """
+    repo = LearningRepository(db)
+
+    # 1. Ownership check
+    thread = await repo.get_thread(thread_id, principal.user_id)
+    if thread is None:
+        yield _sse_error("Thread not found.")
+        yield _sse_done()
+        return
+
+    # 2. Determine model (whitelist-enforced)
+    requested_model = payload.model or _DEFAULT_MODEL
+    model = requested_model if requested_model in _ALLOWED_MODELS else _DEFAULT_MODEL
+
+    # 3. Persist user message (pre-stream, best-effort on retry)
+    last_input = payload.messages[-1]
+    if last_input.role == "user":
+        if payload.is_retry:
+            # Remove last assistant message for clean retry
+            last_stored = await repo.get_last_message(thread_id)
+            if last_stored and last_stored.role == "assistant":
+                await repo.delete_message(last_stored.id)
+        else:
+            safe_content = sanitize_user_input(last_input.content)
+            await repo.insert_message(
+                thread_id=thread_id,
+                user_id=principal.user_id,
+                role="user",
+                content=safe_content,
+            )
+        await db.commit()
+
+    # 4. Build prompt (profile from stored user data; RAG context placeholder)
+    history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
+    final_messages = build_chat_messages(
+        history,
+        student_name=None,  # TODO: inject from identity profile in Phase 5
+        curriculum=thread.curriculum,
+        notes_context="",  # TODO: RAG retrieval from pgvector in Phase 5
+    )
+
+    # 5. Stream from LLM provider
+    provider = get_llm_provider()
+    full_text = ""
+    total_tokens = 0
+
+    try:
+        async for chunk in provider.stream(
+            final_messages,
+            model=model,
+            system_prompt=SYSTEM_PROMPT,
+            temperature=0.2,
+        ):
+            if chunk.text:
+                full_text += chunk.text
+                yield _sse_text_delta(chunk.text)
+            if chunk.is_final:
+                total_tokens = chunk.total_tokens
+    except Exception as exc:
+        err_msg = str(exc)
+        if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
+            yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
+        else:
+            yield _sse_error("GilaniAI couldn't generate a response right now. Please try again.")
+        yield _sse_done()
+        return
+
+    # 6. Persist assistant message + AuditLog (post-stream, best-effort)
+    safe_response = (
+        full_text.strip() or "Sorry, I couldn't generate a response right now. Please try again."
+    )
+    try:
+        msg = await repo.insert_message(
+            thread_id=thread_id,
+            user_id=principal.user_id,
+            role="assistant",
+            content=safe_response,
+            usage={"total_tokens": total_tokens, "model": model},
+        )
+        db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="tutor.message",
+                subject_id=thread_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "thread_id": str(thread_id),
+                    "model": model,
+                    "total_tokens": total_tokens,
+                    "response_length": len(safe_response),
+                },
+                created_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+        # Send message ID annotation so the client can link feedback
+        yield _sse_message_id(str(msg.id))
+    except Exception as persist_exc:
+        # Stream already delivered — log but don't re-raise
+        import logging
+
+        logging.getLogger(__name__).error("[chat] persist_failed: %s", persist_exc, exc_info=True)
+
+    yield _sse_done()
+
+
+@router.post(
+    "/chat/{thread_id}/message",
+    summary="Stream a chat message response (SSE)",
+    response_description="text/event-stream — Vercel AI SDK compatible",
+    status_code=200,
+)
+async def send_message(
+    thread_id: uuid.UUID,
+    payload: SendMessageRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """
+    Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
+
+    The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
+    - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\\n\\n`
+    - Final frame: `data: [DONE]\\n\\n`
+
+    Authentication: Bearer token required.
+    Ownership: thread_id must belong to the authenticated user.
+    """
+
+    async def generator() -> AsyncIterator[str]:
+        async for chunk in _stream_chat(
+            principal=principal,
+            thread_id=thread_id,
+            payload=payload,
+            db=db,
+        ):
+            yield chunk
+
+    return StreamingResponse(
+        generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )

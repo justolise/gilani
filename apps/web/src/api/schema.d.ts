@@ -218,10 +218,224 @@ export interface paths {
     patch: operations["update_me_v1_me_patch"];
     trace?: never;
   };
+  "/v1/threads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Threads
+     * @description List the authenticated user's study session threads, newest first.
+     */
+    get: operations["list_threads_v1_threads_get"];
+    put?: never;
+    /**
+     * Create Thread
+     * @description Create a new study session thread.
+     */
+    post: operations["create_thread_v1_threads_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/threads/{thread_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Thread
+     * @description Get a single thread by ID (must be owned by the authenticated user).
+     */
+    get: operations["get_thread_v1_threads__thread_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Thread
+     * @description Permanently delete a study session thread and all its messages.
+     */
+    delete: operations["delete_thread_v1_threads__thread_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Update Thread
+     * @description Rename a study session thread.
+     */
+    patch: operations["update_thread_v1_threads__thread_id__patch"];
+    trace?: never;
+  };
+  "/v1/threads/{thread_id}/messages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Messages
+     * @description List all messages in a thread, ordered oldest-first.
+     */
+    get: operations["list_messages_v1_threads__thread_id__messages_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/threads/{thread_id}/messages/{message_id}/feedback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Submit Feedback
+     * @description Submit or update (1-5 star) feedback for an assistant message.
+     */
+    post: operations["submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/threads/{thread_id}/escalate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Escalate Thread
+     * @description Request a teacher or admin review for this study session thread.
+     */
+    post: operations["escalate_thread_v1_threads__thread_id__escalate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/chat/{thread_id}/message": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stream a chat message response (SSE)
+     * @description Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
+     *
+     *     The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
+     *     - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\n\n`
+     *     - Final frame: `data: [DONE]\n\n`
+     *
+     *     Authentication: Bearer token required.
+     *     Ownership: thread_id must belong to the authenticated user.
+     */
+    post: operations["send_message_v1_chat__thread_id__message_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ChatMessageInput */
+    ChatMessageInput: {
+      /** Role */
+      role: string;
+      /** Content */
+      content: string;
+    };
+    /** CreateThreadRequest */
+    CreateThreadRequest: {
+      /** Title */
+      title?: string | null;
+      /** Subject */
+      subject?: string | null;
+      /** Curriculum */
+      curriculum?: string | null;
+    };
+    /** EscalationRequest */
+    EscalationRequest: {
+      /** Reason */
+      reason?: string | null;
+      /** Reviewer Id */
+      reviewer_id?: string | null;
+    };
+    /** EscalationResponse */
+    EscalationResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conversation Id
+       * Format: uuid
+       */
+      conversation_id: string;
+      /** Status */
+      status: string;
+      /** Reason */
+      reason?: string | null;
+      /** Reviewer Id */
+      reviewer_id?: string | null;
+      /** Created At */
+      created_at?: string | null;
+      /**
+       * Already Open
+       * @default false
+       */
+      already_open: boolean;
+    };
+    /** FeedbackRequest */
+    FeedbackRequest: {
+      /** Rating */
+      rating: number;
+      /** Comment */
+      comment?: string | null;
+    };
+    /** FeedbackResponse */
+    FeedbackResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Message Id
+       * Format: uuid
+       */
+      message_id: string;
+      /** Rating */
+      rating: number;
+      /** Comment */
+      comment?: string | null;
+      /** Created At */
+      created_at?: string | null;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -272,6 +486,88 @@ export interface components {
       preferences?: {
         [key: string]: unknown;
       } | null;
+    };
+    /** MessageListResponse */
+    MessageListResponse: {
+      /** Messages */
+      messages: components["schemas"]["MessageResponse"][];
+      /** Total */
+      total: number;
+    };
+    /** MessageResponse */
+    MessageResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conversation Id
+       * Format: uuid
+       */
+      conversation_id: string;
+      /** Role */
+      role: string;
+      /** Content */
+      content: string;
+      /** Parts */
+      parts?: unknown[];
+      /**
+       * Status
+       * @default complete
+       */
+      status: string;
+      /** Created At */
+      created_at?: string | null;
+    };
+    /** SendMessageRequest */
+    SendMessageRequest: {
+      /** Messages */
+      messages: components["schemas"]["ChatMessageInput"][];
+      /** Model */
+      model?: string | null;
+      /**
+       * Is Retry
+       * @default false
+       */
+      is_retry: boolean;
+      /** Attachment Url */
+      attachment_url?: string | null;
+    };
+    /** ThreadListResponse */
+    ThreadListResponse: {
+      /** Threads */
+      threads: components["schemas"]["ThreadResponse"][];
+      /** Total */
+      total: number;
+    };
+    /** ThreadResponse */
+    ThreadResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /** Title */
+      title?: string | null;
+      /** Subject */
+      subject?: string | null;
+      /** Curriculum */
+      curriculum?: string | null;
+      /** Created At */
+      created_at?: string | null;
+      /** Updated At */
+      updated_at?: string | null;
+    };
+    /** UpdateThreadRequest */
+    UpdateThreadRequest: {
+      /** Title */
+      title: string;
     };
     /** ValidationError */
     ValidationError: {
@@ -555,6 +851,291 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_threads_v1_threads_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ThreadListResponse"];
+        };
+      };
+    };
+  };
+  create_thread_v1_threads_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateThreadRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ThreadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_thread_v1_threads__thread_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ThreadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_thread_v1_threads__thread_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_thread_v1_threads__thread_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateThreadRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ThreadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_messages_v1_threads__thread_id__messages_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MessageListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+        message_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FeedbackRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FeedbackResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  escalate_thread_v1_threads__thread_id__escalate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EscalationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EscalationResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  send_message_v1_chat__thread_id__message_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        thread_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SendMessageRequest"];
+      };
+    };
+    responses: {
+      /** @description text/event-stream — Vercel AI SDK compatible */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
         };
       };
       /** @description Validation Error */

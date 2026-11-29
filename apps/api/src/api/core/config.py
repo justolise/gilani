@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     s3_access_key: str = ""
     s3_secret_key: str = ""
 
+    # Provider-neutral LLM (loaded from .env / environment)
+    llm_provider: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    # External tool integrations (all optional — gracefully disabled if unset)
+    judge0_api_key: str = ""  # Code execution sandbox (evaluateCode tool)
+    tavily_api_key: str = ""  # Web search (searchWeb tool)
+
 
 # Pydantic loads required settings fields from the environment at runtime.
 settings = Settings()  # pyright: ignore[reportCallIssue]
