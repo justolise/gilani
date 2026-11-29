@@ -13,6 +13,9 @@ from api.api.v1.chat import router as chat_router
 from api.api.v1.health import router as health_router
 from api.api.v1.me import router as me_router
 from api.api.v1.notes import notes_router
+from api.api.v1.quizzes import router as quizzes_router
+from api.api.v1.study_plans import router as study_plans_router
+from api.api.v1.teacher_escalations import router as teacher_escalations_router
 from api.api.v1.threads import router as threads_router
 
 api_v1_router = APIRouter(prefix="/v1")
@@ -22,5 +25,8 @@ api_v1_router.include_router(me_router)
 api_v1_router.include_router(threads_router)
 api_v1_router.include_router(chat_router)
 api_v1_router.include_router(notes_router)
+api_v1_router.include_router(quizzes_router)
+api_v1_router.include_router(study_plans_router)
+api_v1_router.include_router(teacher_escalations_router)
 
 __all__ = ["api_v1_router", "health_router"]

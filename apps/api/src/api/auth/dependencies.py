@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
 from api.auth.token_verifier import JWTTokenVerifier, TokenVerifier
 from api.core.config import settings
-from api.core.dependencies import get_db
 from api.core.errors import ForbiddenError, UnauthorizedError
+from api.db.session import get_db
 
 _bearer = HTTPBearer(auto_error=False)
 

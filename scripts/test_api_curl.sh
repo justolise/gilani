@@ -228,9 +228,30 @@ if [ -n "$NOTE_ID" ]; then
   assert_status "GET /v1/notes/${NOTE_ID} (Get single note)" 200 "$code" "$body"
 fi
 
-# ── 7. Cleanup: Delete Thread ─────────────────────────────────────────────────
+# ── 7. Phase 6 Domain: Quizzes & Study Plans ──────────────────────────────────
+echo -e "\n${YELLOW}Section 7: Phase 6 Domain (Quizzes, Study Plans & Escalations)${NC}"
+
+# GET /v1/quizzes/options
+resp=$(curl -s -w "\n%{http_code}" "${BASE_URL}/v1/quizzes/options")
+code=$(echo "$resp" | tail -n1)
+body=$(echo "$resp" | head -n -1)
+assert_status "GET /v1/quizzes/options (Quiz options)" 200 "$code" "$body"
+
+# GET /v1/quizzes
+resp=$(curl -s -w "\n%{http_code}" -H "${AUTH_HEADER}" "${BASE_URL}/v1/quizzes")
+code=$(echo "$resp" | tail -n1)
+body=$(echo "$resp" | head -n -1)
+assert_status "GET /v1/quizzes (List quizzes)" 200 "$code" "$body"
+
+# GET /v1/study-plans
+resp=$(curl -s -w "\n%{http_code}" -H "${AUTH_HEADER}" "${BASE_URL}/v1/study-plans")
+code=$(echo "$resp" | tail -n1)
+body=$(echo "$resp" | head -n -1)
+assert_status "GET /v1/study-plans (List study plans)" 200 "$code" "$body"
+
+# ── 8. Cleanup: Delete Thread ─────────────────────────────────────────────────
 if [ -n "$THREAD_ID" ]; then
-  echo -e "\n${YELLOW}Section 7: Cleanup${NC}"
+  echo -e "\n${YELLOW}Section 8: Cleanup${NC}"
   resp=$(curl -s -w "\n%{http_code}" -X DELETE \
     -H "${AUTH_HEADER}" \
     "${BASE_URL}/v1/threads/${THREAD_ID}")

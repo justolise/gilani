@@ -219,3 +219,38 @@ class LearningRepository:
         self._s.add(esc)
         await self._s.flush()
         return esc
+
+    async def list_escalations_for_teacher(
+        self,
+        teacher_id: uuid.UUID,
+        *,
+        status_filter: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Escalation]:
+        stmt = select(Escalation).where(
+            (Escalation.reviewer_id == teacher_id) | (Escalation.reviewer_id.is_(None))
+        )
+        if status_filter:
+            stmt = stmt.where(Escalation.status == status_filter)
+        stmt = stmt.order_by(Escalation.created_at.desc()).limit(limit).offset(offset)
+        return list((await self._s.execute(stmt)).scalars().all())
+
+    async def get_escalation_by_id(self, escalation_id: uuid.UUID) -> Escalation | None:
+        stmt = select(Escalation).where(Escalation.id == escalation_id)
+        return (await self._s.execute(stmt)).scalar_one_or_none()
+
+    async def update_escalation_status(
+        self,
+        escalation: Escalation,
+        *,
+        status: str,
+        reviewer_id: uuid.UUID,
+    ) -> Escalation:
+        escalation.status = status
+        escalation.reviewer_id = reviewer_id
+        escalation.updated_at = datetime.now(UTC)
+        if status in ("resolved", "closed"):
+            escalation.resolved_at = datetime.now(UTC)
+        await self._s.flush()
+        return escalation
