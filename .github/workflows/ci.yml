@@ -86,11 +86,10 @@ jobs:
 
       - name: Type-check — pyright
         run: uv run --locked pyright src
-        continue-on-error: true  # Pending: pyright not yet configured in pyproject.toml
 
       - name: Run unit tests
         run: uv run --locked pytest src/tests -q --tb=short
-        continue-on-error: true  # Pending: test suite not yet implemented (Phase 2)
+
 
   # ─── Pending checks (documented, not yet active) ─────────────────────────
   # The following checks are planned but blocked on Phase 2 work:

@@ -1,8 +1,8 @@
 # GilaniAI Implementation Phase 1 — Monorepo Foundation
 
-**Status:** In Progress — Step 7 (Documentation) underway  
+**Status:** Complete — All Phase 1 steps verified locally and in CI  
 **Branch:** `migration/monorepo-foundation`  
-**Updated:** 28 November 2026  
+**Updated:** 29 November 2026  
 **Depends on:** [Phase 1 Architecture Baseline](12-phase-1-architecture-baseline.md)
 
 ---
@@ -15,15 +15,15 @@ Establish the new workspace and application boundaries without disrupting the ex
 
 ## 2. Step completion status
 
-| Step | Description                   | Status         | Verification                                                                                   |
-| ---- | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------- |
-| 1    | Read-only repository baseline | ✅ Complete    | Branch confirmed as `migration/monorepo-foundation`; working tree inspected                    |
-| 2    | Workspace design review       | ✅ Complete    | pnpm workspace confirmed; turbo.json verified; build targets correct                           |
-| 3    | pnpm workspace setup          | ✅ Complete    | `pnpm-lock.yaml` consistent; default build targets `site` and `web` only                       |
-| 4    | Application scaffolding       | ✅ Complete    | `apps/site` (Astro), `apps/web` (Vite/React), `apps/api` (FastAPI) all independently buildable |
-| 5    | Local infrastructure          | ✅ Complete    | `docker-compose.yml` created; PostgreSQL+pgvector and Redis running; MinIO configured          |
-| 6    | CI foundation                 | ✅ Complete    | `.github/workflows/ci.yml` updated for monorepo; pending checks documented                     |
-| 7    | Documentation and acceptance  | 🔄 In Progress | README, CONTRIBUTING, MIGRATION.md, API docs created; ADRs pending                             |
+| Step | Description                   | Status      | Verification                                                                                   |
+| ---- | ----------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| 1    | Read-only repository baseline | ✅ Complete | Branch confirmed as `migration/monorepo-foundation`; working tree inspected                    |
+| 2    | Workspace design review       | ✅ Complete | pnpm workspace confirmed; turbo.json verified; build targets correct                           |
+| 3    | pnpm workspace setup          | ✅ Complete | `pnpm-lock.yaml` consistent; default build targets `site` and `web` only                       |
+| 4    | Application scaffolding       | ✅ Complete | `apps/site` (Astro), `apps/web` (Vite/React), `apps/api` (FastAPI) all independently buildable |
+| 5    | Local infrastructure          | ✅ Complete | `docker-compose.yml` created; PostgreSQL+pgvector and Redis running; MinIO configured          |
+| 6    | CI foundation                 | ✅ Complete | `.github/workflows/ci.yml` strict `js` + `api` jobs (with `pyright` & `pytest`) passing in CI  |
+| 7    | Documentation and acceptance  | ✅ Complete | README, CONTRIBUTING, MIGRATION.md, API docs, ADRs, and runbook complete                       |
 
 ---
 
@@ -217,45 +217,45 @@ Updated `.github/workflows/ci.yml`:
 | `docs/PHASE-1-DECISIONS-README.md`                      | ✅ No changes needed | Accurate entry point                                                          |
 | `apps/site/README.md`                                   | —                    | Default Astro README retained (acceptable for Phase 1)                        |
 | `apps/web/README.md`                                    | —                    | Default Vite README retained (acceptable for Phase 1)                         |
-| `docs/adr/`                                             | 🔄 Pending           | ADRs for tooling decisions (Phase 1 close-out task)                           |
+| `docs/adr/`                                             | ✅ Created           | ADR-001 through ADR-004 committed                                             |
 
 ---
 
 ## 9. Acceptance criteria status
 
-| Criterion                                      | Status         | Evidence                                                                |
-| ---------------------------------------------- | -------------- | ----------------------------------------------------------------------- |
-| Workspace layout matches approved architecture | ✅ Verified    | Directory tree inspected; `packages/` created                           |
-| Deviations documented                          | ✅ Verified    | No structural deviations; API excluded from pnpm workspace (Python app) |
-| pnpm workspace is reproducible                 | ✅ Verified    | `pnpm-lock.yaml` consistent                                             |
-| Node and pnpm versions pinned                  | ✅ Verified    | `packageManager: pnpm@12.21.0`; Node 24 in CI                           |
-| Python and uv configuration is reproducible    | ✅ Verified    | `uv.lock` present; `uv lock --check` passes                             |
-| Default root build targets only site and web   | ✅ Verified    | `pnpm build` runs `turbo --filter=site --filter=web`                    |
-| Legacy build remains separate                  | ✅ Verified    | `pnpm build:legacy` is explicit; not in default build                   |
-| Astro application builds independently         | ✅ Verified    | Dist generated                                                          |
-| React/Vite application builds independently    | ✅ Verified    | Dist generated                                                          |
-| FastAPI application starts independently       | ✅ Verified    | Compiles cleanly; starts with uvicorn                                   |
-| Health endpoint documented and verified        | ✅ Verified    | `GET /api/v1/health` → `{"status": "ok"}`                               |
-| Readiness endpoints documented                 | ✅ Verified    | `/api/v1/health/database`, `/api/v1/health/redis` documented            |
-| Shared package boundaries established          | ✅ Verified    | `@gilaniai/ui`, `@gilaniai/config` created                              |
-| PostgreSQL with pgvector runs locally          | ✅ Verified    | Container `pgvector` running on 127.0.0.1:5433                          |
-| Redis runs locally                             | ✅ Verified    | Container `gilani-redis` running on 127.0.0.1:6380                      |
-| MinIO configured                               | ✅ Verified    | In docker-compose.yml; `minio-init` creates bucket                      |
-| Services have health checks                    | ✅ Verified    | All services in Compose have health check config                        |
-| Ports bound locally                            | ✅ Verified    | All 127.0.0.1-bound                                                     |
-| Existing containers preserved                  | ✅ Verified    | No destructive Docker operations performed                              |
-| JavaScript lint configured                     | ✅ Verified    | web app lint passes locally                                             |
-| Frontend type check passes                     | ✅ Verified    | `tsc --noEmit` clean on web app                                         |
-| Python lint configured                         | ✅ Verified    | ruff added to pyproject.toml dev deps                                   |
-| CI workflow updated                            | ✅ Verified    | ci.yml updated and correct                                              |
-| GitHub CI results verified                     | ⏳ Pending     | Requires push to remote branch                                          |
-| README accurate                                | ✅ Verified    | Written this session                                                    |
-| CONTRIBUTING accurate                          | ✅ Verified    | Written this session                                                    |
-| MIGRATION.md accurate                          | ✅ Verified    | Updated this session                                                    |
-| GitHub Project dashboard updated               | 🔄 In Progress | Issues exist; status updates underway                                   |
-| Correct migration branch used                  | ✅ Verified    | `migration/monorepo-foundation`                                         |
-| Legacy src/ remains intact                     | ✅ Verified    | No files deleted from src/                                              |
-| No production systems modified                 | ✅ Verified    | Local-only work throughout                                              |
+| Criterion                                      | Status      | Evidence                                                                            |
+| ---------------------------------------------- | ----------- | ----------------------------------------------------------------------------------- |
+| Workspace layout matches approved architecture | ✅ Verified | Directory tree inspected; `packages/` created                                       |
+| Deviations documented                          | ✅ Verified | No structural deviations; API excluded from pnpm workspace (Python app)             |
+| pnpm workspace is reproducible                 | ✅ Verified | `pnpm-lock.yaml` consistent                                                         |
+| Node and pnpm versions pinned                  | ✅ Verified | `packageManager: pnpm@12.21.0`; Node 24 in CI                                       |
+| Python and uv configuration is reproducible    | ✅ Verified | `uv.lock` present; `uv lock --check` passes                                         |
+| Default root build targets only site and web   | ✅ Verified | `pnpm build` runs `turbo --filter=site --filter=web`                                |
+| Legacy build remains separate                  | ✅ Verified | `pnpm build:legacy` is explicit; not in default build                               |
+| Astro application builds independently         | ✅ Verified | Dist generated                                                                      |
+| React/Vite application builds independently    | ✅ Verified | Dist generated                                                                      |
+| FastAPI application starts independently       | ✅ Verified | Compiles cleanly; starts with uvicorn                                               |
+| Health endpoint documented and verified        | ✅ Verified | `GET /api/v1/health` → `{"status": "ok"}`                                           |
+| Readiness endpoints documented                 | ✅ Verified | `/api/v1/health/database`, `/api/v1/health/redis` documented                        |
+| Shared package boundaries established          | ✅ Verified | `@gilaniai/ui`, `@gilaniai/config` created                                          |
+| PostgreSQL with pgvector runs locally          | ✅ Verified | Container `pgvector` running on 127.0.0.1:5433                                      |
+| Redis runs locally                             | ✅ Verified | Container `gilani-redis` running on 127.0.0.1:6380                                  |
+| MinIO configured                               | ✅ Verified | In docker-compose.yml; `minio-init` creates bucket                                  |
+| Services have health checks                    | ✅ Verified | All services in Compose have health check config                                    |
+| Ports bound locally                            | ✅ Verified | All 127.0.0.1-bound                                                                 |
+| Existing containers preserved                  | ✅ Verified | No destructive Docker operations performed                                          |
+| JavaScript lint configured                     | ✅ Verified | web app lint passes locally                                                         |
+| Frontend type check passes                     | ✅ Verified | `tsc --noEmit` clean on web app                                                     |
+| Python lint configured                         | ✅ Verified | ruff added to pyproject.toml dev deps                                               |
+| CI workflow updated                            | ✅ Verified | ci.yml updated and correct                                                          |
+| GitHub CI results verified                     | ✅ Verified | GitHub Actions `CI` workflow passed on `migration/monorepo-foundation` and PR `#45` |
+| README accurate                                | ✅ Verified | Written and committed                                                               |
+| CONTRIBUTING accurate                          | ✅ Verified | Written and committed                                                               |
+| MIGRATION.md accurate                          | ✅ Verified | All `MONO-01`–`MONO-07` verified                                                    |
+| GitHub Project dashboard updated               | ✅ Verified | Project `#7` (`GilaniAI Engineering Roadmap`) and issues `#6`–`#12` updated         |
+| Correct migration branch used                  | ✅ Verified | `migration/monorepo-foundation`                                                     |
+| Legacy src/ remains intact                     | ✅ Verified | No files deleted from src/                                                          |
+| No production systems modified                 | ✅ Verified | Local-only work throughout                                                          |
 
 ---
 

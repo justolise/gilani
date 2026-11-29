@@ -18,4 +18,5 @@ class Settings(BaseSettings):
     redis_url: str
 
 
-settings = Settings()
+# Pydantic loads the required settings fields from the environment at runtime.
+settings = Settings()  # pyright: ignore[reportCallIssue]
