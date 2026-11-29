@@ -83,9 +83,12 @@ class MpesaClient:
         password = base64.b64encode(password_str.encode()).decode("utf-8")
 
         base_url = (
-            "https://api.safaricom.co.ke"
-            if self.env == "production"
-            else "https://sandbox.safaricom.co.ke"
+            getattr(settings, "mpesa_api_url", "")
+            or (
+                "https://api.safaricom.co.ke"
+                if self.env == "production"
+                else "https://sandbox.safaricom.co.ke"
+            )
         )
         auth_url = f"{base_url}/oauth/v1/generate?grant_type=client_credentials"
 

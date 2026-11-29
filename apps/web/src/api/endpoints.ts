@@ -83,4 +83,7 @@ export const API_ENDPOINTS = {
     contact: "/v1/contact",
     newsletterSubscribe: "/v1/newsletter/subscribe",
   },
+  search: {
+    query: "/v1/search",
+  },
 } as const;

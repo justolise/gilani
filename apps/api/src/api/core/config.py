@@ -61,8 +61,17 @@ class Settings(BaseSettings):
     # Background worker
     arq_redis_url: str = ""  # falls back to redis_url if unset
 
+    # Transactional Email (Resend or SMTP)
+    resend_api_key: str = ""
+    resend_api_url: str = "https://api.resend.com/emails"
+    email_from_name: str = "GilaniAI"
+    email_from_address: str = "noreply@gilaniai.site"
+    email_admin_address: str = "support@gilaniai.site"
+    app_url: str = "https://gilaniai.site"
+
     # M-Pesa (Safaricom Daraja API — required for payments in production)
     mpesa_env: str = "sandbox"  # "sandbox" | "production"
+    mpesa_api_url: str = ""  # optional override; defaults by mpesa_env
     mpesa_consumer_key: str = ""
     mpesa_consumer_secret: str = ""
     mpesa_shortcode: str = "174379"  # default: Safaricom sandbox shortcode
