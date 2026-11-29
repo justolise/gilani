@@ -13,6 +13,8 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import NotFoundError
 from api.db.models.audit import AuditLog
+from api.db.models.communications import Notification
+from api.db.models.learning import Message
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import (
@@ -82,6 +84,38 @@ async def review_escalation(
         status=body.status,
         reviewer_id=principal.user_id,
     )
+
+    # If resolved with a resolution note, inject a teacher response message into the conversation
+    teacher_profile = await identity_repo.get_profile(principal.user_id)
+    teacher_name = teacher_profile.display_name if teacher_profile else "Teacher"
+
+    if body.status == "resolved" and body.resolution_note:
+        formatted_answer = f"**Teacher Review** ({teacher_name}):\n\n{body.resolution_note}"
+        db.add(
+            Message(
+                id=uuid.uuid4(),
+                conversation_id=esc.conversation_id,
+                user_id=esc.user_id,
+                role="assistant",
+                content=formatted_answer,
+                parts=[{"type": "text", "text": formatted_answer}],
+                status="complete",
+                created_at=datetime.now(UTC),
+            )
+        )
+        # Notify the student via in-app notification
+        db.add(
+            Notification(
+                id=uuid.uuid4(),
+                user_id=esc.user_id,
+                title="Teacher Review Available 📚",
+                body=f"{teacher_name} has responded to your escalated study session.",
+                type="escalation",
+                link=f"/tutor/{esc.conversation_id}",
+                read=False,
+                created_at=datetime.now(UTC),
+            )
+        )
 
     # Write audit log for teacher action
     audit_entry = AuditLog(

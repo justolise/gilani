@@ -16,6 +16,7 @@ from api.api.v1.communications import router as communications_router
 from api.api.v1.health import router as health_router
 from api.api.v1.me import router as me_router
 from api.api.v1.notes import notes_router
+from api.api.v1.notifications import router as notifications_router
 from api.api.v1.payments import router as payments_router
 from api.api.v1.quizzes import router as quizzes_router
 from api.api.v1.rate_limits import router as rate_limits_router
@@ -33,6 +34,7 @@ api_v1_router.include_router(me_router)
 api_v1_router.include_router(threads_router)
 api_v1_router.include_router(chat_router)
 api_v1_router.include_router(notes_router)
+api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(quizzes_router)
 api_v1_router.include_router(study_plans_router)
 api_v1_router.include_router(teacher_escalations_router)

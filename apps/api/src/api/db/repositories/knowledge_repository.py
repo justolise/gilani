@@ -132,3 +132,12 @@ class KnowledgeRepository:
         from sqlalchemy import delete
 
         await self._session.execute(delete(NoteChunk).where(NoteChunk.note_id == note_id))
+
+    async def delete_note(self, *, note_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """Remove a note and all its chunks."""
+        from sqlalchemy import delete
+
+        await self.delete_note_chunks(note_id=note_id)
+        stmt = delete(Note).where(Note.id == note_id, Note.user_id == user_id)
+        res = await self._session.execute(stmt)
+        return bool(res.rowcount)  # type: ignore[attr-defined]

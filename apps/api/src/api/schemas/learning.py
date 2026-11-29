@@ -51,8 +51,17 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     parts: list[Any] = Field(default_factory=list)
-    status: str = "complete"
+    status: str | None = "complete"
     created_at: datetime | None = None
+
+
+class EditMessageRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=50_000)
+
+
+class EditMessageResponse(BaseModel):
+    edited_message: MessageResponse
+    deleted_subsequent_count: int
 
 
 class MessageListResponse(BaseModel):

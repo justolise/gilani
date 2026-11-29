@@ -24,6 +24,8 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.schemas.learning import (
     CreateThreadRequest,
+    EditMessageRequest,
+    EditMessageResponse,
     EscalationRequest,
     EscalationResponse,
     FeedbackRequest,
@@ -102,6 +104,29 @@ async def list_messages(
 ) -> MessageListResponse:
     """List all messages in a thread, ordered oldest-first."""
     return await LearningService(db).list_messages(principal, thread_id)
+
+
+@router.patch("/threads/{thread_id}/messages/{message_id}", response_model=EditMessageResponse)
+async def edit_message(
+    thread_id: uuid.UUID,
+    message_id: uuid.UUID,
+    payload: EditMessageRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> EditMessageResponse:
+    """Edit a user message and truncate subsequent conversation branch."""
+    return await LearningService(db).edit_message(principal, thread_id, message_id, payload)
+
+
+@router.delete("/threads/{thread_id}/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_message(
+    thread_id: uuid.UUID,
+    message_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a single message from a thread."""
+    await LearningService(db).delete_message(principal, thread_id, message_id)
 
 
 # ─────────────────────────── Feedback ──────────────────────────────────────

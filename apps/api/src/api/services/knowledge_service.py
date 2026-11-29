@@ -141,6 +141,32 @@ class KnowledgeService:
             raise NotFoundError("Note not found.")
         return NoteResponse.model_validate(note)
 
+    async def delete_note(self, *, note_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        deleted = await self._repo.delete_note(note_id=note_id, user_id=user_id)
+        if not deleted:
+            raise NotFoundError("Note not found.")
+        await self._session.commit()
+
+    async def retry_note(self, *, note_id: uuid.UUID, user_id: uuid.UUID) -> NoteResponse:
+        note = await self._repo.get_note(note_id=note_id, user_id=user_id)
+        if note is None:
+            raise NotFoundError("Note not found.")
+        if not note.storage_key:
+            raise NotFoundError("Note has no stored document to retry processing from.")
+
+        await self._repo.delete_note_chunks(note_id=note_id)
+        await self._repo.set_note_status(note_id=note_id, status="processing")
+        await self._session.commit()
+
+        # Enqueue re-ingestion
+        await self._enqueue_ingest(
+            note_id=note_id,
+            user_id=user_id,
+            storage_key=note.storage_key,
+            title=note.title,
+        )
+        return NoteResponse.model_validate(note)
+
     # ------------------------------------------------------------------
     # RAG retrieval (called from chat pipeline)
     # ------------------------------------------------------------------

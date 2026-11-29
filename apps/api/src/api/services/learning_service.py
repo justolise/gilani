@@ -19,6 +19,8 @@ from api.db.models.audit import AuditLog
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import (
     CreateThreadRequest,
+    EditMessageRequest,
+    EditMessageResponse,
     EscalationRequest,
     EscalationResponse,
     FeedbackRequest,
@@ -115,6 +117,51 @@ class LearningService:
         return MessageListResponse(
             messages=[MessageResponse.model_validate(m) for m in messages],
             total=len(messages),
+        )
+
+    async def delete_message(
+        self,
+        principal: AuthenticatedPrincipal,
+        thread_id: uuid.UUID,
+        message_id: uuid.UUID,
+    ) -> None:
+        thread = await self._repo.get_thread(thread_id, principal.user_id)
+        if thread is None:
+            raise NotFoundError(f"Thread {thread_id} not found.")
+
+        msg = await self._repo.get_message(message_id)
+        if msg is None or msg.conversation_id != thread_id:
+            raise NotFoundError(f"Message {message_id} not found in thread {thread_id}.")
+
+        await self._repo.delete_message(message_id)
+        await self._s.commit()
+
+    async def edit_message(
+        self,
+        principal: AuthenticatedPrincipal,
+        thread_id: uuid.UUID,
+        message_id: uuid.UUID,
+        payload: EditMessageRequest,
+    ) -> EditMessageResponse:
+        thread = await self._repo.get_thread(thread_id, principal.user_id)
+        if thread is None:
+            raise NotFoundError(f"Thread {thread_id} not found.")
+
+        msg = await self._repo.get_message(message_id)
+        if msg is None or msg.conversation_id != thread_id:
+            raise NotFoundError(f"Message {message_id} not found in thread {thread_id}.")
+        if msg.role != "user":
+            raise ForbiddenError("Only user messages can be edited.")
+
+        edited_msg, del_count = await self._repo.edit_message_and_truncate_subsequent(
+            thread_id=thread_id,
+            message_id=message_id,
+            new_content=payload.content,
+        )
+        await self._s.commit()
+        return EditMessageResponse(
+            edited_message=MessageResponse.model_validate(edited_msg),
+            deleted_subsequent_count=del_count,
         )
 
     # ------------------------------------------------------------------ #

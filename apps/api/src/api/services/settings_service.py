@@ -81,10 +81,10 @@ class SettingsService:
             tutor_depth=user_settings.tutor_depth or "standard",
             latex_auto_render=True
             if user_settings.latex_auto_render is None
-            else bool(user_settings.latex_auto_render),
+            else user_settings.latex_auto_render,
             code_execution_enabled=True
             if user_settings.code_execution_enabled is None
-            else bool(user_settings.code_execution_enabled),
+            else user_settings.code_execution_enabled,
         )
 
         consent = ConsentSettings(
@@ -123,7 +123,7 @@ class SettingsService:
             avatar_url=user_settings.avatar_url,
             curriculum=profile.curriculum if profile else None,
             grade_level=profile.grade_level if profile else None,
-            onboarding_completed=bool(profile.onboarding_completed) if profile else False,
+            onboarding_completed=profile.onboarding_completed if profile else False,
             locale=locale,
             pedagogy=pedagogy,
             consent=consent,

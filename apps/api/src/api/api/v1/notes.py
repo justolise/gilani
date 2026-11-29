@@ -102,3 +102,31 @@ async def get_note(
 ) -> NoteResponse:
     svc = KnowledgeService(db)
     return await svc.get_note(note_id=note_id, user_id=principal.user_id)
+
+
+@notes_router.delete(
+    "/{note_id}",
+    status_code=204,
+    summary="Delete a note",
+)
+async def delete_note(
+    note_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    svc = KnowledgeService(db)
+    await svc.delete_note(note_id=note_id, user_id=principal.user_id)
+
+
+@notes_router.post(
+    "/{note_id}/retry",
+    response_model=NoteResponse,
+    summary="Retry a failed note ingestion",
+)
+async def retry_note(
+    note_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> NoteResponse:
+    svc = KnowledgeService(db)
+    return await svc.retry_note(note_id=note_id, user_id=principal.user_id)

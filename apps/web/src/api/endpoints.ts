@@ -28,6 +28,10 @@ export const API_ENDPOINTS = {
     update: (id: string) => `/v1/threads/${id}`,
     delete: (id: string) => `/v1/threads/${id}`,
     messages: (threadId: string) => `/v1/threads/${threadId}/messages`,
+    editMessage: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}`,
+    deleteMessage: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}`,
     feedback: (threadId: string, messageId: string) =>
       `/v1/threads/${threadId}/messages/${messageId}/feedback`,
     escalate: (threadId: string) => `/v1/threads/${threadId}/escalate`,
@@ -39,6 +43,8 @@ export const API_ENDPOINTS = {
     upload: "/v1/notes/upload",
     list: "/v1/notes",
     get: (id: string) => `/v1/notes/${id}`,
+    delete: (id: string) => `/v1/notes/${id}`,
+    retry: (id: string) => `/v1/notes/${id}/retry`,
   },
   quizzes: {
     options: "/v1/quizzes/options",
@@ -82,6 +88,12 @@ export const API_ENDPOINTS = {
   communications: {
     contact: "/v1/contact",
     newsletterSubscribe: "/v1/newsletter/subscribe",
+  },
+  notifications: {
+    list: "/v1/notifications",
+    markRead: "/v1/notifications/mark-read",
+    delete: (id: string) => `/v1/notifications/${id}`,
+    clearAll: "/v1/notifications",
   },
   search: {
     query: "/v1/search",

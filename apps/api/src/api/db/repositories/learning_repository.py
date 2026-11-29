@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -155,6 +155,38 @@ class LearningRepository:
             return False
         await self._s.delete(msg)
         return True
+
+    async def edit_message_and_truncate_subsequent(
+        self,
+        thread_id: uuid.UUID,
+        message_id: uuid.UUID,
+        new_content: str,
+    ) -> tuple[Message | None, int]:
+        """
+        Updates the content of a user message and deletes all subsequent messages
+        in the conversation to branch a clean retry.
+        """
+        msg = await self.get_message(message_id)
+        if msg is None or msg.conversation_id != thread_id:
+            return None, 0
+
+        # Update target message content and parts
+        msg.content = new_content
+        msg.parts = [{"type": "text", "text": new_content}]
+
+        # Delete all subsequent messages in this conversation if created_at exists
+        if msg.created_at is not None:
+            del_stmt = delete(Message).where(
+                Message.conversation_id == thread_id,
+                Message.created_at > msg.created_at,
+            )
+            del_res = await self._s.execute(del_stmt)
+            deleted_count = del_res.rowcount or 0  # type: ignore[attr-defined]
+        else:
+            deleted_count = 0
+
+        await self._s.flush()
+        return msg, deleted_count
 
     # ------------------------------------------------------------------ #
     # Message Feedback
