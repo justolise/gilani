@@ -30,6 +30,8 @@ from api.schemas.learning import (
     EscalationResponse,
     FeedbackRequest,
     FeedbackResponse,
+    GenerateTitleRequest,
+    GenerateTitleResponse,
     MessageListResponse,
     ThreadListResponse,
     ThreadResponse,
@@ -81,6 +83,17 @@ async def update_thread(
 ) -> ThreadResponse:
     """Rename a study session thread."""
     return await LearningService(db).update_thread(principal, thread_id, payload)
+
+
+@router.post("/threads/{thread_id}/title", response_model=GenerateTitleResponse)
+async def generate_title(
+    thread_id: uuid.UUID,
+    payload: GenerateTitleRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> GenerateTitleResponse:
+    """Generate and persist an AI-assisted topic title for the study session."""
+    return await LearningService(db).generate_and_update_title(principal, thread_id, payload)
 
 
 @router.delete("/threads/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)

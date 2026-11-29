@@ -28,6 +28,7 @@ export const API_ENDPOINTS = {
     update: (id: string) => `/v1/threads/${id}`,
     delete: (id: string) => `/v1/threads/${id}`,
     messages: (threadId: string) => `/v1/threads/${threadId}/messages`,
+    generateTitle: (threadId: string) => `/v1/threads/${threadId}/title`,
     editMessage: (threadId: string, messageId: string) =>
       `/v1/threads/${threadId}/messages/${messageId}`,
     deleteMessage: (threadId: string, messageId: string) =>

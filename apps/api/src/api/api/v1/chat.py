@@ -83,6 +83,10 @@ def _sse_message_id(message_id: str) -> str:
     return _sse_data({"type": "message-annotations", "annotations": [{"messageId": message_id}]})
 
 
+def _sse_thread_header(title: str) -> str:
+    return _sse_data({"type": "message-annotations", "annotations": [{"threadTitle": title}]})
+
+
 def _sse_error(message: str) -> str:
     return _sse_data({"type": "error", "error": message})
 
@@ -213,6 +217,21 @@ async def _stream_chat(
         await db.commit()
         # Send message ID annotation so the client can link feedback
         yield _sse_message_id(str(msg.id))
+
+        # 7. Auto-generate and merge thread header title if thread title is unset or generic
+        if not thread.title or thread.title in ("New Chat", "Untitled", "Study Session"):
+            try:
+                from api.ai.title_generator import generate_thread_title
+
+                new_title = await generate_thread_title(last_user_text, model=model)
+                if new_title and new_title != thread.title:
+                    await repo.update_thread_title(thread_id, principal.user_id, new_title)
+                    await db.commit()
+                    yield _sse_thread_header(new_title)
+            except Exception as title_exc:
+                import logging
+
+                logging.getLogger(__name__).warning("[chat] title_generation_failed: %s", title_exc)
     except Exception as persist_exc:
         # Stream already delivered — log but don't re-raise
         import logging

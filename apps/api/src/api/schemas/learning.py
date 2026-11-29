@@ -40,6 +40,15 @@ class UpdateThreadRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
 
 
+class GenerateTitleRequest(BaseModel):
+    text: str | None = Field(default=None, max_length=1000)
+
+
+class GenerateTitleResponse(BaseModel):
+    thread_id: uuid.UUID
+    title: str
+
+
 # ─────────────────────────── Messages ──────────────────────────────────────
 
 

@@ -25,6 +25,8 @@ from api.schemas.learning import (
     EscalationResponse,
     FeedbackRequest,
     FeedbackResponse,
+    GenerateTitleRequest,
+    GenerateTitleResponse,
     MessageListResponse,
     MessageResponse,
     ThreadListResponse,
@@ -84,6 +86,30 @@ class LearningService:
         await self._s.commit()
         updated = await self._repo.get_thread(thread_id, principal.user_id)
         return ThreadResponse.model_validate(updated)
+
+    async def generate_and_update_title(
+        self,
+        principal: AuthenticatedPrincipal,
+        thread_id: uuid.UUID,
+        payload: GenerateTitleRequest | None = None,
+    ) -> GenerateTitleResponse:
+        thread = await self._repo.get_thread(thread_id, principal.user_id)
+        if thread is None:
+            raise NotFoundError(f"Thread {thread_id} not found.")
+
+        # Determine seed text: provided in payload or first user message in thread
+        seed_text = payload.text if payload and payload.text else None
+        if not seed_text:
+            msgs = await self._repo.list_messages(thread_id, limit=5)
+            first_user = next((m.content for m in msgs if m.role == "user"), "")
+            seed_text = first_user or thread.title or "Study Session"
+
+        from api.ai.title_generator import generate_thread_title
+
+        new_title = await generate_thread_title(seed_text)
+        await self._repo.update_thread_title(thread_id, principal.user_id, new_title)
+        await self._s.commit()
+        return GenerateTitleResponse(thread_id=thread_id, title=new_title)
 
     async def delete_thread(self, principal: AuthenticatedPrincipal, thread_id: uuid.UUID) -> None:
         deleted = await self._repo.delete_thread(thread_id, principal.user_id)
