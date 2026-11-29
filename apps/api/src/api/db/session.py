@@ -10,11 +10,22 @@ from sqlalchemy.ext.asyncio import (
 
 from api.core.config import settings
 
+# Connection arguments passed down to asyncpg for bounded timeouts
+connect_args: dict[str, object] = {
+    "timeout": settings.db_connect_timeout_seconds,
+    "command_timeout": settings.db_statement_timeout_seconds,
+    "server_settings": {
+        "statement_timeout": str(int(settings.db_statement_timeout_seconds * 1000)),
+    },
+}
+
 engine = create_async_engine(
     settings.database_url,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=10,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
+    pool_timeout=settings.db_pool_timeout_seconds,
+    connect_args=connect_args,
 )
 
 async_session_factory = async_sessionmaker(

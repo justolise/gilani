@@ -139,23 +139,26 @@ async def _stream_chat(
         notes_context=notes_context,
     )
 
-    # 5. Stream from LLM provider
+    # 5. Stream from LLM provider within chat bulkhead guard
+    from api.core.bulkhead import chat_bulkhead
+
     provider = get_llm_provider()
     full_text = ""
     total_tokens = 0
 
     try:
-        async for chunk in provider.stream(
-            final_messages,
-            model=model,
-            system_prompt=SYSTEM_PROMPT,
-            temperature=0.2,
-        ):
-            if chunk.text:
-                full_text += chunk.text
-                yield _sse_text_delta(chunk.text)
-            if chunk.is_final:
-                total_tokens = chunk.total_tokens
+        async with chat_bulkhead.acquire():
+            async for chunk in provider.stream(
+                final_messages,
+                model=model,
+                system_prompt=SYSTEM_PROMPT,
+                temperature=0.2,
+            ):
+                if chunk.text:
+                    full_text += chunk.text
+                    yield _sse_text_delta(chunk.text)
+                if chunk.is_final:
+                    total_tokens = chunk.total_tokens
     except Exception as exc:
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():

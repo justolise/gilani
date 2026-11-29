@@ -1,0 +1,26 @@
+"""
+Centralized FastAPI Router Registry for GilaniAI Beta.
+
+All versioned business routers and health endpoints are mounted here in one
+single file for easy routing management, middleware attachment, and auditing.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from api.api.v1.chat import router as chat_router
+from api.api.v1.health import router as health_router
+from api.api.v1.me import router as me_router
+from api.api.v1.notes import notes_router
+from api.api.v1.threads import router as threads_router
+
+api_v1_router = APIRouter(prefix="/v1")
+
+# Mount all v1 domain routers
+api_v1_router.include_router(me_router)
+api_v1_router.include_router(threads_router)
+api_v1_router.include_router(chat_router)
+api_v1_router.include_router(notes_router)
+
+__all__ = ["api_v1_router", "health_router"]

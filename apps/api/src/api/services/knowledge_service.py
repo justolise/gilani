@@ -17,6 +17,7 @@ from api.core.config import settings
 from api.core.errors import NotFoundError, UnprocessableEntityError
 from api.db.models.knowledge import Note
 from api.db.repositories.knowledge_repository import KnowledgeRepository
+from api.db.repositories.vector_repository import VectorRepository
 from api.schemas.knowledge import (
     IngestDocumentPayload,
     NoteChunkResponse,
@@ -55,6 +56,7 @@ class KnowledgeService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
         self._repo = KnowledgeRepository(session)
+        self._vector_repo = VectorRepository(session)
 
     # ------------------------------------------------------------------
     # Upload
@@ -89,12 +91,12 @@ class KnowledgeService:
         )
 
         # 2. Persist Note record
-        async with self._session.begin():
-            note = await self._repo.create_note(
-                user_id=user_id,
-                title=filename,
-                storage_key=storage_key,
-            )
+        note = await self._repo.create_note(
+            user_id=user_id,
+            title=filename,
+            storage_key=storage_key,
+        )
+        await self._session.commit()
 
         # 3. Enqueue background ingest job
         await self._enqueue_ingest(
@@ -159,7 +161,7 @@ class KnowledgeService:
         if embedding is None:
             return RAGContext.empty()
 
-        pairs = await self._repo.semantic_search(
+        pairs = await self._vector_repo.search_user_note_chunks(
             user_id=user_id,
             embedding=embedding,
             limit=limit,

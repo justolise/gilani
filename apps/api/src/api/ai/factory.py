@@ -20,11 +20,13 @@ def get_llm_provider() -> LLMProvider:
 
     if provider == "gemini":
         from api.ai.providers.gemini import GeminiProvider
+        from api.ai.resilient_provider import ResilientLLMProvider
 
-        return GeminiProvider(
+        inner = GeminiProvider(
             api_key=settings.gemini_api_key,
             default_model=settings.gemini_model,
         )
+        return ResilientLLMProvider(inner, name="gemini")
 
     raise ValueError(
         f"Unknown LLM_PROVIDER={provider!r}. "

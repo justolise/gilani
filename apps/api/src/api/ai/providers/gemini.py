@@ -17,6 +17,8 @@ from api.core.errors import RateLimitError
 class _GeminiRateLimitError(RateLimitError):
     """Raised when Gemini returns a 429 quota error."""
 
+    pass
+
 
 class GeminiProvider(LLMProvider):
     """
@@ -67,6 +69,7 @@ class GeminiProvider(LLMProvider):
 
         full_text = ""
         try:
+            # pyrefly: ignore[not-iterable]
             stream_resp = await client.aio.models.generate_content_stream(
                 model=resolved_model,
                 contents=contents,
@@ -85,7 +88,7 @@ class GeminiProvider(LLMProvider):
         except Exception as exc:
             msg = str(exc)
             if "429" in msg or "quota" in msg.lower() or "rate" in msg.lower():
-                raise _GeminiRateLimitError(  # type: ignore[call-arg]
+                raise _GeminiRateLimitError(
                     "Gemini quota exceeded. Please try again shortly."
                 ) from exc
             raise

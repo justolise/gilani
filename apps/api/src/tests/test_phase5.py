@@ -190,8 +190,8 @@ class TestKnowledgeService:
         with (
             patch.object(svc, "_embed", AsyncMock(return_value=[0.1] * 768)),
             patch.object(
-                svc._repo,
-                "semantic_search",
+                svc._vector_repo,
+                "search_user_note_chunks",
                 AsyncMock(return_value=[(chunk1, 0.92), (chunk2, 0.85)]),
             ),
         ):
