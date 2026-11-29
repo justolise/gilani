@@ -58,6 +58,7 @@ class LLMProvider(Protocol):
         temperature: float = 0.2,
         max_steps: int = 10,
         tools: dict[str, Any] | None = None,
+        response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """Yield StreamChunk objects until is_final=True."""
         ...  # pragma: no cover

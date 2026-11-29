@@ -19,6 +19,7 @@ from api.db.models.learning import Quiz, QuizAttempt
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
 from api.db.repositories.vector_repository import VectorRepository
+from api.schemas.ai_contracts import QuizGenerationSchema
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ class QuizService:
                 model=settings.gemini_model,
                 temperature=0.2,
                 system_prompt=system_prompt,
+                response_schema=QuizGenerationSchema,
             ):
                 if chunk.text:
                     collected_text += chunk.text
@@ -243,6 +245,24 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
         if clean_text.endswith("```"):
             clean_text = clean_text[:-3]
         clean_text = clean_text.strip()
+
+        try:
+            # First try parsing via strict Pydantic model contract
+            parsed_contract = QuizGenerationSchema.model_validate_json(clean_text)
+            return [
+                {
+                    "id": str(uuid.uuid4()),
+                    "question": q.question,
+                    "options": q.options,
+                    "correct_index": q.correct_index,
+                    "explanation": q.explanation,
+                    "difficulty": q.difficulty,
+                    "topic": q.topic or default_topic,
+                }
+                for q in parsed_contract.questions
+            ]
+        except Exception:
+            pass
 
         try:
             parsed = json.loads(clean_text)

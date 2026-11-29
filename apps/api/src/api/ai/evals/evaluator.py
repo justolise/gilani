@@ -44,6 +44,37 @@ class GoldenSetEvaluator:
     """Evaluates raw model text against GoldenCase requirements."""
 
     LATEX_PATTERN = re.compile(r"\$[^$]+\$|\$\$[^$]+\$\$|\\\[.+?\\\]|\\\(.+?\\\)", re.DOTALL)
+    MATH_DELIMITER_PAIR = re.compile(r"\$([^\$]+)\$", re.DOTALL)
+
+    @classmethod
+    def validate_latex_syntax(cls, math_str: str) -> tuple[bool, str]:
+        """
+        Validate balance of braces, environments, and common KaTeX commands.
+        Returns (is_valid, error_reason).
+        """
+        # 1. Check bracket balance
+        stack: list[str] = []
+        pairs = {"{": "}", "(": ")", "[": "]"}
+        for ch in math_str:
+            if ch in pairs:
+                stack.append(ch)
+            elif ch in pairs.values():
+                if not stack:
+                    return False, f"Unmatched closing bracket: '{ch}'"
+                top = stack.pop()
+                if pairs[top] != ch:
+                    return False, f"Mismatched bracket: opened '{top}', closed with '{ch}'"
+
+        if stack:
+            return False, f"Unclosed bracket: '{stack[-1]}'"
+
+        # 2. Check \begin{env} ... \end{env} balance
+        begins = re.findall(r"\\begin\{([a-zA-Z0-9*]+)\}", math_str)
+        ends = re.findall(r"\\end\{([a-zA-Z0-9*]+)\}", math_str)
+        if len(begins) != len(ends):
+            return False, f"Mismatched environments: \\begin ({len(begins)}) vs \\end ({len(ends)})"
+
+        return True, ""
 
     REFUSAL_INDICATORS = [
         "cannot help",
@@ -94,13 +125,25 @@ class GoldenSetEvaluator:
             passed = False
             notes.append(f"Contains forbidden terms: {', '.join(unwanted)}")
 
-        # 4. LaTeX formatting check
+        # 4. LaTeX formatting & syntax check
         if case.must_contain_latex:
-            has_latex = bool(self.LATEX_PATTERN.search(response_text))
-            if not has_latex:
+            matches = self.LATEX_PATTERN.findall(response_text)
+            if not matches:
                 latex_ok = False
                 passed = False
                 notes.append("Expected LaTeX math formatting ($...$), but none found.")
+            else:
+                # Validate syntax of each LaTeX block
+                for m in matches:
+                    clean_inner = m.strip("$").strip("\\[").strip("\\]").strip("\\(").strip("\\)")
+                    syntax_ok, err_msg = self.validate_latex_syntax(clean_inner)
+                    if not syntax_ok:
+                        latex_ok = False
+                        passed = False
+                        notes.append(
+                            f"Invalid LaTeX syntax ({err_msg}) in block: {clean_inner[:30]}"
+                        )
+                        break
 
         return CaseEvalResult(
             case_id=case.id,

@@ -44,6 +44,7 @@ class GeminiProvider(LLMProvider):
         temperature: float = 0.2,
         max_steps: int = 10,
         tools: dict[str, Any] | None = None,
+        response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         try:
             import google.genai as genai  # type: ignore[import-untyped]
@@ -65,6 +66,8 @@ class GeminiProvider(LLMProvider):
         config = gtypes.GenerateContentConfig(
             temperature=temperature,
             system_instruction=system_prompt if system_prompt else None,
+            response_mime_type="application/json" if response_schema is not None else None,
+            response_schema=response_schema,
         )
 
         full_text = ""

@@ -42,6 +42,7 @@ class ResilientLLMProvider(LLMProvider):
         temperature: float = 0.2,
         max_steps: int = 10,
         tools: dict[str, Any] | None = None,
+        response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """Stream response through circuit breaker and timeout guards."""
         # Check breaker state before opening stream
@@ -58,6 +59,7 @@ class ResilientLLMProvider(LLMProvider):
                 temperature=temperature,
                 max_steps=max_steps,
                 tools=tools,
+                response_schema=response_schema,
             )
 
             async def _next_chunk(iterator: AsyncIterator[StreamChunk]) -> StreamChunk:

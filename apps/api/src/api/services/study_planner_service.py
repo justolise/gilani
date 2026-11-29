@@ -20,6 +20,7 @@ from api.db.models.learning import StudyPlan, StudyPlanItem
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
 from api.db.repositories.study_plan_repository import StudyPlanRepository
+from api.schemas.ai_contracts import StudyPlanGenerationSchema
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,7 @@ class StudyPlannerService:
                 model=settings.gemini_model,
                 temperature=0.2,
                 system_prompt=system_prompt,
+                response_schema=StudyPlanGenerationSchema,
             ):
                 if chunk.text:
                     collected_text += chunk.text
@@ -220,6 +222,23 @@ Do NOT output code fences (```json). Raw JSON only."""
         if clean_text.endswith("```"):
             clean_text = clean_text[:-3]
         clean_text = clean_text.strip()
+
+        try:
+            # First try parsing via strict Pydantic model contract
+            plan_contract = StudyPlanGenerationSchema.model_validate_json(clean_text)
+            return [
+                {
+                    "id": str(uuid.uuid4()),
+                    "scheduled_date": it.scheduled_date,
+                    "subject": it.subject,
+                    "topic": it.topic,
+                    "duration_minutes": it.duration_minutes,
+                    "completed": it.completed,
+                }
+                for it in plan_contract.items
+            ]
+        except Exception:
+            pass
 
         try:
             parsed = json.loads(clean_text)

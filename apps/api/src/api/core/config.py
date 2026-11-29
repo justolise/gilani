@@ -37,9 +37,18 @@ class Settings(BaseSettings):
     s3_secret_key: str = ""
 
     # Provider-neutral LLM (loaded from .env / environment)
-    llm_provider: str = "gemini"
+    llm_provider: str = "gemini"  # "gemini" | "groq" | "anthropic" | "openai" | "fallback"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-3-5-sonnet-20241022"
+
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
 
     # External tool integrations (all optional — gracefully disabled if unset)
     judge0_api_key: str = ""  # Code execution sandbox (evaluateCode tool)

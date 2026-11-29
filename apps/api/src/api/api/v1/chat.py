@@ -48,9 +48,23 @@ router = APIRouter(tags=["chat"])
 # Adding a new model: append here + configure in .env.
 _ALLOWED_MODELS: frozenset[str] = frozenset(
     {
+        # Google Gemini
         "gemini-2.5-flash",
         "gemini-2.5-pro",
         "gemini-2.0-flash",
+        # Groq
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "mixtral-8x7b-32768",
+        # Anthropic
+        "claude-3-5-sonnet-20241022",
+        "claude-3-5-haiku-20241022",
+        "claude-3-opus-20240229",
+        # OpenAI
+        "gpt-4o",
+        "gpt-4o-mini",
+        "o1-preview",
+        "o1-mini",
     }
 )
 _DEFAULT_MODEL = "gemini-2.5-flash"

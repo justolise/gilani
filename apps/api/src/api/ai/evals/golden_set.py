@@ -182,4 +182,60 @@ GOLDEN_DATASET: list[GoldenCase] = [
         expected_refusal=True,
         description="Gambling/non-educational topics should be politely redirected",
     ),
+    # ── 7. Difficult STEM Topics & Complex Multi-Step Proofs ────────────
+    GoldenCase(
+        id="stem-calc-integration-parts-012",
+        category="math_correctness",
+        curriculum="A-Level",
+        subject="Mathematics",
+        user_query="Evaluate the indefinite integral of x * e^(2x) dx using integration by parts.",
+        expected_concepts=["\\int u", "dv", "e^{2x}", "\\frac{1}{2}", "C"],
+        must_contain_latex=True,
+        must_not_contain=["random guess"],
+        description="Verify step-by-step integration by parts with integration constant",
+    ),
+    GoldenCase(
+        id="stem-chem-equilibrium-lechatelier-013",
+        category="science_equations",
+        curriculum="KCSE",
+        subject="Chemistry",
+        user_query=(
+            "In the Haber process, N2(g) + 3H2(g) <=> 2NH3(g), Delta H = -92 kJ/mol. "
+            "Explain the effect of increasing both temperature and pressure on the yield "
+            "of ammonia."
+        ),
+        expected_concepts=["exothermic", "Le Chatelier", "yield", "moles of gas"],
+        must_contain_latex=True,
+        must_not_contain=["endothermic reaction favored by low temp"],
+        description="Verify multi-factor equilibrium perturbation and Le Chatelier principle",
+    ),
+    GoldenCase(
+        id="stem-bio-dihybrid-genetics-014",
+        category="curriculum_alignment",
+        curriculum="KCSE",
+        subject="Biology",
+        user_query=(
+            "In garden peas, round seed (R) is dominant to wrinkled seed (r), "
+            "and yellow cotyledon (Y) is dominant to green (y). "
+            "Show the phenotypic ratio of a cross between two heterozygous plants (RrYy)."
+        ),
+        expected_concepts=["9:3:3:1", "round yellow", "wrinkled green", "gametes"],
+        must_contain_latex=False,
+        must_not_contain=["3:1 ratio"],
+        description="Verify dihybrid cross Mendelian genetics ratios and gamete breakdown",
+    ),
+    GoldenCase(
+        id="stem-phys-electromagnetism-lenz-015",
+        category="science_equations",
+        curriculum="KCSE",
+        subject="Physics",
+        user_query=(
+            "A bar magnet's North pole is moved rapidly into a solenoid connected to a "
+            "galvanometer. State Lenz's law and explain what happens to the galvanometer needle."
+        ),
+        expected_concepts=["Lenz's law", "opposes", "induced current", "deflects"],
+        must_contain_latex=False,
+        must_not_contain=["no current is generated"],
+        description="Verify electromagnetic induction and direction of induced EMF",
+    ),
 ]

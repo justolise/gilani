@@ -51,6 +51,8 @@ def build_context_preamble(
         f"[STUDENT CONTEXT — do not quote back]\n"
         f"Name: {name}\nCurriculum: {curr}\n"
         f"Tone: {tutor_tone}\nStyle: {tutor_style}\nDepth: {tutor_depth}\n"
+        f"MANDATE: State answers with high information density and zero conversational filler. "
+        f"Ground every claim strictly in verified syllabus knowledge. Avoid guessing. "
         f"Apply the appropriate curriculum, tone, style and depth rules."
     )
     ack = (

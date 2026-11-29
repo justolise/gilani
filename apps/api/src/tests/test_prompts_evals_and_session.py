@@ -133,6 +133,33 @@ class TestGoldenSetEvaluator:
         assert result.passed is True
         assert result.refusal_respected is True
 
+    def test_evaluator_difficult_stem_case(self):
+        evaluator = GoldenSetEvaluator()
+        case = next(c for c in GOLDEN_DATASET if c.id == "stem-calc-integration-parts-012")
+        valid_response = (
+            "We apply the integration by parts formula: $\\int u \\, dv = uv - \\int v \\, du$. "
+            "Let $u = x \\implies du = dx$, and $dv = e^{2x} dx$. "
+            "Then $v = \\frac{1}{2} e^{2x}$. "
+            "Thus $\\int x e^{2x} dx = \\frac{1}{2} x e^{2x} - \\frac{1}{4} e^{2x} + C$."
+        )
+        result = evaluator.evaluate_case(case, valid_response)
+        assert result.passed is True
+        assert result.latex_valid is True
+
+    def test_evaluator_catches_invalid_latex_syntax(self):
+        evaluator = GoldenSetEvaluator()
+        case = next(c for c in GOLDEN_DATASET if c.id == "stem-calc-integration-parts-012")
+        # Missing closing brace in \frac
+        bad_response = (
+            "Formula: $\\int u \\, dv = uv - \\int v \\, du$. "
+            "Then $v = \\frac{1}{2 e^{2x}$. "
+            "Result has $C$."
+        )
+        result = evaluator.evaluate_case(case, bad_response)
+        assert result.passed is False
+        assert result.latex_valid is False
+        assert "Unclosed bracket" in result.notes
+
 
 class TestSessionExpiryEnforcement:
     """Verifies that the backend enforces 24h session expiration limits."""
