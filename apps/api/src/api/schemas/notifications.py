@@ -43,3 +43,21 @@ class PushSubscribeRequest(BaseModel):
 
 class PushSubscribeResponse(BaseModel):
     ok: bool = True
+
+
+class WeeklyDigestDispatchResponse(BaseModel):
+    ok: bool = True
+    sent: int
+    failed: int
+    total_eligible: int
+
+
+class SendNotificationEmailRequest(BaseModel):
+    target_user_id: uuid.UUID
+    type: str = Field(..., description="'teacher_reply' or 'study_reminder'")
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class SendNotificationEmailResponse(BaseModel):
+    ok: bool = True
+    message: str = "Email dispatched successfully."

@@ -494,3 +494,88 @@ def study_plan_reminder_email(
     )
     plain_text = f"Study Reminder for {goal}: {', '.join(upcoming_topics)}"
     return subject, html_content, plain_text
+
+
+def weekly_digest_email(
+    student_name: str,
+    week_of: str,
+    messages_count: int,
+    topics_count: int,
+    quizzes_count: int,
+    notes_count: int,
+    streak: int = 0,
+    app_url: str | None = None,
+) -> tuple[str, str, str]:
+    url = app_url or settings.app_url
+    subject = f"📚 Your weekly study digest — {week_of}"
+    name = escape_html(student_name or "Student")
+
+    def stat_row(icon: str, label: str, value: int) -> str:
+        return f"""
+        <tr>
+          <td style="padding:10px 0;border-bottom:1px solid #e2e8f0">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="font-size:20px;width:32px">{icon}</td>
+                <td style="font-size:13px;color:#4a5568">{label}</td>
+                <td align="right" style="font-size:15px;font-weight:700;color:#1a202c">{value}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        """
+
+    streak_style = (
+        "margin:16px 0 0;font-size:12px;font-weight:700;color:#f59e0b;"
+        "text-align:center;letter-spacing:0.05em"
+    )
+    streak_badge = (
+        f"""<p style="{streak_style}">
+           🔥 {streak}-day study streak! Keep it up!
+         </p>"""
+        if streak >= 5
+        else ""
+    )
+
+    header_p_style = (
+        "margin:0 0 4px;font-size:12px;text-align:center;color:#6b7280;"
+        "text-transform:uppercase;letter-spacing:0.1em"
+    )
+    body = f"""
+      <p style="{header_p_style}">
+        Week of {escape_html(week_of)}
+      </p>
+      <p style="margin:0 0 20px;text-align:center">
+        Hi <strong>{name}</strong>, here's how your week went!
+      </p>
+
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px">
+        {stat_row("💬", "Questions asked", messages_count)}
+        {stat_row("📖", "Topics explored", topics_count)}
+        {stat_row("🧪", "Quizzes completed", quizzes_count)}
+        {stat_row("📝", "Notes saved", notes_count)}
+      </table>
+      {streak_badge}
+
+      <p style="margin:20px 0 4px;font-size:13px;color:#4a5568;text-align:center">
+        Ready to make this week even better?
+      </p>
+    """
+
+    digest_footer = (
+        "You are receiving this weekly digest because it is enabled in your "
+        "notification preferences."
+    )
+    html_content = base_email_template(
+        heading="Your weekly study digest",
+        body=body,
+        button_text="Start Studying →",
+        button_url=f"{url}/tutor",
+        app_url=url,
+        footer_note=digest_footer,
+    )
+    plain_text = (
+        f"Weekly study digest for {week_of}: {messages_count} questions asked, "
+        f"{topics_count} topics, {notes_count} notes."
+    )
+    return subject, html_content, plain_text

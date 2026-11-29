@@ -21,6 +21,8 @@ from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
     DeleteAccountRequest,
+    SettingsEventRequest,
+    SettingsEventResponse,
     SettingsResponse,
     SettingsUpdateRequest,
 )
@@ -106,3 +108,42 @@ async def confirm_account_deletion(
     Verify the 6-digit OTP and permanently delete the account and associated records.
     """
     return await service.confirm_delete_account(principal, payload.otp)
+
+
+@router.post("/events", response_model=SettingsEventResponse)
+async def record_settings_event(
+    payload: SettingsEventRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> SettingsEventResponse:
+    """Record settings-scoped audit events honoring user privacy and consent."""
+    import uuid
+    from datetime import UTC, datetime
+
+    from api.core.errors import BadRequestError
+    from api.db.models.audit import AuditLog
+    from api.db.repositories.identity_repository import IdentityRepository
+
+    # Only allow settings-scoped events
+    if not payload.action.startswith("settings."):
+        raise BadRequestError("Invalid action namespace. Expected 'settings.*'")
+
+    # Check user consent in UserSettings
+    repo = IdentityRepository(db)
+    user_settings = await repo.get_or_create_settings(principal.user_id)
+    if not user_settings.analytics_consent:
+        return SettingsEventResponse(ok=True, ignored="consent_revoked")
+
+    audit = AuditLog(
+        id=uuid.uuid4(),
+        actor_id=principal.user_id,
+        action=payload.action,
+        subject_id=principal.user_id,
+        request_id=None,
+        metadata_=payload.payload,
+        created_at=datetime.now(UTC),
+    )
+    db.add(audit)
+    await db.commit()
+
+    return SettingsEventResponse(ok=True)

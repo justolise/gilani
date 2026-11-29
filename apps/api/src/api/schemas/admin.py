@@ -89,3 +89,20 @@ class AdminNewsletterSubscriberItem(BaseModel):
     email: str
     subscribed: bool
     created_at: datetime
+
+
+class StuckPaymentItem(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    user_display_name: str | None = None
+    user_email: str | None = None
+    amount_kes: int
+    plan_key: str | None = None
+    checkout_request_id: str | None = None
+    created_at: datetime
+
+
+class StuckPaymentsResponse(BaseModel):
+    ok: bool = True
+    stuck_count: int
+    payments: list[StuckPaymentItem]

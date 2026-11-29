@@ -13,6 +13,7 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import NotFoundError
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
 from api.db.models.learning import Message
 from api.db.repositories.identity_repository import IdentityRepository
@@ -147,6 +148,35 @@ async def review_escalation(
                 created_at=datetime.now(UTC),
             )
         )
+
+        # Enqueue transactional resolution email via Outbox (best-effort if user exists)
+        try:
+            student_user = await identity_repo.get_user_by_id(esc.user_id)
+            student_email = getattr(student_user, "email", None)
+            if student_email:
+                student_profile = await identity_repo.get_profile(esc.user_id)
+                student_display = getattr(student_profile, "display_name", None) or "Student"
+                thread_title = "Study Session"
+                thread = await learning_repo.get_thread(esc.conversation_id, esc.user_id)
+                if thread and getattr(thread, "title", None):
+                    thread_title = thread.title
+
+                db.add(
+                    OutboxEvent(
+                        id=uuid.uuid4(),
+                        event_type="learning.escalation_resolved",
+                        payload={
+                            "email": student_email,
+                            "user_name": student_display,
+                            "conversation_title": thread_title,
+                            "teacher_name": teacher_name,
+                            "notes": body.resolution_note,
+                        },
+                        status="pending",
+                    )
+                )
+        except Exception:
+            pass
 
     # Write audit log for teacher action
     audit_entry = AuditLog(

@@ -98,6 +98,17 @@ class Settings(BaseSettings):
     rate_limit_pro_planners: int = 10
     rate_limit_pro_notes: int = 5
 
+    # Cron authentication secret (for scheduled tasks / periodic jobs)
+    cron_secret: str = ""
+
+    # Zapier webhook integration (optional)
+    zapier_webhook_url: str = ""
+    zapier_webhook_secret: str = ""
+
+    # SMS / Africa's Talking integration (optional)
+    at_username: str = "sandbox"
+    at_api_key: str = ""
+
     # Resilience & Timeouts (all configurable via env — sensible defaults)
     db_connect_timeout_seconds: float = 5.0
     db_statement_timeout_seconds: float = 15.0

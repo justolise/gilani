@@ -178,3 +178,18 @@ class AccountExportResponse(BaseModel):
     notes_count: int
     quizzes_count: int
     plans_count: int
+
+
+class SettingsEventRequest(BaseModel):
+    action: str = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Event action, e.g. settings.consent_updated",
+    )
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class SettingsEventResponse(BaseModel):
+    ok: bool = True
+    ignored: str | None = None

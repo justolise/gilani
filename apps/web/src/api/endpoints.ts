@@ -86,6 +86,8 @@ export const API_ENDPOINTS = {
     stats: "/v1/admin/stats",
     contactMessages: "/v1/admin/contact-messages",
     newsletterSubscribers: "/v1/admin/newsletter-subscribers",
+    stuckPaymentsCheck: (olderThanMinutes?: number) =>
+      `/v1/admin/payments/stuck-check${olderThanMinutes ? `?older_than_minutes=${olderThanMinutes}` : ""}`,
   },
   communications: {
     contact: "/v1/contact",
@@ -98,6 +100,8 @@ export const API_ENDPOINTS = {
     clearAll: "/v1/notifications",
     pushSubscribe: "/v1/notifications/push/subscribe",
     pushUnsubscribe: "/v1/notifications/push/unsubscribe",
+    digest: "/v1/notifications/digest",
+    sendEmail: "/v1/notifications/email",
   },
   teacher: {
     lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
@@ -114,5 +118,6 @@ export const API_ENDPOINTS = {
     export: "/v1/settings/export",
     requestDeletion: "/v1/settings/request-deletion",
     confirmDeletion: "/v1/settings/confirm-deletion",
+    events: "/v1/settings/events",
   },
 } as const;

@@ -18,6 +18,7 @@ from api.auth.guards import (
     require_roles,
     require_student,
     require_teacher,
+    verify_cron_secret,
 )
 from api.auth.provisioning import AuthenticatedPrincipal
 
@@ -33,4 +34,5 @@ __all__ = [
     "require_roles",
     "require_student",
     "require_teacher",
+    "verify_cron_secret",
 ]

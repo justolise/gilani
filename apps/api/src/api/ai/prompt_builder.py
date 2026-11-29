@@ -70,9 +70,12 @@ def build_rag_injection(query_text: str, notes_context: str) -> str:
     """Wrap grounding context around the last user query (cache-safe)."""
     if not notes_context:
         return query_text
+    prefix = (
+        "[VERIFIED GROUNDING & RETRIEVED CONTEXT — use strictly to ground your response, "
+        "do NOT guess]:\n"
+    )
     return (
-        "[VERIFIED GROUNDING & RETRIEVED CONTEXT — use strictly to ground your response, do NOT guess]:\n"
-        f"<student_notes>\n{notes_context}\n</student_notes>\n\n"
+        f"{prefix}<student_notes>\n{notes_context}\n</student_notes>\n\n"
         f"Student Query:\n{query_text}"
     )
 

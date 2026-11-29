@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
@@ -28,6 +28,8 @@ from api.schemas.admin import (
     AdminUserListResponse,
     AdminUserProfile,
     AdminUserRateLimitsResponse,
+    StuckPaymentItem,
+    StuckPaymentsResponse,
     UpdateUserRoleRequest,
     UpdateUserRoleResponse,
 )
@@ -417,3 +419,48 @@ async def list_admin_newsletter_subscribers(
         )
         for s in subs
     ]
+
+
+@router.get(
+    "/payments/stuck-check",
+    response_model=StuckPaymentsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Check and report stuck pending payments (Admin or Cron)",
+)
+async def check_stuck_payments(
+    older_than_minutes: int = Query(default=30, ge=5, le=1440),
+    db: AsyncSession = Depends(get_db),
+) -> StuckPaymentsResponse:
+    cutoff = datetime.now(UTC) - timedelta(minutes=older_than_minutes)
+    stmt = (
+        select(Payment, User, UserProfile)
+        .join(User, User.id == Payment.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(
+            Payment.status == "pending",
+            Payment.created_at <= cutoff,
+        )
+        .order_by(Payment.created_at.asc())
+    )
+    results = (await db.execute(stmt)).all()
+
+    stuck_items: list[StuckPaymentItem] = []
+    for payment, user, profile in results:
+        stuck_items.append(
+            StuckPaymentItem(
+                id=payment.id,
+                user_id=payment.user_id,
+                user_display_name=profile.display_name if profile else None,
+                user_email=user.email,
+                amount_kes=payment.amount_kes,
+                plan_key=payment.plan_key,
+                checkout_request_id=payment.checkout_request_id,
+                created_at=payment.created_at,
+            )
+        )
+
+    return StuckPaymentsResponse(
+        ok=True,
+        stuck_count=len(stuck_items),
+        payments=stuck_items,
+    )

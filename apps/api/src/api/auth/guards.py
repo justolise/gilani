@@ -13,11 +13,12 @@ Provides:
 from __future__ import annotations
 
 import functools
+import hmac
 import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -163,3 +164,26 @@ def has_roles(*allowed_roles: str) -> Callable[[F], F]:
         return wrapper  # type: ignore[return-value]
 
     return decorator
+
+
+async def verify_cron_secret(
+    request: Request,
+) -> bool:
+    """Verify that the request comes from an authorized cron worker or scheduler."""
+    expected_secret = settings.cron_secret
+    if not expected_secret:
+        raise UnauthorizedError("Cron secret is not configured on this server.")
+
+    auth_header = request.headers.get("authorization", "")
+    cron_header = request.headers.get("x-cron-secret", "")
+
+    token = ""
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+    elif cron_header:
+        token = cron_header.strip()
+
+    if not token or not hmac.compare_digest(token, expected_secret):
+        raise UnauthorizedError("Invalid or missing cron authentication credentials.")
+
+    return True
