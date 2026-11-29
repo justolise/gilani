@@ -88,11 +88,14 @@ class SettingsService:
         )
 
         consent = ConsentSettings(
+            # pyrefly: ignore[unnecessary-type-conversion]
             disclaimer_accepted=bool(user_settings.disclaimer_accepted),
+            # pyrefly: ignore[unnecessary-type-conversion]
             cookie_consent=bool(user_settings.cookie_consent),
             cookie_categories=list(user_settings.cookie_categories)
             if isinstance(user_settings.cookie_categories, list)
             else ["necessary"],
+            # pyrefly: ignore[unnecessary-type-conversion]
             analytics_consent=bool(user_settings.analytics_consent),
         )
 

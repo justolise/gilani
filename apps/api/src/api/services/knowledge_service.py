@@ -40,6 +40,9 @@ _ALLOWED_TYPES = frozenset(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "text/plain",
         "text/markdown",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
     ]
 )
 

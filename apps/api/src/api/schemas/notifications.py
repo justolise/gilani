@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,3 +32,14 @@ class MarkReadRequest(BaseModel):
 
 class MarkReadResponse(BaseModel):
     marked_count: int
+
+
+class PushSubscribeRequest(BaseModel):
+    subscription: dict[str, Any] = Field(
+        ...,
+        description="W3C PushSubscription JSON object containing endpoint and keys (p256dh, auth)",
+    )
+
+
+class PushSubscribeResponse(BaseModel):
+    ok: bool = True

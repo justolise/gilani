@@ -25,7 +25,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,11 +35,11 @@ from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_u
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import request_id_ctx
+from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
-from api.schemas.learning import SendMessageRequest
+from api.schemas.learning import ChatAttachmentUploadResponse, SendMessageRequest
 from api.services.knowledge_service import KnowledgeService
 
 router = APIRouter(tags=["chat"])
@@ -137,24 +137,44 @@ async def _stream_chat(
             )
         await db.commit()
 
-    # 4. Load profile + RAG context in parallel, then build prompt
+    # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
+    from api.ai.tools.grounding import run_pre_stream_grounding
+
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
     last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
+
     profile_task = asyncio.create_task(identity_repo.get_profile(principal.user_id))
     rag_task = asyncio.create_task(
         knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
     )
     profile, rag_ctx = await asyncio.gather(profile_task, rag_task)
     student_name = profile.display_name if profile else None
-    notes_context = rag_ctx.formatted
+
+    # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
+    grounding = await run_pre_stream_grounding(
+        user_prompt=last_user_text,
+        user_id=principal.user_id,
+        attachment_url=payload.attachment_url,
+        rag_context=rag_ctx.formatted,
+    )
+    grounded_context = grounding.formatted_context()
+
+    # If web search grounding produced verified sources, emit SSE message-annotations
+    if grounding.sources:
+        yield _sse_data(
+            {
+                "type": "message-annotations",
+                "annotations": [{"sources": grounding.sources}],
+            }
+        )
 
     history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
     final_messages = build_chat_messages(
         history,
         student_name=student_name,
         curriculum=thread.curriculum,
-        notes_context=notes_context,
+        notes_context=grounded_context,
     )
 
     # 5. Stream from LLM provider within chat bulkhead guard
@@ -281,4 +301,71 @@ async def send_message(
             "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
+    )
+
+
+# 15 MB max file attachment limit for chat
+MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
+
+ALLOWED_ATTACHMENT_MIME_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/markdown",
+}
+
+
+@router.post(
+    "/chat/attachments/upload",
+    response_model=ChatAttachmentUploadResponse,
+    status_code=201,
+    summary="Upload an attachment for a chat session",
+)
+async def upload_chat_attachment(
+    file: UploadFile = File(...),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> ChatAttachmentUploadResponse:
+    """
+    Upload a file (image or document) for inclusion in a chat conversation.
+    Stores the file via the configured object storage adapter and returns a signed/public URL.
+    """
+    raw_content = await file.read()
+    size_bytes = len(raw_content)
+
+    if size_bytes > MAX_CHAT_ATTACHMENT_BYTES:
+        raise PayloadTooLargeError(
+            f"File size {size_bytes} exceeds limit of {MAX_CHAT_ATTACHMENT_BYTES} bytes."
+        )
+
+    content_type = file.content_type or "application/octet-stream"
+    if content_type not in ALLOWED_ATTACHMENT_MIME_TYPES:
+        raise UnprocessableEntityError(f"Unsupported file type: {content_type}")
+
+    original_filename = file.filename or "attachment.bin"
+    file_id = uuid.uuid4()
+    ext = original_filename.split(".")[-1] if "." in original_filename else "bin"
+    storage_key = f"chat-attachments/{principal.user_id}/{file_id}.{ext}"
+
+    from api.storage.factory import get_storage_adapter
+
+    storage = get_storage_adapter()
+    await storage.put_object(
+        key=storage_key,
+        data=raw_content,
+        content_type=content_type,
+    )
+
+    url = await storage.get_signed_url(key=storage_key, expires_in_seconds=86400 * 7)
+
+    return ChatAttachmentUploadResponse(
+        file_id=file_id,
+        storage_key=storage_key,
+        filename=original_filename,
+        content_type=content_type,
+        size_bytes=size_bytes,
+        url=url,
     )

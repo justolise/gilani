@@ -20,6 +20,10 @@ class IdentityRepository:
         stmt = select(User).where(User.id == user_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def get_user_by_email(self, email: str) -> User | None:
+        stmt = select(User).where(User.email == email.strip().lower())
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
     async def get_profile(self, user_id: uuid.UUID) -> UserProfile | None:
         stmt = select(UserProfile).where(UserProfile.user_id == user_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()

@@ -35,6 +35,9 @@ _ALLOWED_CONTENT_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "text/plain",
     "text/markdown",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
 }
 
 

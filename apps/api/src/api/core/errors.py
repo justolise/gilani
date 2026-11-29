@@ -75,6 +75,11 @@ class UnprocessableEntityError(AppError):
         super().__init__("UNPROCESSABLE_ENTITY", message, status.HTTP_422_UNPROCESSABLE_ENTITY)
 
 
+class PayloadTooLargeError(AppError):
+    def __init__(self, message: str = "Payload too large.") -> None:
+        super().__init__("PAYLOAD_TOO_LARGE", message, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+
+
 def _error_envelope(request: Request, code: str, message: str) -> dict[str, dict[str, str]]:
     req_id = getattr(request.state, "request_id", "") or request_id_ctx.get() or str(uuid.uuid4())
     return {

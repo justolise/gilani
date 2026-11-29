@@ -132,8 +132,42 @@ async def _download(storage: object, key: str) -> bytes:  # type: ignore[return]
 
 
 def _parse_text(raw: bytes, *, storage_key: str) -> str:
-    """Extract plain text from the raw bytes based on file extension / content."""
+    """
+    Extract plain text or AI-described visual notes from raw bytes.
+    Images (PNG, JPG, WEBP) are sent to the AI vision model to extract
+    and transcribe academic notes, equations, diagrams, and formulas directly.
+    """
     key_lower = storage_key.lower()
+
+    # Image attachments: use Gemini / Multimodal AI vision directly
+    if any(key_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp")):
+        try:
+            from api.core.config import settings
+
+            api_key = settings.gemini_api_key
+            if api_key:
+                import google.genai as genai  # type: ignore[import-untyped]
+                from google.genai import types as gtypes  # type: ignore[import-untyped]
+
+                client = genai.Client(api_key=api_key)
+                mime = "image/png" if key_lower.endswith(".png") else "image/jpeg"
+                if key_lower.endswith(".webp"):
+                    mime = "image/webp"
+
+                part = gtypes.Part.from_bytes(data=raw, mime_type=mime)
+                prompt = (
+                    "You are an academic study assistant. Transcribe and extract all "
+                    "study notes, questions, diagrams, mathematical formulas, and concepts "
+                    "from this student note image accurately into markdown text."
+                )
+                resp = client.models.generate_content(
+                    model=settings.gemini_model,
+                    contents=[part, prompt],
+                )
+                if resp.text:
+                    return resp.text.strip()
+        except Exception as exc:
+            logger.warning("AI vision analysis failed for note image: %s", exc)
 
     if key_lower.endswith(".pdf"):
         try:

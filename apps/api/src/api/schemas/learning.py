@@ -255,3 +255,20 @@ class TeacherEscalationItemResponse(BaseModel):
     reason: str | None = None
     created_at: datetime | None = None
     resolved_at: datetime | None = None
+
+
+class TeacherLookupResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    display_name: str
+
+
+class ChatAttachmentUploadResponse(BaseModel):
+    file_id: uuid.UUID
+    storage_key: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    url: str

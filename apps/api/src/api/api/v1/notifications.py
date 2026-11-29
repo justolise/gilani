@@ -27,6 +27,8 @@ from api.schemas.notifications import (
     MarkReadResponse,
     NotificationItemResponse,
     NotificationListResponse,
+    PushSubscribeRequest,
+    PushSubscribeResponse,
 )
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -114,3 +116,46 @@ async def clear_all_notifications(
     res = await db.execute(stmt)
     await db.commit()
     return {"cleared": True, "deleted_count": res.rowcount}  # type: ignore[attr-defined]
+
+
+@router.post("/push/subscribe", response_model=PushSubscribeResponse)
+async def subscribe_push_notifications(
+    payload: PushSubscribeRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> PushSubscribeResponse:
+    """Save the web push notification subscription into the user's permanent settings."""
+    from api.db.repositories.identity_repository import IdentityRepository
+
+    repo = IdentityRepository(db)
+    settings = await repo.get_or_create_settings(principal.user_id)
+    prefs = (
+        dict(settings.custom_preferences)
+        if isinstance(settings.custom_preferences, dict)
+        else {}
+    )
+    prefs["push_subscription"] = payload.subscription
+    settings.custom_preferences = prefs
+    await db.commit()
+    return PushSubscribeResponse(ok=True)
+
+
+@router.delete("/push/unsubscribe", response_model=PushSubscribeResponse)
+async def unsubscribe_push_notifications(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> PushSubscribeResponse:
+    """Remove web push notification subscription from the user's permanent settings."""
+    from api.db.repositories.identity_repository import IdentityRepository
+
+    repo = IdentityRepository(db)
+    settings = await repo.get_or_create_settings(principal.user_id)
+    prefs = (
+        dict(settings.custom_preferences)
+        if isinstance(settings.custom_preferences, dict)
+        else {}
+    )
+    prefs.pop("push_subscription", None)
+    settings.custom_preferences = prefs
+    await db.commit()
+    return PushSubscribeResponse(ok=True)

@@ -39,6 +39,7 @@ export const API_ENDPOINTS = {
   },
   chat: {
     sendMessage: (threadId: string) => `/v1/chat/${threadId}/message`,
+    uploadAttachment: "/v1/chat/attachments/upload",
   },
   notes: {
     upload: "/v1/notes/upload",
@@ -95,6 +96,13 @@ export const API_ENDPOINTS = {
     markRead: "/v1/notifications/mark-read",
     delete: (id: string) => `/v1/notifications/${id}`,
     clearAll: "/v1/notifications",
+    pushSubscribe: "/v1/notifications/push/subscribe",
+    pushUnsubscribe: "/v1/notifications/push/unsubscribe",
+  },
+  teacher: {
+    lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
+    escalations: "/v1/teacher/escalations",
+    reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
   },
   search: {
     query: "/v1/search",

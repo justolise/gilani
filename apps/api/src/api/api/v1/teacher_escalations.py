@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.auth.dependencies import require_roles
+from api.auth.dependencies import get_current_principal, require_roles
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import NotFoundError
@@ -20,12 +20,43 @@ from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import (
     ReviewEscalationRequest,
     TeacherEscalationItemResponse,
+    TeacherLookupResponse,
 )
 
-router = APIRouter(prefix="/teacher/escalations", tags=["teacher-escalations"])
+router = APIRouter(prefix="/teacher", tags=["teacher"])
 
 
-@router.get("", response_model=list[TeacherEscalationItemResponse])
+@router.get("/lookup", response_model=TeacherLookupResponse)
+async def lookup_teacher(
+    email: str = Query(..., min_length=3, max_length=320),
+    _principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> TeacherLookupResponse:
+    """
+    Look up a verified teacher or admin by email address.
+    Used by students to route an escalation directly to their specific teacher.
+    """
+    identity_repo = IdentityRepository(db)
+    user = await identity_repo.get_user_by_email(email)
+    if not user:
+        raise NotFoundError("No teacher found with that email address.")
+
+    roles = await identity_repo.get_active_roles(user.id)
+    if not ("teacher" in roles or "admin" in roles):
+        raise NotFoundError("No teacher found with that email address.")
+
+    profile = await identity_repo.get_profile(user.id)
+    display_name = profile.display_name if profile else "Teacher"
+
+    assert display_name is not None
+    return TeacherLookupResponse(
+        id=user.id,
+        email=user.email or email,
+        display_name=display_name,
+    )
+
+
+@router.get("/escalations", response_model=list[TeacherEscalationItemResponse])
 async def list_teacher_escalations(
     status_filter: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
@@ -64,7 +95,7 @@ async def list_teacher_escalations(
     return results
 
 
-@router.patch("/{escalation_id}/review", response_model=TeacherEscalationItemResponse)
+@router.patch("/escalations/{escalation_id}/review", response_model=TeacherEscalationItemResponse)
 async def review_escalation(
     escalation_id: uuid.UUID,
     body: ReviewEscalationRequest,
