@@ -1,0 +1,387 @@
+"""
+Unit tests for Phase 5 — Storage adapters, KnowledgeService, Notes API, and RAG retrieval.
+
+All external dependencies (storage backends, google-genai, Arq Redis) are mocked.
+"""
+
+from __future__ import annotations
+
+import io
+import uuid
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.main import app
+from api.schemas.knowledge import (
+    NoteListResponse,
+    NoteResponse,
+    NoteUploadResponse,
+)
+from api.storage.base import StoredObject
+
+USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+NOTE_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
+_NOW = datetime.now(UTC)
+
+_PRINCIPAL = AuthenticatedPrincipal(
+    user_id=USER_ID, email="test@gilaniai.com", roles=("student",), status="active"
+)
+
+_NOTE_RESP = NoteResponse(
+    id=NOTE_ID,
+    title="Physics_Chapter_1.pdf",
+    status="ready",
+    summary="Notes on Newtonian mechanics and conservation laws.",
+    created_at=_NOW,
+    updated_at=_NOW,
+)
+
+
+def _make_client() -> TestClient:
+    from api.auth.dependencies import get_current_principal
+    from api.core.dependencies import get_db
+
+    async def _stub_db():
+        session = MagicMock(spec=AsyncSession)
+        session.commit = AsyncMock()
+        session.flush = AsyncMock()
+        session.add = MagicMock()
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = None
+        mock_result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=mock_result)
+        yield session
+
+    app.dependency_overrides = {
+        get_db: _stub_db,
+        get_current_principal: lambda: _PRINCIPAL,
+    }
+    return TestClient(app, raise_server_exceptions=False)
+
+
+# ===========================================================================
+# 1. Storage Adapter Factory & Protocol Tests
+# ===========================================================================
+
+
+class TestStorageAdapters:
+    def test_factory_returns_supabase_adapter_by_default(self):
+        from api.storage.adapters.supabase import SupabaseStorageAdapter
+        from api.storage.factory import get_storage_adapter
+
+        get_storage_adapter.cache_clear()
+        with patch("api.storage.factory.settings.storage_provider", "supabase"):
+            adapter = get_storage_adapter()
+            assert isinstance(adapter, SupabaseStorageAdapter)
+
+    def test_factory_returns_s3_adapter_when_configured(self):
+        from api.storage.adapters.s3 import S3StorageAdapter
+        from api.storage.factory import get_storage_adapter
+
+        get_storage_adapter.cache_clear()
+        with patch("api.storage.factory.settings.storage_provider", "s3"):
+            adapter = get_storage_adapter()
+            assert isinstance(adapter, S3StorageAdapter)
+
+    def test_factory_raises_value_error_for_unknown_provider(self):
+        from api.storage.factory import get_storage_adapter
+
+        get_storage_adapter.cache_clear()
+        with patch("api.storage.factory.settings.storage_provider", "unsupported_cloud"):
+            with pytest.raises(ValueError, match="Unknown STORAGE_PROVIDER"):
+                get_storage_adapter()
+
+    @pytest.mark.asyncio
+    async def test_s3_adapter_put_object_calls_client(self):
+        from api.storage.adapters.s3 import S3StorageAdapter
+
+        adapter = S3StorageAdapter()
+        mock_client = AsyncMock()
+        mock_client.put_object = AsyncMock()
+
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _mock_client_ctx():
+            yield mock_client
+
+        with patch.object(adapter, "_client", _mock_client_ctx):
+            result = await adapter.put_object(
+                key="test/doc.pdf",
+                data=b"%PDF-1.4 test",
+                content_type="application/pdf",
+            )
+
+        assert isinstance(result, StoredObject)
+        assert result.key == "test/doc.pdf"
+        assert result.content_type == "application/pdf"
+        assert result.size_bytes == len(b"%PDF-1.4 test")
+        mock_client.put_object.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_s3_adapter_get_signed_url(self):
+        from api.storage.adapters.s3 import S3StorageAdapter
+
+        adapter = S3StorageAdapter()
+        mock_client = AsyncMock()
+        mock_client.generate_presigned_url = AsyncMock(return_value="https://s3.example.com/signed")
+
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _mock_client_ctx():
+            yield mock_client
+
+        with patch.object(adapter, "_client", _mock_client_ctx):
+            url = await adapter.get_signed_url(key="test/doc.pdf", expires_in_seconds=600)
+
+        assert url == "https://s3.example.com/signed"
+        mock_client.generate_presigned_url.assert_awaited_once_with(
+            "get_object",
+            Params={"Bucket": adapter._bucket, "Key": "test/doc.pdf"},
+            ExpiresIn=600,
+        )
+
+
+# ===========================================================================
+# 2. KnowledgeService & RAG Retrieval Tests
+# ===========================================================================
+
+
+class TestKnowledgeService:
+    @pytest.mark.asyncio
+    async def test_retrieve_context_returns_empty_when_no_api_key(self):
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        with (
+            patch("api.services.knowledge_service.settings.embedding_api_key", ""),
+            patch("api.services.knowledge_service.settings.gemini_api_key", ""),
+        ):
+            ctx = await svc.retrieve_context(user_id=USER_ID, query="mechanics")
+            assert ctx.chunks == []
+            assert ctx.formatted == ""
+
+    @pytest.mark.asyncio
+    async def test_retrieve_context_formats_matching_chunks(self):
+        from api.db.models.knowledge import NoteChunk
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        chunk1 = MagicMock(spec=NoteChunk)
+        chunk1.id = uuid.uuid4()
+        chunk1.note_id = NOTE_ID
+        chunk1.content = "Newton's second law is F = ma."
+
+        chunk2 = MagicMock(spec=NoteChunk)
+        chunk2.id = uuid.uuid4()
+        chunk2.note_id = NOTE_ID
+        chunk2.content = "Conservation of momentum applies in closed systems."
+
+        with (
+            patch.object(svc, "_embed", AsyncMock(return_value=[0.1] * 768)),
+            patch.object(
+                svc._repo,
+                "semantic_search",
+                AsyncMock(return_value=[(chunk1, 0.92), (chunk2, 0.85)]),
+            ),
+        ):
+            ctx = await svc.retrieve_context(user_id=USER_ID, query="Newton laws")
+
+        assert len(ctx.chunks) == 2
+        assert "Newton's second law" in ctx.formatted
+        assert "Conservation of momentum" in ctx.formatted
+        assert "---" in ctx.formatted
+
+    @pytest.mark.asyncio
+    async def test_upload_note_rejects_oversized_file(self):
+        from api.core.errors import AppError
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        with pytest.raises(AppError) as exc_info:
+            await svc.upload_note(
+                user_id=USER_ID,
+                filename="huge.pdf",
+                content_type="application/pdf",
+                data=b"0" * (25 * 1024 * 1024),  # 25 MB > 20 MB default limit
+            )
+        assert exc_info.value.code == "UNPROCESSABLE_ENTITY"
+
+    @pytest.mark.asyncio
+    async def test_upload_note_rejects_unsupported_mime(self):
+        from api.core.errors import AppError
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        with pytest.raises(AppError) as exc_info:
+            await svc.upload_note(
+                user_id=USER_ID,
+                filename="script.exe",
+                content_type="application/x-msdownload",
+                data=b"binary",
+            )
+        assert exc_info.value.code == "UNPROCESSABLE_ENTITY"
+
+
+# ===========================================================================
+# 3. Notes API Routes Tests
+# ===========================================================================
+
+
+class TestNotesApiRoutes:
+    def test_upload_note_accepts_pdf_and_returns_202(self):
+        client = _make_client()
+        mock_upload_resp = NoteUploadResponse(
+            note_id=NOTE_ID,
+            title="Bio_Chapter_3.pdf",
+            status="processing",
+            message="Document accepted for processing.",
+        )
+
+        with patch(
+            "api.api.v1.notes.KnowledgeService.upload_note",
+            new_callable=AsyncMock,
+            return_value=mock_upload_resp,
+        ):
+            fake_pdf = io.BytesIO(b"%PDF-1.4 sample content")
+            resp = client.post(
+                "/v1/notes/upload",
+                headers={"Authorization": "Bearer tok"},
+                files={"file": ("Bio_Chapter_3.pdf", fake_pdf, "application/pdf")},
+            )
+
+        assert resp.status_code == 202
+        body = resp.json()
+        assert body["note_id"] == str(NOTE_ID)
+        assert body["status"] == "processing"
+
+    def test_upload_note_rejects_unsupported_file_type(self):
+        client = _make_client()
+        fake_exe = io.BytesIO(b"MZ\x90\x00")
+        resp = client.post(
+            "/v1/notes/upload",
+            headers={"Authorization": "Bearer tok"},
+            files={"file": ("malware.exe", fake_exe, "application/octet-stream")},
+        )
+        assert resp.status_code == 422
+        body = resp.json()
+        assert body["error"]["code"] == "UNPROCESSABLE_ENTITY"
+
+    def test_upload_note_requires_auth(self):
+        # Clear any dependency overrides from _make_client()
+        app.dependency_overrides = {}
+        client = TestClient(app, raise_server_exceptions=False)
+        fake_pdf = io.BytesIO(b"%PDF-1.4 sample")
+        resp = client.post(
+            "/v1/notes/upload",
+            files={"file": ("test.pdf", fake_pdf, "application/pdf")},
+        )
+        assert resp.status_code == 401
+        assert resp.json()["error"]["code"] == "UNAUTHORIZED"
+
+    def test_list_notes_returns_paginated_list(self):
+        client = _make_client()
+        mock_list_resp = NoteListResponse(
+            items=[_NOTE_RESP],
+            total=1,
+            limit=20,
+            offset=0,
+        )
+
+        with patch(
+            "api.api.v1.notes.KnowledgeService.list_notes",
+            new_callable=AsyncMock,
+            return_value=mock_list_resp,
+        ):
+            resp = client.get("/v1/notes", headers={"Authorization": "Bearer tok"})
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert len(body["items"]) == 1
+        assert body["items"][0]["id"] == str(NOTE_ID)
+        assert body["items"][0]["title"] == "Physics_Chapter_1.pdf"
+
+    def test_get_single_note_returns_200(self):
+        client = _make_client()
+
+        with patch(
+            "api.api.v1.notes.KnowledgeService.get_note",
+            new_callable=AsyncMock,
+            return_value=_NOTE_RESP,
+        ):
+            resp = client.get(f"/v1/notes/{NOTE_ID}", headers={"Authorization": "Bearer tok"})
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["id"] == str(NOTE_ID)
+        assert body["status"] == "ready"
+        assert "Newtonian mechanics" in body["summary"]
+
+    def test_get_single_note_not_found_returns_404(self):
+        from api.core.errors import NotFoundError
+
+        client = _make_client()
+
+        with patch(
+            "api.api.v1.notes.KnowledgeService.get_note",
+            new_callable=AsyncMock,
+            side_effect=NotFoundError("Note not found"),
+        ):
+            resp = client.get(f"/v1/notes/{NOTE_ID}", headers={"Authorization": "Bearer tok"})
+
+        assert resp.status_code == 404
+        assert resp.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+# ===========================================================================
+# 4. Text Chunking & Parsing Utility Tests
+# ===========================================================================
+
+
+class TestDocumentIngestUtilities:
+    def test_chunk_text_creates_overlapping_chunks(self):
+        from api.jobs.tasks.document_ingest import _chunk_text
+
+        text = "A" * 1500
+        chunks = _chunk_text(text, size=800, overlap=100)
+
+        assert len(chunks) >= 2
+        assert all(len(c) <= 800 for c in chunks)
+
+    def test_chunk_text_handles_short_text(self):
+        from api.jobs.tasks.document_ingest import _chunk_text
+
+        text = "Short text under chunk size."
+        chunks = _chunk_text(text, size=800, overlap=100)
+        assert len(chunks) == 1
+        assert chunks[0] == text
+
+    def test_parse_text_handles_plain_utf8(self):
+        from api.jobs.tasks.document_ingest import _parse_text
+
+        raw = b"Hello from plain text document."
+        parsed = _parse_text(raw, storage_key="notes/user/test.txt")
+        assert parsed == "Hello from plain text document."
+
+    def test_make_summary_truncates_long_text(self):
+        from api.jobs.tasks.document_ingest import _make_summary
+
+        long_text = "Word " * 200
+        summary = _make_summary(long_text, max_chars=100)
+        assert len(summary) <= 102  # 100 chars + "…"
+        assert summary.endswith("…")

@@ -65,6 +65,11 @@ class RateLimitError(AppError):
         super().__init__("RATE_LIMITED", message, status.HTTP_429_TOO_MANY_REQUESTS)
 
 
+class UnprocessableEntityError(AppError):
+    def __init__(self, message: str = "Unprocessable entity.") -> None:
+        super().__init__("UNPROCESSABLE_ENTITY", message, status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
 def _error_envelope(request: Request, code: str, message: str) -> dict[str, dict[str, str]]:
     req_id = getattr(request.state, "request_id", "") or request_id_ctx.get() or str(uuid.uuid4())
     return {

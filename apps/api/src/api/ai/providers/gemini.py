@@ -67,11 +67,12 @@ class GeminiProvider(LLMProvider):
 
         full_text = ""
         try:
-            async for chunk in client.aio.models.generate_content_stream(
+            stream_resp = await client.aio.models.generate_content_stream(
                 model=resolved_model,
                 contents=contents,
                 config=config,
-            ):
+            )
+            async for chunk in stream_resp:
                 delta = chunk.text or ""
                 full_text += delta
                 usage_meta = getattr(chunk, "usage_metadata", None)

@@ -357,10 +357,72 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/notes/upload": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload a document for async ingestion
+     * @description Accepts a PDF, DOCX, TXT or Markdown file. Returns immediately (HTTP 202) while the ingest pipeline processes it in the background. Poll GET /v1/notes/{id} to check status.
+     */
+    post: operations["upload_note_v1_notes_upload_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/notes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List user notes */
+    get: operations["list_notes_v1_notes_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/notes/{note_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a single note */
+    get: operations["get_note_v1_notes__note_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** Body_upload_note_v1_notes_upload_post */
+    Body_upload_note_v1_notes_upload_post: {
+      /**
+       * File
+       * @description Document to upload (PDF / DOCX / TXT / MD)
+       */
+      file: string;
+    };
     /** ChatMessageInput */
     ChatMessageInput: {
       /** Role */
@@ -519,6 +581,67 @@ export interface components {
       status: string;
       /** Created At */
       created_at?: string | null;
+    };
+    /**
+     * NoteListResponse
+     * @description Paginated list of notes.
+     */
+    NoteListResponse: {
+      /** Items */
+      items: components["schemas"]["NoteResponse"][];
+      /** Total */
+      total: number;
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+    };
+    /**
+     * NoteResponse
+     * @description Public representation of a user note (returned from GET /v1/notes).
+     */
+    NoteResponse: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Title */
+      title: string;
+      /** Status */
+      status: string;
+      /** Summary */
+      summary: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * NoteUploadResponse
+     * @description Returned immediately after a file upload is accepted (async processing).
+     */
+    NoteUploadResponse: {
+      /**
+       * Note Id
+       * Format: uuid
+       */
+      note_id: string;
+      /** Title */
+      title: string;
+      /** Status */
+      status: string;
+      /**
+       * Message
+       * @default Document accepted for processing. Poll GET /v1/notes/{id} for status.
+       */
+      message: string;
     };
     /** SendMessageRequest */
     SendMessageRequest: {
@@ -1136,6 +1259,106 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  upload_note_v1_notes_upload_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_upload_note_v1_notes_upload_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteUploadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_notes_v1_notes_get: {
+    parameters: {
+      query?: {
+        /** @description Page size */
+        limit?: number;
+        /** @description Page offset */
+        offset?: number;
+        /** @description Filter by status (processing/ready/failed) */
+        status?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_note_v1_notes__note_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        note_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteResponse"];
         };
       };
       /** @description Validation Error */

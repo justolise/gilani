@@ -4,7 +4,7 @@ SSE chat streaming pipeline for POST /v1/chat/{thread_id}/message.
 Architecture:
   1. Auth & ownership check (get_current_principal + thread lookup)
   2. Persist user message to DB (pre-stream)
-  3. Load profile + run RAG (parallelised)
+  3. Load profile + run RAG (parallelised via asyncio.gather)
   4. Build prompt via prompt_builder.build_chat_messages
   5. Stream via LLMProvider.stream() → yield SSE lines
   6. Persist assistant message + AuditLog post-stream (best-effort)
@@ -19,6 +19,7 @@ file — only the LLMProvider protocol and its factory.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -36,8 +37,10 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import request_id_ctx
 from api.db.models.audit import AuditLog
+from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import SendMessageRequest
+from api.services.knowledge_service import KnowledgeService
 
 router = APIRouter(tags=["chat"])
 
@@ -116,13 +119,24 @@ async def _stream_chat(
             )
         await db.commit()
 
-    # 4. Build prompt (profile from stored user data; RAG context placeholder)
+    # 4. Load profile + RAG context in parallel, then build prompt
+    identity_repo = IdentityRepository(db)
+    knowledge_svc = KnowledgeService(db)
+    last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
+    profile_task = asyncio.create_task(identity_repo.get_profile(principal.user_id))
+    rag_task = asyncio.create_task(
+        knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
+    )
+    profile, rag_ctx = await asyncio.gather(profile_task, rag_task)
+    student_name = profile.display_name if profile else None
+    notes_context = rag_ctx.formatted
+
     history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
     final_messages = build_chat_messages(
         history,
-        student_name=None,  # TODO: inject from identity profile in Phase 5
+        student_name=student_name,
         curriculum=thread.curriculum,
-        notes_context="",  # TODO: RAG retrieval from pgvector in Phase 5
+        notes_context=notes_context,
     )
 
     # 5. Stream from LLM provider

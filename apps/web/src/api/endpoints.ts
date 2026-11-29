@@ -27,4 +27,9 @@ export const API_ENDPOINTS = {
   chat: {
     sendMessage: (threadId: string) => `/v1/chat/${threadId}/message`,
   },
+  notes: {
+    upload: "/v1/notes/upload",
+    list: "/v1/notes",
+    get: (id: string) => `/v1/notes/${id}`,
+  },
 } as const;

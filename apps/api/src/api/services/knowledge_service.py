@@ -1,0 +1,261 @@
+"""
+Knowledge service.
+
+Owns transaction boundaries for the knowledge domain.
+Orchestrates: upload → storage → enqueue ingest job → return response.
+Also provides RAG retrieval used by the chat pipeline.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.core.config import settings
+from api.core.errors import NotFoundError, UnprocessableEntityError
+from api.db.models.knowledge import Note
+from api.db.repositories.knowledge_repository import KnowledgeRepository
+from api.schemas.knowledge import (
+    IngestDocumentPayload,
+    NoteChunkResponse,
+    NoteListResponse,
+    NoteQueryParams,
+    NoteResponse,
+    NoteUploadResponse,
+    RAGContext,
+)
+from api.storage.base import StoredObject
+
+if TYPE_CHECKING:
+    pass
+
+# Maximum file size for user note uploads (env-configurable)
+_MAX_BYTES = settings.note_max_upload_bytes
+_ALLOWED_TYPES = frozenset(
+    [
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "text/plain",
+        "text/markdown",
+    ]
+)
+
+
+class KnowledgeService:
+    """
+    Business logic for the knowledge domain.
+
+    Transaction management:
+        - Each public method opens/closes its own transaction.
+        - The ingest worker owns its own session.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repo = KnowledgeRepository(session)
+
+    # ------------------------------------------------------------------
+    # Upload
+    # ------------------------------------------------------------------
+
+    async def upload_note(
+        self,
+        *,
+        user_id: uuid.UUID,
+        filename: str,
+        content_type: str,
+        data: bytes,
+    ) -> NoteUploadResponse:
+        """
+        Accept a document upload:
+        1. Validate size + type
+        2. Store raw file via StorageAdapter
+        3. Create Note record (status=processing)
+        4. Enqueue ingest Arq job
+        """
+        self._validate_upload(filename=filename, content_type=content_type, data=data)
+
+        # 1. Upload to storage
+        from api.storage.factory import get_storage_adapter
+
+        storage = get_storage_adapter()
+        storage_key = f"notes/{user_id}/{uuid.uuid4()}/{filename}"
+        _obj: StoredObject = await storage.put_object(
+            key=storage_key,
+            data=data,
+            content_type=content_type,
+        )
+
+        # 2. Persist Note record
+        async with self._session.begin():
+            note = await self._repo.create_note(
+                user_id=user_id,
+                title=filename,
+                storage_key=storage_key,
+            )
+
+        # 3. Enqueue background ingest job
+        await self._enqueue_ingest(
+            note_id=note.id,
+            user_id=user_id,
+            storage_key=storage_key,
+            title=filename,
+        )
+
+        return NoteUploadResponse(
+            note_id=note.id,
+            title=note.title,
+            status=note.status,
+        )
+
+    # ------------------------------------------------------------------
+    # List / get
+    # ------------------------------------------------------------------
+
+    async def list_notes(
+        self,
+        *,
+        user_id: uuid.UUID,
+        params: NoteQueryParams,
+    ) -> NoteListResponse:
+        notes, total = await self._repo.list_notes(
+            user_id=user_id,
+            limit=params.limit,
+            offset=params.offset,
+            status=params.status,
+        )
+        return NoteListResponse(
+            items=[NoteResponse.model_validate(n) for n in notes],
+            total=total,
+            limit=params.limit,
+            offset=params.offset,
+        )
+
+    async def get_note(self, *, note_id: uuid.UUID, user_id: uuid.UUID) -> NoteResponse:
+        note: Note | None = await self._repo.get_note(note_id=note_id, user_id=user_id)
+        if note is None:
+            raise NotFoundError("Note not found.")
+        return NoteResponse.model_validate(note)
+
+    # ------------------------------------------------------------------
+    # RAG retrieval (called from chat pipeline)
+    # ------------------------------------------------------------------
+
+    async def retrieve_context(
+        self,
+        *,
+        user_id: uuid.UUID,
+        query: str,
+        limit: int = 5,
+    ) -> RAGContext:
+        """
+        Embed *query* and retrieve the most relevant NoteChunk content.
+
+        Returns RAGContext.empty() when embedding is unavailable or no chunks match.
+        """
+        embedding = await self._embed(query)
+        if embedding is None:
+            return RAGContext.empty()
+
+        pairs = await self._repo.semantic_search(
+            user_id=user_id,
+            embedding=embedding,
+            limit=limit,
+        )
+        if not pairs:
+            return RAGContext.empty()
+
+        chunks = [
+            NoteChunkResponse(
+                chunk_id=chunk.id,
+                note_id=chunk.note_id,
+                content=chunk.content,
+                score=score,
+            )
+            for chunk, score in pairs
+        ]
+        formatted = "\n---\n".join(c.content for c in chunks)
+        return RAGContext(chunks=chunks, formatted=formatted)
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _validate_upload(*, filename: str, content_type: str, data: bytes) -> None:
+        if len(data) > _MAX_BYTES:
+            raise UnprocessableEntityError(
+                f"File exceeds maximum allowed size of {_MAX_BYTES // (1024 * 1024)} MB"
+            )
+        if content_type not in _ALLOWED_TYPES:
+            raise UnprocessableEntityError(
+                f"Unsupported file type: {content_type!r}. "
+                "Allowed: PDF, DOCX, plain text, Markdown."
+            )
+
+    @staticmethod
+    async def _embed(text: str) -> list[float] | None:
+        """
+        Generate a 768-dim embedding vector for the given text.
+
+        Uses the Google text-embedding-004 model (or whatever EMBEDDING_MODEL env var says).
+        Returns None gracefully when the API key is absent.
+        """
+        api_key = settings.embedding_api_key or settings.gemini_api_key
+        model = settings.embedding_model
+
+        if not api_key:
+            return None
+
+        try:
+            import google.genai as genai  # type: ignore[import-untyped]
+            from google.genai import types as genai_types  # type: ignore[import-untyped]
+
+            client = genai.Client(api_key=api_key)
+            response = await client.aio.models.embed_content(
+                model=model,
+                contents=text,
+                config=genai_types.EmbedContentConfig(
+                    task_type="RETRIEVAL_QUERY",
+                    output_dimensionality=768,
+                ),
+            )
+            return response.embeddings[0].values  # type: ignore[no-any-return]
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).warning("Embedding failed; returning empty context.")
+            return None
+
+    @staticmethod
+    async def _enqueue_ingest(
+        *,
+        note_id: uuid.UUID,
+        user_id: uuid.UUID,
+        storage_key: str,
+        title: str,
+    ) -> None:
+        """Enqueue the document_ingest Arq job."""
+        try:
+            import arq  # type: ignore[import-untyped]
+
+            redis_url = settings.arq_redis_url or settings.redis_url
+            redis_pool = await arq.create_pool(arq.connections.RedisSettings.from_dsn(redis_url))
+            payload = IngestDocumentPayload(
+                note_id=note_id,
+                user_id=user_id,
+                storage_key=storage_key,
+                title=title,
+            )
+            await redis_pool.enqueue_job("ingest_document", payload.model_dump(mode="json"))
+            await redis_pool.aclose()
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Failed to enqueue ingest job for note_id=%s; "
+                "document will remain in 'processing' status.",
+                note_id,
+            )

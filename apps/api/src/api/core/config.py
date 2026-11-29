@@ -45,6 +45,22 @@ class Settings(BaseSettings):
     judge0_api_key: str = ""  # Code execution sandbox (evaluateCode tool)
     tavily_api_key: str = ""  # Web search (searchWeb tool)
 
+    # Supabase (initial beta auth/storage; swappable via STORAGE_PROVIDER + AUTH_*)
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+
+    # Embedding (pgvector RAG pipeline — provider-neutral)
+    embedding_model: str = "text-embedding-004"
+    embedding_api_key: str = ""  # falls back to gemini_api_key if unset
+
+    # Document ingestion
+    document_chunk_size: int = 800
+    document_chunk_overlap: int = 100
+    note_max_upload_bytes: int = 20 * 1024 * 1024  # 20 MB
+
+    # Background worker
+    arq_redis_url: str = ""  # falls back to redis_url if unset
+
 
 # Pydantic loads required settings fields from the environment at runtime.
 settings = Settings()  # pyright: ignore[reportCallIssue]

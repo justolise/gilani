@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.api.v1.chat import router as chat_router
 from api.api.v1.health import router as health_router
 from api.api.v1.me import router as me_router
+from api.api.v1.notes import notes_router
 from api.api.v1.threads import router as threads_router
 from api.core.config import settings
 from api.core.errors import RequestIDMiddleware, register_exception_handlers
@@ -52,3 +53,4 @@ app.include_router(health_router, prefix="/api/v1")
 app.include_router(me_router, prefix="/v1")
 app.include_router(threads_router, prefix="/v1")
 app.include_router(chat_router, prefix="/v1")
+app.include_router(notes_router, prefix="/v1")

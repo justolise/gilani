@@ -15,6 +15,9 @@ export type FeedbackRequest = components["schemas"]["FeedbackRequest"];
 export type FeedbackResponse = components["schemas"]["FeedbackResponse"];
 export type EscalationRequest = components["schemas"]["EscalationRequest"];
 export type EscalationResponse = components["schemas"]["EscalationResponse"];
+export type NoteResponse = components["schemas"]["NoteResponse"];
+export type NoteListResponse = components["schemas"]["NoteListResponse"];
+export type NoteUploadResponse = components["schemas"]["NoteUploadResponse"];
 
 // ─── Error types ────────────────────────────────────────────────────────────
 
@@ -181,6 +184,52 @@ export class GilaniApiClient {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  }
+
+  // ── Notes ─────────────────────────────────────────────────────────────────
+
+  async uploadNote(file: File): Promise<NoteUploadResponse> {
+    const headers = await this.authHeaders();
+    // Do not set Content-Type header so the browser sets the multipart boundary automatically
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.notes.upload}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
+      try {
+        const body = (await response.json()) as { error?: ApiErrorDetail };
+        if (body.error) detail = body.error;
+      } catch {
+        // Fall back to status text.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+
+    return (await response.json()) as NoteUploadResponse;
+  }
+
+  listNotes(params?: {
+    limit?: number;
+    offset?: number;
+    status?: string;
+  }): Promise<NoteListResponse> {
+    const query = new URLSearchParams();
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    if (params?.offset !== undefined) query.set("offset", String(params.offset));
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString();
+    const path = qs ? `${API_ENDPOINTS.notes.list}?${qs}` : API_ENDPOINTS.notes.list;
+    return this.request<NoteListResponse>(path, { method: "GET" });
+  }
+
+  getNote(noteId: string): Promise<NoteResponse> {
+    return this.request<NoteResponse>(API_ENDPOINTS.notes.get(noteId), { method: "GET" });
   }
 
   // ── Chat streaming ────────────────────────────────────────────────────────
