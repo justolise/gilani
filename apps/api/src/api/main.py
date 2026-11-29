@@ -2,27 +2,20 @@ from contextlib import asynccontextmanager
 
 import redis.asyncio as redis
 from fastapi import FastAPI
-from sqlalchemy import text
+from fastapi.middleware.cors import CORSMiddleware
 
 from api.api.v1.health import router as health_router
 from api.core.config import settings
+from api.core.errors import RequestIDMiddleware, register_exception_handlers
 from api.db.session import engine
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     redis_client = redis.from_url(settings.redis_url)
-
+    app.state.redis = redis_client
     try:
-        async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
-
-        await redis_client.ping()
-
-        app.state.redis = redis_client
-
         yield
-
     finally:
         await redis_client.aclose()
         await engine.dispose()
@@ -36,4 +29,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RequestIDMiddleware)
+if settings.allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+register_exception_handlers(app)
+
+# Root liveness/readiness (/healthz, /readyz) and Phase 1 /api/v1/health compatibility
+app.include_router(health_router)
 app.include_router(health_router, prefix="/api/v1")

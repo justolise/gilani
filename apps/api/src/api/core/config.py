@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,15 +9,33 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "Gilani API"
-    app_version: str = "0.1.0"
-    environment: str = "development"
+    app_name: str
+    app_version: str
+    environment: str
     debug: bool = False
 
+    # Database & Cache (loaded from .env / environment)
     database_url: str
     database_migration_url: str
     redis_url: str
 
+    # CORS (loaded from .env / environment)
+    allowed_origins: list[str] = Field(default_factory=list)
 
-# Pydantic loads the required settings fields from the environment at runtime.
+    # Provider-neutral OIDC / JWT verification (loaded from .env / environment)
+    auth_issuer: str = ""
+    auth_audience: str = ""
+    auth_jwks_url: str = ""
+    auth_jwt_secret: str = ""
+
+    # Provider-neutral Object Storage (loaded from .env / environment)
+    storage_provider: str = ""
+    s3_endpoint_url: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+
+
+# Pydantic loads required settings fields from the environment at runtime.
 settings = Settings()  # pyright: ignore[reportCallIssue]

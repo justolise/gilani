@@ -8,9 +8,13 @@ authors = [
 ]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
+    "pyjwt[crypto]>=2.15.1",
     "redis>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.54.0",
@@ -42,7 +46,8 @@ select = [
     "RUF",  # ruff-specific
 ]
 ignore = [
-    "B008",  # Do not perform function calls in argument defaults (FastAPI Depends)
+    "B008",    # Do not perform function calls in argument defaults (FastAPI Depends)
+    "RUF012",  # SQLAlchemy __table_args__ class attributes
 ]
 
 [tool.ruff.format]
