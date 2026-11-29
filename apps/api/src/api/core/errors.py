@@ -72,7 +72,7 @@ class RateLimitError(AppError):
 
 class UnprocessableEntityError(AppError):
     def __init__(self, message: str = "Unprocessable entity.") -> None:
-        super().__init__("UNPROCESSABLE_ENTITY", message, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        super().__init__("UNPROCESSABLE_ENTITY", message, status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 class PayloadTooLargeError(AppError):
@@ -113,7 +113,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content=_error_envelope(request, "VALIDATION_ERROR", "Invalid request payload."),
         )
 

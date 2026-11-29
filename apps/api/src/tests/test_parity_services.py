@@ -253,6 +253,7 @@ async def test_settings_events_records_audit_with_consent(test_app, student_prin
     settings_row = UserSettings(user_id=student_principal.user_id, analytics_consent=True)
 
     mock_db = AsyncMock()
+    mock_db.add = MagicMock()
     mock_repo = AsyncMock()
     mock_repo.get_or_create_settings.return_value = settings_row
 

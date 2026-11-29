@@ -163,6 +163,7 @@ async def test_update_settings_persists_locale_and_cookies(
     mock_settings = UserSettings(user_id=student_principal.user_id)
 
     mock_db = AsyncMock()
+    mock_db.add = MagicMock()
     # update_settings flow:
     # 1. get_profile (mock_profile)
     # 2. get_or_create_settings (mock_settings)
@@ -210,6 +211,7 @@ async def test_update_settings_persists_locale_and_cookies(
 @pytest.mark.asyncio
 async def test_clear_chat_history(student_principal: AuthenticatedPrincipal):
     mock_db = AsyncMock()
+    mock_db.add = MagicMock()
     mock_msg_res = MagicMock(rowcount=5)
     mock_th_res = MagicMock(rowcount=2)
     mock_db.execute = AsyncMock(side_effect=[mock_msg_res, mock_th_res])
@@ -264,6 +266,7 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
 async def test_request_and_confirm_account_deletion_otp(student_principal: AuthenticatedPrincipal):
     mock_user = User(id=student_principal.user_id, email="student@gilaniai.site", status="active")
     mock_db = AsyncMock()
+    mock_db.add = MagicMock()
     mock_db.execute = AsyncMock(
         return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user))
     )

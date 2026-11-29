@@ -70,6 +70,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["src/tests"]
 markers = ["integration: tests requiring a live PostgreSQL database"]
+filterwarnings = [
+    "ignore::DeprecationWarning:google.genai.*",
+    "ignore::starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.4,<0.14.0"]
