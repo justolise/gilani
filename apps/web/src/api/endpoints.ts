@@ -63,6 +63,7 @@ export const API_ENDPOINTS = {
     delete: (id: string) => `/v1/study-plans/${id}`,
   },
   teacher: {
+    lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
     escalations: "/v1/teacher/escalations",
     reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
   },
@@ -102,11 +103,6 @@ export const API_ENDPOINTS = {
     pushUnsubscribe: "/v1/notifications/push/unsubscribe",
     digest: "/v1/notifications/digest",
     sendEmail: "/v1/notifications/email",
-  },
-  teacher: {
-    lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
-    escalations: "/v1/teacher/escalations",
-    reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
   },
   search: {
     query: "/v1/search",
