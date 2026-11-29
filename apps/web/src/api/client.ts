@@ -1,3 +1,4 @@
+import { API_ENDPOINTS } from "./endpoints";
 import type { components } from "./schema";
 
 export type MeResponse = components["schemas"]["MeResponse"];
@@ -81,11 +82,11 @@ export class GilaniApiClient {
   }
 
   getMe(): Promise<MeResponse> {
-    return this.request<MeResponse>("/v1/me", { method: "GET" });
+    return this.request<MeResponse>(API_ENDPOINTS.identity.me, { method: "GET" });
   }
 
   updateMe(payload: MeUpdateRequest): Promise<MeResponse> {
-    return this.request<MeResponse>("/v1/me", {
+    return this.request<MeResponse>(API_ENDPOINTS.identity.me, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
