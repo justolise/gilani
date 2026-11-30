@@ -1,125 +1,350 @@
-import React from "react";
-import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/useAuth";
+import React, { useState, useEffect } from "react";
+import { Link, useLocation, Outlet } from "react-router-dom";
 import {
-  MessageSquare,
   BookOpen,
+  MessageSquare,
+  FileText,
   Calendar,
-  CheckSquare,
   Settings,
-  Shield,
   LogOut,
+  ChevronLeft,
+  ChevronRight,
+  ShieldCheck,
   GraduationCap,
+  Bell,
+  CreditCard,
+  User,
+  Sun,
+  Moon,
+  Laptop,
+  Menu,
 } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { useTheme } from "../context/useTheme";
+import { cn } from "./ui/cn";
+import { Drawer } from "./ui/Drawer";
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const location = useLocation();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
+  // Desktop sidebar collapse preference
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("gilani_sidebar_collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
 
-  const navItems = [
-    { label: "AI Tutor", path: "/tutor", icon: MessageSquare },
-    { label: "Notes & RAG", path: "/notes", icon: BookOpen },
-    { label: "Quizzes", path: "/quizzes", icon: CheckSquare },
-    { label: "Study Planner", path: "/planner", icon: Calendar },
-    { label: "Settings", path: "/settings", icon: Settings },
+  // Mobile drawer state tracked with last known path
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [lastPath, setLastPath] = useState(location.pathname);
+
+  if (location.pathname !== lastPath) {
+    setLastPath(location.pathname);
+    setMobileDrawerOpen(false);
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("gilani_sidebar_collapsed", String(collapsed));
+    } catch {
+      // Ignore
+    }
+  }, [collapsed]);
+
+  const primaryRole = user?.roles?.includes("admin")
+    ? "admin"
+    : user?.roles?.includes("teacher")
+      ? "teacher"
+      : "student";
+
+  const studentLinks = [
+    { label: "AI Tutor", to: "/app/chat", icon: MessageSquare },
+    { label: "My Notes", to: "/app/notes", icon: FileText },
+    { label: "Quizzes", to: "/app/quizzes", icon: BookOpen },
+    { label: "Study Planner", to: "/app/planner", icon: Calendar },
+    { label: "Notifications", to: "/app/notifications", icon: Bell },
+    { label: "Subscription", to: "/app/billing", icon: CreditCard },
+    { label: "Profile", to: "/app/profile", icon: User },
+    { label: "Settings", to: "/app/settings", icon: Settings },
   ];
 
-  const isAdmin = user?.roles?.includes("admin");
-  const isTeacher = user?.roles?.includes("teacher") || isAdmin;
+  const teacherLinks = [
+    { label: "Escalations", to: "/teacher/escalations", icon: GraduationCap },
+    { label: "Notifications", to: "/teacher/notifications", icon: Bell },
+    { label: "Profile", to: "/teacher/profile", icon: User },
+    { label: "Settings", to: "/teacher/settings", icon: Settings },
+  ];
+
+  const adminLinks = [
+    { label: "User Directory", to: "/admin/users", icon: ShieldCheck },
+    { label: "Roles", to: "/admin/roles", icon: ShieldCheck },
+    { label: "Escalations", to: "/admin/escalations", icon: GraduationCap },
+    { label: "Settings", to: "/admin/settings", icon: Settings },
+  ];
+
+  const activeLinks =
+    primaryRole === "admin" ? adminLinks : primaryRole === "teacher" ? teacherLinks : studentLinks;
+
+  const cycleTheme = () => {
+    if (theme === "system") setTheme("light");
+    else if (theme === "light") setTheme("dark");
+    else setTheme("system");
+  };
 
   return (
-    <div className="flex h-screen w-full bg-background font-sans text-foreground">
-      {/* Sidebar: Scholarly Hearth Warm Parchment/Terracotta */}
-      <aside className="flex flex-col w-64 bg-sidebar border-r border-sidebar-border text-sidebar-foreground shrink-0">
-        <div className="flex items-center gap-3 p-5 border-b border-sidebar-border">
-          <div className="p-2 bg-primary text-primary-foreground rounded-xl shadow-xs">
-            <GraduationCap className="size-6" />
-          </div>
-          <div>
-            <h1 className="text-base font-bold font-serif tracking-tight text-sidebar-foreground leading-tight">
-              GilaniAI
-            </h1>
-            <p className="text-xs text-muted-foreground">KCSE & CBC AI Tutor</p>
-          </div>
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+      {/* ─── Desktop Collapsible Sidebar ─────────────────────────────── */}
+      <aside
+        className={cn(
+          "hidden md:flex flex-col border-r border-border bg-sidebar transition-all duration-200 ease-out select-none",
+          collapsed ? "w-18" : "w-64",
+        )}
+      >
+        {/* Brand Header */}
+        <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+          {!collapsed ? (
+            <div className="flex items-center gap-2.5 overflow-hidden">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground font-serif font-bold text-base shadow-xs">
+                G
+              </div>
+              <div className="leading-tight truncate">
+                <span className="font-serif font-bold tracking-tight text-foreground text-sm block">
+                  GilaniAI
+                </span>
+                <span className="text-[10px] text-foreground-muted capitalize">
+                  {primaryRole} Workspace
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-serif font-bold text-base shadow-xs">
+              G
+            </div>
+          )}
+
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn(
+              "rounded-lg p-1.5 text-foreground-muted hover:bg-sidebar-accent hover:text-foreground transition-colors",
+              collapsed && "hidden",
+            )}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = location.pathname.startsWith(item.path);
+        {/* Collapsed Expand Trigger */}
+        {collapsed && (
+          <div className="pt-2 flex justify-center">
+            <button
+              onClick={() => setCollapsed(false)}
+              aria-label="Expand sidebar"
+              className="rounded-lg p-1.5 text-foreground-muted hover:bg-sidebar-accent hover:text-foreground transition-colors"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Navigation Items */}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3">
+          {activeLinks.map((link) => {
+            const Icon = link.icon;
+            const isActive =
+              location.pathname === link.to ||
+              (link.to !== "/app" && location.pathname.startsWith(link.to));
+
             return (
               <Link
-                key={item.path}
-                to={item.path}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-xs"
-                    : "text-sidebar-foreground hover:bg-sidebar-accent"
-                }`}
+                key={link.to}
+                to={link.to}
+                title={collapsed ? link.label : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all duration-150 group",
+                  isActive
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-foreground-muted hover:bg-sidebar-accent hover:text-foreground",
+                  collapsed && "justify-center px-0",
+                )}
               >
-                <Icon className="size-4.5 shrink-0" />
-                <span>{item.label}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">{link.label}</span>}
               </Link>
             );
           })}
-
-          {isTeacher && (
-            <Link
-              to="/teacher/escalations"
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                location.pathname.startsWith("/teacher")
-                  ? "bg-amber-600/15 text-amber-700 dark:text-amber-400 font-semibold"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent"
-              }`}
-            >
-              <Shield className="size-4.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>Teacher Review</span>
-            </Link>
-          )}
-
-          {isAdmin && (
-            <Link
-              to="/admin/users"
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                location.pathname.startsWith("/admin")
-                  ? "bg-rose-600/15 text-rose-700 dark:text-rose-400 font-semibold"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent"
-              }`}
-            >
-              <Shield className="size-4.5 shrink-0 text-rose-600 dark:text-rose-400" />
-              <span>Admin Console</span>
-            </Link>
-          )}
         </nav>
 
-        {/* User Footer */}
-        <div className="p-4 border-t border-sidebar-border bg-(--sidebar)/80">
-          <div className="text-xs font-semibold text-sidebar-foreground truncate">
-            {user?.email || user?.display_name || "Student"}
-          </div>
-          <div className="text-[11px] text-muted-foreground capitalize">
-            {user?.roles?.join(", ") || "student"}
-          </div>
+        {/* Bottom User Profile & Theme Toggle */}
+        <div className="border-t border-sidebar-border p-3 space-y-2">
+          {/* Theme Quick Switcher */}
           <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 mt-3 text-xs text-destructive hover:opacity-80 cursor-pointer transition-opacity"
+            onClick={cycleTheme}
+            title={`Current theme: ${theme} (click to cycle)`}
+            className={cn(
+              "w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-foreground-muted hover:bg-sidebar-accent hover:text-foreground transition-colors",
+              collapsed && "justify-center px-0",
+            )}
           >
-            <LogOut className="size-3.5" />
-            <span>Sign Out</span>
+            {theme === "dark" ? (
+              <Moon className="h-4 w-4 shrink-0 text-primary" />
+            ) : theme === "light" ? (
+              <Sun className="h-4 w-4 shrink-0 text-amber-500" />
+            ) : (
+              <Laptop className="h-4 w-4 shrink-0" />
+            )}
+            {!collapsed && <span className="capitalize truncate text-[11px]">Theme: {theme}</span>}
+          </button>
+
+          {/* User Signout */}
+          <button
+            onClick={() => logout()}
+            title="Sign out"
+            className={cn(
+              "w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10 transition-colors",
+              collapsed && "justify-center px-0",
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span className="truncate">Sign out</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main View Area */}
-      <main className="flex-1 overflow-y-auto p-6 md:p-8">
-        <Outlet />
-      </main>
+      {/* ─── Main Content Area ────────────────────────────────────────── */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Top bar */}
+        <header className="flex h-14 items-center justify-between border-b border-border bg-surface px-4 md:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileDrawerOpen(true)}
+              className="md:hidden rounded-lg p-1.5 text-foreground-muted hover:bg-surface-muted hover:text-foreground"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">
+                {primaryRole}
+              </span>
+              <span className="text-xs text-border">/</span>
+              <span className="text-xs font-medium text-foreground truncate max-w-40 sm:max-w-none">
+                {activeLinks.find((l) => location.pathname.startsWith(l.to))?.label || "Workspace"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline-block text-xs text-foreground-muted truncate max-w-48">
+              {user?.email || user?.display_name || "Active Session"}
+            </span>
+            <div className="h-7 w-7 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-xs font-bold font-serif">
+              {(user?.email?.[0] || user?.display_name?.[0] || "U").toUpperCase()}
+            </div>
+          </div>
+        </header>
+
+        {/* Workspace Route Viewport */}
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-background">
+          <Outlet />
+        </main>
+
+        {/* ─── Mobile Bottom Navigation ───────────────────────────────── */}
+        <nav className="md:hidden border-t border-border bg-surface flex items-center justify-around py-2 px-1 z-30 select-none">
+          {activeLinks.slice(0, 4).map((link) => {
+            const Icon = link.icon;
+            const isActive =
+              location.pathname === link.to ||
+              (link.to !== "/app" && location.pathname.startsWith(link.to));
+
+            return (
+              <Link
+                key={link.to}
+                to={link.to}
+                className={cn(
+                  "flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium transition-colors",
+                  isActive
+                    ? "text-primary font-bold"
+                    : "text-foreground-muted hover:text-foreground",
+                )}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{link.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            onClick={() => setMobileDrawerOpen(true)}
+            className="flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium text-foreground-muted hover:text-foreground"
+          >
+            <Menu className="h-5 w-5" />
+            <span>More</span>
+          </button>
+        </nav>
+      </div>
+
+      {/* ─── Mobile Contextual Drawer ("More") ────────────────────────── */}
+      <Drawer
+        isOpen={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        title="Navigation Menu"
+        position="left"
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-surface-muted rounded-xl">
+            <p className="text-xs font-semibold text-foreground">
+              {user?.email || user?.display_name || "Account"}
+            </p>
+            <p className="text-[10px] text-foreground-muted capitalize mt-0.5">
+              Role: {primaryRole}
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            {activeLinks.map((link) => {
+              const Icon = link.icon;
+              const isActive = location.pathname.startsWith(link.to);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors",
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-border pt-3 space-y-2">
+            <button
+              onClick={cycleTheme}
+              className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-foreground-muted hover:bg-surface-muted"
+            >
+              <span>Appearance:</span>
+              <span className="capitalize font-semibold text-foreground">{theme}</span>
+            </button>
+
+            <button
+              onClick={() => logout()}
+              className="w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </Drawer>
     </div>
   );
 };

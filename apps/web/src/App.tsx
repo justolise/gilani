@@ -1,10 +1,14 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
 import { AppLayout } from "./components/AppLayout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 
 import { LoginPage } from "./pages/LoginPage";
+import { StudentDashboard } from "./pages/StudentDashboard";
+import { TeacherDashboard } from "./pages/TeacherDashboard";
+import { AdminDashboard } from "./pages/AdminDashboard";
 import { TutorPage } from "./pages/TutorPage";
 import { NotesPage } from "./pages/NotesPage";
 import { QuizzesPage } from "./pages/QuizzesPage";
@@ -15,54 +19,84 @@ import { AdminUsersPage } from "./pages/AdminUsersPage";
 
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          {/* Public Authentication */}
-          <Route path="/login" element={<LoginPage />} />
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <Routes>
+            {/* Public Authentication Routes */}
+            <Route path="/login" element={<LoginPage />} />
 
-          {/* Protected Application Routes */}
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <AppLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<Navigate to="/tutor" replace />} />
-            <Route path="tutor" element={<TutorPage />} />
-            <Route path="notes" element={<NotesPage />} />
-            <Route path="quizzes" element={<QuizzesPage />} />
-            <Route path="planner" element={<PlannerPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-
-            {/* Teacher Role Route */}
+            {/* ─── Student Routes (/app/*) ──────────────────────────────── */}
             <Route
-              path="teacher/escalations"
+              path="/app"
+              element={
+                <ProtectedRoute requiredRole="student">
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<StudentDashboard />} />
+              <Route path="chat" element={<TutorPage />} />
+              <Route path="chat/:threadId" element={<TutorPage />} />
+              <Route path="notes" element={<NotesPage />} />
+              <Route path="notes/:noteId" element={<NotesPage />} />
+              <Route path="quizzes" element={<QuizzesPage />} />
+              <Route path="quizzes/:quizId" element={<QuizzesPage />} />
+              <Route path="planner" element={<PlannerPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="profile" element={<SettingsPage />} />
+              <Route path="notifications" element={<SettingsPage />} />
+              <Route path="billing" element={<SettingsPage />} />
+            </Route>
+
+            {/* ─── Teacher Routes (/teacher/*) ──────────────────────────── */}
+            <Route
+              path="/teacher"
               element={
                 <ProtectedRoute requiredRole="teacher">
-                  <TeacherEscalationsPage />
+                  <AppLayout />
                 </ProtectedRoute>
               }
-            />
+            >
+              <Route index element={<TeacherDashboard />} />
+              <Route path="escalations" element={<TeacherEscalationsPage />} />
+              <Route path="notifications" element={<TeacherEscalationsPage />} />
+              <Route path="profile" element={<SettingsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
 
-            {/* Admin Role Route */}
+            {/* ─── Admin Routes (/admin/*) ──────────────────────────────── */}
             <Route
-              path="admin/users"
+              path="/admin"
               element={
                 <ProtectedRoute requiredRole="admin">
-                  <AdminUsersPage />
+                  <AppLayout />
                 </ProtectedRoute>
               }
-            />
-          </Route>
+            >
+              <Route index element={<AdminDashboard />} />
+              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="roles" element={<AdminUsersPage />} />
+              <Route path="escalations" element={<TeacherEscalationsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
 
-          {/* Catch-all redirect */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+            {/* ─── Backward-Compatible Redirects ────────────────────────── */}
+            <Route path="/tutor" element={<Navigate to="/app/chat" replace />} />
+            <Route path="/notes" element={<Navigate to="/app/notes" replace />} />
+            <Route path="/quizzes" element={<Navigate to="/app/quizzes" replace />} />
+            <Route path="/planner" element={<Navigate to="/app/planner" replace />} />
+            <Route path="/settings" element={<Navigate to="/app/settings" replace />} />
+
+            {/* Default root navigation */}
+            <Route path="/" element={<Navigate to="/app" replace />} />
+
+            {/* Catch-all */}
+            <Route path="*" element={<Navigate to="/app" replace />} />
+          </Routes>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 };
 

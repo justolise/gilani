@@ -71,25 +71,25 @@ export const TeacherEscalationsPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
-        <h2 className="text-xl font-bold font-serif tracking-tight text-[var(--foreground)] flex items-center gap-2">
+        <h2 className="text-xl font-bold font-serif tracking-tight text-foreground flex items-center gap-2">
           <Shield className="size-5 text-amber-600 dark:text-amber-400" />
           Teacher Question Review Queue
         </h2>
-        <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+        <p className="text-xs text-muted-foreground mt-0.5">
           Review difficult academic questions escalated by secondary school learners for expert
           human verification.
         </p>
       </div>
 
       {loading ? (
-        <Card className="text-center py-12 text-sm text-[var(--muted-foreground)]">
+        <Card className="text-center py-12 text-sm text-muted-foreground">
           Loading escalation queue...
         </Card>
       ) : escalations.length === 0 ? (
         <Card className="text-center py-16 space-y-2">
           <CheckCircle className="size-10 text-emerald-600 mx-auto opacity-70" />
-          <h3 className="text-sm font-semibold text-[var(--foreground)]">All Caught Up</h3>
-          <p className="text-xs text-[var(--muted-foreground)]">
+          <h3 className="text-sm font-semibold text-foreground">All Caught Up</h3>
+          <p className="text-xs text-muted-foreground">
             There are no pending student escalations in the queue.
           </p>
         </Card>
@@ -106,12 +106,12 @@ export const TeacherEscalationsPage: React.FC = () => {
                   )}
                   <span className="capitalize">{item.status}</span>
                 </Badge>
-                <span className="text-xs text-[var(--muted-foreground)]">
+                <span className="text-xs text-muted-foreground">
                   Thread ID: {item.thread_id.slice(0, 8)}...
                 </span>
               </div>
 
-              <p className="text-sm font-medium text-[var(--foreground)] leading-relaxed bg-[var(--secondary)]/50 p-3 rounded-xl border border-[var(--border)]">
+              <p className="text-sm font-medium text-foreground leading-relaxed bg-(--secondary)/50 p-3 rounded-xl border border-border">
                 "{item.question_excerpt || "Student requested guidance on complex problem."}"
               </p>
 
@@ -122,7 +122,7 @@ export const TeacherEscalationsPage: React.FC = () => {
                     placeholder="Provide guidance or correction note for the student..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--input)] bg-[var(--card)] p-3 text-xs text-[var(--foreground)] outline-none"
+                    className="w-full rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none"
                   />
                   <div className="flex gap-2 justify-end">
                     <Button variant="outline" size="sm" onClick={() => setResolvingId(null)}>

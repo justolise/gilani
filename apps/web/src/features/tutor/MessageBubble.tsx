@@ -21,8 +21,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isStreami
       <div
         className={`size-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
           isUser
-            ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-            : "bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]"
+            ? "bg-primary text-primary-foreground"
+            : "bg-secondary text-foreground border border-border"
         }`}
       >
         {isUser ? <User className="size-4" /> : <Bot className="size-4" />}
@@ -30,8 +30,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, isStreami
       <div
         className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser
-            ? "bg-[var(--primary)] text-[var(--primary-foreground)] rounded-tr-xs shadow-xs"
-            : "bg-[var(--card)] text-[var(--foreground)] rounded-tl-xs border border-[var(--border)] shadow-xs"
+            ? "bg-primary text-primary-foreground rounded-tr-xs shadow-xs"
+            : "bg-card text-foreground rounded-tl-xs border border-border shadow-xs"
         }`}
       >
         <StreamingMarkdown content={message.content} isStreaming={isStreaming && !isUser} />

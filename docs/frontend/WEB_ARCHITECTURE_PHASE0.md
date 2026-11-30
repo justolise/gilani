@@ -1,194 +1,220 @@
-# Phase 0: Web Application Architecture & Migration Discovery Report
+# GilaniAI `apps/web` — Phase 0 Discovery & Architectural Audit Report
 
-**Classification:** Engineering Architecture & Migration Standard  
-**Document Owner:** Principal React Architect & Frontend Lead  
-**Scope:** `apps/web` (Authenticated GilaniAI Web Application)  
-**Strict Application Boundaries:**
-
-- `apps/api`: FastAPI production backend (owns all data, logic, RLS, auth, and AI).
-- `apps/site`: Astro public website (owns homepage, marketing, about, legal, SEO, and public pricing).
-- `apps/web`: React 19 + Vite + TypeScript (owns ONLY authenticated product experiences, onboarding, student/teacher/admin tools, and Capacitor Android bridge).
+**Application:** `apps/web` (Authenticated Web Application)  
+**Status:** Completed Phase 0 Audit (Strict Read-Only Discovery)  
+**Date:** 2026-11-30
 
 ---
 
-## 1. Current Web Architecture Assessment
+## 1. Executive Summary
 
-The legacy frontend (`src/`) was previously coupled to TanStack Start / TanStack Router with mixed server functions.
-Under Phase 1 and Phase 9 monorepo foundations:
+A comprehensive architectural discovery and code audit was conducted on `apps/web`. The application serves as the authenticated single-page application (SPA) for **Students**, **Teachers**, and **Administrators**, interfacing with the FastAPI backend (`apps/api`) and remaining strictly isolated from the public Astro marketing site (`apps/site`).
 
-- `apps/web` was scaffolded with React 19 + Vite 8.
-- An initial typed OpenAPI client was created at `apps/web/src/api/client.ts` and `apps/web/src/api/endpoints.ts`.
-- `react-router-dom` v7 was installed as the standard SPA routing technology, eliminating TanStack Router and TanStack Start from the client app.
-- Build output (`pnpm --filter web run build`) compiles cleanly in ~1.3 seconds with a compact gzipped bundle of ~93KB.
+All TanStack Start / TanStack Router dependencies have been eliminated from `apps/web`. The application runs on **React 19 + Vite 8 + React Router v7 (`react-router-dom`)** and **Tailwind CSS v4**.
 
 ---
 
-## 2. Authenticated Route Inventory & Boundary Classification
+## 2. Current Frontend Architecture
 
-All public routes belong strictly to **`apps/site` (Astro)**. The authenticated routes below belong exclusively to **`apps/web`**:
-
-| Route Path             | Responsibility                                    | Role Access     | Legacy Source                                          |
-| :--------------------- | :------------------------------------------------ | :-------------- | :----------------------------------------------------- |
-| `/login`               | Passwordless Email & SMS OTP Login/Registration   | Public / Guest  | `src/routes/login.tsx`                                 |
-| `/onboarding`          | Initial Curriculum & Grade Level Selection        | Authenticated   | `src/client/components/auth/CompleteProfileForm.tsx`   |
-| `/tutor`               | AI Study Tutor conversation list & active session | Student         | `src/routes/_authenticated/tutor.tsx`                  |
-| `/tutor/:threadId`     | Specific conversation session with SSE streaming  | Student         | `src/routes/_authenticated/tutor.$threadId.tsx`        |
-| `/notes`               | Upload revision notes & inspect RAG processing    | Student         | `src/routes/_authenticated/tutor.documents.tsx`        |
-| `/quizzes`             | Self-assessment quizzes list & generation         | Student         | `src/routes/_authenticated/tutor.quizzes.tsx`          |
-| `/quizzes/:quizId`     | Active quiz sitting with server-side grading      | Student         | `src/routes/_authenticated/tutor.quizzes_.$quizId.tsx` |
-| `/planner`             | 7-day personalized revision schedule              | Student         | `src/routes/_authenticated/tutor.planner.tsx`          |
-| `/settings`            | GDPR data export, language, account deletion      | Student / All   | `src/routes/_authenticated/settings.tsx`               |
-| `/teacher/escalations` | Teacher queue for student question resolution     | Teacher / Admin | `src/routes/_authenticated/teacher/escalations.tsx`    |
-| `/admin/users`         | User directory, role elevation, stuck payments    | Admin           | `src/routes/_authenticated/admin/users.tsx`            |
-
-_Note: Public landing, pricing, terms, cookies, FAQ, and contact belong to `apps/site` (Astro) and will NOT be duplicated in React._
-
----
-
-## 3. Proposed React Router Route Tree
-
-Using standard declarative React Router v7 data routing:
-
-```tsx
-<BrowserRouter>
-  <AuthProvider>
-    <Routes>
-      {/* Guest / Auth Routes */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/onboarding"
-        element={
-          <ProtectedRoute>
-            <OnboardingPage />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Main Authenticated Application */}
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <AppLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<Navigate to="/tutor" replace />} />
-
-        {/* Student Domain */}
-        <Route path="tutor" element={<TutorPage />} />
-        <Route path="tutor/:threadId" element={<TutorPage />} />
-        <Route path="notes" element={<NotesPage />} />
-        <Route path="quizzes" element={<QuizzesPage />} />
-        <Route path="quizzes/:quizId" element={<QuizDetailView />} />
-        <Route path="planner" element={<PlannerPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-
-        {/* Teacher Domain */}
-        <Route
-          path="teacher/escalations"
-          element={
-            <ProtectedRoute requiredRole="teacher">
-              <TeacherEscalationsPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Admin Domain */}
-        <Route
-          path="admin/users"
-          element={
-            <ProtectedRoute requiredRole="admin">
-              <AdminUsersPage />
-            </ProtectedRoute>
-          }
-        />
-      </Route>
-
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  </AuthProvider>
-</BrowserRouter>
+```
+apps/web/
+├── public/
+│   ├── favicon.svg
+│   └── icons.svg
+├── src/
+│   ├── api/
+│   │   ├── client.ts         # GilaniApiClient (Typed OpenAPI fetcher + SSE line parser)
+│   │   ├── endpoints.ts      # Exhaustive /v1 route dictionary
+│   │   └── schema.d.ts       # Generated OpenAPI 3.1 types from FastAPI
+│   ├── assets/
+│   ├── components/
+│   │   ├── AppLayout.tsx     # Shell layout with desktop sidebar & user profile
+│   │   ├── ProtectedRoute.tsx# Role-based route guard (student, teacher, admin)
+│   │   └── ui/               # Primitives (Button, Card, Modal, Loader, cn)
+│   ├── config/
+│   │   └── env.ts            # Centralized environment variable validator
+│   ├── context/
+│   │   ├── AuthContext.tsx   # AuthProvider (OTP, JWT, Profile synchronization)
+│   │   ├── auth-context-def.ts# Auth context & UserProfile types
+│   │   └── useAuth.ts        # useAuth hook
+│   ├── features/
+│   │   ├── quizzes/
+│   │   │   └── QuizTakeView.tsx
+│   │   └── tutor/
+│   │       ├── MessageBubble.tsx
+│   │       ├── StreamingMarkdown.tsx
+│   │       └── markdown/
+│   │           ├── latexPreprocessor.ts
+│   │           └── streamingAutoHealer.ts
+│   ├── pages/
+│   │   ├── AdminUsersPage.tsx
+│   │   ├── LoginPage.tsx
+│   │   ├── NotesPage.tsx
+│   │   ├── PlannerPage.tsx
+│   │   ├── QuizzesPage.tsx
+│   │   ├── SettingsPage.tsx
+│   │   ├── TeacherEscalationsPage.tsx
+│   │   └── TutorPage.tsx
+│   ├── App.tsx               # Root React Router v7 route definitions
+│   ├── index.css             # Tailwind v4 theme & Scholarly Hearth CSS tokens
+│   └── main.tsx              # React 19 createRoot bootstrap
+├── vite.config.ts            # Vite + @tailwindcss/vite + @vitejs/plugin-react
+└── package.json              # Clean dependency manifest (no TanStack)
 ```
 
 ---
 
-## 4. Proposed Target Folder Structure (`apps/web`)
+## 3. Existing Route Inventory
 
-```text
-apps/web/src/
-├── app/
-│   ├── App.tsx                   # Main route tree & top-level layout
-│   └── providers/                # Theme, Layout, and App-level providers
-├── api/
-│   ├── client.ts                 # GilaniApiClient (Typed HTTP & SSE reader)
-│   ├── endpoints.ts              # Canonical FastAPI v1 URLs
-│   └── schema.d.ts               # OpenAPI generated TypeScript types
-├── auth/
-│   ├── auth-context.ts           # Context definition & types
-│   ├── auth-provider.tsx         # Passwordless OTP & token manager
-│   ├── auth-guards.tsx           # ProtectedRoute component
-│   └── use-auth.ts               # Hook export
-├── components/
-│   ├── ui/                       # Radix / Tailwind button, dialog, input primitives
-│   ├── layout/                   # AppLayout, Sidebar, MobileNav, Header
-│   └── common/                   # RenderErrorBoundary, Loader, ConfirmDialog
-├── features/
-│   ├── tutor/                    # ChatInput, MessageBubble, StreamingMarkdown
-│   ├── notes/                    # NoteUploadModal, NoteCard, DocumentSkeleton
-│   ├── quizzes/                  # QuizCard, QuizAttemptSession, QuestionRenderer
-│   ├── planner/                  # 7-day schedule view, item completion toggles
-│   ├── teacher/                  # EscalationList, ResolutionModal
-│   ├── admin/                    # UserTable, RoleDialog, StuckPaymentsView
-│   └── settings/                 # ExportModal, DeletionOtpCard, ConsentToggles
-├── pages/                        # Page-level composition wrappers
-├── styles/                       # Tailwind, Markdown, and KaTeX CSS
-└── main.tsx                      # DOM root mount
-```
-
----
-
-## 5. Current-to-Target File Migration Map
-
-| Legacy Component                                    | Target Location in `apps/web`          | Migration Status |
-| :-------------------------------------------------- | :------------------------------------- | :--------------- |
-| `src/client/components/tutor/TutorThreadView.tsx`   | `features/tutor/TutorThreadView.tsx`   | Pending Port     |
-| `src/client/components/tutor/StreamingMarkdown.tsx` | `features/tutor/StreamingMarkdown.tsx` | Pending Port     |
-| `src/client/components/tutor/MessageList.tsx`       | `features/tutor/MessageList.tsx`       | Pending Port     |
-| `src/client/components/notes/NoteUploadModal.tsx`   | `features/notes/NoteUploadModal.tsx`   | Pending Port     |
-| `src/client/components/notes/NoteCard.tsx`          | `features/notes/NoteCard.tsx`          | Pending Port     |
-| `src/client/components/admin/AdminUsersPage.tsx`    | `features/admin/AdminUsersPage.tsx`    | Pending Port     |
-| `src/client/components/teacher/EscalationsPage.tsx` | `features/teacher/EscalationsPage.tsx` | Pending Port     |
-| `src/client/components/settings/SettingsPage.tsx`   | `features/settings/SettingsPage.tsx`   | Pending Port     |
-| `src/client/components/math-text.tsx`               | `components/common/MathText.tsx`       | Pending Port     |
-| `src/client/components/ui/*.tsx`                    | `components/ui/*.tsx`                  | Pending Port     |
+| Current Path                  | Target Path (Spec §7)                   | Target Role / Access  | Component                | Status            |
+| ----------------------------- | --------------------------------------- | --------------------- | ------------------------ | ----------------- |
+| `/login`                      | `/login`                                | Public Authentication | `LoginPage`              | Functional        |
+| —                             | `/register`                             | Public Authentication | `RegisterPage`           | To Be Implemented |
+| —                             | `/forgot-password`                      | Public Authentication | `ForgotPasswordPage`     | To Be Implemented |
+| —                             | `/reset-password`                       | Public Authentication | `ResetPasswordPage`      | To Be Implemented |
+| —                             | `/auth/callback`                        | OAuth Callback        | `AuthCallbackPage`       | To Be Implemented |
+| `/` (redirect $\to$ `/tutor`) | `/app`                                  | Authenticated Student | `StudentDashboard`       | To Be Implemented |
+| `/tutor`                      | `/app/chat` & `/app/chat/:threadId`     | Student               | `TutorPage`              | Functional        |
+| `/notes`                      | `/app/notes` & `/app/notes/:noteId`     | Student               | `NotesPage`              | Functional        |
+| `/quizzes`                    | `/app/quizzes` & `/app/quizzes/:quizId` | Student               | `QuizzesPage`            | Functional        |
+| `/planner`                    | `/app/planner`                          | Student               | `PlannerPage`            | Functional        |
+| —                             | `/app/escalations`                      | Student               | `StudentEscalationsPage` | To Be Implemented |
+| —                             | `/app/notifications`                    | Student               | `NotificationsPage`      | To Be Implemented |
+| —                             | `/app/billing`                          | Student               | `BillingPage`            | To Be Implemented |
+| —                             | `/app/profile`                          | Student               | `ProfilePage`            | To Be Implemented |
+| `/settings`                   | `/app/settings`                         | Student               | `SettingsPage`           | Functional        |
+| —                             | `/teacher`                              | Teacher               | `TeacherDashboard`       | To Be Implemented |
+| `/teacher/escalations`        | `/teacher/escalations`                  | Teacher               | `TeacherEscalationsPage` | Functional        |
+| —                             | `/teacher/notifications`                | Teacher               | `NotificationsPage`      | To Be Implemented |
+| —                             | `/teacher/profile`                      | Teacher               | `ProfilePage`            | To Be Implemented |
+| —                             | `/teacher/settings`                     | Teacher               | `SettingsPage`           | To Be Implemented |
+| —                             | `/admin`                                | Admin                 | `AdminDashboard`         | To Be Implemented |
+| `/admin/users`                | `/admin/users`                          | Admin                 | `AdminUsersPage`         | Functional        |
+| —                             | `/admin/roles`                          | Admin                 | `AdminRolesPage`         | To Be Implemented |
+| —                             | `/admin/escalations`                    | Admin                 | `AdminEscalationsPage`   | To Be Implemented |
+| —                             | `/admin/feedback`                       | Admin                 | `AdminFeedbackPage`      | To Be Implemented |
+| —                             | `/admin/payments`                       | Admin                 | `AdminPaymentsPage`      | To Be Implemented |
+| —                             | `/admin/plans`                          | Admin                 | `AdminPlansPage`         | To Be Implemented |
+| —                             | `/admin/rate-limits`                    | Admin                 | `AdminRateLimitsPage`    | To Be Implemented |
+| —                             | `/admin/analytics`                      | Admin                 | `AdminAnalyticsPage`     | To Be Implemented |
+| —                             | `/admin/settings`                       | Admin                 | `AdminSettingsPage`      | To Be Implemented |
 
 ---
 
-## 6. Migration Risks & Mitigation Strategy
+## 4. Current Authentication and Role-Loading Flow
 
-1. **Rich Math & Chemistry Rendering Bundle Overhead**:
-   - _Risk_: Importing KaTeX, `mhchem`, and Mermaid directly into the main bundle could push initial JS size over the 250KB performance target.
-   - _Mitigation_: Dynamically code-split and lazy-load Mermaid and Math renderers via `React.lazy()` so the initial dashboard loads instantly.
-2. **Capacitor Android Back Navigation**:
-   - _Risk_: Android hardware back-button could exit the application instead of navigating back in React Router.
-   - _Mitigation_: Port `useBackButton.ts` using `@capacitor/app` to integrate directly with React Router's `navigate(-1)`.
-3. **SSE Streaming Buffering**:
-   - _Risk_: Mobile browsers on slow connections buffering chunks.
-   - _Mitigation_: Leverage the existing 20ms client smoothing buffer and `X-Accel-Buffering: no` headers.
+1. **Authentication Mode:**
+   - Passwordless Email and SMS OTP authentication via FastAPI endpoints (`/v1/auth/request-otp` and `/v1/auth/verify-otp`).
+   - Session tokens (JWT) are stored in `localStorage` under `gilani_auth_token`.
+2. **Authoritative Role Resolution:**
+   - Upon session hydration or token update, `AuthContext` calls `GET /v1/me` with `Authorization: Bearer <token>`.
+   - The user profile returns `role: "student" | "teacher" | "admin"`, full name, email, phone, and onboarding status.
+   - Roles are never derived from client-side state or query params.
+3. **Route Protection (`ProtectedRoute`):**
+   - Redirects unauthenticated users to `/login`.
+   - Inspects `requiredRole` against `user.role`. If unauthorized, redirects safely back to `/`.
 
 ---
 
-## 7. Phased Implementation Plan
+## 5. API & State Integration
 
-- **Phase 1: Foundation & Shared UI Primitives (Immediate Next Step)**
-  - Port Radix/Tailwind button, input, dialog, and card primitives into `apps/web/src/components/ui/`.
-  - Wire Tailwind/CSS design tokens into `apps/web/src/index.css`.
-- **Phase 2: Tutor & SSE Streaming Feature**
-  - Port `StreamingMarkdown`, `MessageBubble`, and `ChatInput` with KaTeX math rendering.
-- **Phase 3: Notes, Quizzes & Study Planner Features**
-  - Port notes upload modal, quiz assessment session, and 7-day planner schedule.
-- **Phase 4: Teacher, Admin & Settings Features**
-  - Port teacher escalation resolution, admin role management, and GDPR deletion modals.
-- **Phase 5: Capacitor Android & PWA Integration**
-  - Connect hardware back navigation and offline service worker caching.
+1. **Centralized Client:**
+   - `GilaniApiClient` located at `apps/web/src/api/client.ts`.
+   - Supports bearer token injection via `getAccessToken` callback.
+   - Handles standard JSON requests, multipart form uploads (for notes), and SSE chunk streaming.
+2. **Schema & Endpoint Mapping:**
+   - Generated TypeScript contracts (`apps/web/src/api/schema.d.ts`) directly from FastAPI's OpenAPI specification.
+   - Explicit URL registry (`apps/web/src/api/endpoints.ts`) strictly mapped under `/v1/*`.
+3. **State Architecture:**
+   - Auth & Session state: Managed in `AuthContext`.
+   - Local UI & Server State: Managed via React standard hooks (`useState`, `useEffect`, `useCallback`, `useRef`) with abort/cleanup patterns (`ignore = true`).
+   - No external state bloat (Zustand/Redux are not needed; zero TanStack Query dependencies).
+
+---
+
+## 6. Chat and Streaming Implementation
+
+1. **SSE Protocol:**
+   - Ingests streaming responses line-by-line via `ReadableStreamDefaultReader` conforming to the Vercel AI SDK line-chunk protocol (`0:"text chunk"`).
+2. **Streaming Auto-Healer (`streamingAutoHealer.ts`):**
+   - Dynamically detects and balances open Markdown fences (` ``` `), unclosed KaTeX math blocks (`$$` and `\$`), and chemical syntax (`\ce{}`) during real-time token emission, preventing renderer crashing.
+3. **LaTeX & Chemistry Preprocessing (`latexPreprocessor.ts`):**
+   - Normalizes non-standard bracket notation (`\[...\]`, `\(...\)`) into standard KaTeX delimiters.
+
+---
+
+## 7. PWA and Capacitor Compatibility Assessment
+
+1. **Capacitor Android Integration:**
+   - Root `capacitor.config.ts` targets `webDir: ".output/public"`.
+   - Target build output for Vite is `apps/web/dist`.
+   - Needs alignment: `webDir` should point to `apps/web/dist` for Android Capacitor sync.
+2. **PWA Manifest:**
+   - PWA manifest (`manifest.webmanifest`) and responsive icons need to be linked in `index.html`.
+3. **Hardware Back Button:**
+   - Android hardware back button handler (`@capacitor/app` `backButton` listener) can be bound to React Router's navigation stack.
+
+---
+
+## 8. Build, Lint & Performance Assessment
+
+- **TypeScript Compilation:** `tsc -b` passes with **0 errors**.
+- **ESLint:** `eslint .` passes with **0 errors, 0 warnings**.
+- **Production Bundle:**
+  - `dist/assets/index.js`: ~346 KB uncompressed (~108 KB gzipped) — **well within the 250 KB gzipped budget**.
+  - `dist/assets/index.css`: ~37 KB uncompressed (~7.3 KB gzipped).
+  - Build time: **1.86s**.
+
+---
+
+## 9. Feature Parity & Migration Roadmap
+
+### Phase 1 — Design Foundation (Approved UI Spec §3)
+
+- Expand `index.css` to support strict semantic design tokens:
+  - `background`, `surface`, `surface-muted`, `foreground`, `foreground-muted`, `border`, `primary`, `primary-foreground`, `success`, `warning`, `danger`, `focus-ring`.
+- Implement `ThemeProvider` with System / Light / Dark modes and persistent client-side preference.
+- Build shared UI primitives: `Dialog`, `Drawer`, `Dropdown`, `Input`, `Select`, `Tabs`, `Tooltip`, `EmptyState`, `DataTable`.
+
+### Phase 2 — Application Shell & Nested Routing (Spec §4 & §7)
+
+- Refactor routes to match the approved route tree:
+  - Public Auth: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/verify-email`.
+  - Student: `/app/*` (`/app/chat`, `/app/notes`, `/app/quizzes`, `/app/planner`, `/app/escalations`, `/app/billing`, `/app/profile`, `/app/settings`).
+  - Teacher: `/teacher/*` (`/teacher/escalations`, `/teacher/notifications`, `/teacher/profile`, `/teacher/settings`).
+  - Admin: `/admin/*` (`/admin/users`, `/admin/roles`, `/admin/escalations`, `/admin/feedback`, `/admin/payments`, `/admin/plans`, `/admin/rate-limits`, `/admin/analytics`, `/admin/settings`).
+- Enhance `AppLayout` with collapsible desktop sidebar (expanded/collapsed states with icons/tooltips) and mobile bottom navigation with a "More" drawer.
+
+### Phase 3 — Authentication & Onboarding (Spec §6.1)
+
+- Complete registration, password recovery, email verification, and first-time learner onboarding screens.
+
+### Phase 4 — Student Experience (Spec §5.1 & §6.2-6.9)
+
+- Implement Student Dashboard (Overview with 5 logical areas: Welcome, Learning Overview, AI Tutor entry, Continue Studying, Suggested Activities).
+- Refine AI Tutor 3-column desktop layout (Left: thread history, Centre: chat workspace, Right: collapsible study context).
+- Add student views for Escalation status, Notifications, and Subscription & Billing.
+
+### Phase 5 — Teacher Experience (Spec §5.2 & §6.6)
+
+- Build Teacher Dashboard and Escalation Workspace with contextual learner information and resolution flow.
+
+### Phase 6 — Admin Experience (Spec §5.3 & §6.10)
+
+- Build Admin Dashboard, Role management, Platform Rate Limits, Feedback, and Analytics tables.
+
+### Phase 7 — PWA and Android Mobile Polish (Spec §12)
+
+- Configure `manifest.webmanifest`, offline indicators, and Capacitor back button listener.
+
+### Phase 8 — Release Readiness & Verification (Spec §14)
+
+- Verification across screen sizes, contrast, accessibility, route-level code splitting, and SPA fallback.
+
+---
+
+## 10. Recommendations & Decisions Awaiting Approval
+
+1. **Route Prefix Alignment:** Approve moving authenticated student routes from `/tutor`, `/notes`, etc., under the `/app/*` hierarchy (`/app/chat`, `/app/notes`, `/app/quizzes`, `/app/planner`) as defined in Section 7 of the Approved Specification, providing backward-compatible redirects.
+2. **Capacitor `webDir` Alignment:** Align `capacitor.config.ts` `webDir` from `.output/public` to `apps/web/dist` when ready.
+3. **Proceed to Phase 1:** Authorize proceeding to **Phase 1: Design Foundation** (Semantic Tokens, Theme Provider System/Light/Dark, and core UI primitives).

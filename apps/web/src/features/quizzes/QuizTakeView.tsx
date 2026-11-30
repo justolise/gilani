@@ -47,14 +47,12 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
+      <div className="flex items-center justify-between border-b border-border pb-4">
         <div>
-          <span className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wide">
+          <span className="text-xs font-semibold text-primary uppercase tracking-wide">
             {topic}
           </span>
-          <h2 className="text-xl font-bold font-serif text-[var(--foreground)] mt-0.5">
-            {quizTitle}
-          </h2>
+          <h2 className="text-xl font-bold font-serif text-foreground mt-0.5">{quizTitle}</h2>
         </div>
         <Button variant="outline" size="sm" onClick={onClose}>
           Exit Quiz
@@ -67,10 +65,8 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
             <CheckCircle2 className="size-8" />
           </div>
           <div>
-            <h3 className="text-lg font-bold font-serif text-[var(--foreground)]">
-              Assessment Submitted
-            </h3>
-            <p className="text-sm text-[var(--muted-foreground)] mt-1">
+            <h3 className="text-lg font-bold font-serif text-foreground">Assessment Submitted</h3>
+            <p className="text-sm text-muted-foreground mt-1">
               Attempt recorded successfully on the server.
             </p>
           </div>
@@ -81,10 +77,10 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
           {questions.map((q, idx) => (
             <Card key={q.id} className="p-6 space-y-4">
               <div className="flex items-start gap-3">
-                <span className="size-6 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                <span className="size-6 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                   {idx + 1}
                 </span>
-                <p className="text-base font-semibold text-[var(--foreground)]">{q.question}</p>
+                <p className="text-base font-semibold text-foreground">{q.question}</p>
               </div>
 
               <div className="grid gap-2 pt-2">
@@ -97,8 +93,8 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
                       onClick={() => handleSelectOption(q.id, opt)}
                       className={`w-full text-left p-3.5 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                         isSelected
-                          ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs"
-                          : "bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--secondary)]"
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-card text-foreground border-border hover:bg-secondary"
                       }`}
                     >
                       {opt}

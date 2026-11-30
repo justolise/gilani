@@ -21,7 +21,7 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = ({
     <div className="prose prose-slate max-w-none dark:prose-invert text-sm leading-relaxed whitespace-pre-wrap font-sans">
       {processedContent}
       {isStreaming && (
-        <span className="inline-block w-1.5 h-4 ml-0.5 bg-[var(--primary)] animate-pulse align-middle" />
+        <span className="inline-block w-1.5 h-4 ml-0.5 bg-primary animate-pulse align-middle" />
       )}
     </div>
   );

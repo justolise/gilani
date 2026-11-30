@@ -91,11 +91,11 @@ export const AdminUsersPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold font-serif tracking-tight text-[var(--foreground)] flex items-center gap-2">
+          <h2 className="text-xl font-bold font-serif tracking-tight text-foreground flex items-center gap-2">
             <Shield className="size-5 text-rose-600 dark:text-rose-400" />
             Admin User Management & Role Elevation
           </h2>
-          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Audit user accounts, assign educational roles (`teacher`), and inspect system
             privileges.
           </p>
@@ -107,13 +107,13 @@ export const AdminUsersPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-[var(--destructive)] bg-[var(--destructive)]/10 p-3.5 text-xs text-[var(--destructive)]">
+        <div className="rounded-xl border border-destructive bg-(--destructive)/10 p-3.5 text-xs text-destructive">
           {error}
         </div>
       )}
 
       {loading ? (
-        <Card className="text-center py-12 text-sm text-[var(--muted-foreground)]">
+        <Card className="text-center py-12 text-sm text-muted-foreground">
           Loading user records...
         </Card>
       ) : (
@@ -123,16 +123,16 @@ export const AdminUsersPage: React.FC = () => {
             return (
               <Card key={u.id} className="flex items-center justify-between p-4">
                 <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-xl bg-[var(--secondary)] flex items-center justify-center text-[var(--foreground)]">
+                  <div className="size-10 rounded-xl bg-secondary flex items-center justify-center text-foreground">
                     <User className="size-5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-semibold text-[var(--foreground)]">
+                      <h4 className="text-sm font-semibold text-foreground">
                         {u.email || u.display_name || "Student"}
                       </h4>
                       {isSelf && (
-                        <span className="text-[10px] bg-[var(--primary)] text-[var(--primary-foreground)] px-2 py-0.5 rounded-full font-bold">
+                        <span className="text-[10px] bg-primary text-primary-foreground px-2 py-0.5 rounded-full font-bold">
                           You
                         </span>
                       )}
