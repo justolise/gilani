@@ -25,7 +25,7 @@ import { cn } from "./ui/cn";
 import { Drawer } from "./ui/Drawer";
 
 export const AppLayout: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const location = useLocation();
 
@@ -55,11 +55,7 @@ export const AppLayout: React.FC = () => {
     }
   }, [collapsed]);
 
-  const primaryRole = user?.roles?.includes("admin")
-    ? "admin"
-    : user?.roles?.includes("teacher")
-      ? "teacher"
-      : "student";
+  const primaryRole = user?.role ?? "student";
 
   const studentLinks = [
     { label: "AI Tutor", to: "/app/chat", icon: MessageSquare },
@@ -202,7 +198,7 @@ export const AppLayout: React.FC = () => {
 
           {/* User Signout */}
           <button
-            onClick={() => logout()}
+            onClick={() => signOut()}
             title="Sign out"
             className={cn(
               "w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10 transition-colors",
@@ -336,7 +332,7 @@ export const AppLayout: React.FC = () => {
             </button>
 
             <button
-              onClick={() => logout()}
+              onClick={() => signOut()}
               className="w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10"
             >
               <LogOut className="h-4 w-4" />

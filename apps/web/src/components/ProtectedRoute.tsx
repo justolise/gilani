@@ -1,34 +1,40 @@
 import React from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 
-export const ProtectedRoute: React.FC<{ children: React.ReactNode; requiredRole?: string }> = ({
-  children,
-  requiredRole,
-}) => {
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  requiredRole?: "student" | "teacher" | "admin";
+}
+
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
-      <div
-        style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}
-      >
-        <p>Loading GilaniAI...</p>
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-serif font-bold text-lg">
+            G
+          </div>
+          <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          <p className="text-xs text-foreground-muted">Loading your workspace…</p>
+        </div>
       </div>
     );
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (requiredRole && !user.roles?.includes(requiredRole)) {
-    return (
-      <div style={{ padding: "2rem" }}>
-        <h2>Access Denied</h2>
-        <p>Your account does not possess the required `{requiredRole}` role to access this view.</p>
-      </div>
-    );
+  if (requiredRole && user.role !== requiredRole) {
+    // Route the user to their own authorized workspace instead of a dead-end
+    const fallback =
+      user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
+    return <Navigate to={fallback} replace />;
   }
 
   return <>{children}</>;

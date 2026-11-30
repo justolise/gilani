@@ -4,10 +4,14 @@ import type { GilaniApiClient } from "../api/client";
 export interface UserProfile {
   id: string;
   email: string | null;
+  phone?: string | null;
   display_name?: string;
+  full_name?: string;
   curriculum?: string;
   grade_level?: string;
-  roles: string[];
+  /** Authoritative role resolved by the API (never trust client-side overrides) */
+  role: "student" | "teacher" | "admin";
+  roles?: string[];
 }
 
 export interface AuthContextType {
@@ -16,6 +20,9 @@ export interface AuthContextType {
   token: string | null;
   loginWithOtp: (destination: string, type: "email" | "phone") => Promise<void>;
   verifyOtp: (destination: string, otp: string, type: "email" | "phone") => Promise<void>;
+  /** Sign out / clear session */
+  signOut: () => void;
+  /** @deprecated use signOut */
   logout: () => void;
   api: GilaniApiClient;
 }
