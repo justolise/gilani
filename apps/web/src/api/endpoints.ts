@@ -51,20 +51,28 @@ export const API_ENDPOINTS = {
   quizzes: {
     options: "/v1/quizzes/options",
     list: "/v1/quizzes",
-    generate: "/v1/quizzes/generate",
+    generate: "/v1/quizzes",
     get: (id: string) => `/v1/quizzes/${id}`,
     submitAttempt: (id: string) => `/v1/quizzes/${id}/attempts`,
     delete: (id: string) => `/v1/quizzes/${id}`,
   },
   studyPlans: {
     list: "/v1/study-plans",
-    generate: "/v1/study-plans/generate",
-    toggleItem: (id: string, itemId: string) => `/v1/study-plans/${id}/items/${itemId}/toggle`,
+    generate: "/v1/study-plans",
+    get: (id: string) => `/v1/study-plans/${id}`,
+    toggleItem: (itemId: string) => `/v1/study-plans/items/${itemId}`,
     delete: (id: string) => `/v1/study-plans/${id}`,
   },
   teacher: {
     lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
-    escalations: "/v1/teacher/escalations",
+    escalations: (params?: { status?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set("status", params.status);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      const str = qs.toString();
+      return `/v1/teacher/escalations${str ? `?${str}` : ""}`;
+    },
     reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
   },
   payments: {

@@ -10,36 +10,33 @@ Configuration (from env):
 
 from __future__ import annotations
 
+import logging
+
+from arq.connections import RedisSettings
+
 from api.core.config import settings
 from api.jobs.tasks.document_ingest import ingest_document
+
+
+async def on_startup(ctx: dict[str, object]) -> None:
+    logging.getLogger("arq").setLevel(logging.INFO)
+
+
+async def on_shutdown(ctx: dict[str, object]) -> None:
+    pass
 
 
 class WorkerSettings:
     """Arq WorkerSettings consumed by the arq CLI and by run_worker()."""
 
-    # Lazily imported so the module loads even if arq is absent (factory guards this)
-    @staticmethod
-    def _redis_url() -> str:
-        return settings.arq_redis_url or settings.redis_url
-
+    redis_settings = RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
     functions = [ingest_document]
-    redis_pool_settings: object = None  # set at startup via on_startup
+    on_startup = on_startup
+    on_shutdown = on_shutdown
 
-    # Keep jobs alive for 10 minutes max
+    poll_delay = 5.0  # default 0.5s; saves Upstash commands
     job_timeout = 600
-
-    # Retry failed jobs up to 3 times with exponential backoff
     max_tries = 3
-
-    @classmethod
-    async def on_startup(cls, ctx: dict[str, object]) -> None:
-        import logging
-
-        logging.getLogger("arq").setLevel(logging.INFO)
-
-    @classmethod
-    async def on_shutdown(cls, ctx: dict[str, object]) -> None:
-        pass
 
 
 if __name__ == "__main__":

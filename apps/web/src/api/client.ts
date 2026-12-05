@@ -19,6 +19,156 @@ export type NoteResponse = components["schemas"]["NoteResponse"];
 export type NoteListResponse = components["schemas"]["NoteListResponse"];
 export type NoteUploadResponse = components["schemas"]["NoteUploadResponse"];
 
+// ─── Domain response interfaces (aligned with FastAPI Pydantic schemas) ─────
+
+export interface QuizQuestionItem {
+  id: string;
+  question: string;
+  options: string[];
+  correct_index?: number;
+  explanation?: string;
+  difficulty?: string;
+  topic?: string;
+}
+
+export interface QuizResponse {
+  id: string;
+  user_id: string;
+  topic: string;
+  difficulty: string;
+  questions: QuizQuestionItem[];
+  created_at?: string | null;
+}
+
+export interface QuizListResponse {
+  quizzes: QuizResponse[];
+  total: number;
+}
+
+export interface QuizFormOptionsResponse {
+  plan: string;
+  max_questions: number;
+  difficulties: string[];
+  quizzes_used_today: number;
+  quizzes_max_today: number;
+}
+
+export interface QuizAttemptResponse {
+  id: string;
+  quiz_id: string;
+  user_id: string;
+  score: number;
+  total: number;
+  answers: Record<string, unknown>;
+  created_at?: string | null;
+}
+
+export interface StudyPlanItem {
+  id: string;
+  scheduled_date: string;
+  subject: string;
+  topic: string;
+  duration_minutes: number;
+  completed: boolean;
+}
+
+export interface StudyPlanResponse {
+  id: string;
+  user_id: string;
+  goal: string;
+  exam_date?: string | null;
+  items: StudyPlanItem[];
+  created_at?: string | null;
+}
+
+export interface StudyPlanListResponse {
+  plans: StudyPlanResponse[];
+  total: number;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  read: boolean;
+  link?: string | null;
+  created_at?: string | null;
+}
+
+export interface NotificationListResponse {
+  items: NotificationItem[];
+  unread_count: number;
+}
+
+export interface WalletBalanceResponse {
+  balance_tokens: number;
+  active_plan: string;
+  plan_expires_at?: string | null;
+}
+
+export interface PlanDetailsResponse {
+  id: string;
+  label: string;
+  description: string;
+  price_kes: number;
+  daily_messages: number;
+  daily_quizzes: number;
+  daily_planners: number;
+  daily_notes: number;
+  features: string[];
+}
+
+export interface MpesaInitiateResponse {
+  payment_id: string;
+  checkout_request_id: string;
+  customer_message: string;
+  amount_kes: number;
+  plan: string;
+}
+
+export interface PaymentStatusResponse {
+  id: string;
+  status: string;
+  amount_kes: number;
+  plan_key?: string | null;
+  checkout_request_id?: string | null;
+  provider_receipt?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RateLimitStatusResponse {
+  plan: string;
+  daily_messages_limit: number;
+  daily_messages_remaining: number;
+  daily_quizzes_limit: number;
+  daily_quizzes_remaining: number;
+  daily_planners_limit: number;
+  daily_planners_remaining: number;
+  daily_notes_limit: number;
+  daily_notes_remaining: number;
+  resets_in_seconds: number;
+}
+
+export interface TeacherLookupResponse {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface TeacherEscalationItem {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  student_display_name: string;
+  reviewer_id?: string | null;
+  status: "pending" | "in_review" | "resolved" | "closed";
+  reason?: string | null;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
 // ─── Error types ────────────────────────────────────────────────────────────
 
 export interface ApiErrorDetail {
@@ -46,7 +196,7 @@ export class ApiClientError extends Error {
 export type SseDeltaChunk = { type: "text-delta"; textDelta: string };
 export type SseAnnotationChunk = {
   type: "message-annotations";
-  annotations: { messageId: string }[];
+  annotations: { messageId?: string; threadTitle?: string }[];
 };
 export type SseErrorChunk = { type: "error"; error: string };
 export type SseChunk = SseDeltaChunk | SseAnnotationChunk | SseErrorChunk;
@@ -54,6 +204,7 @@ export type SseChunk = SseDeltaChunk | SseAnnotationChunk | SseErrorChunk;
 export interface StreamCallbacks {
   onChunk: (text: string) => void;
   onMessageId?: (id: string) => void;
+  onThreadTitle?: (title: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
 }
@@ -103,14 +254,28 @@ export class GilaniApiClient {
         message: `Request failed with status ${response.status}`,
       };
       try {
-        const body = (await response.json()) as { error?: ApiErrorDetail };
-        if (body?.error) detail = body.error;
+        const body = (await response.json()) as {
+          error?: ApiErrorDetail;
+          detail?: string | { message?: string };
+        };
+        if (body?.error) {
+          detail = body.error;
+        } else if (typeof body?.detail === "string") {
+          detail = { code: "HTTP_ERROR", message: body.detail };
+        } else if (body?.detail?.message) {
+          detail = { code: "HTTP_ERROR", message: body.detail.message };
+        }
       } catch {
         // Non-JSON error response; keep fallback.
       }
       throw new ApiClientError(response.status, detail);
     }
-    return (await response.json()) as T;
+    if (response.status === 204 || response.headers.get("content-length") === "0") {
+      return undefined as T;
+    }
+    const text = await response.text();
+    if (!text) return undefined as T;
+    return JSON.parse(text) as T;
   }
 
   // ── Identity ──────────────────────────────────────────────────────────────
@@ -150,12 +315,8 @@ export class GilaniApiClient {
     });
   }
 
-  async deleteThread(threadId: string): Promise<void> {
-    const headers = await this.authHeaders();
-    await fetch(`${this.baseUrl}${API_ENDPOINTS.threads.delete(threadId)}`, {
-      method: "DELETE",
-      headers,
-    });
+  deleteThread(threadId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.threads.delete(threadId), { method: "DELETE" });
   }
 
   // ── Messages ──────────────────────────────────────────────────────────────
@@ -188,11 +349,12 @@ export class GilaniApiClient {
 
   // ── Notes ─────────────────────────────────────────────────────────────────
 
-  async uploadNote(file: File): Promise<NoteUploadResponse> {
+  async uploadNote(file: File, title?: string): Promise<NoteUploadResponse> {
     const headers = await this.authHeaders();
     // Do not set Content-Type header so the browser sets the multipart boundary automatically
     const formData = new FormData();
     formData.append("file", file);
+    if (title) formData.append("title", title);
 
     const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.notes.upload}`, {
       method: "POST",
@@ -230,6 +392,244 @@ export class GilaniApiClient {
 
   getNote(noteId: string): Promise<NoteResponse> {
     return this.request<NoteResponse>(API_ENDPOINTS.notes.get(noteId), { method: "GET" });
+  }
+
+  deleteNote(noteId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.notes.delete(noteId), { method: "DELETE" });
+  }
+
+  retryNote(noteId: string): Promise<NoteResponse> {
+    return this.request<NoteResponse>(API_ENDPOINTS.notes.retry(noteId), { method: "POST" });
+  }
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
+
+  sendOtp(destination: string, channel: "email" | "sms"): Promise<{ message?: string }> {
+    return this.request<{ message?: string }>(API_ENDPOINTS.auth.sendOtp, {
+      method: "POST",
+      body: JSON.stringify({ channel, destination }),
+    });
+  }
+
+  verifyOtp(
+    destination: string,
+    token: string,
+    channel: "email" | "sms",
+  ): Promise<{ access_token: string; token_type?: string }> {
+    return this.request<{ access_token: string; token_type?: string }>(
+      API_ENDPOINTS.auth.verifyOtp,
+      {
+        method: "POST",
+        body: JSON.stringify({ channel, destination, token }),
+      },
+    );
+  }
+
+  // ── Quizzes ───────────────────────────────────────────────────────────────
+
+  getQuizOptions(): Promise<QuizFormOptionsResponse> {
+    return this.request<QuizFormOptionsResponse>(API_ENDPOINTS.quizzes.options, { method: "GET" });
+  }
+
+  listQuizzes(limit = 50, offset = 0): Promise<QuizListResponse> {
+    return this.request<QuizListResponse>(
+      `${API_ENDPOINTS.quizzes.list}?limit=${limit}&offset=${offset}`,
+      { method: "GET" },
+    );
+  }
+
+  generateQuiz(payload: {
+    topic: string;
+    difficulty?: string;
+    question_count?: number;
+  }): Promise<QuizResponse> {
+    return this.request<QuizResponse>(API_ENDPOINTS.quizzes.generate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getQuiz(quizId: string): Promise<QuizResponse> {
+    return this.request<QuizResponse>(API_ENDPOINTS.quizzes.get(quizId), { method: "GET" });
+  }
+
+  submitQuizAttempt(
+    quizId: string,
+    payload: {
+      answers: { question_id: string; selected_index: number; topic?: string }[];
+    },
+  ): Promise<QuizAttemptResponse> {
+    return this.request<QuizAttemptResponse>(API_ENDPOINTS.quizzes.submitAttempt(quizId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteQuiz(quizId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.quizzes.delete(quizId), { method: "DELETE" });
+  }
+
+  // ── Study Plans ───────────────────────────────────────────────────────────
+
+  listStudyPlans(limit = 50, offset = 0): Promise<StudyPlanListResponse> {
+    return this.request<StudyPlanListResponse>(
+      `${API_ENDPOINTS.studyPlans.list}?limit=${limit}&offset=${offset}`,
+      { method: "GET" },
+    );
+  }
+
+  generateStudyPlan(payload: {
+    goal: string;
+    exam_date?: string | null;
+    subjects?: string[];
+    daily_hours?: number;
+  }): Promise<StudyPlanResponse> {
+    return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.generate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getStudyPlan(planId: string): Promise<StudyPlanResponse> {
+    return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.get(planId), { method: "GET" });
+  }
+
+  toggleStudyPlanItem(itemId: string, completed?: boolean): Promise<StudyPlanItem> {
+    return this.request<StudyPlanItem>(API_ENDPOINTS.studyPlans.toggleItem(itemId), {
+      method: "PATCH",
+      body: completed !== undefined ? JSON.stringify({ completed }) : JSON.stringify({}),
+    });
+  }
+
+  deleteStudyPlan(planId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.studyPlans.delete(planId), { method: "DELETE" });
+  }
+
+  // ── Notifications ─────────────────────────────────────────────────────────
+
+  listNotifications(limit = 30): Promise<NotificationListResponse> {
+    return this.request<NotificationListResponse>(
+      `${API_ENDPOINTS.notifications.list}?limit=${limit}`,
+      { method: "GET" },
+    );
+  }
+
+  markNotificationsRead(notificationIds?: string[]): Promise<{ marked_count: number }> {
+    return this.request<{ marked_count: number }>(API_ENDPOINTS.notifications.markRead, {
+      method: "PATCH",
+      body: JSON.stringify(notificationIds ? { notification_ids: notificationIds } : {}),
+    });
+  }
+
+  deleteNotification(notificationId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.notifications.delete(notificationId), {
+      method: "DELETE",
+    });
+  }
+
+  clearAllNotifications(): Promise<{ deleted_count?: number }> {
+    return this.request<{ deleted_count?: number }>(API_ENDPOINTS.notifications.clearAll, {
+      method: "DELETE",
+    });
+  }
+
+  // ── Payments, Wallet & Rate Limits ────────────────────────────────────────
+
+  getWallet(): Promise<WalletBalanceResponse> {
+    return this.request<WalletBalanceResponse>(API_ENDPOINTS.payments.wallet, { method: "GET" });
+  }
+
+  listPlans(): Promise<PlanDetailsResponse[]> {
+    return this.request<PlanDetailsResponse[]>(API_ENDPOINTS.payments.plans, { method: "GET" });
+  }
+
+  initiateMpesaPayment(payload: {
+    phone: string;
+    plan: "pro" | "topup";
+    amount?: number;
+  }): Promise<MpesaInitiateResponse> {
+    return this.request<MpesaInitiateResponse>(API_ENDPOINTS.payments.mpesaInitiate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getPaymentStatus(paymentId: string): Promise<PaymentStatusResponse> {
+    return this.request<PaymentStatusResponse>(API_ENDPOINTS.payments.status(paymentId), {
+      method: "GET",
+    });
+  }
+
+  getRateLimitStatus(): Promise<RateLimitStatusResponse> {
+    return this.request<RateLimitStatusResponse>(API_ENDPOINTS.rateLimits.status, {
+      method: "GET",
+    });
+  }
+
+  // ── Settings ──────────────────────────────────────────────────────────────
+
+  exportData(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
+  }
+
+  requestAccountDeletion(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.requestDeletion, { method: "POST" });
+  }
+
+  confirmAccountDeletion(otp: string): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.confirmDeletion, {
+      method: "POST",
+      body: JSON.stringify({ otp }),
+    });
+  }
+
+  // ── Teacher ───────────────────────────────────────────────────────────────
+
+  lookupTeacher(email: string): Promise<TeacherLookupResponse> {
+    return this.request<TeacherLookupResponse>(API_ENDPOINTS.teacher.lookup(email), {
+      method: "GET",
+    });
+  }
+
+  listTeacherEscalations(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherEscalationItem[]> {
+    return this.request<TeacherEscalationItem[]>(API_ENDPOINTS.teacher.escalations(params), {
+      method: "GET",
+    });
+  }
+
+  reviewTeacherEscalation(
+    id: string,
+    payload: { resolution_note?: string; status: "in_review" | "resolved" | "closed" },
+  ): Promise<TeacherEscalationItem> {
+    return this.request<TeacherEscalationItem>(API_ENDPOINTS.teacher.reviewEscalation(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ── Admin ─────────────────────────────────────────────────────────────────
+
+  listAdminUsers(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.admin.users, { method: "GET" });
+  }
+
+  updateAdminUserRole(userId: string, roles: string[]): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.admin.updateRole(userId), {
+      method: "PATCH",
+      body: JSON.stringify({ roles }),
+    });
+  }
+
+  listAdminEscalations(): Promise<unknown[]> {
+    return this.request<unknown[]>(API_ENDPOINTS.admin.escalations, { method: "GET" });
+  }
+
+  getAdminStats(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.admin.stats, { method: "GET" });
   }
 
   // ── Chat streaming ────────────────────────────────────────────────────────
@@ -287,8 +687,9 @@ export class GilaniApiClient {
           if (chunk.type === "text-delta") {
             callbacks.onChunk(chunk.textDelta);
           } else if (chunk.type === "message-annotations") {
-            const id = chunk.annotations[0]?.messageId;
-            if (id) callbacks.onMessageId?.(id);
+            const first = chunk.annotations[0];
+            if (first?.messageId) callbacks.onMessageId?.(first.messageId);
+            if (first?.threadTitle) callbacks.onThreadTitle?.(first.threadTitle);
           } else if (chunk.type === "error") {
             callbacks.onError?.(chunk.error);
           }

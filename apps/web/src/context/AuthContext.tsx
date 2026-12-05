@@ -35,6 +35,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const mapMeToProfile = (raw: unknown): UserProfile => {
+    const rawAny = raw as {
+      id?: string;
+      user_id?: string;
+      roles?: string[];
+      role?: string;
+    };
+    const derivedRole: UserProfile["role"] = rawAny.roles?.includes("admin")
+      ? "admin"
+      : rawAny.roles?.includes("teacher")
+        ? "teacher"
+        : rawAny.role === "admin"
+          ? "admin"
+          : rawAny.role === "teacher"
+            ? "teacher"
+            : "student";
+    return {
+      ...(raw as unknown as UserProfile),
+      id: rawAny.user_id || rawAny.id || "",
+      role: derivedRole,
+    };
+  };
+
+  const refreshUser = async (): Promise<void> => {
+    if (!token) return;
+    const raw = await api.getMe();
+    if (raw) {
+      setUser(mapMeToProfile(raw));
+    }
+  };
+
   useEffect(() => {
     let ignore = false;
 
@@ -46,9 +77,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       try {
-        const res = await api.getMe();
-        if (!ignore && res) {
-          setUser(res as unknown as UserProfile);
+        const raw = await api.getMe();
+        if (!ignore && raw) {
+          setUser(mapMeToProfile(raw));
         } else if (!ignore) {
           clearSession();
         }
@@ -65,36 +96,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [token, api]);
 
-  const loginWithOtp = async (destination: string, type: "email" | "phone"): Promise<void> => {
-    const payload = type === "email" ? { email: destination, type } : { phone: destination, type };
-    const res = await fetch(`${ENV.API_BASE_URL}/v1/auth/request-otp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data?.detail?.message || "Failed to send verification code");
-    }
+  /**
+   * Send a one-time code. `channel` is "email" (default) or "sms".
+   * Handled centrally via GilaniApiClient.
+   */
+  const loginWithOtp = async (destination: string, channel: "email" | "phone"): Promise<void> => {
+    const apiChannel = channel === "phone" ? "sms" : "email";
+    await api.sendOtp(destination, apiChannel);
   };
 
+  /**
+   * Verify the one-time code and obtain an access token.
+   * Handled centrally via GilaniApiClient.
+   */
   const verifyOtp = async (
     destination: string,
     otp: string,
-    type: "email" | "phone",
+    channel: "email" | "phone",
   ): Promise<void> => {
-    const payload =
-      type === "email" ? { email: destination, otp, type } : { phone: destination, otp, type };
-    const res = await fetch(`${ENV.API_BASE_URL}/v1/auth/verify-otp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data?.detail?.message || "Invalid or expired verification code");
-    }
-    const data = await res.json();
+    const apiChannel = channel === "phone" ? "sms" : "email";
+    const data = await api.verifyOtp(destination, otp, apiChannel);
     if (data?.access_token) {
       const accessToken: string = data.access_token;
       setToken(accessToken);
@@ -110,7 +131,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, token, loginWithOtp, verifyOtp, signOut, logout: signOut, api }}
+      value={{
+        user,
+        loading,
+        token,
+        loginWithOtp,
+        verifyOtp,
+        refreshUser,
+        signOut,
+        logout: signOut,
+        api,
+      }}
     >
       {children}
     </AuthContext.Provider>

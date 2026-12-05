@@ -14,6 +14,10 @@ import { NotesPage } from "./pages/NotesPage";
 import { QuizzesPage } from "./pages/QuizzesPage";
 import { PlannerPage } from "./pages/PlannerPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { BillingPage } from "./pages/BillingPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { StudentEscalationsPage } from "./pages/StudentEscalationsPage";
 import { TeacherEscalationsPage } from "./pages/TeacherEscalationsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 
@@ -43,10 +47,11 @@ export const App: React.FC = () => {
               <Route path="quizzes" element={<QuizzesPage />} />
               <Route path="quizzes/:quizId" element={<QuizzesPage />} />
               <Route path="planner" element={<PlannerPage />} />
+              <Route path="escalations" element={<StudentEscalationsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="billing" element={<BillingPage />} />
+              <Route path="profile" element={<ProfilePage />} />
               <Route path="settings" element={<SettingsPage />} />
-              <Route path="profile" element={<SettingsPage />} />
-              <Route path="notifications" element={<SettingsPage />} />
-              <Route path="billing" element={<SettingsPage />} />
             </Route>
 
             {/* ─── Teacher Routes (/teacher/*) ──────────────────────────── */}
@@ -60,8 +65,9 @@ export const App: React.FC = () => {
             >
               <Route index element={<TeacherDashboard />} />
               <Route path="escalations" element={<TeacherEscalationsPage />} />
-              <Route path="notifications" element={<TeacherEscalationsPage />} />
-              <Route path="profile" element={<SettingsPage />} />
+              <Route path="escalations/:escalationId" element={<TeacherEscalationsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="profile" element={<ProfilePage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

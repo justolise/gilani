@@ -10,10 +10,85 @@ application code changes required.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 from abc import abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
+
+
+@dataclass(frozen=True, slots=True)
+class ToolDefinition:
+    """Provider-neutral callable tool specification for multi-step LLM runs."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    handler: Callable[..., Awaitable[Any] | Any]
+
+
+def resolve_tool_spec(name: str, raw: Any) -> ToolDefinition:
+    """Normalize a ToolDefinition, dict spec, or callable into ToolDefinition."""
+    if isinstance(raw, ToolDefinition):
+        return raw
+    if isinstance(raw, dict):
+        return ToolDefinition(
+            name=str(raw.get("name") or name),
+            description=str(raw.get("description") or ""),
+            parameters=dict(raw.get("parameters") or {"type": "object", "properties": {}}),
+            handler=raw["handler"],
+        )
+    if callable(raw):
+        return ToolDefinition(
+            name=name,
+            description=(inspect.getdoc(raw) or name).splitlines()[0],
+            parameters={"type": "object", "properties": {}},
+            handler=raw,
+        )
+    raise TypeError(f"Unsupported tool definition for {name!r}: {type(raw).__name__}")
+
+
+async def execute_tool_calls(
+    tools: dict[str, Any],
+    calls: list[tuple[str, str, dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """
+    Execute a batch of provider tool calls concurrently.
+
+    Args:
+        tools: Tool registry keyed by tool name.
+        calls: List of (tool_call_id, tool_name, arguments_dict).
+
+    Returns:
+        (tool_call_records, tool_result_records)
+    """
+    normalized = {name: resolve_tool_spec(name, spec) for name, spec in tools.items()}
+
+    async def _run_one(call_id: str, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        spec = normalized.get(tool_name)
+        if spec is None:
+            return {
+                "toolCallId": call_id,
+                "toolName": tool_name,
+                "result": {"error": f"Unknown tool: {tool_name}"},
+            }
+        try:
+            res = spec.handler(**args)
+            if inspect.isawaitable(res):
+                res = await res
+            payload = res if isinstance(res, dict) else {"output": res}
+        except Exception as exc:
+            payload = {"error": str(exc)}
+        return {"toolCallId": call_id, "toolName": tool_name, "result": payload}
+
+    call_records = [
+        {"toolCallId": cid, "toolName": name, "args": args} for cid, name, args in calls
+    ]
+    result_records = list(
+        await asyncio.gather(*(_run_one(cid, name, args) for cid, name, args in calls))
+    )
+    return call_records, result_records
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,11 +105,14 @@ class StreamChunk:
     """
     A single incremental chunk from an LLM stream.
 
-    text      — partial assistant text delta (may be empty during tool steps)
-    is_final  — True on the last chunk; subsequent fields are populated
+    text         — partial assistant text delta (may be empty during tool steps)
+    is_final     — True on the last chunk; subsequent fields are populated
     finish_reason — "stop" | "max_tokens" | "tool_calls" | "error" | None
-    total_tokens  — cumulative token count (populated on final chunk)
-    usage         — raw provider usage dict (populated on final chunk)
+    total_tokens — cumulative token count (populated on final chunk)
+    usage        — raw provider usage dict (populated on final chunk)
+    step         — 1-based generation step index when emitted during multi-step runs
+    tool_calls   — normalized tool invocations executed on this step
+    tool_results — normalized tool outputs produced on this step
     """
 
     text: str = ""
@@ -42,6 +120,9 @@ class StreamChunk:
     finish_reason: str | None = None
     total_tokens: int = 0
     usage: dict[str, Any] = field(default_factory=dict)
+    step: int | None = None
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    tool_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 @runtime_checkable

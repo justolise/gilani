@@ -8,12 +8,42 @@ import { cn } from "../components/ui/cn";
 type Channel = "email" | "phone";
 type Step = "request" | "verify";
 
+interface DetectedDestination {
+  channel: Channel;
+  normalized: string;
+}
+
+function detectDestination(raw: string): DetectedDestination | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes("@")) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      return { channel: "email", normalized: trimmed.toLowerCase() };
+    }
+    return null;
+  }
+
+  const compact = trimmed.replace(/[\s()-]/g, "");
+  if (/^0[17]\d{8}$/.test(compact)) {
+    return { channel: "phone", normalized: `+254${compact.slice(1)}` };
+  }
+  if (/^254[17]\d{8}$/.test(compact)) {
+    return { channel: "phone", normalized: `+${compact}` };
+  }
+  if (/^\+\d{8,15}$/.test(compact)) {
+    return { channel: "phone", normalized: compact };
+  }
+
+  return null;
+}
+
 export const LoginPage: React.FC = () => {
   const { loginWithOtp, verifyOtp, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [channel, setChannel] = useState<Channel>("email");
   const [destination, setDestination] = useState("");
+  const [resolved, setResolved] = useState<DetectedDestination | null>(null);
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<Step>("request");
   const [error, setError] = useState<string | null>(null);
@@ -27,12 +57,24 @@ export const LoginPage: React.FC = () => {
     }
   }, [user, authLoading, navigate]);
 
+  const liveDetected = detectDestination(destination);
+
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const detected = detectDestination(destination);
+    if (!detected) {
+      setError(
+        "Enter a valid email address or phone number (e.g. you@example.com or 0712 345 678).",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await loginWithOtp(destination, channel);
+      await loginWithOtp(detected.normalized, detected.channel);
+      setResolved(detected);
       setStep("verify");
       setOtp("");
     } catch (err) {
@@ -44,10 +86,11 @@ export const LoginPage: React.FC = () => {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!resolved) return;
     setError(null);
     setSubmitting(true);
     try {
-      await verifyOtp(destination, otp, channel);
+      await verifyOtp(resolved.normalized, otp, resolved.channel);
       // Navigation happens via the useEffect above once user is set
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid or expired verification code");
@@ -85,7 +128,7 @@ export const LoginPage: React.FC = () => {
         </div>
         <div className="relative z-10">
           <p className="text-xs text-primary-foreground/60">
-            Trusted by thousands of Form 1–4 students across Kenya.
+            Trusted by secondary school students and teachers across Kenya.
           </p>
         </div>
         {/* Decorative background element */}
@@ -114,8 +157,8 @@ export const LoginPage: React.FC = () => {
             </h2>
             <p className="text-xs text-foreground-muted mt-1.5">
               {step === "request"
-                ? "Enter your email or phone number. No password required."
-                : `A 6-digit code was sent to ${destination}. Enter it below.`}
+                ? "Enter your email or phone number. We will automatically send a 6-digit code."
+                : `A 6-digit code was sent via ${resolved?.channel === "phone" ? "SMS" : "email"} to ${resolved?.normalized || destination}.`}
             </p>
           </div>
 
@@ -129,54 +172,40 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          {/* Step 1: Request OTP */}
+          {/* Step 1: Unified Email / Phone input */}
           {step === "request" && (
             <form onSubmit={handleRequestOtp} className="space-y-5" noValidate>
-              {/* Channel toggle */}
-              <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-muted border border-border"
-                role="group"
-                aria-label="Contact method"
-              >
-                {(["email", "phone"] as Channel[]).map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => {
-                      setChannel(ch);
-                      setDestination("");
-                      setError(null);
-                    }}
-                    className={cn(
-                      "flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition-all duration-150",
-                      channel === ch
-                        ? "bg-surface shadow-xs text-foreground"
-                        : "text-foreground-muted hover:text-foreground",
-                    )}
-                  >
-                    {ch === "email" ? (
-                      <Mail className="h-3.5 w-3.5" />
+              <div className="space-y-2">
+                <Input
+                  label="Email or phone number"
+                  type="text"
+                  inputMode="email"
+                  required
+                  autoFocus
+                  autoComplete="username"
+                  placeholder="you@example.com or 0712 345 678"
+                  value={destination}
+                  onChange={(e) => {
+                    setDestination(e.target.value);
+                    if (error) setError(null);
+                  }}
+                />
+                {liveDetected && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-foreground-muted">
+                    {liveDetected.channel === "email" ? (
+                      <>
+                        <Mail className="h-3 w-3 text-primary" />
+                        <span>Code will be sent to your email</span>
+                      </>
                     ) : (
-                      <Phone className="h-3.5 w-3.5" />
+                      <>
+                        <Phone className="h-3 w-3 text-primary" />
+                        <span>Code will be sent via SMS to {liveDetected.normalized}</span>
+                      </>
                     )}
-                    <span>{ch === "email" ? "Email" : "Phone (SMS)"}</span>
-                  </button>
-                ))}
+                  </p>
+                )}
               </div>
-
-              <Input
-                label={channel === "email" ? "Email address" : "Phone number"}
-                type={channel === "email" ? "email" : "tel"}
-                required
-                autoFocus
-                autoComplete={channel === "email" ? "email" : "tel"}
-                placeholder={channel === "email" ? "you@example.com" : "0712 345 678"}
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                helperText={
-                  channel === "phone" ? "Enter a Kenyan number (07XX or 01XX)" : undefined
-                }
-              />
 
               <Button
                 type="submit"
@@ -227,7 +256,10 @@ export const LoginPage: React.FC = () => {
                   )}
                 />
                 <p className="text-xs text-foreground-muted">
-                  Code sent to <span className="font-semibold text-foreground">{destination}</span>
+                  Code sent to{" "}
+                  <span className="font-semibold text-foreground">
+                    {resolved?.normalized || destination}
+                  </span>
                 </p>
               </div>
 
@@ -246,7 +278,7 @@ export const LoginPage: React.FC = () => {
                 ) : (
                   <>
                     <KeyRound className="h-4 w-4" />
-                    <span>Verify & Sign in</span>
+                    <span>Verify &amp; Sign in</span>
                   </>
                 )}
               </Button>
@@ -258,9 +290,9 @@ export const LoginPage: React.FC = () => {
                   setOtp("");
                   setError(null);
                 }}
-                className="w-full text-center text-xs text-foreground-muted hover:text-foreground transition-colors pt-1"
+                className="w-full text-center text-xs text-foreground-muted hover:text-foreground transition-colors pt-1 cursor-pointer"
               >
-                ← Use a different {channel === "email" ? "email" : "phone number"}
+                ← Use a different email or phone number
               </button>
             </form>
           )}

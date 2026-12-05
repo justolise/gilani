@@ -8,6 +8,7 @@ Also provides RAG retrieval used by the chat pipeline.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 
 # Maximum file size for user note uploads (env-configurable)
 _MAX_BYTES = settings.note_max_upload_bytes
+_EMBED_BATCH_SIZE = 100  # embed_content accepts up to 100 texts per request
 _ALLOWED_TYPES = frozenset(
     [
         "application/pdf",
@@ -227,38 +229,68 @@ class KnowledgeService:
             )
 
     @staticmethod
-    async def _embed(text: str) -> list[float] | None:
-        """
-        Generate a 768-dim embedding vector for the given text.
+    async def _embed(text: str, *, task_type: str = "RETRIEVAL_QUERY") -> list[float] | None:
+        """Embed a single text (default: a search query). Returns None on failure."""
+        results = await KnowledgeService._embed_batch([text], task_type=task_type)
+        return results[0]
 
-        Uses the Google text-embedding-004 model (or whatever EMBEDDING_MODEL env var says).
-        Returns None gracefully when the API key is absent.
+    @staticmethod
+    async def _embed_batch(
+        texts: list[str], *, task_type: str = "RETRIEVAL_DOCUMENT"
+    ) -> list[list[float] | None]:
         """
+        Embed many texts in batches of up to 100 per API call.
+
+        Returns a list parallel to *texts*. A failed batch yields None entries
+        for its texts only; other batches still succeed.
+        """
+
+        log = logging.getLogger(__name__)
+        out: list[list[float] | None] = [None] * len(texts)
+        if not texts:
+            return out
+
         api_key = settings.embedding_api_key or settings.gemini_api_key
-        model = settings.embedding_model
-
         if not api_key:
-            return None
+            return out
 
         try:
             import google.genai as genai  # type: ignore[import-untyped]
             from google.genai import types as genai_types  # type: ignore[import-untyped]
+        except ModuleNotFoundError:
+            log.warning("google-genai not installed; skipping embeddings.")
+            return out
 
-            client = genai.Client(api_key=api_key)
-            response = await client.aio.models.embed_content(
-                model=model,
-                contents=text,
-                config=genai_types.EmbedContentConfig(
-                    task_type="RETRIEVAL_QUERY",
-                    output_dimensionality=768,
-                ),
-            )
-            return response.embeddings[0].values  # type: ignore[no-any-return]
-        except Exception:
-            import logging
+        client = genai.Client(api_key=api_key)
+        config = genai_types.EmbedContentConfig(
+            task_type=task_type,
+            output_dimensionality=768,
+        )
+        size = _EMBED_BATCH_SIZE
 
-            logging.getLogger(__name__).warning("Embedding failed; returning empty context.")
-            return None
+        for start in range(0, len(texts), size):
+            batch = texts[start : start + size]
+            try:
+                response = await client.aio.models.embed_content(
+                    model=settings.embedding_model,
+                    contents=batch,
+                    config=config,
+                )
+                raw_embeddings = response.embeddings or []
+                vectors: list[list[float] | None] = [
+                    list(e.values) if e.values is not None else None for e in raw_embeddings
+                ]
+                if len(vectors) != len(batch):
+                    log.warning(
+                        "Embedding count mismatch (%d != %d); skipping batch.",
+                        len(vectors),
+                        len(batch),
+                    )
+                    continue
+                out[start : start + len(batch)] = vectors
+            except Exception as exc:
+                log.warning("Embedding batch failed: %s", str(exc)[:200])
+        return out
 
     @staticmethod
     async def _enqueue_ingest(

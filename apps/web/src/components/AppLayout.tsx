@@ -18,6 +18,7 @@ import {
   Moon,
   Laptop,
   Menu,
+  LayoutDashboard,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
@@ -58,32 +59,47 @@ export const AppLayout: React.FC = () => {
   const primaryRole = user?.role ?? "student";
 
   const studentLinks = [
-    { label: "AI Tutor", to: "/app/chat", icon: MessageSquare },
-    { label: "My Notes", to: "/app/notes", icon: FileText },
-    { label: "Quizzes", to: "/app/quizzes", icon: BookOpen },
-    { label: "Study Planner", to: "/app/planner", icon: Calendar },
-    { label: "Notifications", to: "/app/notifications", icon: Bell },
-    { label: "Subscription", to: "/app/billing", icon: CreditCard },
-    { label: "Profile", to: "/app/profile", icon: User },
-    { label: "Settings", to: "/app/settings", icon: Settings },
+    { label: "Overview", to: "/app", icon: LayoutDashboard, section: "Main" },
+    { label: "AI Tutor", to: "/app/chat", icon: MessageSquare, section: "Main" },
+    { label: "My Notes", to: "/app/notes", icon: FileText, section: "Study tools" },
+    { label: "Quizzes", to: "/app/quizzes", icon: BookOpen, section: "Study tools" },
+    { label: "Study Planner", to: "/app/planner", icon: Calendar, section: "Study tools" },
+    { label: "Teacher Review", to: "/app/escalations", icon: GraduationCap, section: "Account" },
+    { label: "Notifications", to: "/app/notifications", icon: Bell, section: "Account" },
+    { label: "Subscription", to: "/app/billing", icon: CreditCard, section: "Account" },
+    { label: "Profile", to: "/app/profile", icon: User, section: "Account" },
+    { label: "Settings", to: "/app/settings", icon: Settings, section: "Account" },
   ];
 
   const teacherLinks = [
-    { label: "Escalations", to: "/teacher/escalations", icon: GraduationCap },
-    { label: "Notifications", to: "/teacher/notifications", icon: Bell },
-    { label: "Profile", to: "/teacher/profile", icon: User },
-    { label: "Settings", to: "/teacher/settings", icon: Settings },
+    { label: "Overview", to: "/teacher", icon: LayoutDashboard, section: "Workspace" },
+    { label: "Escalations", to: "/teacher/escalations", icon: GraduationCap, section: "Workspace" },
+    { label: "Notifications", to: "/teacher/notifications", icon: Bell, section: "Workspace" },
+    { label: "Profile", to: "/teacher/profile", icon: User, section: "Account" },
+    { label: "Settings", to: "/teacher/settings", icon: Settings, section: "Account" },
   ];
 
   const adminLinks = [
-    { label: "User Directory", to: "/admin/users", icon: ShieldCheck },
-    { label: "Roles", to: "/admin/roles", icon: ShieldCheck },
-    { label: "Escalations", to: "/admin/escalations", icon: GraduationCap },
-    { label: "Settings", to: "/admin/settings", icon: Settings },
+    { label: "Dashboard", to: "/admin", icon: LayoutDashboard, section: "Overview" },
+    { label: "User Directory", to: "/admin/users", icon: ShieldCheck, section: "People" },
+    { label: "Roles", to: "/admin/roles", icon: ShieldCheck, section: "People" },
+    { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Support" },
+    { label: "Settings", to: "/admin/settings", icon: Settings, section: "Controls" },
   ];
 
   const activeLinks =
     primaryRole === "admin" ? adminLinks : primaryRole === "teacher" ? teacherLinks : studentLinks;
+
+  const isRouteActive = (to: string) => {
+    if (to === "/app" || to === "/teacher" || to === "/admin") {
+      return location.pathname === to;
+    }
+    return location.pathname === to || location.pathname.startsWith(`${to}/`);
+  };
+
+  const currentBreadcrumb = activeLinks.find((l) => isRouteActive(l.to))?.label || "Workspace";
+
+  const sections = Array.from(new Set(activeLinks.map((l) => l.section)));
 
   const cycleTheme = () => {
     if (theme === "system") setTheme("light");
@@ -148,31 +164,40 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* Navigation Items */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3">
-          {activeLinks.map((link) => {
-            const Icon = link.icon;
-            const isActive =
-              location.pathname === link.to ||
-              (link.to !== "/app" && location.pathname.startsWith(link.to));
+        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
+          {sections.map((section) => (
+            <div key={section} className="space-y-1">
+              {!collapsed && (
+                <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-foreground-muted">
+                  {section}
+                </p>
+              )}
+              {activeLinks
+                .filter((l) => l.section === section)
+                .map((link) => {
+                  const Icon = link.icon;
+                  const isActive = isRouteActive(link.to);
 
-            return (
-              <Link
-                key={link.to}
-                to={link.to}
-                title={collapsed ? link.label : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all duration-150 group",
-                  isActive
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-foreground-muted hover:bg-sidebar-accent hover:text-foreground",
-                  collapsed && "justify-center px-0",
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">{link.label}</span>}
-              </Link>
-            );
-          })}
+                  return (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      title={collapsed ? link.label : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all duration-150 group",
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-xs"
+                          : "text-foreground-muted hover:bg-sidebar-accent hover:text-foreground",
+                        collapsed && "justify-center px-0",
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{link.label}</span>}
+                    </Link>
+                  );
+                })}
+            </div>
+          ))}
         </nav>
 
         {/* Bottom User Profile & Theme Toggle */}
@@ -229,18 +254,39 @@ export const AppLayout: React.FC = () => {
               </span>
               <span className="text-xs text-border">/</span>
               <span className="text-xs font-medium text-foreground truncate max-w-40 sm:max-w-none">
-                {activeLinks.find((l) => location.pathname.startsWith(l.to))?.label || "Workspace"}
+                {currentBreadcrumb}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-block text-xs text-foreground-muted truncate max-w-48">
-              {user?.email || user?.display_name || "Active Session"}
-            </span>
-            <div className="h-7 w-7 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-xs font-bold font-serif">
-              {(user?.email?.[0] || user?.display_name?.[0] || "U").toUpperCase()}
-            </div>
+            {primaryRole !== "admin" && (
+              <Link
+                to={primaryRole === "teacher" ? "/teacher/notifications" : "/app/notifications"}
+                aria-label="Notifications"
+                className="rounded-lg p-1.5 text-foreground-muted hover:bg-surface-muted hover:text-foreground transition-colors"
+              >
+                <Bell className="h-4 w-4" />
+              </Link>
+            )}
+            <Link
+              to={
+                primaryRole === "admin"
+                  ? "/admin/settings"
+                  : primaryRole === "teacher"
+                    ? "/teacher/profile"
+                    : "/app/profile"
+              }
+              className="flex items-center gap-2 rounded-full hover:opacity-80 transition-opacity"
+              title="Account Profile"
+            >
+              <span className="hidden sm:inline-block text-xs text-foreground-muted truncate max-w-48">
+                {user?.display_name || user?.email || "Active Session"}
+              </span>
+              <div className="h-7 w-7 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-xs font-bold font-serif">
+                {(user?.display_name?.[0] || user?.email?.[0] || "U").toUpperCase()}
+              </div>
+            </Link>
           </div>
         </header>
 
@@ -253,9 +299,7 @@ export const AppLayout: React.FC = () => {
         <nav className="md:hidden border-t border-border bg-surface flex items-center justify-around py-2 px-1 z-30 select-none">
           {activeLinks.slice(0, 4).map((link) => {
             const Icon = link.icon;
-            const isActive =
-              location.pathname === link.to ||
-              (link.to !== "/app" && location.pathname.startsWith(link.to));
+            const isActive = isRouteActive(link.to);
 
             return (
               <Link
@@ -293,7 +337,7 @@ export const AppLayout: React.FC = () => {
         <div className="space-y-4">
           <div className="p-3 bg-surface-muted rounded-xl">
             <p className="text-xs font-semibold text-foreground">
-              {user?.email || user?.display_name || "Account"}
+              {user?.display_name || user?.email || "Account"}
             </p>
             <p className="text-[10px] text-foreground-muted capitalize mt-0.5">
               Role: {primaryRole}
@@ -303,7 +347,7 @@ export const AppLayout: React.FC = () => {
           <div className="space-y-1">
             {activeLinks.map((link) => {
               const Icon = link.icon;
-              const isActive = location.pathname.startsWith(link.to);
+              const isActive = isRouteActive(link.to);
               return (
                 <Link
                   key={link.to}

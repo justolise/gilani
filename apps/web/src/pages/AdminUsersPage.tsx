@@ -3,7 +3,6 @@ import { useAuth } from "../context/useAuth";
 import { Shield, User, RefreshCw } from "lucide-react";
 import { Card, Badge } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
-import { ENV } from "../config/env";
 
 interface AdminUser {
   id: string;
@@ -15,7 +14,7 @@ interface AdminUser {
 }
 
 export const AdminUsersPage: React.FC = () => {
-  const { token, user: currentUser } = useAuth();
+  const { api, user: currentUser } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,12 +23,14 @@ export const AdminUsersPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${ENV.API_BASE_URL}/v1/admin/users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to load user directory");
-      const data = await res.json();
-      setUsers(data as unknown as AdminUser[]);
+      const data = await api.listAdminUsers();
+      setUsers(
+        Array.isArray(data)
+          ? (data as unknown as AdminUser[])
+          : Array.isArray((data as { users?: unknown[] })?.users)
+            ? (data as { users: AdminUser[] }).users
+            : [],
+      );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error fetching users");
     } finally {
@@ -41,12 +42,15 @@ export const AdminUsersPage: React.FC = () => {
     let ignore = false;
     async function load() {
       try {
-        const res = await fetch(`${ENV.API_BASE_URL}/v1/admin/users`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!ignore && res.ok) {
-          const data = await res.json();
-          setUsers(data as unknown as AdminUser[]);
+        const data = await api.listAdminUsers();
+        if (!ignore && data) {
+          setUsers(
+            Array.isArray(data)
+              ? (data as unknown as AdminUser[])
+              : Array.isArray((data as { users?: unknown[] })?.users)
+                ? (data as { users: AdminUser[] }).users
+                : [],
+          );
         }
       } catch (err: unknown) {
         if (!ignore) setError(err instanceof Error ? err.message : "Error fetching users");
@@ -58,7 +62,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [token]);
+  }, [api]);
 
   const handleToggleRole = async (targetUserId: string, targetCurrentRoles: string[]) => {
     if (targetUserId === currentUser?.id) {
@@ -72,15 +76,7 @@ export const AdminUsersPage: React.FC = () => {
       : [...targetCurrentRoles, "teacher"];
 
     try {
-      const res = await fetch(`${ENV.API_BASE_URL}/v1/admin/users/${targetUserId}/role`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ roles: updatedRoles }),
-      });
-      if (!res.ok) throw new Error("Failed to update user role");
+      await api.updateAdminUserRole(targetUserId, updatedRoles);
       await fetchUsers();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Role modification failed");

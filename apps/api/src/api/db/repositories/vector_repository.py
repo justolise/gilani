@@ -35,7 +35,7 @@ class VectorRepository:
         user_id: uuid.UUID,
         embedding: list[float],
         limit: int = 5,
-        min_score: float = 0.70,
+        min_score: float = 0.60,
     ) -> list[tuple[NoteChunk, float]]:
         """
         Cosine-similarity search over NoteChunk embeddings belonging to *user_id*.

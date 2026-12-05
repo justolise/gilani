@@ -14,12 +14,11 @@ import {
 } from "lucide-react";
 import { Card, Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
-import { ENV } from "../config/env";
 
 type Theme = "system" | "light" | "dark";
 
 export const SettingsPage: React.FC = () => {
-  const { user, signOut, token } = useAuth();
+  const { user, signOut, api } = useAuth();
   const { theme, setTheme } = useTheme();
   const [exporting, setExporting] = useState(false);
   const [deletionStep, setDeletionStep] = useState<"idle" | "confirm" | "otp">("idle");
@@ -32,11 +31,7 @@ export const SettingsPage: React.FC = () => {
     setExporting(true);
     setStatusMsg(null);
     try {
-      const res = await fetch(`${ENV.API_BASE_URL}/v1/settings/export`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to export data");
-      const data = await res.json();
+      const data = await api.exportData();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -55,11 +50,7 @@ export const SettingsPage: React.FC = () => {
   const handleRequestDeletion = async () => {
     setStatusMsg(null);
     try {
-      const res = await fetch(`${ENV.API_BASE_URL}/v1/settings/request-deletion`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to request deletion");
+      await api.requestAccountDeletion();
       setDeletionStep("otp");
       setStatusMsg({
         text: "A verification code has been sent. Enter it to confirm permanent account deletion.",
@@ -77,15 +68,7 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     setStatusMsg(null);
     try {
-      const res = await fetch(`${ENV.API_BASE_URL}/v1/settings/confirm-deletion`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ otp }),
-      });
-      if (!res.ok) throw new Error("Invalid or expired code");
+      await api.confirmAccountDeletion(otp);
       signOut();
     } catch {
       setStatusMsg({ text: "Invalid or expired verification code.", type: "error" });

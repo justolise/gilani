@@ -3,10 +3,9 @@ import { Link } from "react-router-dom";
 import { ShieldAlert, Users, Layers, Activity, ArrowRight } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui";
 import { useAuth } from "../context/useAuth";
-import { ENV } from "../config/env";
 
 export const AdminDashboard: React.FC = () => {
-  const { token } = useAuth();
+  const { api } = useAuth();
   const [userCount, setUserCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -14,11 +13,8 @@ export const AdminDashboard: React.FC = () => {
     let ignore = false;
     async function loadStats() {
       try {
-        const res = await fetch(`${ENV.API_BASE_URL}/v1/admin/users`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!ignore && res.ok) {
-          const data = await res.json();
+        const data = (await api.listAdminUsers()) as unknown as unknown[] | { users?: unknown[] };
+        if (!ignore && data) {
           setUserCount(
             Array.isArray(data)
               ? data.length
@@ -37,7 +33,7 @@ export const AdminDashboard: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [token]);
+  }, [api]);
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">

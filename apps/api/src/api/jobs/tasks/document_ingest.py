@@ -217,13 +217,13 @@ def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
 
 async def _embed_all(texts: list[str], *, settings: object) -> list[list[float] | None]:
     """
-    Generate embeddings for all text chunks.
+    Generate embeddings for all text chunks in batches.
 
     Returns a parallel list; None entries mean the embedding failed or was skipped.
     """
-    from api.services.knowledge_service import KnowledgeService  # reuse embed logic
+    from api.services.knowledge_service import KnowledgeService
 
-    return [await KnowledgeService._embed(t) for t in texts]
+    return await KnowledgeService._embed_batch(texts, task_type="RETRIEVAL_DOCUMENT")
 
 
 def _make_summary(text: str, max_chars: int = 400) -> str:

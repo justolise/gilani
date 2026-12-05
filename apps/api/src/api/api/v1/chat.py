@@ -24,7 +24,9 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
+import httpx
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +36,7 @@ from api.ai.factory import get_llm_provider
 from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_user_input
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.config import settings
 from api.core.dependencies import get_db
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
 from api.db.models.audit import AuditLog
@@ -68,6 +71,35 @@ _ALLOWED_MODELS: frozenset[str] = frozenset(
     }
 )
 _DEFAULT_MODEL = "gemini-2.5-flash"
+
+# 15 MB max file attachment limit for chat
+MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
+
+
+async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
+    """Fetch a signed Supabase chat attachment, blocking SSRF and cross-user paths."""
+    supabase_host = urlparse(settings.supabase_url).hostname
+    bucket = settings.s3_bucket or "gilani"
+    parsed = urlparse(url)
+    expected_prefix = f"/storage/v1/object/sign/{bucket}/chat-attachments/{user_id}/"
+    if (
+        not supabase_host
+        or parsed.scheme != "https"
+        or parsed.hostname != supabase_host
+        or not parsed.path.startswith(expected_prefix)
+    ):
+        raise UnprocessableEntityError("Invalid attachment URL.")
+
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        resp = await client.get(url)
+    if resp.status_code != 200:
+        raise UnprocessableEntityError("Could not fetch attachment.")
+    if len(resp.content) > MAX_CHAT_ATTACHMENT_BYTES:
+        raise PayloadTooLargeError("Attachment too large.")
+
+    raw_ct = resp.headers.get("content-type", "application/octet-stream")
+    mime = raw_ct.split(";")[0].strip().lower()
+    return resp.content, mime
 
 
 def _sse_data(payload: dict) -> str:
@@ -170,6 +202,29 @@ async def _stream_chat(
         )
 
     history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
+
+    if payload.attachment_url and history and history[-1].role == "user":
+        try:
+            data, mime = await fetch_attachment(payload.attachment_url, principal.user_id)
+        except (UnprocessableEntityError, PayloadTooLargeError) as exc:
+            yield _sse_error(exc.message)
+            yield _sse_done()
+            return
+
+        last = history[-1]
+        if mime.startswith("image/") or mime == "application/pdf":
+            history[-1] = ChatMessage(
+                role=last.role,
+                content=last.content,
+                parts=[{"type": "inline_data", "mime_type": mime, "data": data}],
+            )
+        elif mime in ("text/plain", "text/markdown"):
+            text = data.decode("utf-8", errors="replace")
+            history[-1] = ChatMessage(
+                role=last.role,
+                content=f"{last.content}\n\n<attached_file>\n{text}\n</attached_file>",
+            )
+
     final_messages = build_chat_messages(
         history,
         student_name=student_name,
@@ -177,12 +232,16 @@ async def _stream_chat(
         notes_context=grounded_context,
     )
 
-    # 5. Stream from LLM provider within chat bulkhead guard
+    # 5. Stream from LLM provider within chat bulkhead guard (with multi-step tools)
+    from api.ai.tools.tutor_tools import build_tutor_tools
     from api.core.bulkhead import chat_bulkhead
 
     provider = get_llm_provider()
+    tutor_tools = build_tutor_tools(user_id=principal.user_id, knowledge_svc=knowledge_svc)
     full_text = ""
     total_tokens = 0
+    active_step: int | None = None
+    seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
     try:
         async with chat_bulkhead.acquire():
@@ -191,12 +250,55 @@ async def _stream_chat(
                 model=model,
                 system_prompt=SYSTEM_PROMPT,
                 temperature=0.2,
+                max_steps=8,
+                tools=tutor_tools,
             ):
+                if chunk.step is not None and chunk.step != active_step:
+                    active_step = chunk.step
+                    yield _sse_data({"type": "step-start", "step": active_step})
                 if chunk.text:
                     full_text += chunk.text
                     yield _sse_text_delta(chunk.text)
+                for tc in chunk.tool_calls:
+                    yield _sse_data({"type": "tool-call", **tc})
+                for tr in chunk.tool_results:
+                    yield _sse_data({"type": "tool-result", **tr})
+                    if tr.get("toolName") == "searchWeb":
+                        new_sources = [
+                            s
+                            for s in (tr.get("result") or {}).get("sources", [])
+                            if isinstance(s, dict)
+                            and s.get("url")
+                            and s["url"] not in seen_source_urls
+                        ]
+                        if new_sources:
+                            seen_source_urls.update(s["url"] for s in new_sources)
+                            yield _sse_data(
+                                {
+                                    "type": "message-annotations",
+                                    "annotations": [{"sources": new_sources}],
+                                }
+                            )
+                if chunk.tool_results and chunk.step is not None:
+                    yield _sse_data(
+                        {
+                            "type": "step-finish",
+                            "step": chunk.step,
+                            "finishReason": chunk.finish_reason or "tool_calls",
+                        }
+                    )
+                    active_step = None
                 if chunk.is_final:
                     total_tokens = chunk.total_tokens
+                    if active_step is not None:
+                        yield _sse_data(
+                            {
+                                "type": "step-finish",
+                                "step": active_step,
+                                "finishReason": chunk.finish_reason or "stop",
+                            }
+                        )
+                        active_step = None
     except Exception as exc:
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
@@ -303,9 +405,6 @@ async def send_message(
         },
     )
 
-
-# 15 MB max file attachment limit for chat
-MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
 ALLOWED_ATTACHMENT_MIME_TYPES = {
     "image/jpeg",

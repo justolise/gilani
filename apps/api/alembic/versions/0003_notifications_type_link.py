@@ -17,16 +17,24 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "notifications",
-        sa.Column("type", sa.String(32), nullable=False, server_default="info"),
-        schema="communications",
-    )
-    op.add_column(
-        "notifications",
-        sa.Column("link", sa.String(512), nullable=True),
-        schema="communications",
-    )
+    bind = op.get_bind()
+    insp = sa.inspect(bind)
+    existing_cols = {
+        col["name"] for col in insp.get_columns("notifications", schema="communications")
+    }
+
+    if "type" not in existing_cols:
+        op.add_column(
+            "notifications",
+            sa.Column("type", sa.String(32), nullable=False, server_default="info"),
+            schema="communications",
+        )
+    if "link" not in existing_cols:
+        op.add_column(
+            "notifications",
+            sa.Column("link", sa.String(512), nullable=True),
+            schema="communications",
+        )
 
 
 def downgrade() -> None:

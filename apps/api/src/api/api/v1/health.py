@@ -37,7 +37,7 @@ async def readiness(
     checks: dict[str, str] = {"database": "unavailable", "redis": "unavailable"}
 
     try:
-        await asyncio.wait_for(db.execute(text("SELECT 1")), timeout=2.0)
+        await asyncio.wait_for(db.execute(text("SELECT 1")), timeout=10.0)
         checks["database"] = "ok"
     except Exception:
         checks["database"] = "unavailable"

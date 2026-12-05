@@ -1,48 +1,83 @@
 import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { UploadCloud, FileText, CheckCircle2, Clock, Trash2 } from "lucide-react";
-import { Card, Badge } from "../components/ui/Card";
-import { Button } from "../components/ui/Button";
-import { ENV } from "../config/env";
-
-interface NoteDocument {
-  id: string;
-  title: string;
-  file_name: string;
-  status: "pending" | "processing" | "ready" | "failed";
-  created_at: string;
-}
+import {
+  UploadCloud,
+  FileText,
+  CheckCircle2,
+  Clock,
+  Trash2,
+  RefreshCw,
+  AlertCircle,
+  Search,
+  ArrowLeft,
+} from "lucide-react";
+import { Card, Badge, Button, Input, EmptyState, Loader } from "../components/ui";
+import type { NoteResponse } from "../api/client";
 
 export const NotesPage: React.FC = () => {
-  const { api, token } = useAuth();
-  const [notes, setNotes] = useState<NoteDocument[]>([]);
+  const { noteId } = useParams<{ noteId?: string }>();
+  const navigate = useNavigate();
+  const { api } = useAuth();
+
+  const [notes, setNotes] = useState<NoteResponse[]>([]);
+  const [selectedNote, setSelectedNote] = useState<NoteResponse | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const fetchNotes = async () => {
+    try {
+      const res = await api.listNotes({ limit: 50 });
+      if (res?.items) {
+        setNotes(res.items);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load your notes");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let ignore = false;
     async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const res = await api.listNotes();
-        if (!ignore && res && res.items) {
-          setNotes(res.items as unknown as NoteDocument[]);
+        if (noteId) {
+          const single = await api.getNote(noteId);
+          if (!ignore) setSelectedNote(single);
+        } else {
+          setSelectedNote(null);
+          const res = await api.listNotes({ limit: 50 });
+          if (!ignore && res?.items) {
+            setNotes(res.items);
+          }
         }
       } catch (err: unknown) {
-        console.error("Failed to fetch notes", err);
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : "Failed to load study notes");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
       }
     }
     load();
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, noteId]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
 
     if (file.size > 10 * 1024 * 1024) {
-      setError("File exceeds maximum allowed size of 10MB");
+      setError("File exceeds maximum allowed size of 10MB.");
       return;
     }
 
@@ -50,124 +85,296 @@ export const NotesPage: React.FC = () => {
     setError(null);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("title", file.name.replace(/\.[^/.]+$/, ""));
-
-      const resp = await fetch(`${ENV.API_BASE_URL}/v1/notes/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!resp.ok) {
-        throw new Error(`Upload failed with HTTP ${resp.status}`);
-      }
-
-      const refreshed = await api.listNotes();
-      if (refreshed && refreshed.items) {
-        setNotes(refreshed.items as unknown as NoteDocument[]);
-      }
+      await api.uploadNote(file, file.name.replace(/\.[^/.]+$/, ""));
+      await fetchNotes();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      setError(err instanceof Error ? err.message : "Failed to upload document.");
     } finally {
       setUploading(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    setError(null);
     try {
-      await fetch(`${ENV.API_BASE_URL}/v1/notes/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.deleteNote(id);
       setNotes((prev) => prev.filter((n) => n.id !== id));
-    } catch (err) {
-      console.error("Failed to delete note", err);
+      if (selectedNote?.id === id) {
+        navigate("/app/notes");
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to delete note");
     }
   };
 
+  const handleRetry = async (id: string) => {
+    setRetryingId(id);
+    setError(null);
+    try {
+      const updated = await api.retryNote(id);
+      setNotes((prev) => prev.map((n) => (n.id === id ? updated : n)));
+      if (selectedNote?.id === id) {
+        setSelectedNote(updated);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Retry failed");
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const renderStatusBadge = (status: string) => {
+    if (status === "ready") {
+      return (
+        <Badge variant="success">
+          <CheckCircle2 className="size-3" />
+          <span>Ready</span>
+        </Badge>
+      );
+    }
+    if (status === "failed") {
+      return (
+        <Badge variant="danger">
+          <AlertCircle className="size-3" />
+          <span>Failed</span>
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="warning">
+        <Clock className="size-3" />
+        <span className="capitalize">{status}</span>
+      </Badge>
+    );
+  };
+
+  // Detail View (/app/notes/:noteId)
+  if (noteId) {
+    if (loading) {
+      return (
+        <div className="max-w-4xl mx-auto py-12">
+          <Loader text="Loading note details..." />
+        </div>
+      );
+    }
+
+    if (!selectedNote) {
+      return (
+        <div className="max-w-4xl mx-auto space-y-4">
+          <Button variant="outline" size="sm" onClick={() => navigate("/app/notes")}>
+            <ArrowLeft className="size-4" />
+            <span>Back to Notes</span>
+          </Button>
+          <EmptyState
+            icon={<AlertCircle className="size-6 text-danger" />}
+            title="Note not found"
+            description={error || "This note could not be found or you do not have access."}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="max-w-4xl mx-auto space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <Button variant="outline" size="sm" onClick={() => navigate("/app/notes")}>
+            <ArrowLeft className="size-4" />
+            <span>Back to My Notes</span>
+          </Button>
+          <div className="flex items-center gap-2">
+            {selectedNote.status === "failed" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleRetry(selectedNote.id)}
+                disabled={retryingId === selectedNote.id}
+              >
+                <RefreshCw
+                  className={`size-3.5 ${retryingId === selectedNote.id ? "animate-spin" : ""}`}
+                />
+                <span>Retry Processing</span>
+              </Button>
+            )}
+            <Button variant="danger" size="sm" onClick={() => handleDelete(selectedNote.id)}>
+              <Trash2 className="size-3.5" />
+              <span>Delete</span>
+            </Button>
+          </div>
+        </div>
+
+        <Card className="space-y-4 p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h1 className="text-xl font-bold font-serif text-foreground">{selectedNote.title}</h1>
+              <p className="text-xs text-foreground-muted mt-1">
+                Uploaded {new Date(selectedNote.created_at).toLocaleString()}
+              </p>
+            </div>
+            {renderStatusBadge(selectedNote.status)}
+          </div>
+
+          {selectedNote.status === "failed" ? (
+            <div className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-xs text-danger">
+              Processing failed for this document. Click "Retry Processing" to re-queue it for
+              indexing.
+            </div>
+          ) : selectedNote.summary ? (
+            <div className="space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+                Indexed Summary
+              </h2>
+              <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                {selectedNote.summary}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-foreground-muted">
+              This document is currently being indexed. Refresh in a few moments to view its
+              summary.
+            </p>
+          )}
+        </Card>
+      </div>
+    );
+  }
+
+  const filteredNotes = notes.filter((n) =>
+    n.title.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      <div>
-        <h2 className="text-xl font-bold font-serif tracking-tight text-foreground">
-          Study Materials & RAG Knowledge Base
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Upload class notes, textbooks, or summaries. GilaniAI will ground its tutoring on your
-          documents.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+            Study Materials &amp; Notes
+          </h1>
+          <p className="text-xs text-foreground-muted mt-0.5">
+            Upload class notes, textbooks, or summaries so the AI Tutor can ground answers in your
+            materials.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={fetchNotes} disabled={loading}>
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span>Refresh</span>
+        </Button>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-destructive bg-(--destructive)/10 p-3.5 text-xs text-destructive">
-          {error}
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3.5 text-xs text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {/* Upload Dropzone */}
       <Card className="flex flex-col items-center justify-center border-dashed border-2 border-border py-10 text-center">
-        <div className="size-12 rounded-2xl bg-(--primary)/10 text-primary flex items-center justify-center mb-3">
+        <div className="size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
           <UploadCloud className="size-6" />
         </div>
-        <h3 className="text-base font-semibold text-foreground">Upload Revision Notes</h3>
-        <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-          PDF, Word, or Markdown up to 10MB. Files are semantically chunked and indexed into
-          pgvector.
+        <h2 className="text-base font-semibold text-foreground">Upload Revision Notes</h2>
+        <p className="text-xs text-foreground-muted mt-1 max-w-sm">
+          PDF, DOCX, TXT, Markdown, or images (JPEG/PNG/WEBP) up to 10MB.
         </p>
-        <label className="mt-4">
-          <Button type="button" disabled={uploading} className="pointer-events-none">
-            {uploading ? "Ingesting & Chunking..." : "Select Document"}
-          </Button>
+        <label className="mt-4 cursor-pointer">
+          <span className="inline-flex items-center justify-center h-10 px-4 text-sm rounded-xl gap-2 bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity">
+            {uploading ? "Uploading document..." : "Select Document"}
+          </span>
           <input
             type="file"
             onChange={handleFileUpload}
             disabled={uploading}
             className="hidden"
-            accept=".pdf,.docx,.txt,.md"
+            accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
           />
         </label>
       </Card>
 
       {/* Document Registry */}
-      <div className="space-y-3">
-        <h3 className="text-xs font-bold text-muted-foreground tracking-wide uppercase">
-          Your Study Files
-        </h3>
-        {notes.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground text-xs">
-            No revision files uploaded yet. Add a file above to activate RAG grounding.
-          </div>
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h3 className="text-xs font-bold text-foreground-muted tracking-wide uppercase">
+            Your Study Files ({filteredNotes.length})
+          </h3>
+          {notes.length > 0 && (
+            <div className="w-full sm:w-64 relative">
+              <Search className="size-3.5 text-foreground-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                type="search"
+                placeholder="Search notes..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 py-1.5 text-xs"
+              />
+            </div>
+          )}
+        </div>
+
+        {loading ? (
+          <Card className="py-12">
+            <Loader text="Loading your study files..." />
+          </Card>
+        ) : filteredNotes.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="size-6" />}
+            title={searchQuery ? "No matching notes" : "No revision files uploaded yet"}
+            description={
+              searchQuery
+                ? "Try a different search term."
+                : "Upload a PDF, Word doc, or markdown summary above to activate study grounding."
+            }
+          />
         ) : (
           <div className="grid gap-2.5">
-            {notes.map((note) => (
-              <Card key={note.id} className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-xl bg-secondary flex items-center justify-center text-foreground">
+            {filteredNotes.map((note) => (
+              <Card
+                key={note.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate(`/app/notes/${note.id}`)}
+                  className="flex items-center gap-3 text-left min-w-0 flex-1 cursor-pointer group"
+                >
+                  <div className="size-10 rounded-xl bg-surface-muted flex items-center justify-center text-foreground shrink-0">
                     <FileText className="size-5" />
                   </div>
-                  <div>
-                    <h4 className="text-sm font-semibold text-foreground leading-tight">
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-semibold text-foreground leading-tight truncate group-hover:text-primary transition-colors">
                       {note.title}
                     </h4>
-                    <p className="text-xs text-muted-foreground mt-0.5">{note.file_name}</p>
+                    <p className="text-xs text-foreground-muted mt-0.5 truncate">
+                      {note.summary
+                        ? note.summary
+                        : `Uploaded ${new Date(note.created_at).toLocaleDateString()}`}
+                    </p>
                   </div>
-                </div>
+                </button>
 
-                <div className="flex items-center gap-3">
-                  <Badge variant={note.status === "ready" ? "success" : "warning"}>
-                    {note.status === "ready" ? (
-                      <CheckCircle2 className="size-3" />
-                    ) : (
-                      <Clock className="size-3" />
-                    )}
-                    <span className="capitalize">{note.status}</span>
-                  </Badge>
+                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  {renderStatusBadge(note.status)}
+                  {note.status === "failed" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRetry(note.id)}
+                      disabled={retryingId === note.id}
+                      aria-label={`Retry processing ${note.title}`}
+                    >
+                      <RefreshCw
+                        className={`size-3.5 ${retryingId === note.id ? "animate-spin" : ""}`}
+                      />
+                      <span>Retry</span>
+                    </Button>
+                  )}
                   <button
+                    type="button"
                     onClick={() => handleDelete(note.id)}
-                    className="p-1.5 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                    aria-label={`Delete ${note.title}`}
+                    className="p-1.5 rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
                   >
                     <Trash2 className="size-4" />
                   </button>
