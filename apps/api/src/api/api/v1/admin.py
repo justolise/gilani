@@ -1,0 +1,466 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, status
+from redis.asyncio import Redis
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
+from api.core.dependencies import get_db, get_redis
+from api.core.errors import BadRequestError, NotFoundError
+from api.db.models.audit import AuditLog
+from api.db.models.commerce import Payment
+from api.db.models.communications import ContactMessage, NewsletterSubscriber
+from api.db.models.identity import Role, User, UserProfile, UserRole, UserRoleHistory
+from api.db.models.knowledge import Note
+from api.db.models.learning import Conversation, Escalation, Message
+from api.db.repositories.commerce_repository import CommerceRepository
+from api.schemas.admin import (
+    AdminContactMessageItem,
+    AdminEscalationItem,
+    AdminNewsletterSubscriberItem,
+    AdminPaymentItem,
+    AdminPlatformStats,
+    AdminRateLimitItem,
+    AdminUserListResponse,
+    AdminUserProfile,
+    AdminUserRateLimitsResponse,
+    StuckPaymentItem,
+    StuckPaymentsResponse,
+    UpdateUserRoleRequest,
+    UpdateUserRoleResponse,
+)
+from api.services.rate_limiter_service import RateLimiterService
+
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@router.get(
+    "/users",
+    response_model=AdminUserListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List all users with roles and stats (Admin only)",
+)
+async def list_admin_users(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    # Count total users
+    total_stmt = select(func.count(User.id))
+    total_users = (await db.execute(total_stmt)).scalar() or 0
+
+    # Query users and profiles
+    users_stmt = (
+        select(User, UserProfile)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .order_by(User.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    results = (await db.execute(users_stmt)).all()
+
+    user_ids = [u.id for u, _ in results]
+
+    # Batch query roles
+    roles_map: dict[uuid.UUID, str] = {}
+    if user_ids:
+        roles_stmt = select(UserRole.user_id, UserRole.role_key).where(
+            UserRole.user_id.in_(user_ids),
+            UserRole.revoked_at.is_(None),
+        )
+        for uid, rkey in (await db.execute(roles_stmt)).all():
+            roles_map[uid] = rkey
+
+    # Batch query conversation counts
+    convo_counts: dict[uuid.UUID, int] = {}
+    if user_ids:
+        convo_stmt = (
+            select(Conversation.user_id, func.count(Conversation.id))
+            .where(Conversation.user_id.in_(user_ids))
+            .group_by(Conversation.user_id)
+        )
+        for uid, count in (await db.execute(convo_stmt)).all():
+            convo_counts[uid] = count
+
+    users_list: list[AdminUserProfile] = []
+    for user, profile in results:
+        users_list.append(
+            AdminUserProfile(
+                user_id=user.id,
+                display_name=profile.display_name if profile else None,
+                email=user.email,
+                curriculum=profile.curriculum if profile else None,
+                grade_level=profile.grade_level if profile else None,
+                role=roles_map.get(user.id, "student"),
+                conversation_count=convo_counts.get(user.id, 0),
+                created_at=user.created_at,
+            )
+        )
+
+    return AdminUserListResponse(users=users_list, total=total_users)
+
+
+@router.patch(
+    "/users/{user_id}/role",
+    response_model=UpdateUserRoleResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Update a user's role with audit trail (Admin only)",
+)
+async def update_user_role(
+    user_id: uuid.UUID,
+    payload: UpdateUserRoleRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    # Prevent admin from removing their own admin role
+    if principal.user_id == user_id and payload.role != "admin":
+        raise BadRequestError("Cannot remove your own admin role.")
+
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise NotFoundError("User not found.")
+
+    # Find current role
+    current_role_stmt = select(UserRole.role_key).where(
+        UserRole.user_id == user_id,
+        UserRole.revoked_at.is_(None),
+    )
+    current_role = (await db.execute(current_role_stmt)).scalar() or "student"
+
+    if current_role == payload.role:
+        return UpdateUserRoleResponse(
+            user_id=user_id,
+            previous_role=current_role,
+            new_role=payload.role,
+            updated_at=datetime.now(UTC),
+        )
+
+    now = datetime.now(UTC)
+
+    # Revoke existing role
+    await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
+
+    # Ensure role exists in identity.roles
+    await db.execute(
+        pg_insert(Role)
+        .values(key=payload.role, description=f"{payload.role.capitalize()} account")
+        .on_conflict_do_nothing(index_elements=[Role.key])
+    )
+
+    # Insert new role
+    new_user_role = UserRole(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        role_key=payload.role,
+        revoked_at=None,
+    )
+    db.add(new_user_role)
+
+    # Record history
+    history = UserRoleHistory(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        actor_id=principal.user_id,
+        previous_role=current_role,
+        new_role=payload.role,
+        reason=payload.reason,
+        created_at=now,
+    )
+    db.add(history)
+
+    # Write audit log
+    audit = AuditLog(
+        id=uuid.uuid4(),
+        actor_id=principal.user_id,
+        action="admin.role.update",
+        subject_id=user_id,
+        request_id=None,
+        metadata_={
+            "previous_role": current_role,
+            "new_role": payload.role,
+            "reason": payload.reason,
+        },
+        created_at=now,
+    )
+    db.add(audit)
+
+    await db.commit()
+
+    return UpdateUserRoleResponse(
+        user_id=user_id,
+        previous_role=current_role,
+        new_role=payload.role,
+        updated_at=now,
+    )
+
+
+@router.get(
+    "/escalations",
+    response_model=list[AdminEscalationItem],
+    status_code=status.HTTP_200_OK,
+    summary="List all escalations across all users (Admin only)",
+)
+async def list_admin_escalations(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    stmt = (
+        select(Escalation, UserProfile.display_name)
+        .outerjoin(UserProfile, UserProfile.user_id == Escalation.user_id)
+        .order_by(Escalation.created_at.desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).all()
+
+    return [
+        AdminEscalationItem(
+            id=esc.id,
+            conversation_id=esc.conversation_id,
+            user_id=esc.user_id,
+            user_display_name=display_name,
+            reason=esc.reason,
+            status=esc.status,
+            reviewer_id=esc.reviewer_id,
+            created_at=esc.created_at,
+        )
+        for esc, display_name in rows
+    ]
+
+
+@router.get(
+    "/payments",
+    response_model=list[AdminPaymentItem],
+    status_code=status.HTTP_200_OK,
+    summary="List all payment transactions (Admin only)",
+)
+async def list_admin_payments(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    stmt = (
+        select(Payment, UserProfile.display_name)
+        .outerjoin(UserProfile, UserProfile.user_id == Payment.user_id)
+        .order_by(Payment.created_at.desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).all()
+
+    return [
+        AdminPaymentItem(
+            id=pay.id,
+            user_id=pay.user_id,
+            user_display_name=display_name,
+            amount_kes=pay.amount_kes,
+            plan_key=pay.plan_key,
+            status=pay.status,
+            provider_receipt=pay.provider_receipt,
+            created_at=pay.created_at,
+        )
+        for pay, display_name in rows
+    ]
+
+
+@router.get(
+    "/rate-limits/{user_id}",
+    response_model=AdminUserRateLimitsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get user rate limit usage and quota (Admin only)",
+)
+async def get_user_rate_limits(
+    user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
+) -> Any:
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise NotFoundError("User not found.")
+
+    commerce_repo = CommerceRepository(db)
+    sub = await commerce_repo.get_active_subscription(user_id)
+    plan_key = sub.plan_key if sub else "free"
+
+    rate_limiter = RateLimiterService(redis=redis)
+    usage = await rate_limiter.get_usage_status(user_id, plan_key=plan_key)
+
+    quotas = []
+    for action in ("messages", "quizzes", "planners", "notes"):
+        limit_val = int(usage.get(f"daily_{action}_limit", 0))
+        rem_val = int(usage.get(f"daily_{action}_remaining", 0))
+        quotas.append(
+            AdminRateLimitItem(
+                action=action,
+                limit=limit_val,
+                used=max(0, limit_val - rem_val),
+                remaining=rem_val,
+                resets_in_seconds=int(usage.get("resets_in_seconds", 0)),
+            )
+        )
+
+    return AdminUserRateLimitsResponse(
+        user_id=user_id,
+        plan=plan_key,
+        quotas=quotas,
+    )
+
+
+@router.post(
+    "/rate-limits/{user_id}/reset",
+    status_code=status.HTTP_200_OK,
+    summary="Reset a user's rate limits (Admin only)",
+)
+async def reset_user_rate_limits(
+    user_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
+) -> dict[str, Any]:
+    if redis is not None:
+        # Delete keys matching user
+        keys = [f"rl:{user_id}:{action}" for action in ("messages", "quizzes", "planners", "notes")]
+        await redis.delete(*keys)
+
+    audit = AuditLog(
+        id=uuid.uuid4(),
+        actor_id=principal.user_id,
+        action="admin.rate_limit.reset",
+        subject_id=user_id,
+        request_id=None,
+        metadata_={"user_id": str(user_id)},
+        created_at=datetime.now(UTC),
+    )
+    db.add(audit)
+    await db.commit()
+
+    return {"message": f"Rate limits reset for user {user_id}", "user_id": str(user_id)}
+
+
+@router.get(
+    "/stats",
+    response_model=AdminPlatformStats,
+    status_code=status.HTTP_200_OK,
+    summary="Get overall platform summary statistics (Admin only)",
+)
+async def get_platform_stats(
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    total_convos = (await db.execute(select(func.count(Conversation.id)))).scalar() or 0
+    total_msgs = (await db.execute(select(func.count(Message.id)))).scalar() or 0
+    total_notes = (await db.execute(select(func.count(Note.id)))).scalar() or 0
+    total_escs = (await db.execute(select(func.count(Escalation.id)))).scalar() or 0
+    open_escs = (
+        await db.execute(
+            select(func.count(Escalation.id)).where(Escalation.status.in_(["open", "pending"]))
+        )
+    ).scalar() or 0
+
+    return AdminPlatformStats(
+        total_conversations=total_convos,
+        total_messages=total_msgs,
+        total_notes=total_notes,
+        total_escalations=total_escs,
+        open_escalations=open_escs,
+    )
+
+
+@router.get(
+    "/contact-messages",
+    response_model=list[AdminContactMessageItem],
+    status_code=status.HTTP_200_OK,
+    summary="List contact submissions (Admin only)",
+)
+async def list_admin_contact_messages(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    stmt = select(ContactMessage).order_by(ContactMessage.created_at.desc()).limit(limit)
+    messages = (await db.execute(stmt)).scalars().all()
+
+    return [
+        AdminContactMessageItem(
+            id=m.id,
+            name=m.name,
+            email=m.email,
+            message=m.message,
+            created_at=m.created_at,
+        )
+        for m in messages
+    ]
+
+
+@router.get(
+    "/newsletter-subscribers",
+    response_model=list[AdminNewsletterSubscriberItem],
+    status_code=status.HTTP_200_OK,
+    summary="List newsletter subscribers (Admin only)",
+)
+async def list_admin_newsletter_subscribers(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    stmt = (
+        select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc()).limit(limit)
+    )
+    subs = (await db.execute(stmt)).scalars().all()
+
+    return [
+        AdminNewsletterSubscriberItem(
+            id=s.id,
+            email=s.email,
+            subscribed=s.subscribed,
+            created_at=s.created_at,
+        )
+        for s in subs
+    ]
+
+
+@router.get(
+    "/payments/stuck-check",
+    response_model=StuckPaymentsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Check and report stuck pending payments (Admin or Cron)",
+)
+async def check_stuck_payments(
+    older_than_minutes: int = Query(default=30, ge=5, le=1440),
+    db: AsyncSession = Depends(get_db),
+) -> StuckPaymentsResponse:
+    cutoff = datetime.now(UTC) - timedelta(minutes=older_than_minutes)
+    stmt = (
+        select(Payment, User, UserProfile)
+        .join(User, User.id == Payment.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(
+            Payment.status == "pending",
+            Payment.created_at <= cutoff,
+        )
+        .order_by(Payment.created_at.asc())
+    )
+    results = (await db.execute(stmt)).all()
+
+    stuck_items: list[StuckPaymentItem] = []
+    for payment, user, profile in results:
+        stuck_items.append(
+            StuckPaymentItem(
+                id=payment.id,
+                user_id=payment.user_id,
+                user_display_name=profile.display_name if profile else None,
+                user_email=user.email,
+                amount_kes=payment.amount_kes,
+                plan_key=payment.plan_key,
+                checkout_request_id=payment.checkout_request_id,
+                created_at=payment.created_at,
+            )
+        )
+
+    return StuckPaymentsResponse(
+        ok=True,
+        stuck_count=len(stuck_items),
+        payments=stuck_items,
+    )

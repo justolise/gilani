@@ -1,0 +1,264 @@
+import React, { useState, useEffect } from "react";
+import { useAuth } from "../context/useAuth";
+import { Calendar, Plus, CheckCircle2, Circle, Trash2, AlertCircle } from "lucide-react";
+import { Card, Button, Input, EmptyState, Loader, Badge } from "../components/ui";
+import type { StudyPlanResponse } from "../api/client";
+
+export const PlannerPage: React.FC = () => {
+  const { api } = useAuth();
+  const [plans, setPlans] = useState<StudyPlanResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [goal, setGoal] = useState("Prepare for end-of-term Mathematics and Chemistry exams");
+  const [examDate, setExamDate] = useState("");
+  const [subjectsInput, setSubjectsInput] = useState("Mathematics, Chemistry, Biology");
+  const [dailyHours, setDailyHours] = useState("2");
+
+  const loadPlans = async () => {
+    try {
+      const res = await api.listStudyPlans(20, 0);
+      if (res?.plans) {
+        setPlans(res.plans);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load study plans");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      try {
+        const res = await api.listStudyPlans(20, 0);
+        if (!ignore && res?.plans) {
+          setPlans(res.plans);
+        }
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : "Failed to load study plans");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [api]);
+
+  const handleGeneratePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!goal.trim()) return;
+
+    setGenerating(true);
+    setError(null);
+    try {
+      const subjects = subjectsInput
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      await api.generateStudyPlan({
+        goal: goal.trim(),
+        exam_date: examDate || null,
+        subjects,
+        daily_hours: Math.min(12, Math.max(0.5, Number(dailyHours) || 2)),
+      });
+      await loadPlans();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to generate study plan");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleToggle = async (planId: string, itemId: string, currentCompleted: boolean) => {
+    setError(null);
+    try {
+      const updatedItem = await api.toggleStudyPlanItem(itemId, !currentCompleted);
+      setPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          return {
+            ...p,
+            items: p.items.map((it) =>
+              it.id === itemId ? { ...it, completed: updatedItem.completed } : it,
+            ),
+          };
+        }),
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update study task");
+    }
+  };
+
+  const handleDeletePlan = async (planId: string) => {
+    setError(null);
+    try {
+      await api.deleteStudyPlan(planId);
+      setPlans((prev) => prev.filter((p) => p.id !== planId));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to delete study plan");
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+          AI Revision Study Planner
+        </h1>
+        <p className="text-xs text-foreground-muted mt-0.5">
+          Generate structured daily study schedules tailored to your subjects and exam dates.
+        </p>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3.5 text-xs text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Plan Generator Form */}
+      <Card>
+        <form onSubmit={handleGeneratePlan} className="space-y-4">
+          <h2 className="text-sm font-semibold text-foreground">Create a Revision Schedule</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Study Goal"
+              required
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="e.g. KCSE Term 3 Mock Revision"
+              disabled={generating}
+            />
+            <Input
+              label="Subjects (comma-separated)"
+              value={subjectsInput}
+              onChange={(e) => setSubjectsInput(e.target.value)}
+              placeholder="Mathematics, Chemistry, Physics"
+              disabled={generating}
+            />
+            <Input
+              label="Target Exam Date (optional)"
+              type="date"
+              value={examDate}
+              onChange={(e) => setExamDate(e.target.value)}
+              disabled={generating}
+            />
+            <Input
+              label="Daily Study Hours"
+              type="number"
+              min="0.5"
+              max="12"
+              step="0.5"
+              value={dailyHours}
+              onChange={(e) => setDailyHours(e.target.value)}
+              disabled={generating}
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={generating || !goal.trim()}>
+              <Plus className="size-4" />
+              <span>{generating ? "Generating Schedule..." : "Generate Study Plan"}</span>
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {loading ? (
+        <Card className="py-12">
+          <Loader text="Loading your study plans..." />
+        </Card>
+      ) : plans.length === 0 ? (
+        <EmptyState
+          icon={<Calendar className="size-6" />}
+          title="No active revision schedule"
+          description="Set your study goal and subjects above to generate a daily study agenda."
+        />
+      ) : (
+        <div className="space-y-4">
+          {plans.map((p) => {
+            const doneCount = (p.items || []).filter((i) => i.completed).length;
+            const totalCount = (p.items || []).length;
+
+            return (
+              <Card key={p.id} className="p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-foreground">{p.goal}</h3>
+                    <p className="text-xs text-foreground-muted mt-0.5">
+                      {p.exam_date ? `Target date: ${p.exam_date} • ` : ""}
+                      {doneCount} of {totalCount} tasks completed
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={doneCount === totalCount && totalCount > 0 ? "success" : "info"}
+                    >
+                      {totalCount > 0 ? `${Math.round((doneCount / totalCount) * 100)}%` : "0%"}
+                    </Badge>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePlan(p.id)}
+                      aria-label={`Delete plan ${p.goal}`}
+                      className="p-1.5 rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-2">
+                  {(p.items || []).map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => handleToggle(p.id, it.id, it.completed)}
+                      className={`w-full text-left flex items-center gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
+                        it.completed
+                          ? "bg-success/8 border-success/30 text-foreground"
+                          : "bg-surface-muted/50 border-border hover:bg-surface-muted text-foreground"
+                      }`}
+                    >
+                      {it.completed ? (
+                        <CheckCircle2 className="size-5 text-success shrink-0" />
+                      ) : (
+                        <Circle className="size-5 text-foreground-muted shrink-0" />
+                      )}
+                      <div className="flex-1 min-w-0 text-sm">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-foreground-muted">
+                          <span>{it.scheduled_date}</span>
+                          <span>•</span>
+                          <span>{it.subject}</span>
+                          <span>•</span>
+                          <span>{it.duration_minutes} mins</span>
+                        </div>
+                        <p
+                          className={
+                            it.completed ? "line-through opacity-70 mt-0.5" : "font-medium mt-0.5"
+                          }
+                        >
+                          {it.topic}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

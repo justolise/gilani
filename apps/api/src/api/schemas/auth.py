@@ -1,0 +1,164 @@
+"""
+Pydantic schemas for the GilaniAI Passwordless Authentication domain.
+
+Supports:
+- Passwordless OTP dispatch via email or SMS phone.
+- OTP verification returning Bearer session.
+- Post-authentication onboarding / complete-profile endpoint
+  (role: student/teacher, display_name, curriculum).
+- Session refresh and logout.
+- Google OAuth URL.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class OtpChannel:
+    EMAIL = "email"
+    SMS = "sms"
+
+
+class SendOtpRequest(BaseModel):
+    """
+    Unified signin/signup request: Sends a 6-digit OTP code to email or phone number.
+    User chooses the delivery destination (email or phone).
+    """
+
+    channel: Literal["email", "sms"] = Field(
+        default="email",
+        description="Delivery channel: 'email' or 'sms'",
+    )
+    destination: str = Field(
+        ...,
+        min_length=3,
+        max_length=254,
+        description=(
+            "Recipient email address (e.g. user@example.com) or phone in E.164 (e.g. +254712345678)"
+        ),
+    )
+
+    @field_validator("destination")
+    @classmethod
+    def validate_destination(cls, v: str) -> str:
+        clean = v.strip().lower()
+        if not clean:
+            raise ValueError("Destination cannot be empty.")
+        return clean
+
+
+class VerifyOtpRequest(BaseModel):
+    """
+    Verifies a 6-digit OTP code against the chosen destination (email or phone).
+    """
+
+    channel: Literal["email", "sms"] = Field(
+        default="email",
+        description="Delivery channel: 'email' or 'sms'",
+    )
+    destination: str = Field(
+        ...,
+        description="The email or phone number where the code was sent",
+    )
+    token: str = Field(
+        ...,
+        min_length=6,
+        max_length=64,
+        description="6-digit OTP verification code",
+    )
+
+    @field_validator("destination")
+    @classmethod
+    def validate_destination(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("token")
+    @classmethod
+    def validate_token(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Token cannot be empty.")
+        return clean
+
+
+class CompleteProfileRequest(BaseModel):
+    """
+    First-time onboarding profile setup.
+    Specifies username (display name), role ('student' or 'teacher'), and curriculum.
+    """
+
+    display_name: str = Field(
+        ...,
+        min_length=2,
+        max_length=50,
+        description="Display name / username for the profile",
+    )
+    role: Literal["student", "teacher"] = Field(
+        default="student",
+        description="Account role: student or teacher",
+    )
+    curriculum: str | None = Field(
+        default="KCSE",
+        description="Curriculum preference, e.g. KCSE, CBC, IGCSE, A-Level",
+    )
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, v: str) -> str:
+        clean = v.strip()
+        if not re.match(r"^[a-zA-Z0-9\s\-'.]+$", clean):
+            raise ValueError(
+                "Display name can only contain letters, numbers, spaces, hyphens, and apostrophes."
+            )
+        return clean
+
+
+class RefreshSessionRequest(BaseModel):
+    """Session refresh request."""
+
+    refresh_token: str = Field(..., description="Valid refresh token")
+
+
+class UserSessionProfile(BaseModel):
+    """Authoritative user profile data returned with an authenticated session."""
+
+    id: uuid.UUID
+    email: str | None = None
+    phone: str | None = None
+    display_name: str | None = None
+    roles: list[str] = Field(default_factory=list)
+    curriculum: str | None = None
+    onboarding_completed: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuthSessionResponse(BaseModel):
+    """Standard Bearer token session response."""
+
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int = 3600
+    user: UserSessionProfile
+    is_new_user: bool = False
+
+
+class AuthMessageResponse(BaseModel):
+    """Simple confirmation response."""
+
+    message: str
+    success: bool = True
+    data: dict[str, Any] | None = None
+
+
+class OAuthUrlResponse(BaseModel):
+    """OAuth URL response."""
+
+    url: str
+    provider: str

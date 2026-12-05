@@ -1,0 +1,234 @@
+"""
+Document ingestion Arq background task.
+
+Pipeline:
+  1. Download raw file from StorageAdapter
+  2. Parse text (PDF → PyMuPDF; DOCX → python-docx; text/md → direct read)
+  3. Chunk text (sliding window with overlap)
+  4. Embed each chunk via Embedding API
+  5. Bulk-insert NoteChunk rows with embeddings
+  6. Update Note.status → 'ready' (or 'failed' on error)
+
+All configuration from env — no hardcoded values.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    pass
+
+logger = logging.getLogger(__name__)
+
+
+async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) -> None:
+    """
+    Arq task: ingest a document upload and store pgvector embeddings.
+
+    Args:
+        ctx:     Arq worker context (unused for now; reserved for shared resources).
+        payload: Serialised IngestDocumentPayload dict.
+    """
+    from api.core.config import settings
+    from api.db.models.knowledge import NoteChunk
+    from api.db.session import async_session_factory
+    from api.schemas.knowledge import IngestDocumentPayload
+    from api.storage.factory import get_storage_adapter
+
+    job = IngestDocumentPayload.model_validate(payload)
+    logger.info("ingest_document started note_id=%s", job.note_id)
+
+    async with async_session_factory() as session:
+        try:
+            # 1. Download raw bytes
+            storage = get_storage_adapter()
+            raw: bytes = await _download(storage, job.storage_key)
+
+            # 2. Parse text
+            text = _parse_text(raw, storage_key=job.storage_key)
+            if not text.strip():
+                raise ValueError("Parsed document is empty")
+
+            # 3. Chunk
+            chunk_texts = _chunk_text(
+                text,
+                size=settings.document_chunk_size,
+                overlap=settings.document_chunk_overlap,
+            )
+
+            # 4. Embed all chunks
+            embeddings = await _embed_all(chunk_texts, settings=settings)
+
+            # 5. Bulk-insert chunks
+            chunks = [
+                NoteChunk(
+                    id=uuid.uuid4(),
+                    note_id=job.note_id,
+                    user_id=job.user_id,
+                    chunk_index=i,
+                    content=text_chunk,
+                    embedding=emb,
+                )
+                for i, (text_chunk, emb) in enumerate(zip(chunk_texts, embeddings, strict=True))
+            ]
+
+            async with session.begin():
+                from api.db.repositories.knowledge_repository import KnowledgeRepository
+
+                repo = KnowledgeRepository(session)
+                await repo.bulk_insert_chunks(chunks)
+                await repo.set_note_status(
+                    note_id=job.note_id,
+                    status="ready",
+                    summary=_make_summary(text),
+                )
+
+            logger.info("ingest_document completed note_id=%s chunks=%d", job.note_id, len(chunks))
+
+        except Exception as exc:
+            logger.exception("ingest_document failed note_id=%s: %s", job.note_id, exc)
+            async with session.begin():
+                from api.db.repositories.knowledge_repository import KnowledgeRepository
+
+                repo = KnowledgeRepository(session)
+                await repo.set_note_status(note_id=job.note_id, status="failed")
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+async def _download(storage: object, key: str) -> bytes:  # type: ignore[return]
+    """Download file bytes from the StorageAdapter."""
+    # StorageAdapter protocol has get_signed_url; we need raw bytes.
+    # For S3/MinIO we do a direct GetObject; for Supabase we download via SDK.
+    from api.core.config import settings as cfg
+    from api.storage.adapters.s3 import S3StorageAdapter
+    from api.storage.adapters.supabase import SupabaseStorageAdapter
+
+    provider = (cfg.storage_provider or "supabase").lower()
+    if provider == "s3":
+        s3: S3StorageAdapter = storage  # type: ignore[assignment]
+        async with s3._client() as client:  # type: ignore[attr-defined]
+            response = await client.get_object(Bucket=cfg.s3_bucket, Key=key)  # type: ignore[union-attr]
+            body = response["Body"]
+            return await body.read()  # type: ignore[no-any-return]
+
+    if provider == "supabase":
+        sup: SupabaseStorageAdapter = storage  # type: ignore[assignment]
+        import anyio
+
+        client: Any = sup._get_client()  # type: ignore[attr-defined]
+        data: bytes = await anyio.to_thread.run_sync(
+            lambda: client.storage.from_(cfg.s3_bucket).download(key)
+        )
+        return data
+
+    raise ValueError(f"Unsupported storage provider for download: {provider!r}")
+
+
+def _parse_text(raw: bytes, *, storage_key: str) -> str:
+    """
+    Extract plain text or AI-described visual notes from raw bytes.
+    Images (PNG, JPG, WEBP) are sent to the AI vision model to extract
+    and transcribe academic notes, equations, diagrams, and formulas directly.
+    """
+    key_lower = storage_key.lower()
+
+    # Image attachments: use Gemini / Multimodal AI vision directly
+    if any(key_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp")):
+        try:
+            from api.core.config import settings
+
+            api_key = settings.gemini_api_key
+            if api_key:
+                import google.genai as genai  # type: ignore[import-untyped]
+                from google.genai import types as gtypes  # type: ignore[import-untyped]
+
+                client = genai.Client(api_key=api_key)
+                mime = "image/png" if key_lower.endswith(".png") else "image/jpeg"
+                if key_lower.endswith(".webp"):
+                    mime = "image/webp"
+
+                part = gtypes.Part.from_bytes(data=raw, mime_type=mime)
+                prompt = (
+                    "You are an academic study assistant. Transcribe and extract all "
+                    "study notes, questions, diagrams, mathematical formulas, and concepts "
+                    "from this student note image accurately into markdown text."
+                )
+                resp = client.models.generate_content(
+                    model=settings.gemini_model,
+                    contents=[part, prompt],
+                )
+                if resp.text:
+                    return resp.text.strip()
+        except Exception as exc:
+            logger.warning("AI vision analysis failed for note image: %s", exc)
+
+    if key_lower.endswith(".pdf"):
+        try:
+            import fitz  # type: ignore[import-untyped]  # PyMuPDF
+
+            doc = fitz.open(stream=raw, filetype="pdf")
+            return "\n".join(page.get_text() for page in doc)
+        except ModuleNotFoundError:
+            logger.warning("PyMuPDF not installed; falling back to raw UTF-8 decode")
+
+    if key_lower.endswith(".docx"):
+        try:
+            import io
+
+            from docx import Document  # type: ignore[import-untyped]
+
+            doc = Document(io.BytesIO(raw))
+            return "\n".join(p.text for p in doc.paragraphs)
+        except ModuleNotFoundError:
+            logger.warning("python-docx not installed; falling back to raw UTF-8 decode")
+
+    # Fallback: treat as UTF-8 text (txt, md, etc.)
+    return raw.decode("utf-8", errors="replace")
+
+
+def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
+    """
+    Split *text* into overlapping chunks of *size* characters.
+
+    Respects paragraph boundaries (double newline) where possible.
+    """
+    if size <= 0:
+        return [text]
+    if overlap >= size:
+        overlap = size // 4
+
+    chunks: list[str] = []
+    start = 0
+    while start < len(text):
+        end = start + size
+        chunk = text[start:end]
+        chunks.append(chunk.strip())
+        start = end - overlap
+
+    return [c for c in chunks if c]
+
+
+async def _embed_all(texts: list[str], *, settings: object) -> list[list[float] | None]:
+    """
+    Generate embeddings for all text chunks in batches.
+
+    Returns a parallel list; None entries mean the embedding failed or was skipped.
+    """
+    from api.services.knowledge_service import KnowledgeService
+
+    return await KnowledgeService._embed_batch(texts, task_type="RETRIEVAL_DOCUMENT")
+
+
+def _make_summary(text: str, max_chars: int = 400) -> str:
+    """Generate a short summary from the first *max_chars* characters."""
+    snippet = text[:max_chars].strip()
+    if len(text) > max_chars:
+        snippet += "…"
+    return snippet

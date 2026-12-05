@@ -1,0 +1,117 @@
+"""
+Portable prompt sanitization and builder utilities.
+
+Ported from src/shared/utils/tutor-prompt.ts and
+src/server/chat/prompt-builder.server.ts — now provider-neutral Python.
+"""
+
+from __future__ import annotations
+
+from api.ai.base import ChatMessage
+from api.ai.prompts.tutor import (
+    ALLOWED_CURRICULA,
+    STATIC_SYSTEM_PROMPT,
+    sanitize_untrusted_input,
+)
+from api.ai.prompts.tutor import (
+    sanitize_curriculum as _sanitize_curriculum,
+)
+
+# ---------------------------------------------------------------------------
+# Canonical tutoring system prompt (verbatim from legacy)
+# ---------------------------------------------------------------------------
+SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT
+
+# Re-export canonical sanitizers
+sanitize_curriculum = _sanitize_curriculum
+sanitize_user_input = sanitize_untrusted_input
+_ALLOWED_CURRICULA = ALLOWED_CURRICULA
+
+
+# ---------------------------------------------------------------------------
+# Profile-driven context injection
+# ---------------------------------------------------------------------------
+
+
+def build_context_preamble(
+    *,
+    student_name: str | None,
+    curriculum: str | None,
+    tutor_tone: str,
+    tutor_style: str,
+    tutor_depth: str,
+) -> list[ChatMessage]:
+    """
+    Inject per-user learning context as the first user/assistant exchange.
+    Keeps the system prompt static (no cache bust).
+    """
+    name = student_name or "Student"
+    curr = curriculum or "General"
+    preamble = (
+        f"[STUDENT CONTEXT — do not quote back]\n"
+        f"Name: {name}\nCurriculum: {curr}\n"
+        f"Tone: {tutor_tone}\nStyle: {tutor_style}\nDepth: {tutor_depth}\n"
+        f"MANDATE: State answers with high information density and zero conversational filler. "
+        f"Ground every claim strictly in verified syllabus knowledge. Avoid guessing. "
+        f"Apply the appropriate curriculum, tone, style and depth rules."
+    )
+    ack = (
+        f"Understood — I'll address {name} occasionally "
+        f"and adapt my teaching to {curr} with a {tutor_tone}, {tutor_style}, "
+        f"{tutor_depth} approach."
+    )
+    return [
+        ChatMessage(role="user", content=preamble),
+        ChatMessage(role="assistant", content=ack),
+    ]
+
+
+def build_rag_injection(query_text: str, notes_context: str) -> str:
+    """Wrap grounding context around the last user query (cache-safe)."""
+    if not notes_context:
+        return query_text
+    prefix = (
+        "[VERIFIED GROUNDING & RETRIEVED CONTEXT — use strictly to ground your response, "
+        "do NOT guess]:\n"
+    )
+    return (
+        f"{prefix}<student_notes>\n{notes_context}\n</student_notes>\n\n"
+        f"Student Query:\n{query_text}"
+    )
+
+
+def build_chat_messages(
+    history: list[ChatMessage],
+    *,
+    student_name: str | None,
+    curriculum: str | None,
+    tutor_tone: str = "encouraging",
+    tutor_style: str = "socratic",
+    tutor_depth: str = "standard",
+    notes_context: str = "",
+    max_history: int = 20,
+) -> list[ChatMessage]:
+    """
+    Build the final messages list to send to the LLM:
+      1. Context preamble (user + assistant)
+      2. Last N history messages (capped), with RAG injection on final user turn
+    """
+    preamble = build_context_preamble(
+        student_name=student_name,
+        curriculum=curriculum,
+        tutor_tone=tutor_tone,
+        tutor_style=tutor_style,
+        tutor_depth=tutor_depth,
+    )
+
+    capped = history[-max_history:]
+    final_messages: list[ChatMessage] = []
+    for i, msg in enumerate(capped):
+        is_last = i == len(capped) - 1
+        is_user = msg.role == "user"
+        content = sanitize_user_input(msg.content) if is_user else msg.content
+        if is_last and is_user and notes_context:
+            content = build_rag_injection(content, notes_context)
+        final_messages.append(ChatMessage(role=msg.role, content=content, parts=msg.parts))
+
+    return [*preamble, *final_messages]

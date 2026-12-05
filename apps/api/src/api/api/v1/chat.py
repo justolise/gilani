@@ -1,0 +1,470 @@
+"""
+SSE chat streaming pipeline for POST /v1/chat/{thread_id}/message.
+
+Architecture:
+  1. Auth & ownership check (get_current_principal + thread lookup)
+  2. Persist user message to DB (pre-stream)
+  3. Load profile + run RAG (parallelised via asyncio.gather)
+  4. Build prompt via prompt_builder.build_chat_messages
+  5. Stream via LLMProvider.stream() → yield SSE lines
+  6. Persist assistant message + AuditLog post-stream (best-effort)
+
+SSE wire format is compatible with the Vercel AI SDK useChat() hook:
+  data: <json>\n\n
+  data: [DONE]\n\n
+
+All secrets come from environment variables. No LLM SDK is imported in this
+file — only the LLMProvider protocol and its factory.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.ai.base import ChatMessage
+from api.ai.factory import get_llm_provider
+from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_user_input
+from api.auth.dependencies import get_current_principal
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.config import settings
+from api.core.dependencies import get_db
+from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
+from api.db.models.audit import AuditLog
+from api.db.repositories.identity_repository import IdentityRepository
+from api.db.repositories.learning_repository import LearningRepository
+from api.schemas.learning import ChatAttachmentUploadResponse, SendMessageRequest
+from api.services.knowledge_service import KnowledgeService
+
+router = APIRouter(tags=["chat"])
+
+# Whitelist of model identifiers clients may request via the request body.
+# Adding a new model: append here + configure in .env.
+_ALLOWED_MODELS: frozenset[str] = frozenset(
+    {
+        # Google Gemini
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+        # Groq
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "mixtral-8x7b-32768",
+        # Anthropic
+        "claude-3-5-sonnet-20241022",
+        "claude-3-5-haiku-20241022",
+        "claude-3-opus-20240229",
+        # OpenAI
+        "gpt-4o",
+        "gpt-4o-mini",
+        "o1-preview",
+        "o1-mini",
+    }
+)
+_DEFAULT_MODEL = "gemini-2.5-flash"
+
+# 15 MB max file attachment limit for chat
+MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
+
+
+async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
+    """Fetch a signed Supabase chat attachment, blocking SSRF and cross-user paths."""
+    supabase_host = urlparse(settings.supabase_url).hostname
+    bucket = settings.s3_bucket or "gilani"
+    parsed = urlparse(url)
+    expected_prefix = f"/storage/v1/object/sign/{bucket}/chat-attachments/{user_id}/"
+    if (
+        not supabase_host
+        or parsed.scheme != "https"
+        or parsed.hostname != supabase_host
+        or not parsed.path.startswith(expected_prefix)
+    ):
+        raise UnprocessableEntityError("Invalid attachment URL.")
+
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        resp = await client.get(url)
+    if resp.status_code != 200:
+        raise UnprocessableEntityError("Could not fetch attachment.")
+    if len(resp.content) > MAX_CHAT_ATTACHMENT_BYTES:
+        raise PayloadTooLargeError("Attachment too large.")
+
+    raw_ct = resp.headers.get("content-type", "application/octet-stream")
+    mime = raw_ct.split(";")[0].strip().lower()
+    return resp.content, mime
+
+
+def _sse_data(payload: dict) -> str:
+    """Format a dict as a Vercel AI-SDK-compatible SSE data line."""
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _sse_text_delta(text: str) -> str:
+    return _sse_data({"type": "text-delta", "textDelta": text})
+
+
+def _sse_message_id(message_id: str) -> str:
+    return _sse_data({"type": "message-annotations", "annotations": [{"messageId": message_id}]})
+
+
+def _sse_thread_header(title: str) -> str:
+    return _sse_data({"type": "message-annotations", "annotations": [{"threadTitle": title}]})
+
+
+def _sse_error(message: str) -> str:
+    return _sse_data({"type": "error", "error": message})
+
+
+def _sse_done() -> str:
+    return "data: [DONE]\n\n"
+
+
+async def _stream_chat(
+    *,
+    principal: AuthenticatedPrincipal,
+    thread_id: uuid.UUID,
+    payload: SendMessageRequest,
+    db: AsyncSession,
+) -> AsyncIterator[str]:
+    """
+    Core streaming generator. Yields SSE-formatted strings.
+    Handles pre-stream DB writes, LLM streaming, and post-stream persistence.
+    """
+    repo = LearningRepository(db)
+
+    # 1. Ownership check
+    thread = await repo.get_thread(thread_id, principal.user_id)
+    if thread is None:
+        yield _sse_error("Thread not found.")
+        yield _sse_done()
+        return
+
+    # 2. Determine model (whitelist-enforced)
+    requested_model = payload.model or _DEFAULT_MODEL
+    model = requested_model if requested_model in _ALLOWED_MODELS else _DEFAULT_MODEL
+
+    # 3. Persist user message (pre-stream, best-effort on retry)
+    last_input = payload.messages[-1]
+    if last_input.role == "user":
+        if payload.is_retry:
+            # Remove last assistant message for clean retry
+            last_stored = await repo.get_last_message(thread_id)
+            if last_stored and last_stored.role == "assistant":
+                await repo.delete_message(last_stored.id)
+        else:
+            safe_content = sanitize_user_input(last_input.content)
+            await repo.insert_message(
+                thread_id=thread_id,
+                user_id=principal.user_id,
+                role="user",
+                content=safe_content,
+            )
+        await db.commit()
+
+    # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
+    from api.ai.tools.grounding import run_pre_stream_grounding
+
+    identity_repo = IdentityRepository(db)
+    knowledge_svc = KnowledgeService(db)
+    last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
+
+    profile_task = asyncio.create_task(identity_repo.get_profile(principal.user_id))
+    rag_task = asyncio.create_task(
+        knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
+    )
+    profile, rag_ctx = await asyncio.gather(profile_task, rag_task)
+    student_name = profile.display_name if profile else None
+
+    # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
+    grounding = await run_pre_stream_grounding(
+        user_prompt=last_user_text,
+        user_id=principal.user_id,
+        attachment_url=payload.attachment_url,
+        rag_context=rag_ctx.formatted,
+    )
+    grounded_context = grounding.formatted_context()
+
+    # If web search grounding produced verified sources, emit SSE message-annotations
+    if grounding.sources:
+        yield _sse_data(
+            {
+                "type": "message-annotations",
+                "annotations": [{"sources": grounding.sources}],
+            }
+        )
+
+    history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
+
+    if payload.attachment_url and history and history[-1].role == "user":
+        try:
+            data, mime = await fetch_attachment(payload.attachment_url, principal.user_id)
+        except (UnprocessableEntityError, PayloadTooLargeError) as exc:
+            yield _sse_error(exc.message)
+            yield _sse_done()
+            return
+
+        last = history[-1]
+        if mime.startswith("image/") or mime == "application/pdf":
+            history[-1] = ChatMessage(
+                role=last.role,
+                content=last.content,
+                parts=[{"type": "inline_data", "mime_type": mime, "data": data}],
+            )
+        elif mime in ("text/plain", "text/markdown"):
+            text = data.decode("utf-8", errors="replace")
+            history[-1] = ChatMessage(
+                role=last.role,
+                content=f"{last.content}\n\n<attached_file>\n{text}\n</attached_file>",
+            )
+
+    final_messages = build_chat_messages(
+        history,
+        student_name=student_name,
+        curriculum=thread.curriculum,
+        notes_context=grounded_context,
+    )
+
+    # 5. Stream from LLM provider within chat bulkhead guard (with multi-step tools)
+    from api.ai.tools.tutor_tools import build_tutor_tools
+    from api.core.bulkhead import chat_bulkhead
+
+    provider = get_llm_provider()
+    tutor_tools = build_tutor_tools(user_id=principal.user_id, knowledge_svc=knowledge_svc)
+    full_text = ""
+    total_tokens = 0
+    active_step: int | None = None
+    seen_source_urls = {s.get("url", "") for s in grounding.sources}
+
+    try:
+        async with chat_bulkhead.acquire():
+            async for chunk in provider.stream(
+                final_messages,
+                model=model,
+                system_prompt=SYSTEM_PROMPT,
+                temperature=0.2,
+                max_steps=8,
+                tools=tutor_tools,
+            ):
+                if chunk.step is not None and chunk.step != active_step:
+                    active_step = chunk.step
+                    yield _sse_data({"type": "step-start", "step": active_step})
+                if chunk.text:
+                    full_text += chunk.text
+                    yield _sse_text_delta(chunk.text)
+                for tc in chunk.tool_calls:
+                    yield _sse_data({"type": "tool-call", **tc})
+                for tr in chunk.tool_results:
+                    yield _sse_data({"type": "tool-result", **tr})
+                    if tr.get("toolName") == "searchWeb":
+                        new_sources = [
+                            s
+                            for s in (tr.get("result") or {}).get("sources", [])
+                            if isinstance(s, dict)
+                            and s.get("url")
+                            and s["url"] not in seen_source_urls
+                        ]
+                        if new_sources:
+                            seen_source_urls.update(s["url"] for s in new_sources)
+                            yield _sse_data(
+                                {
+                                    "type": "message-annotations",
+                                    "annotations": [{"sources": new_sources}],
+                                }
+                            )
+                if chunk.tool_results and chunk.step is not None:
+                    yield _sse_data(
+                        {
+                            "type": "step-finish",
+                            "step": chunk.step,
+                            "finishReason": chunk.finish_reason or "tool_calls",
+                        }
+                    )
+                    active_step = None
+                if chunk.is_final:
+                    total_tokens = chunk.total_tokens
+                    if active_step is not None:
+                        yield _sse_data(
+                            {
+                                "type": "step-finish",
+                                "step": active_step,
+                                "finishReason": chunk.finish_reason or "stop",
+                            }
+                        )
+                        active_step = None
+    except Exception as exc:
+        err_msg = str(exc)
+        if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
+            yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
+        else:
+            yield _sse_error("GilaniAI couldn't generate a response right now. Please try again.")
+        yield _sse_done()
+        return
+
+    # 6. Persist assistant message + AuditLog (post-stream, best-effort)
+    safe_response = (
+        full_text.strip() or "Sorry, I couldn't generate a response right now. Please try again."
+    )
+    try:
+        msg = await repo.insert_message(
+            thread_id=thread_id,
+            user_id=principal.user_id,
+            role="assistant",
+            content=safe_response,
+            usage={"total_tokens": total_tokens, "model": model},
+        )
+        db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="tutor.message",
+                subject_id=thread_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "thread_id": str(thread_id),
+                    "model": model,
+                    "total_tokens": total_tokens,
+                    "response_length": len(safe_response),
+                },
+                created_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+        # Send message ID annotation so the client can link feedback
+        yield _sse_message_id(str(msg.id))
+
+        # 7. Auto-generate and merge thread header title if thread title is unset or generic
+        if not thread.title or thread.title in ("New Chat", "Untitled", "Study Session"):
+            try:
+                from api.ai.title_generator import generate_thread_title
+
+                new_title = await generate_thread_title(last_user_text, model=model)
+                if new_title and new_title != thread.title:
+                    await repo.update_thread_title(thread_id, principal.user_id, new_title)
+                    await db.commit()
+                    yield _sse_thread_header(new_title)
+            except Exception as title_exc:
+                import logging
+
+                logging.getLogger(__name__).warning("[chat] title_generation_failed: %s", title_exc)
+    except Exception as persist_exc:
+        # Stream already delivered — log but don't re-raise
+        import logging
+
+        logging.getLogger(__name__).error("[chat] persist_failed: %s", persist_exc, exc_info=True)
+
+    yield _sse_done()
+
+
+@router.post(
+    "/chat/{thread_id}/message",
+    summary="Stream a chat message response (SSE)",
+    response_description="text/event-stream — Vercel AI SDK compatible",
+    status_code=200,
+)
+async def send_message(
+    thread_id: uuid.UUID,
+    payload: SendMessageRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """
+    Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
+
+    The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
+    - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\\n\\n`
+    - Final frame: `data: [DONE]\\n\\n`
+
+    Authentication: Bearer token required.
+    Ownership: thread_id must belong to the authenticated user.
+    """
+
+    async def generator() -> AsyncIterator[str]:
+        async for chunk in _stream_chat(
+            principal=principal,
+            thread_id=thread_id,
+            payload=payload,
+            db=db,
+        ):
+            yield chunk
+
+    return StreamingResponse(
+        generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+ALLOWED_ATTACHMENT_MIME_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/markdown",
+}
+
+
+@router.post(
+    "/chat/attachments/upload",
+    response_model=ChatAttachmentUploadResponse,
+    status_code=201,
+    summary="Upload an attachment for a chat session",
+)
+async def upload_chat_attachment(
+    file: UploadFile = File(...),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> ChatAttachmentUploadResponse:
+    """
+    Upload a file (image or document) for inclusion in a chat conversation.
+    Stores the file via the configured object storage adapter and returns a signed/public URL.
+    """
+    raw_content = await file.read()
+    size_bytes = len(raw_content)
+
+    if size_bytes > MAX_CHAT_ATTACHMENT_BYTES:
+        raise PayloadTooLargeError(
+            f"File size {size_bytes} exceeds limit of {MAX_CHAT_ATTACHMENT_BYTES} bytes."
+        )
+
+    content_type = file.content_type or "application/octet-stream"
+    if content_type not in ALLOWED_ATTACHMENT_MIME_TYPES:
+        raise UnprocessableEntityError(f"Unsupported file type: {content_type}")
+
+    original_filename = file.filename or "attachment.bin"
+    file_id = uuid.uuid4()
+    ext = original_filename.split(".")[-1] if "." in original_filename else "bin"
+    storage_key = f"chat-attachments/{principal.user_id}/{file_id}.{ext}"
+
+    from api.storage.factory import get_storage_adapter
+
+    storage = get_storage_adapter()
+    await storage.put_object(
+        key=storage_key,
+        data=raw_content,
+        content_type=content_type,
+    )
+
+    url = await storage.get_signed_url(key=storage_key, expires_in_seconds=86400 * 7)
+
+    return ChatAttachmentUploadResponse(
+        file_id=file_id,
+        storage_key=storage_key,
+        filename=original_filename,
+        content_type=content_type,
+        size_bytes=size_bytes,
+        url=url,
+    )

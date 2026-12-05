@@ -1,0 +1,311 @@
+import React, { useEffect, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
+import { Mail, Phone, KeyRound, ArrowRight, GraduationCap, Loader2 } from "lucide-react";
+import { Button, Input } from "../components/ui";
+import { cn } from "../components/ui/cn";
+
+type Channel = "email" | "phone";
+type Step = "request" | "verify";
+
+interface DetectedDestination {
+  channel: Channel;
+  normalized: string;
+}
+
+function detectDestination(raw: string): DetectedDestination | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes("@")) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      return { channel: "email", normalized: trimmed.toLowerCase() };
+    }
+    return null;
+  }
+
+  const compact = trimmed.replace(/[\s()-]/g, "");
+  if (/^0[17]\d{8}$/.test(compact)) {
+    return { channel: "phone", normalized: `+254${compact.slice(1)}` };
+  }
+  if (/^254[17]\d{8}$/.test(compact)) {
+    return { channel: "phone", normalized: `+${compact}` };
+  }
+  if (/^\+\d{8,15}$/.test(compact)) {
+    return { channel: "phone", normalized: compact };
+  }
+
+  return null;
+}
+
+export const LoginPage: React.FC = () => {
+  const { loginWithOtp, verifyOtp, user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+
+  const [destination, setDestination] = useState("");
+  const [resolved, setResolved] = useState<DetectedDestination | null>(null);
+  const [otp, setOtp] = useState("");
+  const [step, setStep] = useState<Step>("request");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && user) {
+      const dest = user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
+      navigate(dest, { replace: true });
+    }
+  }, [user, authLoading, navigate]);
+
+  const liveDetected = detectDestination(destination);
+
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const detected = detectDestination(destination);
+    if (!detected) {
+      setError(
+        "Enter a valid email address or phone number (e.g. you@example.com or 0712 345 678).",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await loginWithOtp(detected.normalized, detected.channel);
+      setResolved(detected);
+      setStep("verify");
+      setOtp("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send verification code");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolved) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await verifyOtp(resolved.normalized, otp, resolved.channel);
+      // Navigation happens via the useEffect above once user is set
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid or expired verification code");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      {/* Left decorative panel (hidden on mobile) */}
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 bg-primary text-primary-foreground relative overflow-hidden">
+        <div className="relative z-10">
+          <div className="flex items-center gap-3 mb-12">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-foreground/20 font-serif font-bold text-lg">
+              G
+            </div>
+            <span className="font-serif font-bold text-xl">GilaniAI</span>
+          </div>
+          <h1 className="text-4xl font-bold font-serif leading-tight mb-4">
+            Kenya's AI Curriculum Tutor for Secondary School Excellence
+          </h1>
+          <p className="text-sm text-primary-foreground/80 leading-relaxed max-w-sm">
+            Socratic tutoring across Mathematics, Sciences, Languages and Humanities. KCSE and CBC
+            aligned. Step-by-step explanations with formula and diagram support.
+          </p>
+        </div>
+        <div className="relative z-10">
+          <p className="text-xs text-primary-foreground/60">
+            Trusted by secondary school students and teachers across Kenya.
+          </p>
+        </div>
+        {/* Decorative background element */}
+        <div className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full bg-primary-foreground/5" />
+        <div className="absolute -right-8 -top-8 w-48 h-48 rounded-full bg-primary-foreground/5" />
+      </div>
+
+      {/* Right: Auth form */}
+      <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-sm space-y-8">
+          {/* Mobile brand mark */}
+          <div className="lg:hidden flex flex-col items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+              <GraduationCap className="h-6 w-6" />
+            </div>
+            <div className="text-center">
+              <h1 className="text-xl font-serif font-bold text-foreground">GilaniAI</h1>
+              <p className="text-xs text-foreground-muted mt-0.5">AI-Powered Secondary Tutoring</p>
+            </div>
+          </div>
+
+          {/* Heading */}
+          <div>
+            <h2 className="text-2xl font-bold font-serif text-foreground">
+              {step === "request" ? "Sign in to your account" : "Verify your identity"}
+            </h2>
+            <p className="text-xs text-foreground-muted mt-1.5">
+              {step === "request"
+                ? "Enter your email or phone number. We will automatically send a 6-digit code."
+                : `A 6-digit code was sent via ${resolved?.channel === "phone" ? "SMS" : "email"} to ${resolved?.normalized || destination}.`}
+            </p>
+          </div>
+
+          {/* Error state */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-xs text-danger font-medium"
+            >
+              {error}
+            </div>
+          )}
+
+          {/* Step 1: Unified Email / Phone input */}
+          {step === "request" && (
+            <form onSubmit={handleRequestOtp} className="space-y-5" noValidate>
+              <div className="space-y-2">
+                <Input
+                  label="Email or phone number"
+                  type="text"
+                  inputMode="email"
+                  required
+                  autoFocus
+                  autoComplete="username"
+                  placeholder="you@example.com or 0712 345 678"
+                  value={destination}
+                  onChange={(e) => {
+                    setDestination(e.target.value);
+                    if (error) setError(null);
+                  }}
+                />
+                {liveDetected && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-foreground-muted">
+                    {liveDetected.channel === "email" ? (
+                      <>
+                        <Mail className="h-3 w-3 text-primary" />
+                        <span>Code will be sent to your email</span>
+                      </>
+                    ) : (
+                      <>
+                        <Phone className="h-3 w-3 text-primary" />
+                        <span>Code will be sent via SMS to {liveDetected.normalized}</span>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={submitting || !destination.trim()}
+                className="w-full flex items-center justify-center gap-2"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Sending code…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Continue</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </form>
+          )}
+
+          {/* Step 2: Verify OTP */}
+          {step === "verify" && (
+            <form onSubmit={handleVerifyOtp} className="space-y-5" noValidate>
+              <div className="space-y-1.5">
+                <label htmlFor="otp-input" className="block text-xs font-semibold text-foreground">
+                  Verification code
+                </label>
+                <input
+                  id="otp-input"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="one-time-code"
+                  required
+                  autoFocus
+                  maxLength={6}
+                  placeholder="••••••"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className={cn(
+                    "w-full rounded-xl border border-border bg-surface px-4 py-4",
+                    "text-center text-3xl font-mono tracking-[0.75em] text-foreground",
+                    "placeholder:text-foreground-muted/40 placeholder:tracking-[0.75em]",
+                    "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors",
+                  )}
+                />
+                <p className="text-xs text-foreground-muted">
+                  Code sent to{" "}
+                  <span className="font-semibold text-foreground">
+                    {resolved?.normalized || destination}
+                  </span>
+                </p>
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={submitting || otp.length < 6}
+                className="w-full flex items-center justify-center gap-2"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Verifying…</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="h-4 w-4" />
+                    <span>Verify &amp; Sign in</span>
+                  </>
+                )}
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("request");
+                  setOtp("");
+                  setError(null);
+                }}
+                className="w-full text-center text-xs text-foreground-muted hover:text-foreground transition-colors pt-1 cursor-pointer"
+              >
+                ← Use a different email or phone number
+              </button>
+            </form>
+          )}
+
+          <p className="text-center text-[11px] text-foreground-muted leading-relaxed">
+            By continuing, you agree to GilaniAI's Terms of Service and Privacy Policy. Student data
+            is protected under our privacy commitment.{" "}
+            <Link to="/login" className="underline hover:text-foreground">
+              Learn more
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};

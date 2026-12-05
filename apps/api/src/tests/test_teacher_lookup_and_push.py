@@ -1,0 +1,170 @@
+"""
+Unit tests for Teacher Lookup, Chat Attachment Upload, and Web Push Subscriptions.
+"""
+
+from __future__ import annotations
+
+import io
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from api.auth.dependencies import get_current_principal
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.dependencies import get_db
+from api.db.models.identity import User, UserProfile, UserSettings
+from api.main import app
+
+
+def _make_student() -> AuthenticatedPrincipal:
+    return AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="student@gilaniai.site",
+        roles=("student",),
+        status="active",
+    )
+
+
+def _make_teacher() -> AuthenticatedPrincipal:
+    return AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@gilaniai.site",
+        roles=("teacher",),
+        status="active",
+    )
+
+
+@pytest.mark.asyncio
+async def test_teacher_lookup_success():
+    student = _make_student()
+    teacher_id = uuid.uuid4()
+    teacher_email = "mrs.kamau@gilaniai.site"
+
+    mock_user = User(id=teacher_id, email=teacher_email, status="active")
+    mock_profile = UserProfile(user_id=teacher_id, display_name="Mrs. Kamau")
+
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
+            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
+        )
+    )
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["id"] == str(teacher_id)
+        assert data["email"] == teacher_email
+        assert data["display_name"] == "Mrs. Kamau"
+
+
+@pytest.mark.asyncio
+async def test_teacher_lookup_not_found():
+    student = _make_student()
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=None))
+    )
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/v1/teacher/lookup?email=unknown@gilaniai.site")
+        assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_teacher_lookup_rejects_student_account():
+    student = _make_student()
+    target_student_id = uuid.uuid4()
+    mock_user = User(id=target_student_id, email="other_student@gilaniai.site", status="active")
+
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(
+            scalar_one_or_none=MagicMock(return_value=mock_user),
+            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["student"]))),
+        )
+    )
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/v1/teacher/lookup?email=other_student@gilaniai.site")
+        assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_chat_attachment_upload():
+    student = _make_student()
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+
+    mock_storage = AsyncMock()
+    mock_storage.put_object = AsyncMock()
+    mock_storage.get_signed_url = AsyncMock(
+        return_value="https://storage.gilaniai.site/signed/attachment.png"
+    )
+
+    with patch("api.storage.factory.get_storage_adapter", return_value=mock_storage):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            file_data = b"\x89PNG\r\n\x1a\nFake PNG bytes for test"
+            resp = await client.post(
+                "/v1/chat/attachments/upload",
+                files={"file": ("test.png", io.BytesIO(file_data), "image/png")},
+            )
+            assert resp.status_code == 201
+            data = resp.json()
+            assert data["filename"] == "test.png"
+            assert data["content_type"] == "image/png"
+            assert data["size_bytes"] == len(file_data)
+            assert data["url"] == "https://storage.gilaniai.site/signed/attachment.png"
+            assert "chat-attachments/" in data["storage_key"]
+
+
+@pytest.mark.asyncio
+async def test_push_subscribe_and_unsubscribe():
+    student = _make_student()
+    mock_settings = UserSettings(
+        user_id=student.user_id,
+        custom_preferences={},
+    )
+
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_settings))
+    )
+    mock_db.commit = AsyncMock()
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    sub_payload = {
+        "endpoint": "https://fcm.googleapis.com/fcm/send/fake-endpoint",
+        "keys": {"p256dh": "key123", "auth": "auth456"},
+    }
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # Subscribe
+        sub_resp = await client.post(
+            "/v1/notifications/push/subscribe",
+            json={"subscription": sub_payload},
+        )
+        assert sub_resp.status_code == 200
+        assert sub_resp.json()["ok"] is True
+        assert mock_settings.custom_preferences.get("push_subscription") == sub_payload
+
+        # Unsubscribe
+        unsub_resp = await client.delete("/v1/notifications/push/unsubscribe")
+        assert unsub_resp.status_code == 200
+        assert unsub_resp.json()["ok"] is True
+        assert "push_subscription" not in mock_settings.custom_preferences

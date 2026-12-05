@@ -1,0 +1,209 @@
+"""Teacher escalations API endpoints: list assigned escalations, review and resolve."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.dependencies import get_current_principal, require_roles
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.dependencies import get_db
+from api.core.errors import NotFoundError
+from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
+from api.db.models.communications import Notification
+from api.db.models.learning import Message
+from api.db.repositories.identity_repository import IdentityRepository
+from api.db.repositories.learning_repository import LearningRepository
+from api.schemas.learning import (
+    ReviewEscalationRequest,
+    TeacherEscalationItemResponse,
+    TeacherLookupResponse,
+)
+
+router = APIRouter(prefix="/teacher", tags=["teacher"])
+
+
+@router.get("/lookup", response_model=TeacherLookupResponse)
+async def lookup_teacher(
+    email: str = Query(..., min_length=3, max_length=320),
+    _principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> TeacherLookupResponse:
+    """
+    Look up a verified teacher or admin by email address.
+    Used by students to route an escalation directly to their specific teacher.
+    """
+    identity_repo = IdentityRepository(db)
+    user = await identity_repo.get_user_by_email(email)
+    if not user:
+        raise NotFoundError("No teacher found with that email address.")
+
+    roles = await identity_repo.get_active_roles(user.id)
+    if not ("teacher" in roles or "admin" in roles):
+        raise NotFoundError("No teacher found with that email address.")
+
+    profile = await identity_repo.get_profile(user.id)
+    display_name = profile.display_name if profile else "Teacher"
+
+    assert display_name is not None
+    return TeacherLookupResponse(
+        id=user.id,
+        email=user.email or email,
+        display_name=display_name,
+    )
+
+
+@router.get("/escalations", response_model=list[TeacherEscalationItemResponse])
+async def list_teacher_escalations(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(require_roles("teacher", "admin")),
+    db: AsyncSession = Depends(get_db),
+) -> list[TeacherEscalationItemResponse]:
+    """List escalations assigned to this teacher or unassigned in the queue."""
+    learning_repo = LearningRepository(db)
+    identity_repo = IdentityRepository(db)
+
+    escalations = await learning_repo.list_escalations_for_teacher(
+        teacher_id=principal.user_id,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+
+    results: list[TeacherEscalationItemResponse] = []
+    for esc in escalations:
+        profile = await identity_repo.get_profile(esc.user_id)
+        display_name = profile.display_name if profile else "Student"
+        results.append(
+            TeacherEscalationItemResponse(
+                id=esc.id,
+                conversation_id=esc.conversation_id,
+                user_id=esc.user_id,
+                student_display_name=display_name,
+                reviewer_id=esc.reviewer_id,
+                status=esc.status,
+                reason=esc.reason,
+                created_at=esc.created_at,
+                resolved_at=esc.resolved_at,
+            )
+        )
+    return results
+
+
+@router.patch("/escalations/{escalation_id}/review", response_model=TeacherEscalationItemResponse)
+async def review_escalation(
+    escalation_id: uuid.UUID,
+    body: ReviewEscalationRequest,
+    principal: AuthenticatedPrincipal = Depends(require_roles("teacher", "admin")),
+    db: AsyncSession = Depends(get_db),
+) -> TeacherEscalationItemResponse:
+    """Review and resolve an escalation."""
+    learning_repo = LearningRepository(db)
+    identity_repo = IdentityRepository(db)
+
+    esc = await learning_repo.get_escalation_by_id(escalation_id)
+    if not esc:
+        raise NotFoundError("Escalation not found")
+
+    updated_esc = await learning_repo.update_escalation_status(
+        esc,
+        status=body.status,
+        reviewer_id=principal.user_id,
+    )
+
+    # If resolved with a resolution note, inject a teacher response message into the conversation
+    teacher_profile = await identity_repo.get_profile(principal.user_id)
+    teacher_name = teacher_profile.display_name if teacher_profile else "Teacher"
+
+    if body.status == "resolved" and body.resolution_note:
+        formatted_answer = f"**Teacher Review** ({teacher_name}):\n\n{body.resolution_note}"
+        db.add(
+            Message(
+                id=uuid.uuid4(),
+                conversation_id=esc.conversation_id,
+                user_id=esc.user_id,
+                role="assistant",
+                content=formatted_answer,
+                parts=[{"type": "text", "text": formatted_answer}],
+                status="complete",
+                created_at=datetime.now(UTC),
+            )
+        )
+        # Notify the student via in-app notification
+        db.add(
+            Notification(
+                id=uuid.uuid4(),
+                user_id=esc.user_id,
+                title="Teacher Review Available 📚",
+                body=f"{teacher_name} has responded to your escalated study session.",
+                type="escalation",
+                link=f"/tutor/{esc.conversation_id}",
+                read=False,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+        # Enqueue transactional resolution email via Outbox (best-effort if user exists)
+        try:
+            student_user = await identity_repo.get_user_by_id(esc.user_id)
+            student_email = getattr(student_user, "email", None)
+            if student_email:
+                student_profile = await identity_repo.get_profile(esc.user_id)
+                student_display = getattr(student_profile, "display_name", None) or "Student"
+                thread_title = "Study Session"
+                thread = await learning_repo.get_thread(esc.conversation_id, esc.user_id)
+                if thread and getattr(thread, "title", None):
+                    thread_title = thread.title
+
+                db.add(
+                    OutboxEvent(
+                        id=uuid.uuid4(),
+                        event_type="learning.escalation_resolved",
+                        payload={
+                            "email": student_email,
+                            "user_name": student_display,
+                            "conversation_title": thread_title,
+                            "teacher_name": teacher_name,
+                            "notes": body.resolution_note,
+                        },
+                        status="pending",
+                    )
+                )
+        except Exception:
+            pass
+
+    # Write audit log for teacher action
+    audit_entry = AuditLog(
+        id=uuid.uuid4(),
+        actor_id=principal.user_id,
+        action="teacher.escalation.review",
+        subject_id=escalation_id,
+        metadata_={
+            "new_status": body.status,
+            "resolution_note": body.resolution_note,
+            "student_id": str(esc.user_id),
+            "conversation_id": str(esc.conversation_id),
+        },
+        created_at=datetime.now(UTC),
+    )
+    db.add(audit_entry)
+    await db.commit()
+
+    profile = await identity_repo.get_profile(updated_esc.user_id)
+    return TeacherEscalationItemResponse(
+        id=updated_esc.id,
+        conversation_id=updated_esc.conversation_id,
+        user_id=updated_esc.user_id,
+        student_display_name=profile.display_name if profile else "Student",
+        reviewer_id=updated_esc.reviewer_id,
+        status=updated_esc.status,
+        reason=updated_esc.reason,
+        created_at=updated_esc.created_at,
+        resolved_at=updated_esc.resolved_at,
+    )

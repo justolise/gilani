@@ -1,0 +1,171 @@
+"""
+Background Outbox Event Processor.
+Processes pending rows in commerce.outbox_events, dispatches automatic
+transactional emails via EmailService, and updates event status.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.core.config import settings
+from api.db.models.commerce import OutboxEvent
+from api.email.templates import (
+    contact_admin_notification_email,
+    contact_auto_reply_email,
+    escalation_resolved_email,
+    mpesa_receipt_email,
+    newsletter_welcome_email,
+)
+from api.services.email_service import EmailService
+
+logger = logging.getLogger(__name__)
+
+
+async def process_outbox_events(
+    session: AsyncSession,
+    limit: int = 50,
+) -> int:
+    """
+    Fetch and process up to `limit` pending outbox events.
+    Returns the count of successfully processed events.
+    """
+    stmt = (
+        select(OutboxEvent)
+        .where(OutboxEvent.status == "pending")
+        .order_by(OutboxEvent.created_at.asc())
+        .limit(limit)
+    )
+    events = list((await session.execute(stmt)).scalars().all())
+    if not events:
+        return 0
+
+    email_service = EmailService(session=session)
+    processed_count = 0
+
+    for event in events:
+        try:
+            payload = event.payload or {}
+            event_type = event.event_type
+
+            if event_type == "notification.contact_form_submitted":
+                name = str(payload.get("name", "Student"))
+                email = str(payload.get("email", ""))
+                subject_text = payload.get("subject")
+                category = str(payload.get("category", "general"))
+                message = str(payload.get("message", ""))
+
+                if email:
+                    # 1. Notify Admin
+                    adm_sub, adm_html, adm_text = contact_admin_notification_email(
+                        name=name,
+                        email=email,
+                        subject_text=str(subject_text) if subject_text else None,
+                        category=category,
+                        message=message,
+                    )
+                    await email_service.send_email(
+                        to=settings.email_admin_address,
+                        subject=adm_sub,
+                        html_content=adm_html,
+                        plain_text=adm_text,
+                        reply_to=email,
+                    )
+
+                    # 2. Auto-reply to sender
+                    rep_sub, rep_html, rep_text = contact_auto_reply_email(
+                        name=name,
+                        subject_text=str(subject_text) if subject_text else None,
+                        category=category,
+                    )
+                    await email_service.send_email(
+                        to=email,
+                        subject=rep_sub,
+                        html_content=rep_html,
+                        plain_text=rep_text,
+                    )
+
+            elif event_type == "notification.newsletter_subscribed":
+                email = str(payload.get("email", ""))
+                if email:
+                    nl_sub, nl_html, nl_text = newsletter_welcome_email(email=email)
+                    await email_service.send_email(
+                        to=email,
+                        subject=nl_sub,
+                        html_content=nl_html,
+                        plain_text=nl_text,
+                    )
+
+            elif event_type in (
+                "commerce.subscription_activated",
+                "commerce.token_topup_completed",
+            ):
+                email = str(payload.get("email", ""))
+                if email:
+                    user_name = str(payload.get("user_name", "Student"))
+                    plan_label = str(payload.get("plan_label", "GilaniAI Pro"))
+                    amount_kes = int(payload.get("amount_kes", 0))
+                    mpesa_receipt = str(payload.get("mpesa_receipt", "N/A"))
+                    phone = str(payload.get("phone", ""))
+                    expiry_date = payload.get("expiry_date")
+
+                    pay_sub, pay_html, pay_text = mpesa_receipt_email(
+                        user_name=user_name,
+                        plan_label=plan_label,
+                        amount_kes=amount_kes,
+                        mpesa_receipt=mpesa_receipt,
+                        phone=phone,
+                        expiry_date=str(expiry_date) if expiry_date else None,
+                    )
+                    uid_raw = payload.get("user_id")
+                    uid = uuid.UUID(str(uid_raw)) if uid_raw else None
+                    await email_service.send_email(
+                        to=email,
+                        subject=pay_sub,
+                        html_content=pay_html,
+                        plain_text=pay_text,
+                        user_id=uid,
+                    )
+
+            elif event_type == "learning.escalation_resolved":
+                email = str(payload.get("email", ""))
+                if email:
+                    user_name = str(payload.get("user_name", "Student"))
+                    convo_title = str(payload.get("conversation_title", "Chat"))
+                    teacher_name = str(payload.get("teacher_name", "GilaniAI Teacher"))
+                    notes = payload.get("notes")
+
+                    esc_sub, esc_html, esc_text = escalation_resolved_email(
+                        user_name=user_name,
+                        conversation_title=convo_title,
+                        teacher_name=teacher_name,
+                        resolution_notes=str(notes) if notes else None,
+                    )
+                    await email_service.send_email(
+                        to=email,
+                        subject=esc_sub,
+                        html_content=esc_html,
+                        plain_text=esc_text,
+                    )
+
+            # Mark processed
+            event.status = "processed"
+            event.processed_at = datetime.now(UTC)
+            processed_count += 1
+
+        except Exception as exc:
+            logger.error(
+                "Error processing outbox event %s (%s): %s",
+                event.id,
+                event.event_type,
+                exc,
+            )
+            event.status = "failed"
+
+    await session.commit()
+    return processed_count

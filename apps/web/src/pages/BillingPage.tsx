@@ -1,0 +1,399 @@
+import React, { useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth";
+import {
+  CreditCard,
+  Smartphone,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  AlertCircle,
+  Zap,
+} from "lucide-react";
+import { Card, Badge, Button, Input, Modal, Loader } from "../components/ui";
+import type {
+  MpesaInitiateResponse,
+  PaymentStatusResponse,
+  PlanDetailsResponse,
+  RateLimitStatusResponse,
+  WalletBalanceResponse,
+} from "../api/client";
+
+export const BillingPage: React.FC = () => {
+  const { api } = useAuth();
+  const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
+  const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [quota, setQuota] = useState<RateLimitStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Payment initiation state
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [selectedPayType, setSelectedPayType] = useState<"pro" | "topup">("pro");
+  const [phone, setPhone] = useState("");
+  const [topupAmount, setTopupAmount] = useState("100");
+  const [initiating, setInitiating] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [initiatedPayment, setInitiatedPayment] = useState<MpesaInitiateResponse | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatusResponse | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+
+  const loadBillingData = async () => {
+    setError(null);
+    try {
+      const [walletRes, plansRes, quotaRes] = await Promise.allSettled([
+        api.getWallet(),
+        api.listPlans(),
+        api.getRateLimitStatus(),
+      ]);
+      if (walletRes.status === "fulfilled") setWallet(walletRes.value);
+      if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
+      if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load subscription details");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      try {
+        const [walletRes, plansRes, quotaRes] = await Promise.allSettled([
+          api.getWallet(),
+          api.listPlans(),
+          api.getRateLimitStatus(),
+        ]);
+        if (ignore) return;
+        if (walletRes.status === "fulfilled") setWallet(walletRes.value);
+        if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
+        if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : "Failed to load billing information");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [api]);
+
+  const openPaymentModal = (type: "pro" | "topup") => {
+    setSelectedPayType(type);
+    setPayError(null);
+    setInitiatedPayment(null);
+    setPaymentStatus(null);
+    setPayModalOpen(true);
+  };
+
+  const handleInitiatePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInitiating(true);
+    setPayError(null);
+
+    try {
+      const res = await api.initiateMpesaPayment({
+        phone: phone.trim(),
+        plan: selectedPayType,
+        amount: selectedPayType === "topup" ? Math.max(10, Number(topupAmount) || 100) : undefined,
+      });
+      setInitiatedPayment(res);
+    } catch (err: unknown) {
+      setPayError(err instanceof Error ? err.message : "Failed to initiate M-Pesa STK Push");
+    } finally {
+      setInitiating(false);
+    }
+  };
+
+  const handleCheckPaymentStatus = async () => {
+    if (!initiatedPayment) return;
+    setCheckingStatus(true);
+    setPayError(null);
+    try {
+      const statusRes = await api.getPaymentStatus(initiatedPayment.payment_id);
+      setPaymentStatus(statusRes);
+      if (statusRes.status === "completed" || statusRes.status === "paid") {
+        await loadBillingData();
+      }
+    } catch (err: unknown) {
+      setPayError(err instanceof Error ? err.message : "Could not check payment status");
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+            Subscription &amp; Payments
+          </h1>
+          <p className="text-xs text-foreground-muted mt-1">
+            Manage your study plan, daily usage quota, and M-Pesa token top-ups.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={loadBillingData} disabled={loading}>
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span>Refresh</span>
+        </Button>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3.5 text-xs text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <Card className="py-12">
+          <Loader text="Loading subscription and usage..." />
+        </Card>
+      ) : (
+        <>
+          {/* Current Plan & Usage Summary */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card className="space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="size-4 text-primary" />
+                  <h2 className="text-sm font-semibold text-foreground">Current Account Plan</h2>
+                </div>
+                <Badge
+                  variant={wallet?.active_plan === "pro" ? "success" : "neutral"}
+                  className="capitalize"
+                >
+                  {wallet?.active_plan || "free"} Plan
+                </Badge>
+              </div>
+
+              <dl className="space-y-2.5 text-xs">
+                <div className="flex justify-between">
+                  <dt className="text-foreground-muted">Token Balance</dt>
+                  <dd className="font-semibold text-foreground">
+                    {wallet?.balance_tokens ?? 0} tokens
+                  </dd>
+                </div>
+                {wallet?.plan_expires_at && (
+                  <div className="flex justify-between">
+                    <dt className="text-foreground-muted">Plan Renews / Expires</dt>
+                    <dd className="font-medium text-foreground">
+                      {new Date(wallet.plan_expires_at).toLocaleDateString()}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="pt-2 flex flex-wrap gap-2">
+                {wallet?.active_plan !== "pro" && (
+                  <Button size="sm" onClick={() => openPaymentModal("pro")}>
+                    <Zap className="size-3.5" />
+                    <span>Upgrade to Pro (KES 500)</span>
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => openPaymentModal("topup")}>
+                  <Smartphone className="size-3.5" />
+                  <span>Top Up Tokens via M-Pesa</span>
+                </Button>
+              </div>
+            </Card>
+
+            <Card className="space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <h2 className="text-sm font-semibold text-foreground">Daily Usage Quota</h2>
+                <span className="text-[11px] text-foreground-muted">Resets daily (EAT)</span>
+              </div>
+
+              {quota ? (
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-surface-muted/60 border border-border p-3">
+                    <span className="text-foreground-muted block">AI Messages</span>
+                    <span className="text-base font-bold text-foreground">
+                      {quota.daily_messages_remaining} / {quota.daily_messages_limit}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-surface-muted/60 border border-border p-3">
+                    <span className="text-foreground-muted block">Quizzes</span>
+                    <span className="text-base font-bold text-foreground">
+                      {quota.daily_quizzes_remaining} / {quota.daily_quizzes_limit}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-surface-muted/60 border border-border p-3">
+                    <span className="text-foreground-muted block">Study Plans</span>
+                    <span className="text-base font-bold text-foreground">
+                      {quota.daily_planners_remaining} / {quota.daily_planners_limit}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-surface-muted/60 border border-border p-3">
+                    <span className="text-foreground-muted block">Note Summaries</span>
+                    <span className="text-base font-bold text-foreground">
+                      {quota.daily_notes_remaining} / {quota.daily_notes_limit}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-foreground-muted">
+                  Usage metrics unavailable right now.
+                </p>
+              )}
+            </Card>
+          </div>
+
+          {/* Available Plans */}
+          {plans.length > 0 && (
+            <div className="space-y-4">
+              <h2 className="text-xs font-bold text-foreground-muted uppercase tracking-wider">
+                Available Plans
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {plans.map((plan) => {
+                  const isCurrent = wallet?.active_plan === plan.id;
+                  return (
+                    <Card
+                      key={plan.id}
+                      className={`flex flex-col justify-between p-6 space-y-5 ${
+                        plan.id === "pro" ? "border-primary/40" : ""
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-lg font-bold font-serif text-foreground">
+                            {plan.label}
+                          </h3>
+                          {isCurrent && <Badge variant="success">Current Plan</Badge>}
+                        </div>
+                        <p className="text-2xl font-bold text-foreground">
+                          {plan.price_kes === 0 ? "Free" : `KES ${plan.price_kes}/mo`}
+                        </p>
+                        <p className="text-xs text-foreground-muted">{plan.description}</p>
+                        <ul className="space-y-2 pt-2">
+                          {(plan.features || []).map((feat) => (
+                            <li
+                              key={feat}
+                              className="flex items-start gap-2 text-xs text-foreground"
+                            >
+                              <CheckCircle2 className="size-3.5 text-success shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {plan.id === "pro" && !isCurrent && (
+                        <Button className="w-full" onClick={() => openPaymentModal("pro")}>
+                          Pay KES {plan.price_kes} with M-Pesa
+                        </Button>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* M-Pesa Payment Modal */}
+      <Modal
+        isOpen={payModalOpen}
+        onClose={() => setPayModalOpen(false)}
+        title={selectedPayType === "pro" ? "Upgrade to Pro via M-Pesa" : "Top Up Tokens via M-Pesa"}
+        description="You will receive an M-Pesa STK push prompt on your phone to authorize payment."
+      >
+        <div className="space-y-4">
+          {payError && (
+            <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+              {payError}
+            </div>
+          )}
+
+          {!initiatedPayment ? (
+            <form onSubmit={handleInitiatePayment} className="space-y-4">
+              <Input
+                label="M-Pesa Phone Number"
+                type="tel"
+                required
+                placeholder="0712 345 678 or +254712345678"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+
+              {selectedPayType === "topup" && (
+                <Input
+                  label="Amount (KES, minimum 10)"
+                  type="number"
+                  min={10}
+                  required
+                  value={topupAmount}
+                  onChange={(e) => setTopupAmount(e.target.value)}
+                />
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPayModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={initiating || !phone.trim()}>
+                  {initiating ? "Sending STK Push..." : "Send M-Pesa Prompt"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs space-y-1.5">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <Clock className="size-4 text-warning" />
+                  <span>
+                    Status:{" "}
+                    <span className="capitalize">
+                      {paymentStatus ? paymentStatus.status : "Pending confirmation on phone"}
+                    </span>
+                  </span>
+                </div>
+                <p className="text-foreground-muted">{initiatedPayment.customer_message}</p>
+                {paymentStatus?.provider_receipt && (
+                  <p className="font-mono text-foreground pt-1">
+                    Receipt: {paymentStatus.provider_receipt}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPayModalOpen(false)}
+                >
+                  Close
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleCheckPaymentStatus}
+                  disabled={checkingStatus}
+                >
+                  <RefreshCw className={`size-3.5 ${checkingStatus ? "animate-spin" : ""}`} />
+                  <span>{checkingStatus ? "Checking..." : "Verify Payment Status"}</span>
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+};

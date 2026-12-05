@@ -1,0 +1,162 @@
+"""
+Commerce and payments repository.
+
+Provides atomic transactional access to:
+- commerce.payments
+- commerce.subscriptions
+- commerce.wallet_accounts
+- commerce.wallet_ledger_entries
+- commerce.payment_fulfilments
+- commerce.outbox_events
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.db.models.commerce import (
+    OutboxEvent,
+    Payment,
+    PaymentFulfilment,
+    Subscription,
+    WalletAccount,
+    WalletLedgerEntry,
+)
+
+
+class CommerceRepository:
+    """Repository handling all commerce entities without independent commits."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def create_payment_intent(
+        self,
+        *,
+        payment_id: uuid.UUID,
+        user_id: uuid.UUID,
+        idempotency_key: str,
+        amount_kes: int,
+        plan_key: str,
+        checkout_request_id: str | None = None,
+    ) -> Payment:
+        payment = Payment(
+            id=payment_id,
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+            amount_kes=amount_kes,
+            plan_key=plan_key,
+            checkout_request_id=checkout_request_id,
+            status="pending",
+        )
+        self._session.add(payment)
+        await self._session.flush()
+        return payment
+
+    async def get_payment_by_id(self, payment_id: uuid.UUID) -> Payment | None:
+        stmt = select(Payment).where(Payment.id == payment_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_payment_by_checkout_id(self, checkout_request_id: str) -> Payment | None:
+        stmt = select(Payment).where(Payment.checkout_request_id == checkout_request_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_or_create_wallet(self, user_id: uuid.UUID) -> WalletAccount:
+        stmt = select(WalletAccount).where(WalletAccount.user_id == user_id)
+        wallet = (await self._session.execute(stmt)).scalar_one_or_none()
+        if wallet is None:
+            wallet = WalletAccount(user_id=user_id, balance_tokens=0)
+            self._session.add(wallet)
+            await self._session.flush()
+        return wallet
+
+    async def credit_wallet_tokens(
+        self,
+        *,
+        user_id: uuid.UUID,
+        payment_id: uuid.UUID,
+        tokens_to_add: int,
+        entry_type: str = "topup_credit",
+    ) -> WalletAccount:
+        wallet = await self.get_or_create_wallet(user_id)
+        wallet.balance_tokens += tokens_to_add
+
+        ledger_entry = WalletLedgerEntry(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            payment_id=payment_id,
+            delta_tokens=tokens_to_add,
+            entry_type=entry_type,
+            created_at=datetime.now(UTC),
+        )
+        self._session.add(ledger_entry)
+        await self._session.flush()
+        return wallet
+
+    async def get_active_subscription(self, user_id: uuid.UUID) -> Subscription | None:
+        now = datetime.now(UTC)
+        stmt = (
+            select(Subscription)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.status == "active",
+                (Subscription.expires_at.is_(None)) | (Subscription.expires_at > now),
+            )
+            .order_by(Subscription.created_at.desc())
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def activate_subscription(
+        self,
+        *,
+        user_id: uuid.UUID,
+        payment_id: uuid.UUID,
+        plan_key: str,
+        expires_at: datetime | None,
+    ) -> Subscription:
+        subscription = Subscription(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            plan_key=plan_key,
+            status="active",
+            expires_at=expires_at,
+            source_payment_id=payment_id,
+        )
+        self._session.add(subscription)
+        await self._session.flush()
+        return subscription
+
+    async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
+        """
+        Idempotent fulfilment marker. Returns True if recorded, False if already fulfilled.
+        """
+        stmt = select(PaymentFulfilment).where(PaymentFulfilment.payment_id == payment_id)
+        existing = (await self._session.execute(stmt)).scalar_one_or_none()
+        if existing is not None:
+            return False
+
+        fulfilment = PaymentFulfilment(
+            id=uuid.uuid4(),
+            payment_id=payment_id,
+            fulfilled_at=datetime.now(UTC),
+        )
+        self._session.add(fulfilment)
+        await self._session.flush()
+        return True
+
+    async def add_outbox_event(self, event_type: str, payload: dict[str, Any]) -> OutboxEvent:
+        event = OutboxEvent(
+            id=uuid.uuid4(),
+            event_type=event_type,
+            payload=payload,
+            status="pending",
+        )
+        self._session.add(event)
+        await self._session.flush()
+        return event
