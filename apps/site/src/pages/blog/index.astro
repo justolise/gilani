@@ -16,7 +16,11 @@ import {
 const posts = await getPublishedPosts();
 const authorsMap = await getAuthorsMap();
 
-const featuredPost = posts.find((p) => p.data.featured) ?? posts[0] ?? null;
+const featuredPost =
+  posts.find((p) => p.data.featured && Boolean(p.data.featuredVideo)) ??
+  posts.find((p) => p.data.featured) ??
+  posts[0] ??
+  null;
 const remainingPosts = featuredPost ? posts.filter((p) => p.id !== featuredPost.id) : [];
 
 const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort();
@@ -162,28 +166,49 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
           <h2 class="font-serif text-2xl font-bold text-foreground">Latest Articles</h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             {remainingPosts.map((post) => {
+              const cardEmbed = getYouTubeEmbedUrl(post.data.featuredVideo);
               const cardThumb =
                 post.data.featuredImage || getYouTubeThumbnailUrl(post.data.featuredVideo);
               return (
               <article class="rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors">
                 <div class="space-y-2.5">
-                  {cardThumb && (
-                    <a
-                      href={`/blog/${post.id}`}
-                      class="relative block overflow-hidden rounded-xl border border-border mb-3"
-                    >
-                      <img
-                        src={cardThumb}
-                        alt={post.data.imageAlt ?? post.data.title}
-                        class="w-full aspect-video object-cover"
+                  {cardEmbed ? (
+                    <div class="overflow-hidden rounded-xl border border-border mb-3 bg-surface">
+                      <iframe
+                        src={cardEmbed}
+                        title={post.data.title}
+                        class="w-full aspect-video min-h-[180px]"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allowfullscreen
                         loading="lazy"
                       />
-                      {post.data.featuredVideo && (
-                        <span class="absolute bottom-2 right-2 rounded-full bg-background/90 px-2.5 py-0.5 text-[10px] font-semibold text-foreground border border-border">
-                          Video
-                        </span>
-                      )}
-                    </a>
+                    </div>
+                  ) : post.data.featuredVideo ? (
+                    <div class="overflow-hidden rounded-xl border border-border mb-3 bg-black">
+                      <video
+                        src={post.data.featuredVideo}
+                        poster={post.data.featuredImage}
+                        controls
+                        playsinline
+                        preload="metadata"
+                        class="w-full aspect-video"
+                      />
+                    </div>
+                  ) : (
+                    cardThumb && (
+                      <a
+                        href={`/blog/${post.id}`}
+                        class="relative block overflow-hidden rounded-xl border border-border mb-3"
+                      >
+                        <img
+                          src={cardThumb}
+                          alt={post.data.imageAlt ?? post.data.title}
+                          class="w-full aspect-video object-cover"
+                          loading="lazy"
+                        />
+                      </a>
+                    )
                   )}
                   <div class="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
                     <a
