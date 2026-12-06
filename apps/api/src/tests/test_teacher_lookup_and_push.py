@@ -66,6 +66,33 @@ async def test_teacher_lookup_success():
 
 
 @pytest.mark.asyncio
+async def test_teacher_lookup_handles_missing_display_name():
+    student = _make_student()
+    teacher_id = uuid.uuid4()
+    teacher_email = "onungae5@gmail.com"
+    mock_user = User(id=teacher_id, email=teacher_email, status="active")
+    mock_profile = UserProfile(user_id=teacher_id, display_name=None)
+
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
+            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
+        )
+    )
+
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["id"] == str(teacher_id)
+        assert data["display_name"] == "onungae5"
+
+
+@pytest.mark.asyncio
 async def test_teacher_lookup_not_found():
     student = _make_student()
     mock_db = AsyncMock()

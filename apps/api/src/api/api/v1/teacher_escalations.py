@@ -47,9 +47,10 @@ async def lookup_teacher(
         raise NotFoundError("No teacher found with that email address.")
 
     profile = await identity_repo.get_profile(user.id)
-    display_name = profile.display_name if profile else "Teacher"
+    display_name = (profile.display_name if profile and profile.display_name else None) or (
+        user.email.split("@")[0] if user.email else "Teacher"
+    )
 
-    assert display_name is not None
     return TeacherLookupResponse(
         id=user.id,
         email=user.email or email,
