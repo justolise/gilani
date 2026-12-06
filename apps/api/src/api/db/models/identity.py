@@ -49,8 +49,8 @@ class UserProfile(TimestampMixin, Base):
         primary_key=True,
     )
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    curriculum: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    grade_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    curriculum: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    grade_level: Mapped[str | None] = mapped_column(String(120), nullable=True)
     onboarding_completed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )

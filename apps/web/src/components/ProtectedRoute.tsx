@@ -6,9 +6,14 @@ import { useAuth } from "../context/useAuth";
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: "student" | "teacher" | "admin";
+  allowIncompleteOnboarding?: boolean;
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
+  children,
+  requiredRole,
+  allowIncompleteOnboarding = false,
+}) => {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -16,9 +21,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-serif font-bold text-lg">
-            G
-          </div>
+          <img
+            src="/icons/icon-192.png"
+            alt="GilaniAI"
+            className="h-12 w-12 rounded-2xl shadow-sm"
+          />
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
           <p className="text-xs text-foreground-muted">Loading your workspace…</p>
         </div>
@@ -28,6 +35,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
 
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (user.onboarding_completed === false && !allowIncompleteOnboarding) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   if (requiredRole && user.role !== requiredRole) {

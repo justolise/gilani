@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { Mail, Phone, KeyRound, ArrowRight, GraduationCap, Loader2 } from "lucide-react";
 import { Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
+import { getFriendlyErrorMessage } from "../lib/errors";
 
 type Channel = "email" | "phone";
 type Step = "request" | "verify";
@@ -48,10 +49,15 @@ export const LoginPage: React.FC = () => {
   const [step, setStep] = useState<Step>("request");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && user) {
+      if (user.onboarding_completed === false) {
+        navigate("/onboarding", { replace: true });
+        return;
+      }
       const dest = user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
       navigate(dest, { replace: true });
     }
@@ -78,25 +84,33 @@ export const LoginPage: React.FC = () => {
       setStep("verify");
       setOtp("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send verification code");
+      setError(getFriendlyErrorMessage(err, "Unable to send verification code. Please try again."));
     } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submitOtpCode = async (code: string) => {
+    if (!resolved || code.length !== 6 || submittingRef.current) return;
+    submittingRef.current = true;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await verifyOtp(resolved.normalized, code, resolved.channel);
+      // Navigation happens via the useEffect above once user is set
+    } catch (err) {
+      setError(
+        getFriendlyErrorMessage(err, "Invalid or expired verification code. Please try again."),
+      );
+    } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resolved) return;
-    setError(null);
-    setSubmitting(true);
-    try {
-      await verifyOtp(resolved.normalized, otp, resolved.channel);
-      // Navigation happens via the useEffect above once user is set
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid or expired verification code");
-    } finally {
-      setSubmitting(false);
-    }
+    await submitOtpCode(otp);
   };
 
   if (authLoading) {
@@ -119,16 +133,16 @@ export const LoginPage: React.FC = () => {
             <span className="font-serif font-bold text-xl">GilaniAI</span>
           </div>
           <h1 className="text-4xl font-bold font-serif leading-tight mb-4">
-            Kenya's AI Curriculum Tutor for Secondary School Excellence
+            Your AI Academic Tutor for Every Level of Learning
           </h1>
           <p className="text-sm text-primary-foreground/80 leading-relaxed max-w-sm">
-            Socratic tutoring across Mathematics, Sciences, Languages and Humanities. KCSE and CBC
-            aligned. Step-by-step explanations with formula and diagram support.
+            Socratic tutoring from Primary &amp; Secondary through TVET, University, Postgraduate,
+            and Professional studies—with step-by-step derivations, formulas, and diagrams.
           </p>
         </div>
         <div className="relative z-10">
           <p className="text-xs text-primary-foreground/60">
-            Trusted by secondary school students and teachers across Kenya.
+            Trusted by students, university learners, and educators across Kenya and beyond.
           </p>
         </div>
         {/* Decorative background element */}
@@ -146,7 +160,9 @@ export const LoginPage: React.FC = () => {
             </div>
             <div className="text-center">
               <h1 className="text-xl font-serif font-bold text-foreground">GilaniAI</h1>
-              <p className="text-xs text-foreground-muted mt-0.5">AI-Powered Secondary Tutoring</p>
+              <p className="text-xs text-foreground-muted mt-0.5">
+                AI-Powered Study &amp; Research Tutor
+              </p>
             </div>
           </div>
 
@@ -247,7 +263,15 @@ export const LoginPage: React.FC = () => {
                   maxLength={6}
                   placeholder="••••••"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  readOnly={submitting}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                    setOtp(digits);
+                    if (error) setError(null);
+                    if (digits.length === 6) {
+                      void submitOtpCode(digits);
+                    }
+                  }}
                   className={cn(
                     "w-full rounded-xl border border-border bg-surface px-4 py-4",
                     "text-center text-3xl font-mono tracking-[0.75em] text-foreground",

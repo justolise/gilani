@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 from abc import abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
@@ -79,7 +80,16 @@ async def execute_tool_calls(
                 res = await res
             payload = res if isinstance(res, dict) else {"output": res}
         except Exception as exc:
-            payload = {"error": str(exc)}
+            logging.getLogger(__name__).warning("Tool %s failed: %s", tool_name, exc)
+            payload = {
+                "error": "Tool temporarily unavailable.",
+                "instruction": (
+                    "This verification tool failed or is unavailable right now. "
+                    "Do NOT guess, invent, or fabricate facts, numbers, or URLs. "
+                    "Transparently inform the student that this lookup was unavailable "
+                    "and share only what you are 100% certain of."
+                ),
+            }
         return {"toolCallId": call_id, "toolName": tool_name, "result": payload}
 
     call_records = [

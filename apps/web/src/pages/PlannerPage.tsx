@@ -2,10 +2,14 @@ import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/useAuth";
 import { Calendar, Plus, CheckCircle2, Circle, Trash2, AlertCircle } from "lucide-react";
 import { Card, Button, Input, EmptyState, Loader, Badge } from "../components/ui";
+import { StreamingMarkdown } from "../features/tutor/StreamingMarkdown";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { StudyPlanResponse } from "../api/client";
 
 export const PlannerPage: React.FC = () => {
   const { api } = useAuth();
+  const toast = useToast();
   const [plans, setPlans] = useState<StudyPlanResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -23,7 +27,9 @@ export const PlannerPage: React.FC = () => {
         setPlans(res.plans);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load study plans");
+      const msg = getFriendlyErrorMessage(err, "Unable to load study plans.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -39,7 +45,9 @@ export const PlannerPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load study plans");
+          const msg = getFriendlyErrorMessage(err, "Unable to load study plans.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -49,7 +57,7 @@ export const PlannerPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, toast]);
 
   const handleGeneratePlan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,9 +77,12 @@ export const PlannerPage: React.FC = () => {
         subjects,
         daily_hours: Math.min(12, Math.max(0.5, Number(dailyHours) || 2)),
       });
+      toast.success("Study plan created.");
       await loadPlans();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to generate study plan");
+      const msg = getFriendlyErrorMessage(err, "Could not generate study plan right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setGenerating(false);
     }
@@ -93,7 +104,9 @@ export const PlannerPage: React.FC = () => {
         }),
       );
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to update study task");
+      const msg = getFriendlyErrorMessage(err, "Could not update study task.");
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -102,8 +115,11 @@ export const PlannerPage: React.FC = () => {
     try {
       await api.deleteStudyPlan(planId);
       setPlans((prev) => prev.filter((p) => p.id !== planId));
+      toast.success("Study plan deleted.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to delete study plan");
+      const msg = getFriendlyErrorMessage(err, "Could not delete study plan.");
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -243,13 +259,13 @@ export const PlannerPage: React.FC = () => {
                           <span>•</span>
                           <span>{it.duration_minutes} mins</span>
                         </div>
-                        <p
+                        <div
                           className={
                             it.completed ? "line-through opacity-70 mt-0.5" : "font-medium mt-0.5"
                           }
                         >
-                          {it.topic}
-                        </p>
+                          <StreamingMarkdown content={it.topic} className="text-sm [&_p]:mb-0" />
+                        </div>
                       </div>
                     </button>
                   ))}

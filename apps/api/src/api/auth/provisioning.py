@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -12,6 +15,8 @@ from api.db.models.identity import Role, User, UserIdentity, UserProfile, UserRo
 from api.db.session import set_rls_user_context
 
 DEFAULT_ONBOARDING_ROLE = "student"
+_PRINCIPAL_CACHE_TTL_SECONDS = 60.0
+_PRINCIPAL_CACHE_MAX_SIZE = 2048
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +29,19 @@ class AuthenticatedPrincipal:
     status: str
 
 
+_principal_cache: dict[tuple[str, str], tuple[float, AuthenticatedPrincipal]] = {}
+
+
+def invalidate_principal_cache(user_id: uuid.UUID | None = None) -> None:
+    """Clear cached principals (for a specific user_id or all entries)."""
+    if user_id is None:
+        _principal_cache.clear()
+        return
+    keys_to_delete = [k for k, (_, p) in _principal_cache.items() if p.user_id == user_id]
+    for k in keys_to_delete:
+        _principal_cache.pop(k, None)
+
+
 def _parse_uuid_or_new(subject: str) -> uuid.UUID:
     """Preserve existing external UUIDs (e.g. Supabase Auth UUID) when valid."""
     try:
@@ -33,7 +51,10 @@ def _parse_uuid_or_new(subject: str) -> uuid.UUID:
 
 
 async def provision_or_resolve_user(
-    session: AsyncSession, claims: TokenClaims
+    session: AsyncSession,
+    claims: TokenClaims,
+    *,
+    use_cache: bool = False,
 ) -> AuthenticatedPrincipal:
     """
     Idempotently resolve (issuer, subject) -> identity.users.
@@ -42,13 +63,29 @@ async def provision_or_resolve_user(
     - NEVER downgrades or overwrites an existing role on login/refresh.
     - Blocks suspended/disabled accounts.
     """
-    stmt = select(UserIdentity).where(
-        UserIdentity.issuer == claims.issuer,
-        UserIdentity.subject == claims.subject,
-    )
-    identity = (await session.execute(stmt)).scalar_one_or_none()
+    cache_key = (claims.issuer, claims.subject)
+    if use_cache:
+        cached = _principal_cache.get(cache_key)
+        if cached is not None:
+            expires_at, principal = cached
+            if time.monotonic() < expires_at:
+                await set_rls_user_context(session, principal.user_id)
+                return principal
+            _principal_cache.pop(cache_key, None)
 
-    if identity is None:
+    mutated = False
+    user_stmt = (
+        select(User)
+        .join(UserIdentity, UserIdentity.user_id == User.id)
+        .where(
+            UserIdentity.issuer == claims.issuer,
+            UserIdentity.subject == claims.subject,
+        )
+    )
+    user = (await session.execute(user_stmt)).scalar_one_or_none()
+
+    if user is None:
+        mutated = True
         candidate_user_id = _parse_uuid_or_new(claims.subject)
         now = datetime.now(UTC)
 
@@ -80,17 +117,15 @@ async def provision_or_resolve_user(
         await session.execute(ident_insert)
 
         # Re-read in case of concurrent first login
-        identity = (await session.execute(stmt)).scalar_one()
+        user = (await session.execute(user_stmt)).scalar_one()
 
         # Ensure profile exists
         profile_insert = (
             pg_insert(UserProfile)
-            .values(user_id=identity.user_id)
+            .values(user_id=user.id)
             .on_conflict_do_nothing(index_elements=[UserProfile.user_id])
         )
         await session.execute(profile_insert)
-
-    user = (await session.execute(select(User).where(User.id == identity.user_id))).scalar_one()
 
     if user.status != "active":
         raise ForbiddenError("Account is not active.")
@@ -106,6 +141,7 @@ async def provision_or_resolve_user(
         any_role_stmt = select(UserRole.id).where(UserRole.user_id == user.id).limit(1)
         has_any_role_history = (await session.execute(any_role_stmt)).scalar_one_or_none()
         if has_any_role_history is None:
+            mutated = True
             # Ensure default role definition exists before assignment
             await session.execute(
                 pg_insert(Role)
@@ -123,14 +159,23 @@ async def provision_or_resolve_user(
             )
             existing_roles = [DEFAULT_ONBOARDING_ROLE]
 
-    await session.commit()
+    if mutated:
+        await session.commit()
 
     # Bind transaction-local RLS context for downstream queries in the request
     await set_rls_user_context(session, user.id)
 
-    return AuthenticatedPrincipal(
+    principal = AuthenticatedPrincipal(
         user_id=user.id,
         email=user.email,
         roles=tuple(existing_roles),
         status=user.status,
     )
+    if use_cache:
+        if len(_principal_cache) >= _PRINCIPAL_CACHE_MAX_SIZE:
+            _principal_cache.clear()
+        _principal_cache[cache_key] = (
+            time.monotonic() + _PRINCIPAL_CACHE_TTL_SECONDS,
+            principal,
+        )
+    return principal

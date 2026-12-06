@@ -103,8 +103,14 @@ class CompleteProfileRequest(BaseModel):
         description="Account role: student or teacher",
     )
     curriculum: str | None = Field(
-        default="KCSE",
-        description="Curriculum preference, e.g. KCSE, CBC, IGCSE, A-Level",
+        default="General",
+        max_length=120,
+        description="Curriculum, exam board, or degree program (e.g. KCSE, TVET, BSc CS)",
+    )
+    grade_level: str | None = Field(
+        default=None,
+        max_length=120,
+        description="Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)",
     )
 
     @field_validator("display_name")

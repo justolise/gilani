@@ -19,7 +19,6 @@ file — only the LLMProvider protocol and its factory.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -29,6 +28,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
@@ -37,13 +37,14 @@ from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_u
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
-from api.core.dependencies import get_db
+from api.core.dependencies import get_db, get_redis
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import ChatAttachmentUploadResponse, SendMessageRequest
 from api.services.knowledge_service import KnowledgeService
+from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 
 router = APIRouter(tags=["chat"])
 
@@ -100,6 +101,15 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     raw_ct = resp.headers.get("content-type", "application/octet-stream")
     mime = raw_ct.split(";")[0].strip().lower()
     return resp.content, mime
+
+
+_TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
+    "searchWeb": "Web search is temporarily unavailable; the tutor will avoid unverified claims.",
+    "evaluateCode": (
+        "Code verification is temporarily unavailable; verify numerical steps carefully."
+    ),
+    "searchCurriculumNotes": "Could not search your uploaded notes right now.",
+}
 
 
 def _sse_data(payload: dict) -> str:
@@ -176,11 +186,8 @@ async def _stream_chat(
     knowledge_svc = KnowledgeService(db)
     last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
 
-    profile_task = asyncio.create_task(identity_repo.get_profile(principal.user_id))
-    rag_task = asyncio.create_task(
-        knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
-    )
-    profile, rag_ctx = await asyncio.gather(profile_task, rag_task)
+    profile = await identity_repo.get_profile(principal.user_id)
+    rag_ctx = await knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
     student_name = profile.display_name if profile else None
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
@@ -225,10 +232,42 @@ async def _stream_chat(
                 content=f"{last.content}\n\n<attached_file>\n{text}\n</attached_file>",
             )
 
+    profile_curr = getattr(profile, "curriculum", None)
+    profile_grade = getattr(profile, "grade_level", None)
+    effective_curriculum = thread.curriculum or (
+        profile_curr if isinstance(profile_curr, str) else None
+    )
+    effective_grade_level = profile_grade if isinstance(profile_grade, str) else None
+    try:
+        user_settings = await identity_repo.get_or_create_settings(principal.user_id)
+        tutor_tone = (
+            user_settings.tutor_tone
+            if isinstance(getattr(user_settings, "tutor_tone", None), str)
+            else "encouraging"
+        )
+        tutor_style = (
+            user_settings.tutor_style
+            if isinstance(getattr(user_settings, "tutor_style", None), str)
+            else "socratic"
+        )
+        tutor_depth = (
+            user_settings.tutor_depth
+            if isinstance(getattr(user_settings, "tutor_depth", None), str)
+            else "standard"
+        )
+    except Exception:
+        tutor_tone = "encouraging"
+        tutor_style = "socratic"
+        tutor_depth = "standard"
+
     final_messages = build_chat_messages(
         history,
         student_name=student_name,
-        curriculum=thread.curriculum,
+        curriculum=effective_curriculum,
+        grade_level=effective_grade_level,
+        tutor_tone=tutor_tone,
+        tutor_style=tutor_style,
+        tutor_depth=tutor_depth,
         notes_context=grounded_context,
     )
 
@@ -260,13 +299,44 @@ async def _stream_chat(
                     full_text += chunk.text
                     yield _sse_text_delta(chunk.text)
                 for tc in chunk.tool_calls:
-                    yield _sse_data({"type": "tool-call", **tc})
+                    yield _sse_data(
+                        {
+                            "type": "tool-call",
+                            "toolCallId": tc.get("toolCallId"),
+                            "toolName": tc.get("toolName"),
+                        }
+                    )
                 for tr in chunk.tool_results:
-                    yield _sse_data({"type": "tool-result", **tr})
-                    if tr.get("toolName") == "searchWeb":
+                    tool_name = str(tr.get("toolName") or "")
+                    result_obj = tr.get("result")
+                    has_error = isinstance(result_obj, dict) and bool(result_obj.get("error"))
+                    yield _sse_data(
+                        {
+                            "type": "tool-result",
+                            "toolCallId": tr.get("toolCallId"),
+                            "toolName": tool_name,
+                            "ok": not has_error,
+                        }
+                    )
+                    if has_error:
+                        fallback_msg = (
+                            "A verification tool was unavailable; the tutor will not guess."
+                        )
+                        yield _sse_data(
+                            {
+                                "type": "tool-status",
+                                "toolName": tool_name,
+                                "status": "unavailable",
+                                "message": _TOOL_UNAVAILABLE_MESSAGES.get(
+                                    tool_name,
+                                    fallback_msg,
+                                ),
+                            }
+                        )
+                    elif tool_name == "searchWeb" and isinstance(result_obj, dict):
                         new_sources = [
                             s
-                            for s in (tr.get("result") or {}).get("sources", [])
+                            for s in result_obj.get("sources", [])
                             if isinstance(s, dict)
                             and s.get("url")
                             and s["url"] not in seen_source_urls
@@ -341,7 +411,13 @@ async def _stream_chat(
         yield _sse_message_id(str(msg.id))
 
         # 7. Auto-generate and merge thread header title if thread title is unset or generic
-        if not thread.title or thread.title in ("New Chat", "Untitled", "Study Session"):
+        normalized_title = (thread.title or "").strip().lower()
+        if not normalized_title or normalized_title in {
+            "new chat",
+            "untitled",
+            "study session",
+            "new study session",
+        }:
             try:
                 from api.ai.title_generator import generate_thread_title
 
@@ -374,6 +450,7 @@ async def send_message(
     payload: SendMessageRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
 ) -> StreamingResponse:
     """
     Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
@@ -385,6 +462,12 @@ async def send_message(
     Authentication: Bearer token required.
     Ownership: thread_id must belong to the authenticated user.
     """
+    plan_key = await resolve_user_plan_key(db, principal.user_id)
+    await RateLimiterService(redis).check_and_consume(
+        principal.user_id,
+        "messages",
+        plan_key=plan_key,
+    )
 
     async def generator() -> AsyncIterator[str]:
         async for chunk in _stream_chat(

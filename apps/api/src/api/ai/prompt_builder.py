@@ -37,6 +37,7 @@ def build_context_preamble(
     *,
     student_name: str | None,
     curriculum: str | None,
+    grade_level: str | None = None,
     tutor_tone: str,
     tutor_style: str,
     tutor_depth: str,
@@ -46,18 +47,20 @@ def build_context_preamble(
     Keeps the system prompt static (no cache bust).
     """
     name = student_name or "Student"
-    curr = curriculum or "General"
+    curr = sanitize_curriculum(curriculum) or "General"
+    level_line = f"\nClass / Level: {sanitize_user_input(grade_level)}" if grade_level else ""
+    level_ack = f" ({grade_level})" if grade_level else ""
     preamble = (
         f"[STUDENT CONTEXT — do not quote back]\n"
-        f"Name: {name}\nCurriculum: {curr}\n"
+        f"Name: {name}\nCurriculum: {curr}{level_line}\n"
         f"Tone: {tutor_tone}\nStyle: {tutor_style}\nDepth: {tutor_depth}\n"
         f"MANDATE: State answers with high information density and zero conversational filler. "
         f"Ground every claim strictly in verified syllabus knowledge. Avoid guessing. "
-        f"Apply the appropriate curriculum, tone, style and depth rules."
+        f"Apply the appropriate curriculum, level, tone, style and depth rules."
     )
     ack = (
         f"Understood — I'll address {name} occasionally "
-        f"and adapt my teaching to {curr} with a {tutor_tone}, {tutor_style}, "
+        f"and adapt my teaching to {curr}{level_ack} with a {tutor_tone}, {tutor_style}, "
         f"{tutor_depth} approach."
     )
     return [
@@ -85,6 +88,7 @@ def build_chat_messages(
     *,
     student_name: str | None,
     curriculum: str | None,
+    grade_level: str | None = None,
     tutor_tone: str = "encouraging",
     tutor_style: str = "socratic",
     tutor_depth: str = "standard",
@@ -99,6 +103,7 @@ def build_chat_messages(
     preamble = build_context_preamble(
         student_name=student_name,
         curriculum=curriculum,
+        grade_level=grade_level,
         tutor_tone=tutor_tone,
         tutor_style=tutor_style,
         tutor_depth=tutor_depth,

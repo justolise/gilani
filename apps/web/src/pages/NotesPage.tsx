@@ -13,12 +13,16 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Card, Badge, Button, Input, EmptyState, Loader } from "../components/ui";
+import { StreamingMarkdown } from "../features/tutor/StreamingMarkdown";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { NoteResponse } from "../api/client";
 
 export const NotesPage: React.FC = () => {
   const { noteId } = useParams<{ noteId?: string }>();
   const navigate = useNavigate();
   const { api } = useAuth();
+  const toast = useToast();
 
   const [notes, setNotes] = useState<NoteResponse[]>([]);
   const [selectedNote, setSelectedNote] = useState<NoteResponse | null>(null);
@@ -35,7 +39,9 @@ export const NotesPage: React.FC = () => {
         setNotes(res.items);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load your notes");
+      const msg = getFriendlyErrorMessage(err, "Unable to load your notes right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -59,7 +65,9 @@ export const NotesPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load study notes");
+          const msg = getFriendlyErrorMessage(err, "Unable to load study notes.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -69,7 +77,7 @@ export const NotesPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, noteId]);
+  }, [api, noteId, toast]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -77,7 +85,9 @@ export const NotesPage: React.FC = () => {
     e.target.value = "";
 
     if (file.size > 10 * 1024 * 1024) {
-      setError("File exceeds maximum allowed size of 10MB.");
+      const msg = "File exceeds the 10 MB upload limit.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -86,9 +96,12 @@ export const NotesPage: React.FC = () => {
 
     try {
       await api.uploadNote(file, file.name.replace(/\.[^/.]+$/, ""));
+      toast.success("Note uploaded and queued for processing.");
       await fetchNotes();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to upload document.");
+      const msg = getFriendlyErrorMessage(err, "Could not upload that document.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setUploading(false);
     }
@@ -99,11 +112,14 @@ export const NotesPage: React.FC = () => {
     try {
       await api.deleteNote(id);
       setNotes((prev) => prev.filter((n) => n.id !== id));
+      toast.success("Note deleted.");
       if (selectedNote?.id === id) {
         navigate("/app/notes");
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to delete note");
+      const msg = getFriendlyErrorMessage(err, "Could not delete that note.");
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -116,8 +132,11 @@ export const NotesPage: React.FC = () => {
       if (selectedNote?.id === id) {
         setSelectedNote(updated);
       }
+      toast.success("Note reprocessing started.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Retry failed");
+      const msg = getFriendlyErrorMessage(err, "Could not retry processing right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setRetryingId(null);
     }
@@ -223,9 +242,7 @@ export const NotesPage: React.FC = () => {
               <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                 Indexed Summary
               </h2>
-              <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
-                {selectedNote.summary}
-              </p>
+              <StreamingMarkdown content={selectedNote.summary} />
             </div>
           ) : (
             <p className="text-xs text-foreground-muted">

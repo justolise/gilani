@@ -13,7 +13,11 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.client import SupabaseAuthClient
-from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
+from api.auth.provisioning import (
+    AuthenticatedPrincipal,
+    invalidate_principal_cache,
+    provision_or_resolve_user,
+)
 from api.auth.token_verifier import TokenVerifier
 from api.core.errors import BadRequestError, UnauthorizedError
 from api.db.repositories.identity_repository import IdentityRepository
@@ -140,17 +144,19 @@ class AuthService:
         if not profile:
             raise BadRequestError("User profile does not exist.")
 
-        # Update profile with username, curriculum, and onboarding flag
+        # Update profile with username, curriculum, grade_level, and onboarding flag
         profile = await self._identity_repo.update_profile(
             profile,
             display_name=req.display_name,
             curriculum=req.curriculum,
+            grade_level=req.grade_level,
             onboarding_completed=True,
         )
 
         # Assign chosen role if not already assigned
         await self._identity_repo.assign_role(principal.user_id, req.role)
         await self._db.commit()
+        invalidate_principal_cache(principal.user_id)
 
         active_roles = await self._identity_repo.get_active_roles(principal.user_id)
         if not active_roles:

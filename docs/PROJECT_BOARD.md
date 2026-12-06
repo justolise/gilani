@@ -2,7 +2,7 @@
 
 **Repository:** `justolise/gilani`
 **Active Working Branch:** `migration/monorepo-foundation`
-**Last Updated:** November 2026
+**Last Updated:** December 2026
 **Status Key:**
 
 - 🟢 **DONE / VERIFIED** — Implementation complete, automated unit/integration tests passing in CI, zero warnings.
@@ -57,11 +57,11 @@
 
 ### 🟡 In Progress
 
-| Task ID       | Domain / Module          | Target Description                                                                  | Assignee |
-| :------------ | :----------------------- | :---------------------------------------------------------------------------------- | :------- |
-| **FE-MIG-01** | Frontend Web Client Sync | Update React/Vite query hooks in `apps/web` to consume new FastAPI endpoints.       | Olise    |
-| **FE-MIG-02** | TanStack Router Parity   | Ensure routing state, auth guards, and offline Capacitor bridge align with new API. | Olise    |
-| **SITE-01**   | Public Marketing Site    | Finalize Astro content collections and SEO canonical tags for CBC revision topics.  | Olise    |
+| Task ID       | Domain / Module          | Target Description                                                                                                      | Assignee |
+| :------------ | :----------------------- | :---------------------------------------------------------------------------------------------------------------------- | :------- |
+| **FE-MIG-01** | Frontend Web Client Sync | Centralized `GilaniApiClient` + `endpoints.ts` synced across Student, Teacher, and Admin domains.                       | Olise    |
+| **FE-MIG-02** | React Router & UI Parity | All `apps/web` phases (0–8) complete: Student, Teacher, Admin, PWA/Capacitor, lazy-loaded routes, and `docs/frontend/`. | Olise    |
+| **SITE-01**   | Public Marketing Site    | Finalize Astro content collections and SEO canonical tags for CBC revision topics.                                      | Olise    |
 
 ---
 
@@ -80,4 +80,5 @@
 - [x] Strict Ruff Linting (`uv run ruff check src/ alembic/`) $\to$ **0 errors**
 - [x] Code Formatting (`uv run ruff format src/ alembic/ --check`) $\to$ **100% formatted**
 - [x] Static Type Checking (`uv run pyright src/`) $\to$ **0 errors, 0 warnings**
-- [x] Full Automated Test Suite (`uv run pytest src/tests -q`) $\to$ **178 passed, 0 warnings**
+- [x] Full Automated Test Suite (`uv run pytest src/tests -q`) $\to$ **184 passed, 1 skipped**
+- [x] Web Type-check, ESLint & Build (`pnpm --filter web exec tsc --noEmit && pnpm --filter web run lint && pnpm --filter web run build`) $\to$ **0 errors, 0 warnings**

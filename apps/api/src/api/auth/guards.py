@@ -52,16 +52,31 @@ class JWTGuard:
 
         verifier = self._verifier_factory()
         claims = verifier.verify(creds.credentials)
-        return await provision_or_resolve_user(db, claims)
+        return await provision_or_resolve_user(db, claims, use_cache=True)
+
+
+@functools.lru_cache(maxsize=4)
+def _cached_token_verifier(
+    issuer: str,
+    audience: str,
+    jwks_url: str,
+    jwt_secret: str,
+) -> TokenVerifier:
+    return JWTTokenVerifier(
+        issuer=issuer,
+        audience=audience,
+        jwks_url=jwks_url,
+        jwt_secret=jwt_secret,
+    )
 
 
 def get_token_verifier() -> TokenVerifier:
-    """Factory returning configured JWTTokenVerifier."""
-    return JWTTokenVerifier(
-        issuer=settings.auth_issuer,
-        audience=settings.auth_audience,
-        jwks_url=settings.auth_jwks_url,
-        jwt_secret=settings.auth_jwt_secret,
+    """Factory returning cached JWTTokenVerifier keyed by active auth config."""
+    return _cached_token_verifier(
+        settings.auth_issuer,
+        settings.auth_audience,
+        settings.auth_jwks_url,
+        settings.auth_jwt_secret,
     )
 
 

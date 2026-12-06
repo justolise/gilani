@@ -80,6 +80,11 @@ class PayloadTooLargeError(AppError):
         super().__init__("PAYLOAD_TOO_LARGE", message, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
 
+class ServiceUnavailableError(AppError):
+    def __init__(self, message: str = "Service temporarily unavailable.") -> None:
+        super().__init__("SERVICE_UNAVAILABLE", message, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
 def _error_envelope(request: Request, code: str, message: str) -> dict[str, dict[str, str]]:
     req_id = getattr(request.state, "request_id", "") or request_id_ctx.get() or str(uuid.uuid4())
     return {

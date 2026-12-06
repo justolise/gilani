@@ -17,6 +17,7 @@ from api.schemas.learning import (
     StudyPlanResponse,
     ToggleStudyPlanItemRequest,
 )
+from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 from api.services.study_planner_service import StudyPlannerService
 
 router = APIRouter(prefix="/study-plans", tags=["study-plans"])
@@ -48,15 +49,24 @@ async def list_study_plans(
 async def generate_study_plan(
     body: GenerateStudyPlanRequest,
     user_id: uuid.UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    redis_client: Redis | None = Depends(get_redis),
     service: StudyPlannerService = Depends(_get_study_planner_service),
 ) -> StudyPlanResponse:
-    plan = await service.generate_plan(
-        user_id,
-        goal=body.goal,
-        exam_date_str=body.exam_date,
-        subjects=body.subjects,
-        daily_hours=body.daily_hours,
-    )
+    plan_key = await resolve_user_plan_key(db, user_id)
+    limiter = RateLimiterService(redis_client)
+    await limiter.check_and_consume(user_id, "planners", plan_key=plan_key)
+    try:
+        plan = await service.generate_plan(
+            user_id,
+            goal=body.goal,
+            exam_date_str=body.exam_date,
+            subjects=body.subjects,
+            daily_hours=body.daily_hours,
+        )
+    except Exception:
+        await limiter.refund(user_id, "planners")
+        raise
     return StudyPlanResponse.model_validate(plan)
 
 

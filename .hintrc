@@ -1,0 +1,15 @@
+{
+  "extends": [
+    "development"
+  ],
+  "hints": {
+    "compat-api/css": [
+      "default",
+      {
+        "ignore": [
+          "border-left: 3px solid color-mix(in srgb, var(--primary) 65%, transparent)"
+        ]
+      }
+    ]
+  }
+}

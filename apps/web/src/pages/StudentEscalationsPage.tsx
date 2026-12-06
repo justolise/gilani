@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { GraduationCap, CheckCircle2, AlertCircle, Send, MessageSquare } from "lucide-react";
 import { Card, Button, Input, Badge, Loader, EmptyState } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { EscalationResponse, ThreadResponse } from "../api/client";
 
 export const StudentEscalationsPage: React.FC = () => {
   const { api } = useAuth();
+  const toast = useToast();
 
   const [threads, setThreads] = useState<ThreadResponse[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState("");
@@ -31,7 +34,9 @@ export const StudentEscalationsPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load your study sessions");
+          const msg = getFriendlyErrorMessage(err, "Unable to load your study sessions.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -41,7 +46,7 @@ export const StudentEscalationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, toast]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,10 +68,17 @@ export const StudentEscalationsPage: React.FC = () => {
         reviewer_id: reviewerId,
       });
       setSubmittedEscalation(result);
+      toast.success(
+        result.already_open
+          ? "This session already has an open review request."
+          : "Sent for teacher review.",
+      );
       setReason("");
       setTeacherEmail("");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to submit teacher review request");
+      const msg = getFriendlyErrorMessage(err, "Could not submit teacher review request.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }

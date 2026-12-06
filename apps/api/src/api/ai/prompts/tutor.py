@@ -63,11 +63,14 @@ ALLOWED_CURRICULA = [
 def sanitize_curriculum(curriculum: str | None) -> str | None:
     if not curriculum:
         return None
-    curriculum_clean = curriculum.strip().upper().replace("_", "-")
+    raw = sanitize_untrusted_input(curriculum).strip()
+    if not raw or raw == "[REMOVED]":
+        return None
+    curriculum_clean = raw.upper().replace("_", "-")
     for allowed in ALLOWED_CURRICULA:
         if allowed.upper() == curriculum_clean:
             return allowed
-    return None
+    return raw[:120]
 
 
 CURRICULUM_RULES: dict[str, str] = {

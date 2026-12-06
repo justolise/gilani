@@ -1,30 +1,47 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldAlert, Users, Layers, Activity, ArrowRight } from "lucide-react";
-import { Card, Badge, Button } from "../components/ui";
+import {
+  ShieldAlert,
+  Users,
+  MessageSquare,
+  FileText,
+  GraduationCap,
+  CreditCard,
+  Mail,
+  ArrowRight,
+  AlertCircle,
+} from "lucide-react";
+import { Card, Badge, Button, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
+import type { AdminPlatformStats } from "../api/client";
 
 export const AdminDashboard: React.FC = () => {
   const { api } = useAuth();
-  const [userCount, setUserCount] = useState<number | null>(null);
+  const [userTotal, setUserTotal] = useState<number | null>(null);
+  const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
     async function loadStats() {
       try {
-        const data = (await api.listAdminUsers()) as unknown as unknown[] | { users?: unknown[] };
-        if (!ignore && data) {
-          setUserCount(
-            Array.isArray(data)
-              ? data.length
-              : Array.isArray(data.users)
-                ? data.users.length
-                : null,
-          );
+        const [usersRes, statsRes] = await Promise.allSettled([
+          api.listAdminUsers(),
+          api.getAdminStats(),
+        ]);
+
+        if (!ignore) {
+          if (usersRes.status === "fulfilled") {
+            setUserTotal(usersRes.value.total);
+          }
+          if (statsRes.status === "fulfilled") {
+            setStats(statsRes.value);
+          }
+          if (usersRes.status === "rejected" && statsRes.status === "rejected") {
+            setError("Unable to load platform administration metrics.");
+          }
         }
-      } catch (err) {
-        console.error("Failed to load admin stats", err);
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -43,74 +60,158 @@ export const AdminDashboard: React.FC = () => {
             System Administration
           </h1>
           <p className="text-xs sm:text-sm text-foreground-muted mt-1">
-            Platform Governance, Role Assignment & Infrastructure Operations
+            Platform Governance, Role Assignment &amp; Operations Console
           </p>
         </div>
         <Badge variant="danger">Administrator Scope</Badge>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground-muted uppercase">
-              Registered Users
-            </span>
-            <Users className="w-4 h-4 text-primary" />
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-xs font-medium text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <Card className="py-12">
+          <Loader text="Loading platform telemetry..." />
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <Card className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground-muted uppercase">
+                Registered Users
+              </span>
+              <Users className="w-4 h-4 text-primary" />
+            </div>
+            <div className="text-3xl font-bold text-foreground">{userTotal ?? "—"}</div>
+            <p className="text-xs text-foreground-muted">Students, teachers, and admins</p>
+          </Card>
+
+          <Card className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground-muted uppercase">
+                Conversations
+              </span>
+              <MessageSquare className="w-4 h-4 text-primary" />
+            </div>
+            <div className="text-3xl font-bold text-foreground">
+              {stats?.total_conversations ?? "—"}
+            </div>
+            <p className="text-xs text-foreground-muted">
+              {stats ? `${stats.total_messages} total messages` : "Tutor sessions"}
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground-muted uppercase">
+                Study Notes
+              </span>
+              <FileText className="w-4 h-4 text-success" />
+            </div>
+            <div className="text-3xl font-bold text-foreground">{stats?.total_notes ?? "—"}</div>
+            <p className="text-xs text-foreground-muted">Uploaded knowledge documents</p>
+          </Card>
+
+          <Card className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground-muted uppercase">
+                Open Escalations
+              </span>
+              <GraduationCap className="w-4 h-4 text-warning" />
+            </div>
+            <div className="text-3xl font-bold text-foreground">
+              {stats?.open_escalations ?? "—"}
+            </div>
+            <p className="text-xs text-foreground-muted">
+              {stats ? `${stats.total_escalations} total escalations` : "Support queue"}
+            </p>
+          </Card>
+        </div>
+      )}
+
+      {/* Operational Workspaces */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <Users className="w-5 h-5 text-primary" />
+            <h2 className="text-sm font-semibold text-foreground">Users &amp; Roles</h2>
+            <p className="text-xs text-foreground-muted">
+              Assign roles and inspect or reset per-user daily quotas.
+            </p>
           </div>
-          <div className="text-3xl font-bold text-foreground">
-            {loading ? "..." : (userCount ?? "—")}
-          </div>
-          <p className="text-xs text-foreground-muted">
-            Active learner, teacher, and staff accounts
-          </p>
-          <div className="pt-2">
-            <Link to="/admin/users">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full flex items-center justify-center gap-1.5"
-              >
-                <span>Manage Users & Roles</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
-          </div>
+          <Link to="/admin/users">
+            <Button variant="outline" size="sm" className="w-full justify-between">
+              <span>Open Directory</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </Card>
 
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground-muted uppercase">
-              Platform Health
-            </span>
-            <Activity className="w-4 h-4 text-success" />
+        <Card className="flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <GraduationCap className="w-5 h-5 text-warning" />
+            <h2 className="text-sm font-semibold text-foreground">Escalations</h2>
+            <p className="text-xs text-foreground-muted">
+              Monitor all platform escalations and step in when needed.
+            </p>
           </div>
-          <div className="text-3xl font-bold text-foreground">Operational</div>
-          <p className="text-xs text-foreground-muted">FastAPI + PostgreSQL + pgvector healthy</p>
+          <Link to="/admin/escalations">
+            <Button variant="outline" size="sm" className="w-full justify-between">
+              <span>Inspect Queue</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </Card>
 
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground-muted uppercase">
-              Security RLS
-            </span>
-            <Layers className="w-4 h-4 text-primary" />
+        <Card className="flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <CreditCard className="w-5 h-5 text-success" />
+            <h2 className="text-sm font-semibold text-foreground">Payments &amp; Stuck Check</h2>
+            <p className="text-xs text-foreground-muted">
+              Audit M-Pesa transactions and detect stuck pending checkouts.
+            </p>
           </div>
-          <div className="text-3xl font-bold text-foreground">Enforced</div>
-          <p className="text-xs text-foreground-muted">
-            Row-level security active on all tenant schemas
-          </p>
+          <Link to="/admin/payments">
+            <Button variant="outline" size="sm" className="w-full justify-between">
+              <span>View Ledger</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
+        </Card>
+
+        <Card className="flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <Mail className="w-5 h-5 text-primary" />
+            <h2 className="text-sm font-semibold text-foreground">Communications</h2>
+            <p className="text-xs text-foreground-muted">
+              Review contact form submissions and newsletter subscribers.
+            </p>
+          </div>
+          <Link to="/admin/communications">
+            <Button variant="outline" size="sm" className="w-full justify-between">
+              <span>Open Inbox</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </Card>
       </div>
 
-      <Card className="space-y-3 border-amber-500/20 bg-amber-500/5">
-        <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-semibold text-sm">
+      <Card className="space-y-3 border-warning/30 bg-warning/5">
+        <div className="flex items-center gap-2 text-warning font-semibold text-sm">
           <ShieldAlert className="w-4 h-4" />
           <span>Privileged Action Guidelines</span>
         </div>
         <p className="text-xs text-foreground-muted leading-relaxed">
-          Administrator role assignments grant access to student rosters and teacher escalations.
-          Self-demotion is prevented at the API layer. Ensure explicit verification before modifying
-          user permissions.
+          Role modifications and rate-limit resets are permanently recorded in the audit log.
+          Self-demotion is blocked by the API. Private student conversation transcripts are never
+          exposed in broad directory views.
         </p>
       </Card>
     </div>

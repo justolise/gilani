@@ -19,9 +19,15 @@ connect_args: dict[str, object] = {
     },
 }
 
+# Supavisor transaction pooler (port 6543) does not support asyncpg prepared statements
+if ":6543" in settings.database_url:
+    connect_args["statement_cache_size"] = 0
+    connect_args["prepared_statement_cache_size"] = 0
+
 engine = create_async_engine(
     settings.database_url,
-    pool_pre_ping=True,
+    pool_pre_ping=False,
+    pool_recycle=300,
     pool_size=settings.db_pool_size,
     max_overflow=settings.db_max_overflow,
     pool_timeout=settings.db_pool_timeout_seconds,

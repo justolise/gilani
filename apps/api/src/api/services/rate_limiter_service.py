@@ -1,24 +1,27 @@
 """
-Redis distributed rate limiter for GilaniAI.
+Redis distributed rate limiter for GilaniAI (with in-memory fallback).
 
 Features:
 - East Africa Time (EAT, UTC+3) daily boundary alignment.
 - Atomic sliding/fixed window counters per user and action.
-- Plan-aware quotas (free vs pro vs wallet token fallback).
-- Returns 429 Too Many Requests with standard Retry-After header.
+- Plan-aware quotas (free vs pro).
+- Returns 429 Too Many Requests via RateLimitError.
 - Atomic refund mechanism for pre-generation failures.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.errors import RateLimitError
+from api.db.repositories.commerce_repository import CommerceRepository
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,10 @@ PLAN_LIMITS: dict[str, dict[str, int]] = {
     },
 }
 
+# Process-local fallback counters used when Redis is unavailable (e.g. local dev)
+_memory_counters: dict[tuple[str, str, str], int] = {}
+_memory_lock = asyncio.Lock()
+
 
 def get_eat_midnight_seconds() -> tuple[str, int]:
     """
@@ -49,14 +56,25 @@ def get_eat_midnight_seconds() -> tuple[str, int]:
     now_eat = datetime.now(EAT_TIMEZONE)
     date_str = now_eat.strftime("%Y-%m-%d")
 
-    # Next midnight in EAT
     tomorrow = (now_eat + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     seconds_until_midnight = max(1, int((tomorrow - now_eat).total_seconds()))
     return date_str, seconds_until_midnight
 
 
+async def resolve_user_plan_key(db: AsyncSession, user_id: uuid.UUID) -> str:
+    """Resolve active subscription plan key ('free' or 'pro') for a user."""
+    try:
+        sub = await CommerceRepository(db).get_active_subscription(user_id)
+        plan_key = getattr(sub, "plan_key", None)
+        if isinstance(plan_key, str) and plan_key in PLAN_LIMITS:
+            return plan_key
+    except Exception:
+        pass
+    return "free"
+
+
 class RateLimiterService:
-    """Redis-backed atomic rate limiter aligned to EAT midnight."""
+    """Redis-backed atomic rate limiter aligned to EAT midnight (with in-memory fallback)."""
 
     def __init__(self, redis: Redis | None) -> None:
         self._redis = redis
@@ -76,21 +94,37 @@ class RateLimiterService:
         limit = PLAN_LIMITS.get(plan_key, PLAN_LIMITS["free"]).get(action, 10)
 
         if self._redis is None:
-            # Fallback if redis temporarily unavailable — fail open with max
-            return True, limit - cost, expire_secs
+            mem_key = (str(user_id), action, date_str)
+            async with _memory_lock:
+                # Prune stale date keys occasionally
+                if len(_memory_counters) > 4096:
+                    stale = [k for k in _memory_counters if k[2] != date_str]
+                    for k in stale:
+                        _memory_counters.pop(k, None)
+                current_usage = _memory_counters.get(mem_key, 0) + cost
+                if current_usage > limit:
+                    raise RateLimitError(
+                        f"Daily {action} limit exceeded for {plan_key} plan. "
+                        f"Used {limit}/{limit}. Resets at midnight EAT."
+                    )
+                _memory_counters[mem_key] = current_usage
+            return True, max(0, limit - current_usage), expire_secs
 
         key = f"ratelimit:{user_id}:{action}:{date_str}"
         async with self._redis.pipeline(transaction=True) as pipe:
             pipe.incrby(key, cost)
-            pipe.expire(key, expire_secs + 3600)  # buffer
+            pipe.expire(key, expire_secs + 3600)
             results = await pipe.execute()
 
         current_usage = int(results[0])
         if current_usage > limit:
-            # Over limit, reject
+            try:
+                await self._redis.decrby(key, cost)
+            except Exception:
+                pass
             raise RateLimitError(
                 f"Daily {action} limit exceeded for {plan_key} plan. "
-                f"Used {current_usage}/{limit}. Resets at midnight EAT."
+                f"Used {limit}/{limit}. Resets at midnight EAT."
             )
 
         remaining = max(0, limit - current_usage)
@@ -112,7 +146,9 @@ class RateLimiterService:
 
         for action, limit in limits.items():
             current = 0
-            if self._redis is not None:
+            if self._redis is None:
+                current = _memory_counters.get((str(user_id), action, date_str), 0)
+            else:
                 key = f"ratelimit:{user_id}:{action}:{date_str}"
                 val = await self._redis.get(key)
                 if val:
@@ -132,10 +168,15 @@ class RateLimiterService:
         action: str,
         amount: int = 1,
     ) -> None:
-        """Atomically refund tokens/requests on pre-generation failures."""
-        if self._redis is None:
-            return
+        """Atomically refund requests on pre-generation failures."""
         date_str, _ = get_eat_midnight_seconds()
+        if self._redis is None:
+            mem_key = (str(user_id), action, date_str)
+            async with _memory_lock:
+                cur = _memory_counters.get(mem_key, 0)
+                _memory_counters[mem_key] = max(0, cur - amount)
+            return
+
         key = f"ratelimit:{user_id}:{action}:{date_str}"
         try:
             await self._redis.decrby(key, amount)

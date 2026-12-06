@@ -4,12 +4,15 @@ import { useAuth } from "../context/useAuth";
 import { CheckSquare, Plus, ArrowRight, Trash2, AlertCircle } from "lucide-react";
 import { Card, Badge, Button, Input, EmptyState, Loader } from "../components/ui";
 import { QuizTakeView } from "../features/quizzes/QuizTakeView";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { QuizFormOptionsResponse, QuizResponse } from "../api/client";
 
 export const QuizzesPage: React.FC = () => {
   const { quizId } = useParams<{ quizId?: string }>();
   const navigate = useNavigate();
   const { api } = useAuth();
+  const toast = useToast();
 
   const [quizzes, setQuizzes] = useState<QuizResponse[]>([]);
   const [activeQuiz, setActiveQuiz] = useState<QuizResponse | null>(null);
@@ -49,7 +52,9 @@ export const QuizzesPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to fetch quizzes");
+          const msg = getFriendlyErrorMessage(err, "Unable to load quizzes right now.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -59,7 +64,7 @@ export const QuizzesPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, quizId]);
+  }, [api, quizId, toast]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,9 +80,12 @@ export const QuizzesPage: React.FC = () => {
       });
       setTopic("");
       setQuizzes((prev) => [created, ...prev]);
+      toast.success("Quiz ready!");
       navigate(`/app/quizzes/${created.id}`);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to generate quiz");
+      const msg = getFriendlyErrorMessage(err, "Could not generate quiz right now.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setGenerating(false);
     }
@@ -88,8 +96,11 @@ export const QuizzesPage: React.FC = () => {
     try {
       await api.deleteQuiz(id);
       setQuizzes((prev) => prev.filter((q) => q.id !== id));
+      toast.success("Quiz deleted.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to delete quiz");
+      const msg = getFriendlyErrorMessage(err, "Could not delete quiz.");
+      setError(msg);
+      toast.error(msg);
     }
   };
 

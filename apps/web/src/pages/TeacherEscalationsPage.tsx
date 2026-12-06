@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Shield, CheckCircle2, Clock, ArrowLeft, AlertCircle, MessageSquare } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { TeacherEscalationItem } from "../api/client";
 
 type StatusFilter = "all" | "pending" | "in_review" | "resolved";
@@ -21,6 +23,7 @@ export const TeacherEscalationsPage: React.FC = () => {
   const { api } = useAuth();
   const { escalationId } = useParams<{ escalationId?: string }>();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [escalations, setEscalations] = useState<TeacherEscalationItem[]>([]);
   const [filter, setFilter] = useState<StatusFilter>("all");
@@ -46,7 +49,9 @@ export const TeacherEscalationsPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load escalation queue.");
+          const msg = getFriendlyErrorMessage(err, "Unable to load escalation queue.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -56,7 +61,7 @@ export const TeacherEscalationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, filter, refreshIndex]);
+  }, [api, filter, refreshIndex, toast]);
 
   const selected = escalationId
     ? escalations.find((item) => item.id === escalationId) || null
@@ -76,16 +81,19 @@ export const TeacherEscalationsPage: React.FC = () => {
         resolution_note: note?.trim() || undefined,
       });
       setResolutionNote("");
-      setFeedback(
+      const msg =
         status === "resolved"
           ? "Resolution submitted and delivered to the student."
           : status === "in_review"
             ? "Escalation marked as In Review."
-            : "Escalation closed.",
-      );
+            : "Escalation closed.";
+      setFeedback(msg);
+      toast.success(msg);
       setRefreshIndex((prev) => prev + 1);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to update escalation.");
+      const msg = getFriendlyErrorMessage(err, "Could not update escalation.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }

@@ -19,6 +19,47 @@ export type NoteResponse = components["schemas"]["NoteResponse"];
 export type NoteListResponse = components["schemas"]["NoteListResponse"];
 export type NoteUploadResponse = components["schemas"]["NoteUploadResponse"];
 
+export interface EditMessageRequest {
+  content: string;
+}
+
+export interface EditMessageResponse {
+  edited_message: MessageResponse;
+  deleted_subsequent_count: number;
+}
+
+export interface ChatAttachmentUploadResponse {
+  file_id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  url: string;
+}
+
+export interface CompleteProfileRequest {
+  display_name: string;
+  role: "student" | "teacher";
+  curriculum?: string;
+  grade_level?: string;
+}
+
+export interface PedagogicalSettings {
+  tutor_tone: string;
+  tutor_style: string;
+  tutor_depth: string;
+  latex_auto_render?: boolean;
+  code_execution_enabled?: boolean;
+}
+
+export interface SettingsResponse {
+  user_id: string;
+  pedagogy: PedagogicalSettings;
+}
+
+export interface SettingsUpdateRequest {
+  pedagogy?: Partial<PedagogicalSettings>;
+}
+
 // ─── Domain response interfaces (aligned with FastAPI Pydantic schemas) ─────
 
 export interface QuizQuestionItem {
@@ -169,6 +210,110 @@ export interface TeacherEscalationItem {
   resolved_at?: string | null;
 }
 
+export interface AdminUserProfile {
+  user_id: string;
+  display_name?: string | null;
+  email?: string | null;
+  curriculum?: string | null;
+  grade_level?: string | null;
+  role: "student" | "teacher" | "admin";
+  conversation_count: number;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  users: AdminUserProfile[];
+  total: number;
+}
+
+export interface UpdateUserRoleRequest {
+  role: "student" | "teacher" | "admin";
+  reason?: string;
+}
+
+export interface UpdateUserRoleResponse {
+  user_id: string;
+  previous_role: string;
+  new_role: string;
+  updated_at: string;
+}
+
+export interface AdminPlatformStats {
+  total_conversations: number;
+  total_messages: number;
+  total_notes: number;
+  total_escalations: number;
+  open_escalations: number;
+}
+
+export interface AdminEscalationItem {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  reason?: string | null;
+  status: string;
+  reviewer_id?: string | null;
+  created_at: string;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  amount_kes: number;
+  plan_key?: string | null;
+  status: string;
+  provider_receipt?: string | null;
+  created_at: string;
+}
+
+export interface AdminRateLimitItem {
+  action: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_in_seconds: number;
+}
+
+export interface AdminUserRateLimitsResponse {
+  user_id: string;
+  plan: string;
+  quotas: AdminRateLimitItem[];
+}
+
+export interface AdminContactMessageItem {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  created_at: string;
+}
+
+export interface AdminNewsletterSubscriberItem {
+  id: string;
+  email: string;
+  subscribed: boolean;
+  created_at: string;
+}
+
+export interface StuckPaymentItem {
+  id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  user_email?: string | null;
+  amount_kes: number;
+  plan_key?: string | null;
+  checkout_request_id?: string | null;
+  created_at: string;
+}
+
+export interface StuckPaymentsResponse {
+  ok: boolean;
+  stuck_count: number;
+  payments: StuckPaymentItem[];
+}
+
 // ─── Error types ────────────────────────────────────────────────────────────
 
 export interface ApiErrorDetail {
@@ -196,15 +341,47 @@ export class ApiClientError extends Error {
 export type SseDeltaChunk = { type: "text-delta"; textDelta: string };
 export type SseAnnotationChunk = {
   type: "message-annotations";
-  annotations: { messageId?: string; threadTitle?: string }[];
+  annotations: {
+    messageId?: string;
+    threadTitle?: string;
+    sources?: { title: string; url: string }[];
+  }[];
+};
+export type SseStepStartChunk = { type: "step-start"; step: number };
+export type SseStepFinishChunk = { type: "step-finish"; step: number; finishReason?: string };
+export type SseToolCallChunk = { type: "tool-call"; toolCallId: string; toolName: string };
+export type SseToolResultChunk = {
+  type: "tool-result";
+  toolCallId: string;
+  toolName: string;
+  ok?: boolean;
+};
+export type SseToolStatusChunk = {
+  type: "tool-status";
+  toolName: string;
+  status: string;
+  message: string;
 };
 export type SseErrorChunk = { type: "error"; error: string };
-export type SseChunk = SseDeltaChunk | SseAnnotationChunk | SseErrorChunk;
+export type SseChunk =
+  | SseDeltaChunk
+  | SseAnnotationChunk
+  | SseStepStartChunk
+  | SseStepFinishChunk
+  | SseToolCallChunk
+  | SseToolResultChunk
+  | SseToolStatusChunk
+  | SseErrorChunk;
 
 export interface StreamCallbacks {
   onChunk: (text: string) => void;
   onMessageId?: (id: string) => void;
   onThreadTitle?: (title: string) => void;
+  onStepStart?: (step: number) => void;
+  onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
+  onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
+  onToolStatus?: (status: { toolName: string; status: string; message: string }) => void;
+  onStepFinish?: (step: number, finishReason?: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
 }
@@ -327,6 +504,20 @@ export class GilaniApiClient {
     });
   }
 
+  editMessage(
+    threadId: string,
+    messageId: string,
+    payload: EditMessageRequest,
+  ): Promise<EditMessageResponse> {
+    return this.request<EditMessageResponse>(
+      API_ENDPOINTS.threads.editMessage(threadId, messageId),
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
   // ── Feedback & Escalation ─────────────────────────────────────────────────
 
   submitFeedback(
@@ -345,6 +536,31 @@ export class GilaniApiClient {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  }
+
+  async uploadChatAttachment(file: File): Promise<ChatAttachmentUploadResponse> {
+    const headers = await this.authHeaders();
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.chat.uploadAttachment}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
+      try {
+        const body = (await response.json()) as { error?: ApiErrorDetail };
+        if (body.error) detail = body.error;
+      } catch {
+        // Fall back to status text.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+
+    return (await response.json()) as ChatAttachmentUploadResponse;
   }
 
   // ── Notes ─────────────────────────────────────────────────────────────────
@@ -423,6 +639,13 @@ export class GilaniApiClient {
         body: JSON.stringify({ channel, destination, token }),
       },
     );
+  }
+
+  completeProfile(payload: CompleteProfileRequest): Promise<MeResponse> {
+    return this.request<MeResponse>(API_ENDPOINTS.auth.completeProfile, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
   // ── Quizzes ───────────────────────────────────────────────────────────────
@@ -568,6 +791,17 @@ export class GilaniApiClient {
 
   // ── Settings ──────────────────────────────────────────────────────────────
 
+  getSettings(): Promise<SettingsResponse> {
+    return this.request<SettingsResponse>(API_ENDPOINTS.settings.get, { method: "GET" });
+  }
+
+  updateSettings(payload: SettingsUpdateRequest): Promise<SettingsResponse> {
+    return this.request<SettingsResponse>(API_ENDPOINTS.settings.update, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
   exportData(): Promise<unknown> {
     return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
   }
@@ -613,23 +847,63 @@ export class GilaniApiClient {
 
   // ── Admin ─────────────────────────────────────────────────────────────────
 
-  listAdminUsers(): Promise<unknown> {
-    return this.request<unknown>(API_ENDPOINTS.admin.users, { method: "GET" });
+  listAdminUsers(): Promise<AdminUserListResponse> {
+    return this.request<AdminUserListResponse>(API_ENDPOINTS.admin.users, { method: "GET" });
   }
 
-  updateAdminUserRole(userId: string, roles: string[]): Promise<unknown> {
-    return this.request<unknown>(API_ENDPOINTS.admin.updateRole(userId), {
+  updateAdminUserRole(
+    userId: string,
+    payload: UpdateUserRoleRequest,
+  ): Promise<UpdateUserRoleResponse> {
+    return this.request<UpdateUserRoleResponse>(API_ENDPOINTS.admin.updateRole(userId), {
       method: "PATCH",
-      body: JSON.stringify({ roles }),
+      body: JSON.stringify(payload),
     });
   }
 
-  listAdminEscalations(): Promise<unknown[]> {
-    return this.request<unknown[]>(API_ENDPOINTS.admin.escalations, { method: "GET" });
+  listAdminEscalations(): Promise<AdminEscalationItem[]> {
+    return this.request<AdminEscalationItem[]>(API_ENDPOINTS.admin.escalations, { method: "GET" });
   }
 
-  getAdminStats(): Promise<unknown> {
-    return this.request<unknown>(API_ENDPOINTS.admin.stats, { method: "GET" });
+  getAdminStats(): Promise<AdminPlatformStats> {
+    return this.request<AdminPlatformStats>(API_ENDPOINTS.admin.stats, { method: "GET" });
+  }
+
+  listAdminPayments(): Promise<AdminPaymentItem[]> {
+    return this.request<AdminPaymentItem[]>(API_ENDPOINTS.admin.payments, { method: "GET" });
+  }
+
+  checkStuckPayments(olderThanMinutes?: number): Promise<StuckPaymentsResponse> {
+    return this.request<StuckPaymentsResponse>(
+      API_ENDPOINTS.admin.stuckPaymentsCheck(olderThanMinutes),
+      { method: "GET" },
+    );
+  }
+
+  getAdminUserRateLimits(userId: string): Promise<AdminUserRateLimitsResponse> {
+    return this.request<AdminUserRateLimitsResponse>(API_ENDPOINTS.admin.rateLimits(userId), {
+      method: "GET",
+    });
+  }
+
+  resetAdminUserRateLimits(userId: string): Promise<{ message: string; user_id: string }> {
+    return this.request<{ message: string; user_id: string }>(
+      API_ENDPOINTS.admin.resetRateLimits(userId),
+      { method: "POST" },
+    );
+  }
+
+  listAdminContactMessages(): Promise<AdminContactMessageItem[]> {
+    return this.request<AdminContactMessageItem[]>(API_ENDPOINTS.admin.contactMessages, {
+      method: "GET",
+    });
+  }
+
+  listAdminNewsletterSubscribers(): Promise<AdminNewsletterSubscriberItem[]> {
+    return this.request<AdminNewsletterSubscriberItem[]>(
+      API_ENDPOINTS.admin.newsletterSubscribers,
+      { method: "GET" },
+    );
   }
 
   // ── Chat streaming ────────────────────────────────────────────────────────
@@ -659,7 +933,13 @@ export class GilaniApiClient {
     });
 
     if (!response.ok || !response.body) {
-      callbacks.onError?.(`Stream request failed: HTTP ${response.status}`);
+      const friendly =
+        response.status === 401
+          ? "Your session has expired. Please sign in again."
+          : response.status === 429
+            ? "You have reached your daily tutor message limit. Please try again later."
+            : "The AI tutor is temporarily unavailable. Please try again in a moment.";
+      callbacks.onError?.(friendly);
       callbacks.onDone?.();
       return;
     }
@@ -686,6 +966,27 @@ export class GilaniApiClient {
           const chunk = JSON.parse(raw) as SseChunk;
           if (chunk.type === "text-delta") {
             callbacks.onChunk(chunk.textDelta);
+          } else if (chunk.type === "step-start") {
+            callbacks.onStepStart?.(chunk.step);
+          } else if (chunk.type === "tool-call") {
+            callbacks.onToolCall?.({
+              toolCallId: chunk.toolCallId,
+              toolName: chunk.toolName,
+            });
+          } else if (chunk.type === "tool-result") {
+            callbacks.onToolResult?.({
+              toolCallId: chunk.toolCallId,
+              toolName: chunk.toolName,
+              ok: chunk.ok,
+            });
+          } else if (chunk.type === "tool-status") {
+            callbacks.onToolStatus?.({
+              toolName: chunk.toolName,
+              status: chunk.status,
+              message: chunk.message,
+            });
+          } else if (chunk.type === "step-finish") {
+            callbacks.onStepFinish?.(chunk.step, chunk.finishReason);
           } else if (chunk.type === "message-annotations") {
             const first = chunk.annotations[0];
             if (first?.messageId) callbacks.onMessageId?.(first.messageId);

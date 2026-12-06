@@ -24,10 +24,10 @@ export function formatChemFormulas(text: string): string {
   });
 }
 
-// Mermaid's flowchart parser treats "(" inside a [...] node label as the start
-// of a different node shape, which breaks parsing unless the whole label is
-// quoted. AI-generated diagrams often include parentheses in labels (e.g.
-// "Brine (NaCl)"), so quote any bracket label containing unescaped parens.
+// Mermaid's flowchart parser treats "(" inside a [...] node label or an
+// unquoted subgraph title / edge label as a syntax error, which breaks parsing
+// unless quoted. AI-generated diagrams often include parentheses in labels
+// (e.g. "Brine (NaCl)" or "subgraph Ethene Molecule (C2H4)").
 export function sanitizeMermaidLabels(code: string): string {
   const wrap = (id: string, label: string, open: string, close: string) => {
     const alreadyQuoted = /^".*"$/.test(label.trim());
@@ -41,7 +41,41 @@ export function sanitizeMermaidLabels(code: string): string {
     }
     return `${id}${open}${formatted}${close}`;
   };
-  return code
+
+  let sgIndex = 0;
+  const normalized = code.replace(/\r\n/g, "\n");
+
+  // Quote unquoted subgraph titles that contain spaces or special chars like (C2H4)
+  const withSubgraphs = normalized.replace(
+    /^([ \t]*subgraph[ \t]+)(.+)$/gm,
+    (_m, prefix: string, rest: string) => {
+      const trimmed = rest.trim();
+      // Already `id [Title]`, `id["Title"]`, or `"Title"`
+      if (/^[A-Za-z0-9_-]+\s*\[/.test(trimmed) || /^".*"$/.test(trimmed)) {
+        return `${prefix}${trimmed}`;
+      }
+      // Single-word identifier without special characters (e.g. `subgraph cluster1`)
+      if (/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+        return `${prefix}${trimmed}`;
+      }
+      sgIndex += 1;
+      const formatted = formatChemFormulas(trimmed).replace(/"/g, "'");
+      return `${prefix}sg_${sgIndex}["${formatted}"]`;
+    },
+  );
+
+  // Quote unquoted edge labels `|...|` that contain parens, colons, slashes, or +/-
+  const withEdges = withSubgraphs.replace(/\|([^|\n"]+)\|/g, (_m, label: string) => {
+    const trimmed = label.trim();
+    if (/^".*"$/.test(trimmed)) return `|${trimmed}|`;
+    const formatted = formatChemFormulas(trimmed);
+    if (/[():/+]/.test(formatted) || formatted !== trimmed) {
+      return `|"${formatted.replace(/"/g, "'")}"|`;
+    }
+    return `|${formatted}|`;
+  });
+
+  return withEdges
     .replace(/(\b[A-Za-z0-9_]+)\[([^\[\]"`]*)\]/g, (_m, id, label) => wrap(id, label, "[", "]"))
     .replace(/(\b[A-Za-z0-9_]+)\{([^{}`"]*)\}/g, (_m, id, label) => wrap(id, label, "{", "}"));
 }
@@ -307,10 +341,10 @@ export function preprocessLatex(raw: string): string {
   s = s.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (_m, inner) => `$${inner.trim()}$`);
 
   // ── Step 6: \ce chemical notation (mhchem) ───────────────────────────────
-  s = s.replace(/(^|[^a-zA-Z\\])ce\s*\{([^}]+)\}/g, "$1\\ce{$2}");
+  s = s.replace(/(^|[^a-zA-Z\\])ce\s*\{((?:[^{}]|\{[^{}]*\})+)\}/g, "$1\\ce{$2}");
   s = s.replace(/\\ce([A-Z][A-Za-z0-9^_+\-]*)/g, "\\ce{$1}");
   s = s.replace(/\\ce\s+([A-Za-z][A-Za-z0-9^_+\-]*)/g, "\\ce{$1}");
-  s = s.replace(/(?<!\$)\\ce\{([^}]+)\}(?!\$)/g, "`chem:$1`");
+  s = s.replace(/(?<!\$)\\ce\{((?:[^{}]|\{[^{}]*\})+)\}(?!\$)/g, "$\\ce{$1}$");
 
   // Common maths commands
   s = s.replace(/\\xrightarrow\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/g, "$\\xrightarrow{$1}$");

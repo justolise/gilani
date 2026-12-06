@@ -133,8 +133,8 @@ class SettingsUpdateRequest(BaseModel):
 
     display_name: str | None = Field(default=None, max_length=120)
     avatar_url: str | None = Field(default=None, max_length=1024)
-    curriculum: str | None = Field(default=None, max_length=32)
-    grade_level: str | None = Field(default=None, max_length=32)
+    curriculum: str | None = Field(default=None, max_length=120)
+    grade_level: str | None = Field(default=None, max_length=120)
     onboarding_completed: bool | None = None
 
     locale: LocaleSettings | None = None

@@ -19,6 +19,7 @@ from api.schemas.learning import (
     SubmitQuizAttemptRequest,
 )
 from api.services.quiz_service import QuizService
+from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 
 router = APIRouter(prefix="/quizzes", tags=["quizzes"])
 
@@ -49,26 +50,43 @@ async def list_quizzes(
 async def generate_quiz(
     body: GenerateQuizRequest,
     user_id: uuid.UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    redis_client: Redis | None = Depends(get_redis),
     service: QuizService = Depends(_get_quiz_service),
 ) -> QuizResponse:
-    quiz = await service.generate_quiz(
-        user_id,
-        topic=body.topic,
-        difficulty=body.difficulty,
-        question_count=body.question_count,
-    )
+    plan_key = await resolve_user_plan_key(db, user_id)
+    limiter = RateLimiterService(redis_client)
+    await limiter.check_and_consume(user_id, "quizzes", plan_key=plan_key)
+    try:
+        quiz = await service.generate_quiz(
+            user_id,
+            topic=body.topic,
+            difficulty=body.difficulty,
+            question_count=body.question_count,
+        )
+    except Exception:
+        await limiter.refund(user_id, "quizzes")
+        raise
     return QuizResponse.model_validate(quiz)
 
 
 @router.get("/options", response_model=QuizFormOptionsResponse)
-async def get_quiz_options() -> QuizFormOptionsResponse:
-    """Return options for the quiz generation form."""
+async def get_quiz_options(
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    redis_client: Redis | None = Depends(get_redis),
+) -> QuizFormOptionsResponse:
+    """Return options and live daily quota for the quiz generation form."""
+    plan_key = await resolve_user_plan_key(db, user_id)
+    usage = await RateLimiterService(redis_client).get_usage_status(user_id, plan_key=plan_key)
+    limit = int(usage.get("daily_quizzes_limit", 2))
+    remaining = int(usage.get("daily_quizzes_remaining", limit))
     return QuizFormOptionsResponse(
-        plan="standard",
+        plan=plan_key,
         max_questions=15,
         difficulties=["easy", "medium", "hard", "mixed"],
-        quizzes_used_today=0,
-        quizzes_max_today=20,
+        quizzes_used_today=max(0, limit - remaining),
+        quizzes_max_today=limit,
     )
 
 

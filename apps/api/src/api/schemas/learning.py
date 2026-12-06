@@ -4,11 +4,12 @@ Pydantic v2 schemas for the learning domain (threads, messages, feedback, escala
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # ─────────────────────────── Threads ───────────────────────────────────────
 
@@ -62,6 +63,19 @@ class MessageResponse(BaseModel):
     parts: list[Any] = Field(default_factory=list)
     status: str | None = "complete"
     created_at: datetime | None = None
+
+    @field_validator("parts", mode="before")
+    @classmethod
+    def _coerce_parts_list(cls, value: Any) -> list[Any]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+                return parsed if isinstance(parsed, list) else []
+            except ValueError:
+                return []
+        return value if isinstance(value, list) else []
 
 
 class EditMessageRequest(BaseModel):

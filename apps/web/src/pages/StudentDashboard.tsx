@@ -94,9 +94,7 @@ export const StudentDashboard: React.FC = () => {
             Welcome back{user?.display_name ? `, ${user.display_name}` : ""}
           </h1>
           <p className="text-xs sm:text-sm text-foreground-muted mt-1">
-            {user?.curriculum || user?.grade_level
-              ? [user.curriculum, user.grade_level].filter(Boolean).join(" • ")
-              : "Secondary School Study Workspace"}
+            Personalized AI Study Workspace
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

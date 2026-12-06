@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { Bell, CheckCheck, Trash2, AlertCircle, ExternalLink } from "lucide-react";
 import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type { NotificationItem } from "../api/client";
 
 export const NotificationsPage: React.FC = () => {
   const { api } = useAuth();
+  const toast = useToast();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -20,7 +23,9 @@ export const NotificationsPage: React.FC = () => {
       setItems(res.items || []);
       setUnreadCount(res.unread_count ?? 0);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load notifications");
+      const msg = getFriendlyErrorMessage(err, "Unable to load notifications.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -37,7 +42,9 @@ export const NotificationsPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load notifications");
+          const msg = getFriendlyErrorMessage(err, "Unable to load notifications.");
+          setError(msg);
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -47,7 +54,7 @@ export const NotificationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, toast]);
 
   const handleMarkRead = async (id?: string) => {
     setBusy(true);
@@ -55,8 +62,11 @@ export const NotificationsPage: React.FC = () => {
     try {
       await api.markNotificationsRead(id ? [id] : undefined);
       await loadNotifications();
+      if (!id) toast.success("All notifications marked as read.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to update notification status");
+      const msg = getFriendlyErrorMessage(err, "Could not update notification status.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -74,7 +84,9 @@ export const NotificationsPage: React.FC = () => {
         return prev.filter((n) => n.id !== id);
       });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to delete notification");
+      const msg = getFriendlyErrorMessage(err, "Could not delete notification.");
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -85,8 +97,11 @@ export const NotificationsPage: React.FC = () => {
       await api.clearAllNotifications();
       setItems([]);
       setUnreadCount(0);
+      toast.success("Notifications cleared.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to clear notifications");
+      const msg = getFriendlyErrorMessage(err, "Could not clear notifications.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }

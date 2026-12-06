@@ -45,7 +45,9 @@ class JWTTokenVerifier:
         self._audience = audience
         self._jwks_url = jwks_url
         self._jwt_secret = jwt_secret
-        self._jwk_client = PyJWKClient(jwks_url) if jwks_url else None
+        self._jwk_client = (
+            PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=5) if jwks_url else None
+        )
 
     def verify(self, token: str) -> TokenClaims:
         if not token:

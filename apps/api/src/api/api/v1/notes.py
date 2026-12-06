@@ -14,11 +14,12 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.dependencies import get_db
+from api.core.dependencies import get_db, get_redis
 from api.core.errors import UnprocessableEntityError
 from api.schemas.knowledge import (
     NoteListResponse,
@@ -27,6 +28,7 @@ from api.schemas.knowledge import (
     NoteUploadResponse,
 )
 from api.services.knowledge_service import KnowledgeService
+from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 
 notes_router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -56,6 +58,7 @@ async def upload_note(
     file: UploadFile = File(..., description="Document to upload (PDF / DOCX / TXT / MD)"),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
 ) -> NoteUploadResponse:
     content_type = file.content_type or "application/octet-stream"
 
@@ -64,14 +67,22 @@ async def upload_note(
             f"Unsupported file type: {content_type!r}. Allowed: PDF, DOCX, plain text, Markdown."
         )
 
+    plan_key = await resolve_user_plan_key(db, principal.user_id)
+    limiter = RateLimiterService(redis)
+    await limiter.check_and_consume(principal.user_id, "notes", plan_key=plan_key)
+
     data = await file.read()
     svc = KnowledgeService(db)
-    return await svc.upload_note(
-        user_id=principal.user_id,
-        filename=file.filename or "upload",
-        content_type=content_type,
-        data=data,
-    )
+    try:
+        return await svc.upload_note(
+            user_id=principal.user_id,
+            filename=file.filename or "upload",
+            content_type=content_type,
+            data=data,
+        )
+    except Exception:
+        await limiter.refund(principal.user_id, "notes")
+        raise
 
 
 @notes_router.get(

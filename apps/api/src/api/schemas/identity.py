@@ -22,7 +22,7 @@ class MeResponse(BaseModel):
 
 class MeUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
-    curriculum: str | None = Field(default=None, max_length=32)
-    grade_level: str | None = Field(default=None, max_length=32)
+    curriculum: str | None = Field(default=None, max_length=120)
+    grade_level: str | None = Field(default=None, max_length=120)
     onboarding_completed: bool | None = None
     preferences: dict[str, Any] | None = None

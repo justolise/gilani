@@ -7,15 +7,20 @@ Swap to S3StorageAdapter (or any other) by changing STORAGE_PROVIDER env var.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import mimetypes
+from collections.abc import Callable
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, TypeVar
 
 from api.core.config import settings
+from api.core.errors import ServiceUnavailableError
 from api.storage.base import StorageAdapter, StoredObject
 
 logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 
 class SupabaseStorageAdapter:
@@ -46,15 +51,13 @@ class SupabaseStorageAdapter:
     ) -> StoredObject:
         """Upload bytes to Supabase Storage under *key*."""
         client = self._get_client()
-        # supabase-py storage upload is synchronous; run via anyio
-        import anyio
-
-        await anyio.to_thread.run_sync(
+        await self._run_storage_op(
+            f"upload bucket={self._bucket} key={key}",
             lambda: client.storage.from_(self._bucket).upload(
                 path=key,
                 file=data,
                 file_options={"content-type": content_type, "upsert": "true"},
-            )
+            ),
         )
         logger.debug(
             "supabase_storage.upload bucket=%s key=%s bytes=%d",
@@ -71,18 +74,19 @@ class SupabaseStorageAdapter:
         expires_in_seconds: int = 300,
     ) -> str:
         """Generate a signed URL for the given key."""
-        import anyio
-
         client = self._get_client()
-        response: dict[str, object] = await anyio.to_thread.run_sync(
+        response: dict[str, object] = await self._run_storage_op(
+            f"create_signed_url bucket={self._bucket} key={key}",
             lambda: client.storage.from_(self._bucket).create_signed_url(
                 path=key,
                 expires_in=expires_in_seconds,
-            )
+            ),
         )
         url = response.get("signedURL") or response.get("signedUrl", "")
         if not url:
-            raise RuntimeError(f"Supabase Storage did not return a signed URL for key={key!r}")
+            raise ServiceUnavailableError(
+                "Could not prepare a download link for this file. Please try again."
+            )
         return str(url)
 
     async def delete_object(self, *, key: str) -> None:
@@ -96,6 +100,30 @@ class SupabaseStorageAdapter:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    async def _run_storage_op(self, op_name: str, fn: Callable[[], _T]) -> _T:
+        """Run a synchronous Supabase Storage call with one transient retry."""
+        import anyio
+
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                return await anyio.to_thread.run_sync(fn)
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "supabase_storage.transient_error op=%s attempt=%d err=%s",
+                    op_name,
+                    attempt + 1,
+                    type(exc).__name__,
+                )
+                if attempt == 0:
+                    await asyncio.sleep(0.6)
+
+        logger.error("supabase_storage.failed op=%s err=%s", op_name, last_exc)
+        raise ServiceUnavailableError(
+            "File storage is temporarily unavailable. Please try again in a moment."
+        ) from last_exc
 
     def _get_client(self) -> Any:
         """Lazily construct the Supabase client."""

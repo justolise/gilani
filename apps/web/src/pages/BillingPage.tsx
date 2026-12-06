@@ -10,6 +10,8 @@ import {
   Zap,
 } from "lucide-react";
 import { Card, Badge, Button, Input, Modal, Loader } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type {
   MpesaInitiateResponse,
   PaymentStatusResponse,
@@ -20,6 +22,7 @@ import type {
 
 export const BillingPage: React.FC = () => {
   const { api } = useAuth();
+  const toast = useToast();
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
   const [quota, setQuota] = useState<RateLimitStatusResponse | null>(null);
@@ -49,7 +52,9 @@ export const BillingPage: React.FC = () => {
       if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
       if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load subscription details");
+      const msg = getFriendlyErrorMessage(err, "Unable to load subscription details.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -70,7 +75,7 @@ export const BillingPage: React.FC = () => {
         if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
       } catch (err: unknown) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Failed to load billing information");
+          setError(getFriendlyErrorMessage(err, "Unable to load billing information."));
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -102,8 +107,11 @@ export const BillingPage: React.FC = () => {
         amount: selectedPayType === "topup" ? Math.max(10, Number(topupAmount) || 100) : undefined,
       });
       setInitiatedPayment(res);
+      toast.info("M-Pesa prompt sent to your phone.");
     } catch (err: unknown) {
-      setPayError(err instanceof Error ? err.message : "Failed to initiate M-Pesa STK Push");
+      const msg = getFriendlyErrorMessage(err, "Could not start M-Pesa payment right now.");
+      setPayError(msg);
+      toast.error(msg);
     } finally {
       setInitiating(false);
     }
@@ -117,10 +125,13 @@ export const BillingPage: React.FC = () => {
       const statusRes = await api.getPaymentStatus(initiatedPayment.payment_id);
       setPaymentStatus(statusRes);
       if (statusRes.status === "completed" || statusRes.status === "paid") {
+        toast.success("Payment confirmed!");
         await loadBillingData();
       }
     } catch (err: unknown) {
-      setPayError(err instanceof Error ? err.message : "Could not check payment status");
+      const msg = getFriendlyErrorMessage(err, "Could not check payment status right now.");
+      setPayError(msg);
+      toast.error(msg);
     } finally {
       setCheckingStatus(false);
     }

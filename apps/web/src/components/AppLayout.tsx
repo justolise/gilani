@@ -19,11 +19,13 @@ import {
   Laptop,
   Menu,
   LayoutDashboard,
+  Mail,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
 import { cn } from "./ui/cn";
 import { Drawer } from "./ui/Drawer";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 export const AppLayout: React.FC = () => {
   const { user, signOut } = useAuth();
@@ -81,9 +83,10 @@ export const AppLayout: React.FC = () => {
 
   const adminLinks = [
     { label: "Dashboard", to: "/admin", icon: LayoutDashboard, section: "Overview" },
-    { label: "User Directory", to: "/admin/users", icon: ShieldCheck, section: "People" },
-    { label: "Roles", to: "/admin/roles", icon: ShieldCheck, section: "People" },
-    { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Support" },
+    { label: "Users & Roles", to: "/admin/users", icon: ShieldCheck, section: "People" },
+    { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Operations" },
+    { label: "Payments", to: "/admin/payments", icon: CreditCard, section: "Operations" },
+    { label: "Communications", to: "/admin/communications", icon: Mail, section: "Operations" },
     { label: "Settings", to: "/admin/settings", icon: Settings, section: "Controls" },
   ];
 
@@ -120,9 +123,11 @@ export const AppLayout: React.FC = () => {
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
           {!collapsed ? (
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground font-serif font-bold text-base shadow-xs">
-                G
-              </div>
+              <img
+                src="/icons/icon-192.png"
+                alt="GilaniAI"
+                className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+              />
               <div className="leading-tight truncate">
                 <span className="font-serif font-bold tracking-tight text-foreground text-sm block">
                   GilaniAI
@@ -133,9 +138,11 @@ export const AppLayout: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-serif font-bold text-base shadow-xs">
-              G
-            </div>
+            <img
+              src="/icons/icon-192.png"
+              alt="GilaniAI"
+              className="mx-auto h-9 w-9 rounded-xl shadow-xs"
+            />
           )}
 
           <button
@@ -292,7 +299,9 @@ export const AppLayout: React.FC = () => {
 
         {/* Workspace Route Viewport */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-background">
-          <Outlet />
+          <ErrorBoundary key={location.pathname} inline sectionName="This page">
+            <Outlet />
+          </ErrorBoundary>
         </main>
 
         {/* ─── Mobile Bottom Navigation ───────────────────────────────── */}
@@ -331,7 +340,7 @@ export const AppLayout: React.FC = () => {
       <Drawer
         isOpen={mobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
-        title="Navigation Menu"
+        title="Gilani"
         position="left"
       >
         <div className="space-y-4">

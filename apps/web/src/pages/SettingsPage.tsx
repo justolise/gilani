@@ -1,6 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import {
   Download,
   Trash2,
@@ -11,6 +13,7 @@ import {
   Shield,
   Bell,
   AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { Card, Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
@@ -20,12 +23,60 @@ type Theme = "system" | "light" | "dark";
 export const SettingsPage: React.FC = () => {
   const { user, signOut, api } = useAuth();
   const { theme, setTheme } = useTheme();
+  const toast = useToast();
+  const [tutorTone, setTutorTone] = useState("encouraging");
+  const [tutorStyle, setTutorStyle] = useState("socratic");
+  const [tutorDepth, setTutorDepth] = useState("standard");
+  const [savingTutor, setSavingTutor] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deletionStep, setDeletionStep] = useState<"idle" | "confirm" | "otp">("idle");
   const [otp, setOtp] = useState("");
   const [statusMsg, setStatusMsg] = useState<{ text: string; type: "success" | "error" } | null>(
     null,
   );
+
+  useEffect(() => {
+    let ignore = false;
+    async function loadSettings() {
+      try {
+        const res = await api.getSettings();
+        if (!ignore && res?.pedagogy) {
+          setTutorTone(res.pedagogy.tutor_tone || "encouraging");
+          setTutorStyle(res.pedagogy.tutor_style || "socratic");
+          setTutorDepth(res.pedagogy.tutor_depth || "standard");
+        }
+      } catch {
+        // Keep defaults if settings endpoint fails
+      }
+    }
+    loadSettings();
+    return () => {
+      ignore = true;
+    };
+  }, [api]);
+
+  const handleSaveTutorSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTutor(true);
+    setStatusMsg(null);
+    try {
+      await api.updateSettings({
+        pedagogy: {
+          tutor_tone: tutorTone,
+          tutor_style: tutorStyle,
+          tutor_depth: tutorDepth,
+        },
+      });
+      setStatusMsg({ text: "AI Tutor preferences saved.", type: "success" });
+      toast.success("AI Tutor preferences saved.");
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Could not save AI Tutor preferences.");
+      setStatusMsg({ text: msg, type: "error" });
+      toast.error(msg);
+    } finally {
+      setSavingTutor(false);
+    }
+  };
 
   const handleExportData = async () => {
     setExporting(true);
@@ -137,6 +188,72 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
         </dl>
+      </Card>
+
+      {/* AI Tutor Preferences */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Sparkles className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">AI Tutor Preferences</h2>
+        </div>
+        <form onSubmit={handleSaveTutorSettings} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-tone" className="block text-xs font-semibold text-foreground">
+                Tutor Tone
+              </label>
+              <select
+                id="tutor-tone"
+                value={tutorTone}
+                onChange={(e) => setTutorTone(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="encouraging">Encouraging</option>
+                <option value="friendly">Warm &amp; Friendly</option>
+                <option value="direct">Direct &amp; Concise</option>
+                <option value="rigorous">Rigorous / Academic</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-style" className="block text-xs font-semibold text-foreground">
+                Teaching Style
+              </label>
+              <select
+                id="tutor-style"
+                value={tutorStyle}
+                onChange={(e) => setTutorStyle(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="socratic">Socratic (Guided)</option>
+                <option value="explanatory">Step-by-Step Explanations</option>
+                <option value="inquiry-based">Inquiry-Based</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-depth" className="block text-xs font-semibold text-foreground">
+                Explanation Depth
+              </label>
+              <select
+                id="tutor-depth"
+                value={tutorDepth}
+                onChange={(e) => setTutorDepth(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="foundational">Foundational (Basics)</option>
+                <option value="standard">Standard</option>
+                <option value="advanced">Advanced / Derivations</option>
+                <option value="exam_prep">Exam Prep (Mark Scheme)</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" disabled={savingTutor}>
+              {savingTutor ? "Saving..." : "Save Tutor Preferences"}
+            </Button>
+          </div>
+        </form>
       </Card>
 
       {/* Appearance */}

@@ -2,16 +2,33 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import { User, CheckCircle2, AlertCircle } from "lucide-react";
 import { Card, Button, Input, Badge, Loader } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import { ALL_PRESET_CURRICULA, EDUCATION_LEVELS, inferLevelFromCurriculum } from "../lib/education";
+
+const ALL_PRESET_CLASSES = Array.from(
+  new Set(EDUCATION_LEVELS.flatMap((lvl) => lvl.classSuggestions)),
+);
+
+const isPresetCurriculum = (val: string) => !val || ALL_PRESET_CURRICULA.some((c) => c.id === val);
+
+const isPresetClass = (val: string) => !val || ALL_PRESET_CLASSES.includes(val);
 
 export const ProfilePage: React.FC = () => {
   const { user, api, refreshUser } = useAuth();
+  const toast = useToast();
 
   const [displayName, setDisplayName] = useState(user?.display_name || "");
+  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum));
   const [curriculum, setCurriculum] = useState(user?.curriculum || "");
+  const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
+  const [customGradeLevel, setCustomGradeLevel] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const selectedLevel = EDUCATION_LEVELS.find((l) => l.id === levelId) ?? EDUCATION_LEVELS[2];
 
   useEffect(() => {
     let ignore = false;
@@ -20,15 +37,29 @@ export const ProfilePage: React.FC = () => {
         const me = await api.getMe();
         if (!ignore && me) {
           setDisplayName(me.display_name || "");
-          setCurriculum(me.curriculum || "");
-          setGradeLevel(me.grade_level || "");
+          const loadedCurr = me.curriculum || "";
+          const loadedGrade = me.grade_level || "";
+          setLevelId(inferLevelFromCurriculum(loadedCurr));
+          if (isPresetCurriculum(loadedCurr)) {
+            setCurriculum(loadedCurr);
+            setCustomCurriculum("");
+          } else {
+            setCurriculum("__custom__");
+            setCustomCurriculum(loadedCurr);
+          }
+          if (isPresetClass(loadedGrade)) {
+            setGradeLevel(loadedGrade);
+            setCustomGradeLevel("");
+          } else {
+            setGradeLevel("__custom__");
+            setCustomGradeLevel(loadedGrade);
+          }
         }
       } catch (err: unknown) {
         if (!ignore) {
-          setStatus({
-            type: "error",
-            text: err instanceof Error ? err.message : "Failed to load profile",
-          });
+          const msg = getFriendlyErrorMessage(err, "Unable to load profile details.");
+          setStatus({ type: "error", text: msg });
+          toast.error(msg);
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -38,25 +69,29 @@ export const ProfilePage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, toast]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setStatus(null);
+    const finalCurriculum =
+      curriculum === "__custom__" ? customCurriculum.trim() : curriculum.trim();
+    const finalGradeLevel =
+      gradeLevel === "__custom__" ? customGradeLevel.trim() : gradeLevel.trim();
     try {
       await api.updateMe({
         display_name: displayName.trim() || null,
-        curriculum: curriculum.trim() || null,
-        grade_level: gradeLevel.trim() || null,
+        curriculum: finalCurriculum || null,
+        grade_level: finalGradeLevel || null,
       });
       await refreshUser();
       setStatus({ type: "success", text: "Profile preferences saved." });
+      toast.success("Profile preferences saved.");
     } catch (err: unknown) {
-      setStatus({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to save profile updates",
-      });
+      const msg = getFriendlyErrorMessage(err, "Could not save profile updates.");
+      setStatus({ type: "error", text: msg });
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -129,37 +164,104 @@ export const ProfilePage: React.FC = () => {
               maxLength={120}
             />
 
+            <div className="space-y-1.5">
+              <label
+                htmlFor="profile-level"
+                className="block text-xs font-semibold text-foreground"
+              >
+                Education Level
+              </label>
+              <select
+                id="profile-level"
+                value={levelId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setLevelId(nextId);
+                  const nextLvl = EDUCATION_LEVELS.find((l) => l.id === nextId);
+                  if (nextLvl && nextLvl.curricula.length > 0) {
+                    setCurriculum(nextLvl.curricula[0].id);
+                    setCustomCurriculum("");
+                  }
+                }}
+                className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                {EDUCATION_LEVELS.map((lvl) => (
+                  <option key={lvl.id} value={lvl.id}>
+                    {lvl.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-foreground">Curriculum</label>
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-curriculum"
+                  className="block text-xs font-semibold text-foreground"
+                >
+                  Curriculum / Program
+                </label>
                 <select
+                  id="profile-curriculum"
                   value={curriculum}
                   onChange={(e) => setCurriculum(e.target.value)}
                   className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
                 >
-                  <option value="">Select curriculum</option>
-                  <option value="KCSE">KCSE (8-4-4)</option>
-                  <option value="CBC">CBC Senior School</option>
-                  <option value="IGCSE">IGCSE</option>
+                  <option value="">Select curriculum or program</option>
+                  {EDUCATION_LEVELS.map((lvl) => (
+                    <optgroup key={lvl.id} label={lvl.label}>
+                      {lvl.curricula.map((c) => (
+                        <option key={`${lvl.id}-${c.id}`} value={c.id}>
+                          {c.label} — {c.desc}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value="__custom__">Other / Custom…</option>
                 </select>
+                {curriculum === "__custom__" && (
+                  <Input
+                    value={customCurriculum}
+                    onChange={(e) => setCustomCurriculum(e.target.value)}
+                    placeholder="e.g. BSc Computer Science, KASNEB CPA..."
+                    maxLength={120}
+                  />
+                )}
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-foreground">Class / Level</label>
+              <div className="space-y-2">
+                <label
+                  htmlFor="profile-grade-level"
+                  className="block text-xs font-semibold text-foreground"
+                >
+                  Class / Year / Level
+                </label>
                 <select
+                  id="profile-grade-level"
                   value={gradeLevel}
                   onChange={(e) => setGradeLevel(e.target.value)}
                   className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
                 >
-                  <option value="">Select class level</option>
-                  <option value="Form 1">Form 1</option>
-                  <option value="Form 2">Form 2</option>
-                  <option value="Form 3">Form 3</option>
-                  <option value="Form 4">Form 4</option>
-                  <option value="Grade 10">Grade 10</option>
-                  <option value="Grade 11">Grade 11</option>
-                  <option value="Grade 12">Grade 12</option>
+                  <option value="">Select class, year, or level</option>
+                  {EDUCATION_LEVELS.map((lvl) => (
+                    <optgroup key={lvl.id} label={lvl.label}>
+                      {lvl.classSuggestions.map((cls) => (
+                        <option key={`${lvl.id}-${cls}`} value={cls}>
+                          {cls}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value="__custom__">Other / Custom…</option>
                 </select>
+                {gradeLevel === "__custom__" && (
+                  <Input
+                    value={customGradeLevel}
+                    onChange={(e) => setCustomGradeLevel(e.target.value)}
+                    placeholder={selectedLevel.classPlaceholder}
+                    maxLength={120}
+                  />
+                )}
               </div>
             </div>
 
