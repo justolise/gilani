@@ -11,6 +11,8 @@ export interface Props extends BaseProps {
   publishedLabel?: string;
   updatedLabel?: string;
   readingTime?: string;
+  featuredImage?: string;
+  imageAlt?: string;
   breadcrumbs?: BreadcrumbItem[];
 }
 
@@ -22,6 +24,8 @@ const {
   publishedLabel,
   updatedLabel,
   readingTime,
+  featuredImage,
+  imageAlt,
   breadcrumbs = [
     { label: "Home", href: "/" },
     { label: "Blog", href: "/blog" },
@@ -53,6 +57,18 @@ const {
         {readingTime && <span>{readingTime}</span>}
       </div>
     </header>
+    {
+      featuredImage && (
+        <figure class="mb-8 overflow-hidden rounded-2xl border border-border bg-surface">
+          <img
+            src={featuredImage}
+            alt={imageAlt || articleTitle}
+            class="w-full aspect-video object-cover"
+            loading="eager"
+          />
+        </figure>
+      )
+    }
     <div class="prose-editorial">
       <slot />
     </div>

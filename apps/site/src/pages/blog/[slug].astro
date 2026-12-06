@@ -63,6 +63,8 @@ const jsonLd = articleSchema({
   publishedLabel={formatEditorialDate(post.data.publishedAt)}
   updatedLabel={post.data.updatedAt ? formatEditorialDate(post.data.updatedAt) : undefined}
   readingTime={estimateReadingTime(post.body)}
+  featuredImage={post.data.featuredImage}
+  imageAlt={post.data.imageAlt ?? post.data.title}
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: "Blog", href: "/blog" },

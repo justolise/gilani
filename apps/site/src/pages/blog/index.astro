@@ -70,7 +70,17 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
     <!-- Featured Article -->
     {
       featuredPost && (
-        <article class="rounded-3xl border border-border bg-surface p-6 sm:p-10 space-y-4 shadow-xs">
+        <article class="rounded-3xl border border-border bg-surface p-6 sm:p-10 space-y-5 shadow-xs">
+          {featuredPost.data.featuredImage && (
+            <a href={`/blog/${featuredPost.id}`} class="block overflow-hidden rounded-2xl border border-border">
+              <img
+                src={featuredPost.data.featuredImage}
+                alt={featuredPost.data.imageAlt ?? featuredPost.data.title}
+                class="w-full aspect-video max-h-96 object-cover"
+                loading="eager"
+              />
+            </a>
+          )}
           <div class="flex flex-wrap items-center gap-3 text-xs">
             <span class="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
               Featured &bull; {featuredPost.data.category}
@@ -120,6 +130,19 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
             {remainingPosts.map((post) => (
               <article class="rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors">
                 <div class="space-y-2.5">
+                  {post.data.featuredImage && (
+                    <a
+                      href={`/blog/${post.id}`}
+                      class="block overflow-hidden rounded-xl border border-border mb-3"
+                    >
+                      <img
+                        src={post.data.featuredImage}
+                        alt={post.data.imageAlt ?? post.data.title}
+                        class="w-full aspect-video object-cover"
+                        loading="lazy"
+                      />
+                    </a>
+                  )}
                   <div class="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
                     <a
                       href={`/blog/category/${slugifyTerm(post.data.category)}`}
