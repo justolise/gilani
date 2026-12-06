@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm run build",
   "rewrites": [
     {
       "source": "/((?!assets/|icons/|manifest\\.webmanifest|sw\\.js|favicon\\.svg|robots\\.txt).*)",
