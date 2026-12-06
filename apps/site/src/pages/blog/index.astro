@@ -8,6 +8,7 @@ import {
   formatEditorialDate,
   getAuthorsMap,
   getPublishedPosts,
+  getYouTubeEmbedUrl,
   getYouTubeThumbnailUrl,
   slugifyTerm,
 } from "../../utils/content";
@@ -72,27 +73,46 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
     {
       featuredPost && (
         <article class="rounded-3xl border border-border bg-surface p-6 sm:p-10 space-y-5 shadow-xs">
-          {(featuredPost.data.featuredImage ||
-            getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)) && (
-            <a
-              href={`/blog/${featuredPost.id}`}
-              class="relative block overflow-hidden rounded-2xl border border-border"
-            >
-              <img
-                src={
-                  featuredPost.data.featuredImage ||
-                  getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)!
-                }
-                alt={featuredPost.data.imageAlt ?? featuredPost.data.title}
-                class="w-full aspect-video max-h-96 object-cover"
-                loading="eager"
+          {getYouTubeEmbedUrl(featuredPost.data.featuredVideo) ? (
+            <div class="overflow-hidden rounded-2xl border border-border bg-surface">
+              <iframe
+                src={getYouTubeEmbedUrl(featuredPost.data.featuredVideo)!}
+                title={featuredPost.data.title}
+                class="w-full aspect-video min-h-[220px] sm:min-h-[380px]"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+                loading="lazy"
               />
-              {featuredPost.data.featuredVideo && (
-                <span class="absolute bottom-3 right-3 rounded-full bg-background/90 px-3 py-1 text-[11px] font-semibold text-foreground border border-border">
-                  Video Guide
-                </span>
-              )}
-            </a>
+            </div>
+          ) : featuredPost.data.featuredVideo ? (
+            <div class="overflow-hidden rounded-2xl border border-border bg-black">
+              <video
+                src={featuredPost.data.featuredVideo}
+                poster={featuredPost.data.featuredImage}
+                controls
+                playsinline
+                preload="metadata"
+                class="w-full aspect-video max-h-96"
+              />
+            </div>
+          ) : (
+            (featuredPost.data.featuredImage ||
+              getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)) && (
+              <a
+                href={`/blog/${featuredPost.id}`}
+                class="relative block overflow-hidden rounded-2xl border border-border"
+              >
+                <img
+                  src={
+                    featuredPost.data.featuredImage ||
+                    getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)!
+                  }
+                  alt={featuredPost.data.imageAlt ?? featuredPost.data.title}
+                  class="w-full aspect-video max-h-96 object-cover"
+                  loading="eager"
+                />
+              </a>
+            )
           )}
           <div class="flex flex-wrap items-center gap-3 text-xs">
             <span class="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
