@@ -1,6 +1,7 @@
 ---
 import BaseLayout, { type Props as BaseProps } from "./BaseLayout.astro";
 import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { getYouTubeEmbedUrl } from "../utils/content";
 import type { BreadcrumbItem } from "../utils/seo";
 
 export interface Props extends BaseProps {
@@ -13,6 +14,7 @@ export interface Props extends BaseProps {
   readingTime?: string;
   featuredImage?: string;
   imageAlt?: string;
+  featuredVideo?: string;
   breadcrumbs?: BreadcrumbItem[];
 }
 
@@ -26,6 +28,7 @@ const {
   readingTime,
   featuredImage,
   imageAlt,
+  featuredVideo,
   breadcrumbs = [
     { label: "Home", href: "/" },
     { label: "Blog", href: "/blog" },
@@ -33,6 +36,8 @@ const {
   ],
   ...seoProps
 } = Astro.props;
+
+const youtubeEmbedUrl = getYouTubeEmbedUrl(featuredVideo);
 ---
 
 <BaseLayout {...seoProps} ogType="article">
@@ -58,15 +63,39 @@ const {
       </div>
     </header>
     {
-      featuredImage && (
+      youtubeEmbedUrl ? (
         <figure class="mb-8 overflow-hidden rounded-2xl border border-border bg-surface">
-          <img
-            src={featuredImage}
-            alt={imageAlt || articleTitle}
-            class="w-full aspect-video object-cover"
-            loading="eager"
+          <iframe
+            src={youtubeEmbedUrl}
+            title={articleTitle}
+            class="w-full aspect-video"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+            loading="lazy"
           />
         </figure>
+      ) : featuredVideo ? (
+        <figure class="mb-8 overflow-hidden rounded-2xl border border-border bg-black">
+          <video
+            src={featuredVideo}
+            poster={featuredImage}
+            controls
+            playsinline
+            preload="metadata"
+            class="w-full aspect-video"
+          />
+        </figure>
+      ) : (
+        featuredImage && (
+          <figure class="mb-8 overflow-hidden rounded-2xl border border-border bg-surface">
+            <img
+              src={featuredImage}
+              alt={imageAlt || articleTitle}
+              class="w-full aspect-video object-cover"
+              loading="eager"
+            />
+          </figure>
+        )
       )
     }
     <div class="prose-editorial">

@@ -4,6 +4,11 @@ media:
     input: apps/site/public/images
     output: /images
     extensions: [png, jpg, jpeg, webp, gif, svg]
+  - name: videos
+    label: Blog & Editorial Videos
+    input: apps/site/public/videos
+    output: /videos
+    extensions: [mp4, webm, mov]
   - name: downloads
     label: Downloadable Resources (PDFs & Docs)
     input: apps/site/public/downloads
@@ -72,8 +77,12 @@ content:
       - name: imageAlt
         label: Image Alt Text
         type: string
+      - name: featuredVideo
+        label: Featured Video (YouTube URL or /videos/... path)
+        type: string
+        description: Paste a YouTube link (e.g. https://youtu.be/...) or upload a video to Blog & Editorial Videos and enter /videos/filename.mp4
       - name: featured
-        label: Featured on Blog Home
+        label: Featured (Show on Home & Blog Top)
         type: boolean
         default: false
       - name: draft

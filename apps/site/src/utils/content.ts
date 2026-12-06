@@ -41,3 +41,22 @@ export async function getPublishedResources(): Promise<ResourceEntry[]> {
   const items = await getCollection("resources", ({ data }) => !data.draft);
   return items.sort((a, b) => b.data.publishedAt.getTime() - a.data.publishedAt.getTime());
 }
+
+export function extractYouTubeId(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  );
+  return match ? match[1] : null;
+}
+
+export function getYouTubeEmbedUrl(rawUrl: string | undefined): string | null {
+  const id = extractYouTubeId(rawUrl);
+  return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+}
+
+export function getYouTubeThumbnailUrl(rawUrl: string | undefined): string | null {
+  const id = extractYouTubeId(rawUrl);
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}

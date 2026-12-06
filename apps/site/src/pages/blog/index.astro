@@ -8,6 +8,7 @@ import {
   formatEditorialDate,
   getAuthorsMap,
   getPublishedPosts,
+  getYouTubeThumbnailUrl,
   slugifyTerm,
 } from "../../utils/content";
 
@@ -71,14 +72,26 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
     {
       featuredPost && (
         <article class="rounded-3xl border border-border bg-surface p-6 sm:p-10 space-y-5 shadow-xs">
-          {featuredPost.data.featuredImage && (
-            <a href={`/blog/${featuredPost.id}`} class="block overflow-hidden rounded-2xl border border-border">
+          {(featuredPost.data.featuredImage ||
+            getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)) && (
+            <a
+              href={`/blog/${featuredPost.id}`}
+              class="relative block overflow-hidden rounded-2xl border border-border"
+            >
               <img
-                src={featuredPost.data.featuredImage}
+                src={
+                  featuredPost.data.featuredImage ||
+                  getYouTubeThumbnailUrl(featuredPost.data.featuredVideo)!
+                }
                 alt={featuredPost.data.imageAlt ?? featuredPost.data.title}
                 class="w-full aspect-video max-h-96 object-cover"
                 loading="eager"
               />
+              {featuredPost.data.featuredVideo && (
+                <span class="absolute bottom-3 right-3 rounded-full bg-background/90 px-3 py-1 text-[11px] font-semibold text-foreground border border-border">
+                  Video Guide
+                </span>
+              )}
             </a>
           )}
           <div class="flex flex-wrap items-center gap-3 text-xs">
@@ -127,20 +140,28 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
         <div class="space-y-5">
           <h2 class="font-serif text-2xl font-bold text-foreground">Latest Articles</h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {remainingPosts.map((post) => (
+            {remainingPosts.map((post) => {
+              const cardThumb =
+                post.data.featuredImage || getYouTubeThumbnailUrl(post.data.featuredVideo);
+              return (
               <article class="rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors">
                 <div class="space-y-2.5">
-                  {post.data.featuredImage && (
+                  {cardThumb && (
                     <a
                       href={`/blog/${post.id}`}
-                      class="block overflow-hidden rounded-xl border border-border mb-3"
+                      class="relative block overflow-hidden rounded-xl border border-border mb-3"
                     >
                       <img
-                        src={post.data.featuredImage}
+                        src={cardThumb}
                         alt={post.data.imageAlt ?? post.data.title}
                         class="w-full aspect-video object-cover"
                         loading="lazy"
                       />
+                      {post.data.featuredVideo && (
+                        <span class="absolute bottom-2 right-2 rounded-full bg-background/90 px-2.5 py-0.5 text-[10px] font-semibold text-foreground border border-border">
+                          Video
+                        </span>
+                      )}
                     </a>
                   )}
                   <div class="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
@@ -176,7 +197,8 @@ const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort()
                   </a>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </div>
       )

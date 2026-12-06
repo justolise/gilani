@@ -4,7 +4,11 @@ import MarketingLayout from "../layouts/MarketingLayout.astro";
 import { SITE_CONFIG } from "../data/site";
 import { PUBLIC_PLANS, TOKEN_TOPUP_INFO } from "../data/pricing";
 import { FAQ_CATEGORIES } from "../data/faq";
-import { formatEditorialDate, getPublishedPosts } from "../utils/content";
+import {
+  formatEditorialDate,
+  getPublishedPosts,
+  getYouTubeThumbnailUrl,
+} from "../utils/content";
 import dashboardImg from "../assets/dashboard.png";
 import heroLibraryImg from "../assets/hero-library.png";
 
@@ -75,7 +79,11 @@ const featuredFaqs = [
   FAQ_CATEGORIES[3].items[0],
 ];
 
-const latestPosts = (await getPublishedPosts()).slice(0, 3);
+const allPublishedPosts = await getPublishedPosts();
+const latestPosts = [
+  ...allPublishedPosts.filter((p) => p.data.featured),
+  ...allPublishedPosts.filter((p) => !p.data.featured),
+].slice(0, 3);
 ---
 
 <MarketingLayout
@@ -346,18 +354,46 @@ const latestPosts = (await getPublishedPosts()).slice(0, 3);
       {
         latestPosts.length > 0 && (
           <ul class="space-y-2.5">
-            {latestPosts.map((post) => (
-              <li class="rounded-xl border border-border bg-surface p-3.5 hover:border-primary/40 transition-colors">
-                <a href={`/blog/${post.id}`} class="block space-y-1">
-                  <span class="text-[11px] font-semibold text-primary">
-                    {post.data.category} &bull; {formatEditorialDate(post.data.publishedAt)}
-                  </span>
-                  <span class="block text-sm font-semibold text-foreground hover:text-primary transition-colors">
-                    {post.data.title}
-                  </span>
-                </a>
-              </li>
-            ))}
+            {latestPosts.map((post) => {
+              const thumb =
+                post.data.featuredImage || getYouTubeThumbnailUrl(post.data.featuredVideo);
+              return (
+                <li class="rounded-xl border border-border bg-surface p-3.5 hover:border-primary/40 transition-colors">
+                  <a href={`/blog/${post.id}`} class="flex items-start gap-3">
+                    {thumb && (
+                      <img
+                        src={thumb}
+                        alt={post.data.imageAlt ?? post.data.title}
+                        width={80}
+                        height={52}
+                        class="w-20 h-13 shrink-0 rounded-lg object-cover border border-border"
+                        loading="lazy"
+                      />
+                    )}
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-primary">
+                        {post.data.featured && (
+                          <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px]">
+                            Featured
+                          </span>
+                        )}
+                        {post.data.featuredVideo && (
+                          <span class="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] text-foreground">
+                            Video
+                          </span>
+                        )}
+                        <span>
+                          {post.data.category} &bull; {formatEditorialDate(post.data.publishedAt)}
+                        </span>
+                      </div>
+                      <span class="block text-sm font-semibold text-foreground hover:text-primary transition-colors">
+                        {post.data.title}
+                      </span>
+                    </div>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         )
       }

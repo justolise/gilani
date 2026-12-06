@@ -23,6 +23,7 @@ const blog = defineCollection({
     tags: z.array(z.string()).default([]),
     featuredImage: z.string().optional(),
     imageAlt: z.string().optional(),
+    featuredVideo: z.string().optional(),
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
     sources: z

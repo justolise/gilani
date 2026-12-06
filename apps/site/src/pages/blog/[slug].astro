@@ -65,6 +65,7 @@ const jsonLd = articleSchema({
   readingTime={estimateReadingTime(post.body)}
   featuredImage={post.data.featuredImage}
   imageAlt={post.data.imageAlt ?? post.data.title}
+  featuredVideo={post.data.featuredVideo}
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: "Blog", href: "/blog" },
