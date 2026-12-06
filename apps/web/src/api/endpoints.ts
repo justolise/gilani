@@ -89,6 +89,7 @@ export const API_ENDPOINTS = {
   admin: {
     users: "/v1/admin/users",
     updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
+    updatePlan: (userId: string) => `/v1/admin/users/${userId}/plan`,
     escalations: "/v1/admin/escalations",
     payments: "/v1/admin/payments",
     rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
@@ -97,6 +98,7 @@ export const API_ENDPOINTS = {
     contactMessages: "/v1/admin/contact-messages",
     newsletterSubscribers: "/v1/admin/newsletter-subscribers",
     feedback: "/v1/admin/feedback",
+    broadcastNotification: "/v1/admin/notifications/broadcast",
     stuckPaymentsCheck: (olderThanMinutes?: number) =>
       `/v1/admin/payments/stuck-check${olderThanMinutes ? `?older_than_minutes=${olderThanMinutes}` : ""}`,
   },

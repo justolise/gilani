@@ -111,7 +111,7 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
       {/* ─── Desktop Collapsible Sidebar ─────────────────────────────── */}
       <aside
         className={cn(
@@ -244,9 +244,9 @@ export const AppLayout: React.FC = () => {
       </aside>
 
       {/* ─── Main Content Area ────────────────────────────────────────── */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="flex h-14 items-center justify-between border-b border-border bg-surface px-4 md:px-6">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-4 md:px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileDrawerOpen(true)}
@@ -298,14 +298,14 @@ export const AppLayout: React.FC = () => {
         </header>
 
         {/* Workspace Route Viewport */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-background">
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 lg:p-8 bg-background">
           <ErrorBoundary key={location.pathname} inline sectionName="This page">
             <Outlet />
           </ErrorBoundary>
         </main>
 
         {/* ─── Mobile Bottom Navigation ───────────────────────────────── */}
-        <nav className="md:hidden border-t border-border bg-surface flex items-center justify-around py-2 px-1 z-30 select-none">
+        <nav className="md:hidden shrink-0 border-t border-border bg-surface flex items-center justify-around py-2 px-1 z-30 select-none">
           {activeLinks.slice(0, 4).map((link) => {
             const Icon = link.icon;
             const isActive = isRouteActive(link.to);

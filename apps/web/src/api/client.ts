@@ -225,6 +225,7 @@ export interface AdminUserProfile {
   curriculum?: string | null;
   grade_level?: string | null;
   role: "student" | "teacher" | "admin";
+  plan_key?: string;
   conversation_count: number;
   created_at: string;
 }
@@ -243,6 +244,18 @@ export interface UpdateUserRoleResponse {
   user_id: string;
   previous_role: string;
   new_role: string;
+  updated_at: string;
+}
+
+export interface UpdateUserPlanRequest {
+  plan_key: "free" | "pro";
+  duration_days?: number;
+}
+
+export interface UpdateUserPlanResponse {
+  user_id: string;
+  plan_key: string;
+  expires_at?: string | null;
   updated_at: string;
 }
 
@@ -319,6 +332,21 @@ export interface AdminFeedbackItem {
 export interface DependencyHealthResponse {
   status: string;
   dependencies: Record<string, string>;
+}
+
+export interface AdminBroadcastRequest {
+  audience: "notifications" | "weekly_digest" | "all_subscribed";
+  title: string;
+  body: string;
+  link?: string;
+  send_email?: boolean;
+}
+
+export interface AdminBroadcastResponse {
+  ok: boolean;
+  audience: string;
+  recipients_count: number;
+  emails_sent: number;
 }
 
 export interface StuckPaymentItem {
@@ -494,8 +522,14 @@ export class GilaniApiClient {
 
   // ── Threads ───────────────────────────────────────────────────────────────
 
-  listThreads(): Promise<ThreadListResponse> {
-    return this.request<ThreadListResponse>(API_ENDPOINTS.threads.list, { method: "GET" });
+  listThreads(params?: { limit?: number; offset?: number }): Promise<ThreadListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<ThreadListResponse>(`${API_ENDPOINTS.threads.list}${suffix}`, {
+      method: "GET",
+    });
   }
 
   createThread(payload: CreateThreadRequest): Promise<ThreadResponse> {
@@ -522,10 +556,20 @@ export class GilaniApiClient {
 
   // ── Messages ──────────────────────────────────────────────────────────────
 
-  listMessages(threadId: string): Promise<MessageListResponse> {
-    return this.request<MessageListResponse>(API_ENDPOINTS.threads.messages(threadId), {
-      method: "GET",
-    });
+  listMessages(
+    threadId: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<MessageListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<MessageListResponse>(
+      `${API_ENDPOINTS.threads.messages(threadId)}${suffix}`,
+      {
+        method: "GET",
+      },
+    );
   }
 
   editMessage(
@@ -879,8 +923,14 @@ export class GilaniApiClient {
 
   // ── Admin ─────────────────────────────────────────────────────────────────
 
-  listAdminUsers(): Promise<AdminUserListResponse> {
-    return this.request<AdminUserListResponse>(API_ENDPOINTS.admin.users, { method: "GET" });
+  listAdminUsers(params?: { limit?: number; offset?: number }): Promise<AdminUserListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
+      method: "GET",
+    });
   }
 
   updateAdminUserRole(
@@ -893,16 +943,41 @@ export class GilaniApiClient {
     });
   }
 
-  listAdminEscalations(): Promise<AdminEscalationItem[]> {
-    return this.request<AdminEscalationItem[]>(API_ENDPOINTS.admin.escalations, { method: "GET" });
+  updateAdminUserPlan(
+    userId: string,
+    payload: UpdateUserPlanRequest,
+  ): Promise<UpdateUserPlanResponse> {
+    return this.request<UpdateUserPlanResponse>(API_ENDPOINTS.admin.updatePlan(userId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminEscalations(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminEscalationItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminEscalationItem[]>(`${API_ENDPOINTS.admin.escalations}${suffix}`, {
+      method: "GET",
+    });
   }
 
   getAdminStats(): Promise<AdminPlatformStats> {
     return this.request<AdminPlatformStats>(API_ENDPOINTS.admin.stats, { method: "GET" });
   }
 
-  listAdminPayments(): Promise<AdminPaymentItem[]> {
-    return this.request<AdminPaymentItem[]>(API_ENDPOINTS.admin.payments, { method: "GET" });
+  listAdminPayments(params?: { limit?: number; offset?: number }): Promise<AdminPaymentItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminPaymentItem[]>(`${API_ENDPOINTS.admin.payments}${suffix}`, {
+      method: "GET",
+    });
   }
 
   checkStuckPayments(olderThanMinutes?: number): Promise<StuckPaymentsResponse> {
@@ -925,26 +1000,54 @@ export class GilaniApiClient {
     );
   }
 
-  listAdminContactMessages(): Promise<AdminContactMessageItem[]> {
-    return this.request<AdminContactMessageItem[]>(API_ENDPOINTS.admin.contactMessages, {
-      method: "GET",
-    });
-  }
-
-  listAdminNewsletterSubscribers(): Promise<AdminNewsletterSubscriberItem[]> {
-    return this.request<AdminNewsletterSubscriberItem[]>(
-      API_ENDPOINTS.admin.newsletterSubscribers,
+  listAdminContactMessages(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminContactMessageItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminContactMessageItem[]>(
+      `${API_ENDPOINTS.admin.contactMessages}${suffix}`,
       { method: "GET" },
     );
   }
 
-  listAdminFeedback(): Promise<AdminFeedbackItem[]> {
-    return this.request<AdminFeedbackItem[]>(API_ENDPOINTS.admin.feedback, { method: "GET" });
+  listAdminNewsletterSubscribers(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminNewsletterSubscriberItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminNewsletterSubscriberItem[]>(
+      `${API_ENDPOINTS.admin.newsletterSubscribers}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  listAdminFeedback(params?: { limit?: number; offset?: number }): Promise<AdminFeedbackItem[]> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminFeedbackItem[]>(`${API_ENDPOINTS.admin.feedback}${suffix}`, {
+      method: "GET",
+    });
   }
 
   getHealthDependencies(): Promise<DependencyHealthResponse> {
     return this.request<DependencyHealthResponse>(API_ENDPOINTS.health.dependencies, {
       method: "GET",
+    });
+  }
+
+  broadcastAdminNotification(payload: AdminBroadcastRequest): Promise<AdminBroadcastResponse> {
+    return this.request<AdminBroadcastResponse>(API_ENDPOINTS.admin.broadcastNotification, {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   }
 

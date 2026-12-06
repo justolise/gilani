@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { GraduationCap, RefreshCw, AlertCircle, CheckCircle2, Clock } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { Card, Badge, Button, EmptyState, Loader, Modal } from "../components/ui";
+import { Card, Badge, Button, EmptyState, Loader, Modal, PaginationBar } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { AdminEscalationItem } from "../api/client";
 
 type FilterTab = "all" | "pending" | "in_review" | "resolved";
 
+const PAGE_SIZE = 20;
+
 export const AdminEscalationsPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
   const [items, setItems] = useState<AdminEscalationItem[]>([]);
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<FilterTab>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,11 +24,14 @@ export const AdminEscalationsPage: React.FC = () => {
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadEscalations = async () => {
+  const loadEscalations = async (targetPage = page) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.listAdminEscalations();
+      const data = await api.listAdminEscalations({
+        limit: PAGE_SIZE,
+        offset: (targetPage - 1) * PAGE_SIZE,
+      });
       setItems(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load platform escalations.");
@@ -40,7 +46,10 @@ export const AdminEscalationsPage: React.FC = () => {
     let ignore = false;
     async function init() {
       try {
-        const data = await api.listAdminEscalations();
+        const data = await api.listAdminEscalations({
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        });
         if (!ignore) setItems(Array.isArray(data) ? data : []);
       } catch (err: unknown) {
         if (!ignore) {
@@ -56,7 +65,7 @@ export const AdminEscalationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast]);
+  }, [api, toast, page]);
 
   const handleResolve = async (status: "resolved" | "closed") => {
     if (!reviewing) return;
@@ -119,7 +128,12 @@ export const AdminEscalationsPage: React.FC = () => {
               </button>
             ))}
           </div>
-          <Button variant="outline" size="sm" onClick={loadEscalations} disabled={loading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadEscalations(page)}
+            disabled={loading}
+          >
             <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
           </Button>
         </div>
@@ -156,60 +170,69 @@ export const AdminEscalationsPage: React.FC = () => {
           description="There are no platform escalations matching your selected filter."
         />
       ) : (
-        <div className="grid gap-3">
-          {filtered.map((item) => (
-            <Card key={item.id} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      item.status === "resolved"
-                        ? "success"
-                        : item.status === "in_review"
-                          ? "info"
-                          : item.status === "closed"
-                            ? "neutral"
-                            : "warning"
-                    }
-                  >
-                    {item.status === "resolved" ? (
-                      <CheckCircle2 className="size-3" />
-                    ) : (
-                      <Clock className="size-3" />
-                    )}
-                    <span className="capitalize">{item.status.replace("_", " ")}</span>
-                  </Badge>
-                  <span className="text-xs font-semibold text-foreground">
-                    {item.user_display_name || "Student"}
+        <>
+          <div className="grid gap-3">
+            {filtered.map((item) => (
+              <Card key={item.id} className="space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge
+                      variant={
+                        item.status === "resolved"
+                          ? "success"
+                          : item.status === "in_review"
+                            ? "info"
+                            : item.status === "closed"
+                              ? "neutral"
+                              : "warning"
+                      }
+                    >
+                      {item.status === "resolved" ? (
+                        <CheckCircle2 className="size-3" />
+                      ) : (
+                        <Clock className="size-3" />
+                      )}
+                      <span className="capitalize">{item.status.replace("_", " ")}</span>
+                    </Badge>
+                    <span className="text-xs font-semibold text-foreground wrap-break-word">
+                      {item.user_display_name || "Student"}
+                    </span>
+                  </div>
+                  <span className="text-xs text-foreground-muted wrap-break-word">
+                    {new Date(item.created_at).toLocaleString()} · Thread{" "}
+                    <span className="font-mono">{item.conversation_id.slice(0, 8)}</span>
                   </span>
                 </div>
-                <span className="text-xs text-foreground-muted">
-                  {new Date(item.created_at).toLocaleString()} · Thread{" "}
-                  <span className="font-mono">{item.conversation_id.slice(0, 8)}</span>
-                </span>
-              </div>
 
-              <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3">
-                {item.reason || "No escalation note provided."}
-              </p>
+                <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 wrap-break-word">
+                  {item.reason || "No escalation note provided."}
+                </p>
 
-              {item.status !== "resolved" && item.status !== "closed" && (
-                <div className="flex justify-end">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setReviewing(item);
-                      setNote("");
-                    }}
-                  >
-                    Review / Resolve
-                  </Button>
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
+                {item.status !== "resolved" && item.status !== "closed" && (
+                  <div className="flex justify-end">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setReviewing(item);
+                        setNote("");
+                      }}
+                    >
+                      Review / Resolve
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            itemCount={items.length}
+            loading={loading}
+            onPageChange={(next) => setPage(next)}
+          />
+        </>
       )}
 
       <Modal

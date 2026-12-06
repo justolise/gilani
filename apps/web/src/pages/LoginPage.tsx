@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { Mail, Phone, KeyRound, ArrowRight, Loader2 } from "lucide-react";
 import { Button, Input } from "../components/ui";
@@ -393,10 +393,22 @@ export const LoginPage: React.FC = () => {
           <p className="text-center text-[11px] text-foreground-muted leading-relaxed">
             By continuing, you agree to GilaniAI's Terms of Service and Privacy Policy. Student data
             is protected under our privacy commitment.{" "}
-            <Link to="/login" className="underline hover:text-foreground">
+            <a
+              href={`${import.meta.env.VITE_PUBLIC_SITE_URL || "https://gilaniai.site"}/privacy`}
+              className="underline hover:text-foreground"
+            >
               Learn more
-            </Link>
+            </a>
           </p>
+
+          <div className="pt-1 text-center">
+            <a
+              href={import.meta.env.VITE_PUBLIC_SITE_URL || "https://gilaniai.site"}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground transition-colors"
+            >
+              <span>← Back to Home</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>

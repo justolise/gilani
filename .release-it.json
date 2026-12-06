@@ -16,7 +16,11 @@
     "publish": false
   },
   "hooks": {
-    "before:init": ["npm run build"],
-    "after:bump": ["node scripts/bump-version.js", "git add public/sw.js"]
+    "before:init": ["pnpm build"],
+    "after:bump": [
+      "node scripts/bump-version.js",
+      "node scripts/sync-android-version.cjs",
+      "git add apps/site/package.json apps/web/package.json apps/api/pyproject.toml android/app/build.gradle"
+    ]
   }
 }

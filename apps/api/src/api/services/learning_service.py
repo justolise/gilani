@@ -46,11 +46,14 @@ class LearningService:
     # Threads
     # ------------------------------------------------------------------ #
 
-    async def list_threads(self, principal: AuthenticatedPrincipal) -> ThreadListResponse:
-        threads = await self._repo.list_threads(principal.user_id)
+    async def list_threads(
+        self, principal: AuthenticatedPrincipal, *, limit: int = 50, offset: int = 0
+    ) -> ThreadListResponse:
+        threads = await self._repo.list_threads(principal.user_id, limit=limit, offset=offset)
+        total = await self._repo.count_threads(principal.user_id)
         return ThreadListResponse(
             threads=[ThreadResponse.model_validate(t) for t in threads],
-            total=len(threads),
+            total=total,
         )
 
     async def get_thread(
@@ -133,16 +136,22 @@ class LearningService:
     # ------------------------------------------------------------------ #
 
     async def list_messages(
-        self, principal: AuthenticatedPrincipal, thread_id: uuid.UUID
+        self,
+        principal: AuthenticatedPrincipal,
+        thread_id: uuid.UUID,
+        *,
+        limit: int = 100,
+        offset: int = 0,
     ) -> MessageListResponse:
         # Verify ownership
         thread = await self._repo.get_thread(thread_id, principal.user_id)
         if thread is None:
             raise NotFoundError(f"Thread {thread_id} not found.")
-        messages = await self._repo.list_messages(thread_id)
+        messages = await self._repo.list_messages(thread_id, limit=limit, offset=offset)
+        total = await self._repo.count_messages(thread_id)
         return MessageListResponse(
             messages=[MessageResponse.model_validate(m) for m in messages],
-            total=len(messages),
+            total=total,
         )
 
     async def delete_message(

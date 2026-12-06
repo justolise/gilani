@@ -4,38 +4,68 @@ import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const rootDir = path.join(__dirname, "..");
 
-const swPath = path.join(__dirname, "../public/sw.js");
-const pkgPath = path.join(__dirname, "../package.json");
+const rootPkgPath = path.join(rootDir, "package.json");
+const rootPkg = JSON.parse(fs.readFileSync(rootPkgPath, "utf8"));
 
-try {
-  // Read package.json version
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-  const version = pkg.version;
+if (!rootPkg.version) {
+  console.error("Error: Version not found in root package.json");
+  process.exit(1);
+}
 
-  if (!version) {
-    console.error("Error: Version not found in package.json");
+if (process.argv.includes("--patch")) {
+  const parts = String(rootPkg.version).split(".").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    console.error(`Invalid semver version in package.json: ${rootPkg.version}`);
     process.exit(1);
   }
+  parts[2] += 1;
+  rootPkg.version = parts.join(".");
+  fs.writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`, "utf8");
+}
 
-  // Read sw.js
+const version = rootPkg.version;
+
+// 1. Sync apps/site/package.json and apps/web/package.json
+for (const rel of ["apps/site/package.json", "apps/web/package.json"]) {
+  const pkgPath = path.join(rootDir, rel);
+  if (fs.existsSync(pkgPath)) {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    pkg.version = version;
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
+  }
+}
+
+// 2. Sync apps/api/pyproject.toml
+const pyprojectPath = path.join(rootDir, "apps/api/pyproject.toml");
+if (fs.existsSync(pyprojectPath)) {
+  const content = fs.readFileSync(pyprojectPath, "utf8");
+  const updated = content.replace(/^version\s*=\s*"[^"]*"/m, `version = "${version}"`);
+  fs.writeFileSync(pyprojectPath, updated, "utf8");
+}
+
+// 3. Sync apps/web/public/sw.js if present
+const swPath = path.join(rootDir, "apps/web/public/sw.js");
+if (fs.existsSync(swPath)) {
   let swContent = fs.readFileSync(swPath, "utf8");
-
-  // Replace version comment
   swContent = swContent.replace(
     /\/\/ GilaniAI Service Worker — v\d+\.\d+\.\d+/,
     `// GilaniAI Service Worker — v${version}`,
   );
-
-  // Replace CACHE_NAME
   swContent = swContent.replace(
     /const CACHE_NAME = ["']gilaniai-v\d+\.\d+\.\d+["'];/,
     `const CACHE_NAME = "gilaniai-v${version}";`,
   );
-
   fs.writeFileSync(swPath, swContent, "utf8");
-  console.log(`Successfully updated public/sw.js to version v${version}`);
-} catch (error) {
-  console.error("Failed to update public/sw.js version:", error);
-  process.exit(1);
 }
+
+// 4. Sync android/app/build.gradle versionName
+const gradlePath = path.join(rootDir, "android/app/build.gradle");
+if (fs.existsSync(gradlePath)) {
+  const gradle = fs.readFileSync(gradlePath, "utf8");
+  const updated = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
+  fs.writeFileSync(gradlePath, updated, "utf8");
+}
+
+console.log(`Synced monorepo version to v${version}`);

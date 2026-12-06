@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +12,7 @@ class AdminUserProfile(BaseModel):
     curriculum: str | None = None
     grade_level: str | None = None
     role: str
+    plan_key: str = "free"
     conversation_count: int = 0
     created_at: datetime
 
@@ -29,6 +31,18 @@ class UpdateUserRoleResponse(BaseModel):
     user_id: uuid.UUID
     previous_role: str
     new_role: str
+    updated_at: datetime
+
+
+class UpdateUserPlanRequest(BaseModel):
+    plan_key: Literal["free", "pro"]
+    duration_days: int = Field(default=30, ge=1, le=3650)
+
+
+class UpdateUserPlanResponse(BaseModel):
+    user_id: uuid.UUID
+    plan_key: str
+    expires_at: datetime | None = None
     updated_at: datetime
 
 
@@ -117,3 +131,18 @@ class AdminFeedbackItem(BaseModel):
     rating: int
     comment: str | None = None
     created_at: datetime
+
+
+class AdminBroadcastRequest(BaseModel):
+    audience: Literal["notifications", "weekly_digest", "all_subscribed"] = "all_subscribed"
+    title: str = Field(..., min_length=1, max_length=200)
+    body: str = Field(..., min_length=1, max_length=4000)
+    link: str | None = Field(default=None, max_length=512)
+    send_email: bool = False
+
+
+class AdminBroadcastResponse(BaseModel):
+    ok: bool = True
+    audience: str
+    recipients_count: int
+    emails_sent: int = 0

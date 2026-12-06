@@ -1,5 +1,15 @@
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as pkg_version
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_app_version() -> str:
+    try:
+        return pkg_version("api")
+    except PackageNotFoundError:
+        return "4.0.0"
 
 
 class Settings(BaseSettings):
@@ -10,7 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str
-    app_version: str
+    app_version: str = Field(default_factory=_default_app_version)
     environment: str
     debug: bool = False
 

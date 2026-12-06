@@ -31,14 +31,23 @@ class LearningRepository:
     # Threads / Conversations
     # ------------------------------------------------------------------ #
 
-    async def list_threads(self, user_id: uuid.UUID, *, limit: int = 50) -> list[Conversation]:
+    async def list_threads(
+        self, user_id: uuid.UUID, *, limit: int = 50, offset: int = 0
+    ) -> list[Conversation]:
         stmt = (
             select(Conversation)
             .where(Conversation.user_id == user_id)
             .order_by(Conversation.updated_at.desc())
             .limit(limit)
+            .offset(offset)
         )
         return list((await self._s.execute(stmt)).scalars().all())
+
+    async def count_threads(self, user_id: uuid.UUID) -> int:
+        from sqlalchemy import func
+
+        stmt = select(func.count(Conversation.id)).where(Conversation.user_id == user_id)
+        return (await self._s.execute(stmt)).scalar() or 0
 
     async def get_thread(self, thread_id: uuid.UUID, user_id: uuid.UUID) -> Conversation | None:
         stmt = select(Conversation).where(
@@ -99,14 +108,23 @@ class LearningRepository:
     # Messages
     # ------------------------------------------------------------------ #
 
-    async def list_messages(self, thread_id: uuid.UUID, *, limit: int = 100) -> list[Message]:
+    async def list_messages(
+        self, thread_id: uuid.UUID, *, limit: int = 100, offset: int = 0
+    ) -> list[Message]:
         stmt = (
             select(Message)
             .where(Message.conversation_id == thread_id)
             .order_by(Message.created_at.asc())
             .limit(limit)
+            .offset(offset)
         )
         return list((await self._s.execute(stmt)).scalars().all())
+
+    async def count_messages(self, thread_id: uuid.UUID) -> int:
+        from sqlalchemy import func
+
+        stmt = select(func.count(Message.id)).where(Message.conversation_id == thread_id)
+        return (await self._s.execute(stmt)).scalar() or 0
 
     async def get_message(self, message_id: uuid.UUID) -> Message | None:
         return (

@@ -7,3 +7,4 @@ export * from "./Input";
 export * from "./EmptyState";
 export * from "./Drawer";
 export * from "./Tabs";
+export * from "./PaginationBar";

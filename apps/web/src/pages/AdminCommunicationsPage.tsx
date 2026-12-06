@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Mail, Newspaper, RefreshCw, AlertCircle, Star } from "lucide-react";
+import { Mail, Newspaper, RefreshCw, AlertCircle, Star, Send } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
+import { Card, Badge, Button, EmptyState, Input, Loader, PaginationBar } from "../components/ui";
 import type {
+  AdminBroadcastRequest,
   AdminContactMessageItem,
   AdminFeedbackItem,
   AdminNewsletterSubscriberItem,
@@ -11,7 +12,9 @@ import type {
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { useToast } from "../context/toast-context-def";
 
-type CommTab = "contact" | "newsletter" | "feedback";
+type CommTab = "contact" | "newsletter" | "feedback" | "broadcast";
+
+const PAGE_SIZE = 20;
 
 export const AdminCommunicationsPage: React.FC = () => {
   const { api } = useAuth();
@@ -20,16 +23,57 @@ export const AdminCommunicationsPage: React.FC = () => {
   const [messages, setMessages] = useState<AdminContactMessageItem[]>([]);
   const [subscribers, setSubscribers] = useState<AdminNewsletterSubscriberItem[]>([]);
   const [feedback, setFeedback] = useState<AdminFeedbackItem[]>([]);
+  const [contactPage, setContactPage] = useState(1);
+  const [subPage, setSubPage] = useState(1);
+  const [fbPage, setFbPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAll = async () => {
+  // Broadcast form state
+  const [audience, setAudience] = useState<AdminBroadcastRequest["audience"]>("all_subscribed");
+  const [broadcastTitle, setBroadcastTitle] = useState("");
+  const [broadcastBody, setBroadcastBody] = useState("");
+  const [broadcastLink, setBroadcastLink] = useState("");
+  const [sendEmailCopy, setSendEmailCopy] = useState(false);
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [broadcastSuccess, setBroadcastSuccess] = useState<string | null>(null);
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!broadcastTitle.trim() || !broadcastBody.trim()) return;
+    setSendingBroadcast(true);
+    setError(null);
+    setBroadcastSuccess(null);
+    try {
+      const res = await api.broadcastAdminNotification({
+        audience,
+        title: broadcastTitle.trim(),
+        body: broadcastBody.trim(),
+        link: broadcastLink.trim() || undefined,
+        send_email: sendEmailCopy,
+      });
+      const msg = `Delivered to ${res.recipients_count} subscriber inbox(es)${res.emails_sent > 0 ? ` (${res.emails_sent} email(s) sent)` : ""}.`;
+      setBroadcastSuccess(msg);
+      toast.success(msg);
+      setBroadcastTitle("");
+      setBroadcastBody("");
+      setBroadcastLink("");
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Unable to send broadcast message.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSendingBroadcast(false);
+    }
+  };
+
+  const loadAll = async (cPage = contactPage, sPage = subPage, fPage = fbPage) => {
     setLoading(true);
     setError(null);
     const [msgRes, subRes, fbRes] = await Promise.allSettled([
-      api.listAdminContactMessages(),
-      api.listAdminNewsletterSubscribers(),
-      api.listAdminFeedback(),
+      api.listAdminContactMessages({ limit: PAGE_SIZE, offset: (cPage - 1) * PAGE_SIZE }),
+      api.listAdminNewsletterSubscribers({ limit: PAGE_SIZE, offset: (sPage - 1) * PAGE_SIZE }),
+      api.listAdminFeedback({ limit: PAGE_SIZE, offset: (fPage - 1) * PAGE_SIZE }),
     ]);
     if (msgRes.status === "fulfilled") {
       setMessages(Array.isArray(msgRes.value) ? msgRes.value : []);
@@ -64,10 +108,11 @@ export const AdminCommunicationsPage: React.FC = () => {
   useEffect(() => {
     let ignore = false;
     async function init() {
+      setLoading(true);
       const [msgRes, subRes, fbRes] = await Promise.allSettled([
-        api.listAdminContactMessages(),
-        api.listAdminNewsletterSubscribers(),
-        api.listAdminFeedback(),
+        api.listAdminContactMessages({ limit: PAGE_SIZE, offset: (contactPage - 1) * PAGE_SIZE }),
+        api.listAdminNewsletterSubscribers({ limit: PAGE_SIZE, offset: (subPage - 1) * PAGE_SIZE }),
+        api.listAdminFeedback({ limit: PAGE_SIZE, offset: (fbPage - 1) * PAGE_SIZE }),
       ]);
       if (ignore) return;
       if (msgRes.status === "fulfilled") {
@@ -92,7 +137,7 @@ export const AdminCommunicationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, contactPage, subPage, fbPage]);
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -142,8 +187,19 @@ export const AdminCommunicationsPage: React.FC = () => {
             >
               Feedback ({feedback.length})
             </button>
+            <button
+              type="button"
+              onClick={() => setTab("broadcast")}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                tab === "broadcast"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-foreground-muted hover:text-foreground"
+              }`}
+            >
+              Send Inbox Message
+            </button>
           </div>
-          <Button variant="outline" size="sm" onClick={loadAll} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => loadAll()} disabled={loading}>
             <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
           </Button>
         </div>
@@ -171,24 +227,33 @@ export const AdminCommunicationsPage: React.FC = () => {
             description="Messages submitted from the public contact form will appear here."
           />
         ) : (
-          <div className="grid gap-3">
-            {messages.map((m) => (
-              <Card key={m.id} className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-sm font-semibold text-foreground">{m.name}</span>{" "}
-                    <span className="text-xs text-foreground-muted">({m.email})</span>
+          <>
+            <div className="grid gap-3">
+              {messages.map((m) => (
+                <Card key={m.id} className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <div className="min-w-0 wrap-break-word">
+                      <span className="text-sm font-semibold text-foreground">{m.name}</span>{" "}
+                      <span className="text-xs text-foreground-muted break-all">({m.email})</span>
+                    </div>
+                    <span className="text-xs text-foreground-muted shrink-0">
+                      {new Date(m.created_at).toLocaleString()}
+                    </span>
                   </div>
-                  <span className="text-xs text-foreground-muted">
-                    {new Date(m.created_at).toLocaleString()}
-                  </span>
-                </div>
-                <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 whitespace-pre-wrap">
-                  {m.message}
-                </p>
-              </Card>
-            ))}
-          </div>
+                  <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 whitespace-pre-wrap wrap-break-word">
+                    {m.message}
+                  </p>
+                </Card>
+              ))}
+            </div>
+            <PaginationBar
+              page={contactPage}
+              pageSize={PAGE_SIZE}
+              itemCount={messages.length}
+              loading={loading}
+              onPageChange={(next) => setContactPage(next)}
+            />
+          </>
         )
       ) : tab === "newsletter" ? (
         subscribers.length === 0 ? (
@@ -198,55 +263,169 @@ export const AdminCommunicationsPage: React.FC = () => {
             description="Newsletter opt-ins from the public site will appear here."
           />
         ) : (
-          <Card className="divide-y divide-border p-0">
-            {subscribers.map((s) => (
-              <div key={s.id} className="flex items-center justify-between px-4 py-3 text-xs">
-                <span className="font-medium text-foreground">{s.email}</span>
-                <div className="flex items-center gap-3">
-                  <Badge variant={s.subscribed ? "success" : "neutral"}>
-                    {s.subscribed ? "Subscribed" : "Unsubscribed"}
-                  </Badge>
-                  <span className="text-foreground-muted">
-                    {new Date(s.created_at).toLocaleDateString()}
-                  </span>
+          <>
+            <Card className="divide-y divide-border p-0">
+              {subscribers.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs min-w-0"
+                >
+                  <span className="font-medium text-foreground break-all">{s.email}</span>
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <Badge variant={s.subscribed ? "success" : "neutral"}>
+                      {s.subscribed ? "Subscribed" : "Unsubscribed"}
+                    </Badge>
+                    <span className="text-foreground-muted">
+                      {new Date(s.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </Card>
-        )
-      ) : feedback.length === 0 ? (
-        <EmptyState
-          icon={<Star className="size-6" />}
-          title="No tutor feedback yet"
-          description="Learner ratings and comments on AI tutor responses will appear here."
-        />
-      ) : (
-        <div className="grid gap-3">
-          {feedback.map((fb) => (
-            <Card key={fb.id} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={fb.rating >= 4 ? "success" : fb.rating >= 3 ? "warning" : "danger"}
-                  >
-                    {fb.rating} / 5
-                  </Badge>
-                  <span className="text-sm font-semibold text-foreground">
-                    {fb.user_display_name || fb.user_email || fb.user_id}
-                  </span>
-                </div>
-                <span className="text-xs text-foreground-muted">
-                  {new Date(fb.created_at).toLocaleString()}
-                </span>
-              </div>
-              {fb.comment && (
-                <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 whitespace-pre-wrap">
-                  {fb.comment}
-                </p>
-              )}
+              ))}
             </Card>
-          ))}
-        </div>
+            <PaginationBar
+              page={subPage}
+              pageSize={PAGE_SIZE}
+              itemCount={subscribers.length}
+              loading={loading}
+              onPageChange={(next) => setSubPage(next)}
+            />
+          </>
+        )
+      ) : tab === "feedback" ? (
+        feedback.length === 0 ? (
+          <EmptyState
+            icon={<Star className="size-6" />}
+            title="No tutor feedback yet"
+            description="Learner ratings and comments on AI tutor responses will appear here."
+          />
+        ) : (
+          <>
+            <div className="grid gap-3">
+              {feedback.map((fb) => (
+                <Card key={fb.id} className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <Badge
+                        variant={fb.rating >= 4 ? "success" : fb.rating >= 3 ? "warning" : "danger"}
+                      >
+                        {fb.rating} / 5
+                      </Badge>
+                      <span className="text-sm font-semibold text-foreground wrap-break-word">
+                        {fb.user_display_name || fb.user_email || fb.user_id}
+                      </span>
+                    </div>
+                    <span className="text-xs text-foreground-muted shrink-0">
+                      {new Date(fb.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                  {fb.comment && (
+                    <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 whitespace-pre-wrap wrap-break-word">
+                      {fb.comment}
+                    </p>
+                  )}
+                </Card>
+              ))}
+            </div>
+            <PaginationBar
+              page={fbPage}
+              pageSize={PAGE_SIZE}
+              itemCount={feedback.length}
+              loading={loading}
+              onPageChange={(next) => setFbPage(next)}
+            />
+          </>
+        )
+      ) : (
+        <Card className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Send className="size-4 text-primary" />
+              <span>Send Message to Subscriber Inboxes</span>
+            </h2>
+            <p className="text-xs text-foreground-muted">
+              Deliver an in-app inbox notification (and optional email copy) to learners subscribed
+              to notifications or weekly digest updates.
+            </p>
+          </div>
+
+          {broadcastSuccess && (
+            <div
+              role="status"
+              className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-xs font-medium text-success"
+            >
+              {broadcastSuccess}
+            </div>
+          )}
+
+          <form onSubmit={handleSendBroadcast} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-foreground">Target Audience</label>
+              <select
+                value={audience}
+                onChange={(e) => setAudience(e.target.value as AdminBroadcastRequest["audience"])}
+                className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                <option value="all_subscribed">
+                  All Subscribed Users (Notifications or Weekly Digest)
+                </option>
+                <option value="notifications">Notification Subscribers Only</option>
+                <option value="weekly_digest">Weekly Digest Subscribers Only</option>
+              </select>
+            </div>
+
+            <Input
+              label="Message Title"
+              placeholder="e.g. New KCSE Revision Materials Available"
+              value={broadcastTitle}
+              onChange={(e) => setBroadcastTitle(e.target.value)}
+              maxLength={200}
+              required
+            />
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-foreground">Message Body</label>
+              <textarea
+                rows={4}
+                value={broadcastBody}
+                onChange={(e) => setBroadcastBody(e.target.value)}
+                placeholder="Write the message to deliver to subscribers' inboxes..."
+                maxLength={4000}
+                required
+                className="w-full rounded-xl border border-border bg-surface p-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              />
+            </div>
+
+            <Input
+              label="Action Link (optional)"
+              placeholder="/app/quizzes or https://gilaniai.site/resources"
+              value={broadcastLink}
+              onChange={(e) => setBroadcastLink(e.target.value)}
+              maxLength={512}
+            />
+
+            <label className="flex items-center gap-2 text-xs text-foreground-muted cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sendEmailCopy}
+                onChange={(e) => setSendEmailCopy(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>Also send an email copy to subscribers with an email address</span>
+            </label>
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={sendingBroadcast || !broadcastTitle.trim() || !broadcastBody.trim()}
+                className="gap-1.5"
+              >
+                <Send className="size-3.5" />
+                <span>{sendingBroadcast ? "Sending…" : "Send to Subscriber Inboxes"}</span>
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
     </div>
   );

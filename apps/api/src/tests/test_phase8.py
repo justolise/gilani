@@ -125,7 +125,13 @@ def test_admin_users_list_success():
     convos_res = MagicMock()
     convos_res.all.return_value = [(TARGET_USER_ID, 3)]
 
-    mock_session.execute = AsyncMock(side_effect=[count_res, users_res, roles_res, convos_res])
+    # Fifth call: active subscriptions -> all() = [(TARGET_USER_ID, "pro", None)]
+    subs_res = MagicMock()
+    subs_res.all.return_value = [(TARGET_USER_ID, "pro", None)]
+
+    mock_session.execute = AsyncMock(
+        side_effect=[count_res, users_res, roles_res, convos_res, subs_res]
+    )
 
     client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
     resp = client.get("/v1/admin/users")
@@ -135,7 +141,65 @@ def test_admin_users_list_success():
     assert len(data["users"]) == 1
     assert data["users"][0]["email"] == "testuser@example.com"
     assert data["users"][0]["role"] == "student"
+    assert data["users"][0]["plan_key"] == "pro"
     assert data["users"][0]["conversation_count"] == 3
+
+
+def test_admin_promote_user_to_pro_plan():
+    """Admin can manually promote a user to the Pro plan."""
+    mock_session = AsyncMock(spec=AsyncSession)
+    mock_session.add = MagicMock()
+    mock_session.commit = AsyncMock()
+
+    user_res = MagicMock()
+    user_res.scalar_one_or_none.return_value = MagicMock(id=TARGET_USER_ID)
+    subs_res = MagicMock()
+    subs_res.scalars.return_value.all.return_value = []
+    mock_session.execute = AsyncMock(side_effect=[user_res, subs_res])
+
+    client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
+    resp = client.patch(
+        f"/v1/admin/users/{TARGET_USER_ID}/plan",
+        json={"plan_key": "pro", "duration_days": 30},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["plan_key"] == "pro"
+    assert data["user_id"] == str(TARGET_USER_ID)
+    assert data["expires_at"] is not None
+
+
+def test_admin_broadcast_to_digest_and_notification_subscribers():
+    """Admin can send inbox messages to notification/weekly-digest subscribers."""
+    mock_session = AsyncMock(spec=AsyncSession)
+    mock_session.add = MagicMock()
+    mock_session.commit = AsyncMock()
+
+    user_digest = MagicMock(id=TARGET_USER_ID, email="digest@example.com")
+    settings_digest = MagicMock(custom_preferences={"notificationsDigest": True})
+    user_unsub = MagicMock(id=uuid.uuid4(), email="unsub@example.com")
+    settings_unsub = MagicMock(custom_preferences={})
+
+    rows_res = MagicMock()
+    rows_res.all.return_value = [(user_digest, settings_digest), (user_unsub, settings_unsub)]
+    mock_session.execute = AsyncMock(return_value=rows_res)
+
+    client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
+    resp = client.post(
+        "/v1/admin/notifications/broadcast",
+        json={
+            "audience": "weekly_digest",
+            "title": "Term Revision Update",
+            "body": "New KCSE practice sets are available in your workspace.",
+            "send_email": False,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["ok"] is True
+    assert data["audience"] == "weekly_digest"
+    assert data["recipients_count"] == 1
+    assert data["emails_sent"] == 0
 
 
 def test_admin_cannot_revoke_own_admin():

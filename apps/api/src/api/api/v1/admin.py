@@ -12,13 +12,26 @@ from api.auth.guards import AuthenticatedPrincipal, get_current_principal, requi
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import BadRequestError, NotFoundError
 from api.db.models.audit import AuditLog
-from api.db.models.commerce import Payment
-from api.db.models.communications import ContactMessage, NewsletterSubscriber
-from api.db.models.identity import Role, User, UserProfile, UserRole, UserRoleHistory
+from api.db.models.commerce import Payment, Subscription
+from api.db.models.communications import (
+    ContactMessage,
+    NewsletterSubscriber,
+    Notification,
+)
+from api.db.models.identity import (
+    Role,
+    User,
+    UserProfile,
+    UserRole,
+    UserRoleHistory,
+    UserSettings,
+)
 from api.db.models.knowledge import Note
 from api.db.models.learning import Conversation, Escalation, Message, MessageFeedback
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.admin import (
+    AdminBroadcastRequest,
+    AdminBroadcastResponse,
     AdminContactMessageItem,
     AdminEscalationItem,
     AdminFeedbackItem,
@@ -31,6 +44,8 @@ from api.schemas.admin import (
     AdminUserRateLimitsResponse,
     StuckPaymentItem,
     StuckPaymentsResponse,
+    UpdateUserPlanRequest,
+    UpdateUserPlanResponse,
     UpdateUserRoleRequest,
     UpdateUserRoleResponse,
 )
@@ -91,6 +106,20 @@ async def list_admin_users(
         for uid, count in (await db.execute(convo_stmt)).all():
             convo_counts[uid] = count
 
+    # Batch query active subscription plans
+    plans_map: dict[uuid.UUID, str] = {}
+    if user_ids:
+        now = datetime.now(UTC)
+        subs_stmt = select(
+            Subscription.user_id, Subscription.plan_key, Subscription.expires_at
+        ).where(
+            Subscription.user_id.in_(user_ids),
+            Subscription.status == "active",
+        )
+        for uid, pkey, exp in (await db.execute(subs_stmt)).all():
+            if exp is None or exp > now:
+                plans_map[uid] = pkey
+
     users_list: list[AdminUserProfile] = []
     for user, profile in results:
         users_list.append(
@@ -101,6 +130,7 @@ async def list_admin_users(
                 curriculum=profile.curriculum if profile else None,
                 grade_level=profile.grade_level if profile else None,
                 role=roles_map.get(user.id, "student"),
+                plan_key=plans_map.get(user.id, "free"),
                 conversation_count=convo_counts.get(user.id, 0),
                 created_at=user.created_at,
             )
@@ -203,6 +233,84 @@ async def update_user_role(
     )
 
 
+@router.patch(
+    "/users/{user_id}/plan",
+    response_model=UpdateUserPlanResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Manually promote or update user subscription plan (Admin only)",
+)
+async def update_user_plan(
+    user_id: uuid.UUID,
+    payload: UpdateUserPlanRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> UpdateUserPlanResponse:
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise NotFoundError("User not found.")
+
+    now = datetime.now(UTC)
+    active_subs = (
+        (
+            await db.execute(
+                select(Subscription).where(
+                    Subscription.user_id == user_id,
+                    Subscription.status == "active",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    expires_at: datetime | None = None
+    if payload.plan_key == "pro":
+        expires_at = now + timedelta(days=payload.duration_days)
+        if active_subs:
+            active_subs[0].plan_key = "pro"
+            active_subs[0].expires_at = expires_at
+            for extra in active_subs[1:]:
+                extra.status = "cancelled"
+        else:
+            db.add(
+                Subscription(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    plan_key="pro",
+                    status="active",
+                    expires_at=expires_at,
+                    source_payment_id=None,
+                )
+            )
+    else:
+        for sub in active_subs:
+            sub.status = "cancelled"
+            sub.expires_at = now
+
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="admin.user.plan_updated",
+            subject_id=user_id,
+            request_id=None,
+            metadata_={
+                "plan_key": payload.plan_key,
+                "duration_days": payload.duration_days,
+            },
+            created_at=now,
+        )
+    )
+    await db.commit()
+
+    return UpdateUserPlanResponse(
+        user_id=user_id,
+        plan_key=payload.plan_key,
+        expires_at=expires_at,
+        updated_at=now,
+    )
+
+
 @router.get(
     "/escalations",
     response_model=list[AdminEscalationItem],
@@ -211,6 +319,7 @@ async def update_user_role(
 )
 async def list_admin_escalations(
     limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     stmt = (
@@ -218,6 +327,7 @@ async def list_admin_escalations(
         .outerjoin(UserProfile, UserProfile.user_id == Escalation.user_id)
         .order_by(Escalation.created_at.desc())
         .limit(limit)
+        .offset(offset)
     )
     rows = (await db.execute(stmt)).all()
 
@@ -244,6 +354,7 @@ async def list_admin_escalations(
 )
 async def list_admin_payments(
     limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     stmt = (
@@ -251,6 +362,7 @@ async def list_admin_payments(
         .outerjoin(UserProfile, UserProfile.user_id == Payment.user_id)
         .order_by(Payment.created_at.desc())
         .limit(limit)
+        .offset(offset)
     )
     rows = (await db.execute(stmt)).all()
 
@@ -379,9 +491,15 @@ async def get_platform_stats(
 )
 async def list_admin_contact_messages(
     limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    stmt = select(ContactMessage).order_by(ContactMessage.created_at.desc()).limit(limit)
+    stmt = (
+        select(ContactMessage)
+        .order_by(ContactMessage.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     messages = (await db.execute(stmt)).scalars().all()
 
     return [
@@ -404,10 +522,14 @@ async def list_admin_contact_messages(
 )
 async def list_admin_newsletter_subscribers(
     limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     stmt = (
-        select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc()).limit(limit)
+        select(NewsletterSubscriber)
+        .order_by(NewsletterSubscriber.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     subs = (await db.execute(stmt)).scalars().all()
 
@@ -475,6 +597,7 @@ async def check_stuck_payments(
 )
 async def list_admin_feedback(
     limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> list[AdminFeedbackItem]:
     stmt = (
@@ -483,6 +606,7 @@ async def list_admin_feedback(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .order_by(MessageFeedback.created_at.desc())
         .limit(limit)
+        .offset(offset)
     )
     rows = (await db.execute(stmt)).all()
     return [
@@ -498,3 +622,100 @@ async def list_admin_feedback(
         )
         for fb, user, profile in rows
     ]
+
+
+@router.post(
+    "/notifications/broadcast",
+    response_model=AdminBroadcastResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Send inbox message to notification/digest subscribers (Admin only)",
+)
+async def broadcast_admin_notification(
+    payload: AdminBroadcastRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AdminBroadcastResponse:
+    from api.email.templates import base_email_template, escape_html
+    from api.services.email_service import EmailService
+
+    rows = (
+        await db.execute(
+            select(User, UserSettings).join(UserSettings, UserSettings.user_id == User.id)
+        )
+    ).all()
+
+    now = datetime.now(UTC)
+    recipients: list[User] = []
+    for user, user_settings in rows:
+        prefs = (
+            user_settings.custom_preferences
+            if isinstance(user_settings.custom_preferences, dict)
+            else {}
+        )
+        has_push = bool(prefs.get("push_subscription"))
+        has_digest = bool(prefs.get("notificationsDigest", False))
+
+        if payload.audience == "notifications" and not has_push:
+            continue
+        if payload.audience == "weekly_digest" and not has_digest:
+            continue
+        if payload.audience == "all_subscribed" and not (has_push or has_digest):
+            continue
+
+        recipients.append(user)
+        db.add(
+            Notification(
+                id=uuid.uuid4(),
+                user_id=user.id,
+                title=payload.title.strip(),
+                body=payload.body.strip(),
+                type="info",
+                link=payload.link.strip() if payload.link else None,
+                read=False,
+            )
+        )
+
+    emails_sent = 0
+    if payload.send_email and recipients:
+        email_svc = EmailService(session=db)
+        safe_body = escape_html(payload.body.strip()).replace("\n", "<br/>")
+        html_content = base_email_template(
+            heading=payload.title.strip(),
+            body=f"<p>{safe_body}</p>",
+        )
+        for user in recipients:
+            if not user.email:
+                continue
+            ok = await email_svc.send_email(
+                to=user.email,
+                subject=payload.title.strip(),
+                html_content=html_content,
+                plain_text=payload.body.strip(),
+                user_id=user.id,
+            )
+            if ok:
+                emails_sent += 1
+
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="admin.notifications.broadcast",
+            subject_id=None,
+            request_id=None,
+            metadata_={
+                "audience": payload.audience,
+                "recipients_count": len(recipients),
+                "emails_sent": emails_sent,
+            },
+            created_at=now,
+        )
+    )
+    await db.commit()
+
+    return AdminBroadcastResponse(
+        ok=True,
+        audience=payload.audience,
+        recipients_count=len(recipients),
+        emails_sent=emails_sent,
+    )

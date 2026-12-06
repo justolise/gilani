@@ -8,20 +8,32 @@ import {
   AlertCircle,
   CheckCircle2,
   RotateCcw,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { Card, Badge, Button, EmptyState, Input, Loader, Modal } from "../components/ui";
+import {
+  Card,
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  Loader,
+  Modal,
+  PaginationBar,
+} from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { AdminUserProfile, AdminUserRateLimitsResponse } from "../api/client";
 
 const ROLE_OPTIONS: AdminUserProfile["role"][] = ["student", "teacher", "admin"];
+const PAGE_SIZE = 20;
 
 export const AdminUsersPage: React.FC = () => {
   const { api, user: currentUser } = useAuth();
   const toast = useToast();
   const [users, setUsers] = useState<AdminUserProfile[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | AdminUserProfile["role"]>("all");
   const [loading, setLoading] = useState(true);
@@ -34,17 +46,26 @@ export const AdminUsersPage: React.FC = () => {
   const [roleReason, setRoleReason] = useState("");
   const [savingRole, setSavingRole] = useState(false);
 
+  // Plan modal state
+  const [planTarget, setPlanTarget] = useState<AdminUserProfile | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<"free" | "pro">("pro");
+  const [planDays, setPlanDays] = useState("30");
+  const [savingPlan, setSavingPlan] = useState(false);
+
   // Rate limits modal state
   const [quotaTarget, setQuotaTarget] = useState<AdminUserProfile | null>(null);
   const [quotaData, setQuotaData] = useState<AdminUserRateLimitsResponse | null>(null);
   const [loadingQuota, setLoadingQuota] = useState(false);
   const [resettingQuota, setResettingQuota] = useState(false);
 
-  const loadUsers = async () => {
+  const loadUsers = async (targetPage = page) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.listAdminUsers();
+      const res = await api.listAdminUsers({
+        limit: PAGE_SIZE,
+        offset: (targetPage - 1) * PAGE_SIZE,
+      });
       setUsers(res.users || []);
       setTotal(res.total || 0);
     } catch (err: unknown) {
@@ -59,8 +80,12 @@ export const AdminUsersPage: React.FC = () => {
   useEffect(() => {
     let ignore = false;
     async function init() {
+      setLoading(true);
       try {
-        const res = await api.listAdminUsers();
+        const res = await api.listAdminUsers({
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        });
         if (!ignore) {
           setUsers(res.users || []);
           setTotal(res.total || 0);
@@ -79,7 +104,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast]);
+  }, [api, toast, page]);
 
   const openRoleModal = (profile: AdminUserProfile) => {
     setRoleTarget(profile);
@@ -156,6 +181,41 @@ export const AdminUsersPage: React.FC = () => {
     }
   };
 
+  const openPlanModal = (profile: AdminUserProfile) => {
+    setPlanTarget(profile);
+    setSelectedPlan(profile.plan_key === "pro" ? "pro" : "free");
+    setPlanDays("30");
+    setFeedback(null);
+    setError(null);
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!planTarget) return;
+    setSavingPlan(true);
+    setError(null);
+    try {
+      const days = Math.max(1, Number(planDays) || 30);
+      await api.updateAdminUserPlan(planTarget.user_id, {
+        plan_key: selectedPlan,
+        duration_days: days,
+      });
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === planTarget.user_id ? { ...u, plan_key: selectedPlan } : u)),
+      );
+      const msg = `Updated ${planTarget.email || planTarget.display_name || planTarget.user_id} to ${selectedPlan.toUpperCase()} plan.`;
+      setFeedback(msg);
+      toast.success(msg);
+      setPlanTarget(null);
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Could not update user plan.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
   const filtered = users.filter((u) => {
     const matchesRole = roleFilter === "all" || u.role === roleFilter;
     const term = query.trim().toLowerCase();
@@ -182,7 +242,7 @@ export const AdminUsersPage: React.FC = () => {
         <Button
           variant="outline"
           size="sm"
-          onClick={loadUsers}
+          onClick={() => loadUsers(page)}
           disabled={loading}
           className="gap-1.5"
         >
@@ -253,65 +313,90 @@ export const AdminUsersPage: React.FC = () => {
           description="Try clearing your search query or switching the role filter."
         />
       ) : (
-        <div className="grid gap-3">
-          {filtered.map((u) => {
-            const isSelf = u.user_id === currentUser?.id;
-            return (
-              <Card
-                key={u.user_id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4"
-              >
-                <div className="flex items-start sm:items-center gap-3 min-w-0">
-                  <div className="size-10 shrink-0 rounded-xl bg-surface-muted border border-border flex items-center justify-center text-foreground">
-                    <User className="size-5" />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-foreground truncate">
-                        {u.display_name || u.email || "Unnamed User"}
-                      </span>
-                      <Badge
-                        variant={
-                          u.role === "admin"
-                            ? "danger"
-                            : u.role === "teacher"
-                              ? "warning"
-                              : "neutral"
-                        }
-                        className="capitalize"
-                      >
-                        {u.role}
-                      </Badge>
-                      {isSelf && <Badge variant="info">You</Badge>}
+        <>
+          <div className="grid gap-3">
+            {filtered.map((u) => {
+              const isSelf = u.user_id === currentUser?.id;
+              return (
+                <Card
+                  key={u.user_id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 min-w-0"
+                >
+                  <div className="flex items-start sm:items-center gap-3 min-w-0">
+                    <div className="size-10 shrink-0 rounded-xl bg-surface-muted border border-border flex items-center justify-center text-foreground">
+                      <User className="size-5" />
                     </div>
-                    <p className="text-xs text-foreground-muted truncate">
-                      {u.email || "No email"} · {u.conversation_count} threads
-                      {u.curriculum ? ` · ${u.curriculum}` : ""} · Joined{" "}
-                      {new Date(u.created_at).toLocaleDateString()}
-                    </p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-sm font-semibold text-foreground wrap-break-word">
+                          {u.display_name || u.email || "Unnamed User"}
+                        </span>
+                        <Badge
+                          variant={
+                            u.role === "admin"
+                              ? "danger"
+                              : u.role === "teacher"
+                                ? "warning"
+                                : "neutral"
+                          }
+                          className="capitalize"
+                        >
+                          {u.role}
+                        </Badge>
+                        <Badge
+                          variant={u.plan_key === "pro" ? "success" : "neutral"}
+                          className="uppercase"
+                        >
+                          {u.plan_key || "free"}
+                        </Badge>
+                        {isSelf && <Badge variant="info">You</Badge>}
+                      </div>
+                      <p className="text-xs text-foreground-muted wrap-break-word">
+                        {u.email || "No email"} · {u.conversation_count} threads
+                        {u.curriculum ? ` · ${u.curriculum}` : ""} · Joined{" "}
+                        {new Date(u.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openQuotaModal(u)}
-                    className="gap-1.5"
-                  >
-                    <Gauge className="size-3.5" />
-                    <span>Quotas</span>
-                  </Button>
-                  {!isSelf && (
-                    <Button variant="secondary" size="sm" onClick={() => openRoleModal(u)}>
-                      Change Role
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openQuotaModal(u)}
+                      className="gap-1.5"
+                    >
+                      <Gauge className="size-3.5" />
+                      <span>Quotas</span>
                     </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openPlanModal(u)}
+                      className="gap-1.5"
+                    >
+                      <Crown className="size-3.5 text-warning" />
+                      <span>Plan</span>
+                    </Button>
+                    {!isSelf && (
+                      <Button variant="secondary" size="sm" onClick={() => openRoleModal(u)}>
+                        Change Role
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            itemCount={users.length}
+            total={total}
+            loading={loading}
+            onPageChange={(next) => setPage(next)}
+          />
+        </>
       )}
 
       {/* Role Assignment Modal */}
@@ -415,6 +500,52 @@ export const AdminUsersPage: React.FC = () => {
         ) : (
           <p className="text-xs text-foreground-muted">No quota data available.</p>
         )}
+      </Modal>
+
+      {/* Plan Promotion Modal */}
+      <Modal
+        isOpen={Boolean(planTarget)}
+        onClose={() => setPlanTarget(null)}
+        title="Manage Subscription Plan"
+        description={
+          planTarget
+            ? `Manually promote or update plan for ${planTarget.email || planTarget.display_name || planTarget.user_id}`
+            : undefined
+        }
+      >
+        <form onSubmit={handleSavePlan} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-foreground">Target Plan</label>
+            <select
+              value={selectedPlan}
+              onChange={(e) => setSelectedPlan(e.target.value as "free" | "pro")}
+              className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            >
+              <option value="pro">Pro Plan (50 msgs/day, priority access)</option>
+              <option value="free">Free Plan (10 msgs/day)</option>
+            </select>
+          </div>
+
+          {selectedPlan === "pro" && (
+            <Input
+              label="Duration (days)"
+              type="number"
+              min={1}
+              max={3650}
+              value={planDays}
+              onChange={(e) => setPlanDays(e.target.value)}
+            />
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setPlanTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={savingPlan}>
+              {savingPlan ? "Saving…" : "Save Plan"}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

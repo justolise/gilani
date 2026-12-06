@@ -54,11 +54,15 @@ export const TutorPage: React.FC = () => {
   const requestedThreadId = paramThreadId || searchParams.get("thread");
 
   const [threads, setThreads] = useState<ThreadResponse[]>([]);
+  const [threadsTotal, setThreadsTotal] = useState(0);
+  const [loadingMoreThreads, setLoadingMoreThreads] = useState(false);
   const [fallbackThreadId, setFallbackThreadId] = useState<string | null>(null);
   const threadId = requestedThreadId || fallbackThreadId;
   const setThreadId = setFallbackThreadId;
   const [threadSearch, setThreadSearch] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messageOffset, setMessageOffset] = useState(0);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [input, setInput] = useState("");
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -108,16 +112,17 @@ export const TutorPage: React.FC = () => {
     };
   }, [attachMenuOpen]);
 
-  // Load thread list once
+  // Load thread list once (paginated)
   useEffect(() => {
     let ignore = false;
     async function loadThreads() {
       setLoadingThreads(true);
       try {
-        const res = await api.listThreads();
+        const res = await api.listThreads({ limit: 20, offset: 0 });
         if (ignore) return;
         const list = res?.threads || [];
         setThreads(list);
+        setThreadsTotal(res?.total ?? list.length);
 
         if (!requestedThreadId) {
           if (list.length > 0) {
@@ -127,6 +132,7 @@ export const TutorPage: React.FC = () => {
             const created = await api.createThread({ title: "New Study Session" });
             if (!ignore && created) {
               setThreads([created]);
+              setThreadsTotal(1);
               setThreadId(created.id);
               navigate(`/app/chat/${created.id}`, { replace: true });
             }
@@ -148,7 +154,25 @@ export const TutorPage: React.FC = () => {
     };
   }, [api, navigate, requestedThreadId, setThreadId, toast]);
 
-  // Load messages when active thread changes
+  const handleLoadMoreThreads = async () => {
+    if (loadingMoreThreads || threads.length >= threadsTotal) return;
+    setLoadingMoreThreads(true);
+    try {
+      const res = await api.listThreads({ limit: 20, offset: threads.length });
+      const next = res?.threads || [];
+      setThreads((prev) => {
+        const seen = new Set(prev.map((t) => t.id));
+        return [...prev, ...next.filter((t) => !seen.has(t.id))];
+      });
+      if (res?.total !== undefined) setThreadsTotal(res.total);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to load older conversations."));
+    } finally {
+      setLoadingMoreThreads(false);
+    }
+  };
+
+  // Load latest messages page when active thread changes
   useEffect(() => {
     if (!threadId) return;
     let ignore = false;
@@ -156,10 +180,29 @@ export const TutorPage: React.FC = () => {
       setLoadingMessages(true);
       setError(null);
       try {
-        const messagesRes = await api.listMessages(threadId!);
-        if (!ignore && messagesRes?.messages) {
+        const pageSize = 50;
+        const firstRes = await api.listMessages(threadId!, { limit: pageSize, offset: 0 });
+        if (ignore) return;
+        const total = firstRes?.total ?? firstRes?.messages?.length ?? 0;
+        if (total > pageSize) {
+          const tailOffset = Math.max(0, total - pageSize);
+          const tailRes = await api.listMessages(threadId!, {
+            limit: pageSize,
+            offset: tailOffset,
+          });
+          if (ignore) return;
+          setMessageOffset(tailOffset);
           setMessages(
-            messagesRes.messages.map((m) => ({
+            (tailRes?.messages || []).map((m) => ({
+              id: m.id,
+              role: m.role === "user" ? "user" : "assistant",
+              content: m.content,
+            })),
+          );
+        } else {
+          setMessageOffset(0);
+          setMessages(
+            (firstRes?.messages || []).map((m) => ({
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
@@ -181,6 +224,28 @@ export const TutorPage: React.FC = () => {
       ignore = true;
     };
   }, [api, threadId, toast]);
+
+  const handleLoadOlderMessages = async () => {
+    if (!threadId || loadingOlderMessages || messageOffset <= 0) return;
+    setLoadingOlderMessages(true);
+    try {
+      const pageSize = 50;
+      const nextOffset = Math.max(0, messageOffset - pageSize);
+      const limit = messageOffset - nextOffset;
+      const res = await api.listMessages(threadId, { limit, offset: nextOffset });
+      const older = (res?.messages || []).map((m) => ({
+        id: m.id,
+        role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
+        content: m.content,
+      }));
+      setMessages((prev) => [...older, ...prev]);
+      setMessageOffset(nextOffset);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to load older messages."));
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: streaming ? "auto" : "smooth" });
@@ -579,12 +644,26 @@ export const TutorPage: React.FC = () => {
             );
           })
         )}
+        {!loadingThreads && threads.length < threadsTotal && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleLoadMoreThreads}
+            disabled={loadingMoreThreads}
+            className="w-full mt-2 text-xs"
+          >
+            {loadingMoreThreads
+              ? "Loading..."
+              : `Load more chats (${threadsTotal - threads.length})`}
+          </Button>
+        )}
       </div>
     </div>
   );
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] md:h-[calc(100vh-5.5rem)] max-w-7xl mx-auto gap-4">
+    <div className="flex h-[calc(100dvh-8.5rem)] md:h-[calc(100dvh-5.5rem)] max-w-7xl mx-auto gap-4">
       {/* Left: Desktop Thread Navigation */}
       {showLeftPanel && (
         <aside className="hidden lg:flex w-64 shrink-0 flex-col rounded-2xl border border-border bg-surface p-3.5">
@@ -661,6 +740,22 @@ export const TutorPage: React.FC = () => {
 
         {/* Messages Stream */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden bg-background px-1 sm:px-3 py-2 space-y-5">
+          {!loadingMessages && messageOffset > 0 && (
+            <div className="flex justify-center pb-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleLoadOlderMessages}
+                disabled={loadingOlderMessages}
+                className="text-xs"
+              >
+                {loadingOlderMessages
+                  ? "Loading older messages..."
+                  : `Load older messages (${messageOffset} earlier)`}
+              </Button>
+            </div>
+          )}
           {loadingMessages ? (
             <div className="py-12">
               <Loader text="Loading conversation..." />

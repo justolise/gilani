@@ -11,18 +11,28 @@ import {
   ArrowRight,
   AlertCircle,
   Activity,
+  Crown,
 } from "lucide-react";
 import { Card, Badge, Button, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
 import type {
   AdminPlatformStats,
+  AdminUserProfile,
   DependencyHealthResponse,
   StuckPaymentsResponse,
 } from "../api/client";
 
 export const AdminDashboard: React.FC = () => {
-  const { api } = useAuth();
+  const { api, user: currentUser } = useAuth();
+  const toast = useToast();
   const [userTotal, setUserTotal] = useState<number | null>(null);
+  const [users, setUsers] = useState<AdminUserProfile[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [promoRole, setPromoRole] = useState<AdminUserProfile["role"]>("teacher");
+  const [promoPlan, setPromoPlan] = useState<"pro" | "free">("pro");
+  const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
   const [stuckResult, setStuckResult] = useState<StuckPaymentsResponse | null>(null);
@@ -35,7 +45,7 @@ export const AdminDashboard: React.FC = () => {
     async function loadStats() {
       try {
         const [usersRes, statsRes, healthRes] = await Promise.allSettled([
-          api.listAdminUsers(),
+          api.listAdminUsers({ limit: 50, offset: 0 }),
           api.getAdminStats(),
           api.getHealthDependencies(),
         ]);
@@ -43,6 +53,12 @@ export const AdminDashboard: React.FC = () => {
         if (!ignore) {
           if (usersRes.status === "fulfilled") {
             setUserTotal(usersRes.value.total);
+            const list = usersRes.value.users || [];
+            setUsers(list);
+            const firstOther = list.find((u) => u.user_id !== currentUser?.id) || list[0];
+            if (firstOther) {
+              setSelectedUserId(firstOther.user_id);
+            }
           }
           if (statsRes.status === "fulfilled") {
             setStats(statsRes.value);
@@ -62,7 +78,39 @@ export const AdminDashboard: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, currentUser?.id]);
+
+  const handleQuickPromoteRole = async () => {
+    if (!selectedUserId) return;
+    setPromoting(true);
+    try {
+      await api.updateAdminUserRole(selectedUserId, { role: promoRole });
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === selectedUserId ? { ...u, role: promoRole } : u)),
+      );
+      toast.success(`User role updated to ${promoRole}.`);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to update user role."));
+    } finally {
+      setPromoting(false);
+    }
+  };
+
+  const handleQuickPromotePlan = async () => {
+    if (!selectedUserId) return;
+    setPromoting(true);
+    try {
+      await api.updateAdminUserPlan(selectedUserId, { plan_key: promoPlan, duration_days: 30 });
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === selectedUserId ? { ...u, plan_key: promoPlan } : u)),
+      );
+      toast.success(`User plan updated to ${promoPlan.toUpperCase()}.`);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to update user plan."));
+    } finally {
+      setPromoting(false);
+    }
+  };
 
   const handleRunStuckCheck = async () => {
     setCheckingStuck(true);
@@ -87,7 +135,6 @@ export const AdminDashboard: React.FC = () => {
             Platform Governance, Role Assignment &amp; Operations Console
           </p>
         </div>
-        <Badge variant="danger">Administrator Scope</Badge>
       </div>
 
       {error && (
@@ -269,6 +316,83 @@ export const AdminDashboard: React.FC = () => {
           </p>
         )}
       </Card>
+
+      {users.length > 0 && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Crown className="w-4 h-4 text-warning" />
+              <span>Quick User Promotion (Role &amp; Pro Plan)</span>
+            </div>
+            <Link to="/admin/users" className="text-xs font-medium text-primary hover:underline">
+              Open full directory →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-foreground-muted">Select User</label>
+              <select
+                value={selectedUserId}
+                onChange={(e) => setSelectedUserId(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                {users.map((u) => (
+                  <option key={u.user_id} value={u.user_id}>
+                    {u.display_name || u.email || u.user_id.slice(0, 8)} ({u.role} ·{" "}
+                    {u.plan_key || "free"})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-30 space-y-1">
+                <label className="block text-xs font-medium text-foreground-muted">Role</label>
+                <select
+                  value={promoRole}
+                  onChange={(e) => setPromoRole(e.target.value as AdminUserProfile["role"])}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="student">Student</option>
+                  <option value="teacher">Teacher</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={promoting || !selectedUserId || selectedUserId === currentUser?.id}
+                onClick={handleQuickPromoteRole}
+              >
+                Apply Role
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-30 space-y-1">
+                <label className="block text-xs font-medium text-foreground-muted">Plan</label>
+                <select
+                  value={promoPlan}
+                  onChange={(e) => setPromoPlan(e.target.value as "free" | "pro")}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="pro">Pro (30 days)</option>
+                  <option value="free">Free</option>
+                </select>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={promoting || !selectedUserId}
+                onClick={handleQuickPromotePlan}
+              >
+                Apply Plan
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card className="space-y-3 border-warning/30 bg-warning/5">
         <div className="flex items-center gap-2 text-warning font-semibold text-sm">

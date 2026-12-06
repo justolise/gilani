@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -47,11 +47,13 @@ router = APIRouter(tags=["threads"])
 
 @router.get("/threads", response_model=ThreadListResponse)
 async def list_threads(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> ThreadListResponse:
     """List the authenticated user's study session threads, newest first."""
-    return await LearningService(db).list_threads(principal)
+    return await LearningService(db).list_threads(principal, limit=limit, offset=offset)
 
 
 @router.post("/threads", response_model=ThreadResponse, status_code=status.HTTP_201_CREATED)
@@ -112,11 +114,13 @@ async def delete_thread(
 @router.get("/threads/{thread_id}/messages", response_model=MessageListResponse)
 async def list_messages(
     thread_id: uuid.UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> MessageListResponse:
-    """List all messages in a thread, ordered oldest-first."""
-    return await LearningService(db).list_messages(principal, thread_id)
+    """List messages in a thread, ordered oldest-first."""
+    return await LearningService(db).list_messages(principal, thread_id, limit=limit, offset=offset)
 
 
 @router.patch("/threads/{thread_id}/messages/{message_id}", response_model=EditMessageResponse)

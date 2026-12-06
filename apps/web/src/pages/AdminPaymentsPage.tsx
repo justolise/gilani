@@ -1,25 +1,31 @@
 import React, { useEffect, useState } from "react";
 import { CreditCard, RefreshCw, AlertTriangle, CheckCircle2, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
+import { Card, Badge, Button, EmptyState, Loader, PaginationBar } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { AdminPaymentItem, StuckPaymentsResponse } from "../api/client";
+
+const PAGE_SIZE = 20;
 
 export const AdminPaymentsPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
   const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
+  const [page, setPage] = useState(1);
   const [stuckReport, setStuckReport] = useState<StuckPaymentsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [checkingStuck, setCheckingStuck] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPayments = async () => {
+  const loadPayments = async (targetPage = page) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.listAdminPayments();
+      const data = await api.listAdminPayments({
+        limit: PAGE_SIZE,
+        offset: (targetPage - 1) * PAGE_SIZE,
+      });
       setPayments(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load payment records.");
@@ -34,7 +40,10 @@ export const AdminPaymentsPage: React.FC = () => {
     let ignore = false;
     async function init() {
       try {
-        const data = await api.listAdminPayments();
+        const data = await api.listAdminPayments({
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        });
         if (!ignore) setPayments(Array.isArray(data) ? data : []);
       } catch (err: unknown) {
         if (!ignore) {
@@ -50,7 +59,7 @@ export const AdminPaymentsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast]);
+  }, [api, toast, page]);
 
   const handleCheckStuck = async () => {
     setCheckingStuck(true);
@@ -92,7 +101,7 @@ export const AdminPaymentsPage: React.FC = () => {
             <AlertTriangle className="size-3.5 text-warning" />
             <span>{checkingStuck ? "Checking…" : "Check Stuck Payments"}</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={loadPayments} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => loadPayments(page)} disabled={loading}>
             <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
           </Button>
         </div>
@@ -157,50 +166,63 @@ export const AdminPaymentsPage: React.FC = () => {
           description="M-Pesa checkout records will appear here once initiated."
         />
       ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-surface-muted/50 text-foreground-muted uppercase">
-              <tr>
-                <th className="px-4 py-3 font-semibold">User</th>
-                <th className="px-4 py-3 font-semibold">Plan</th>
-                <th className="px-4 py-3 font-semibold">Amount</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Receipt</th>
-                <th className="px-4 py-3 font-semibold">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {payments.map((p) => (
-                <tr key={p.id} className="hover:bg-surface-muted/30">
-                  <td className="px-4 py-3 font-medium text-foreground">
-                    {p.user_display_name || p.user_id.slice(0, 8)}
-                  </td>
-                  <td className="px-4 py-3 uppercase text-foreground-muted">{p.plan_key || "—"}</td>
-                  <td className="px-4 py-3 font-semibold text-foreground">KES {p.amount_kes}</td>
-                  <td className="px-4 py-3">
-                    <Badge
-                      variant={
-                        p.status === "completed" || p.status === "paid"
-                          ? "success"
-                          : p.status === "failed"
-                            ? "danger"
-                            : "warning"
-                      }
-                    >
-                      {p.status}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-foreground-muted">
-                    {p.provider_receipt || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-foreground-muted">
-                    {new Date(p.created_at).toLocaleDateString()}
-                  </td>
+        <>
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full min-w-160 text-left text-xs">
+              <thead className="border-b border-border bg-surface-muted/50 text-foreground-muted uppercase">
+                <tr>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">User</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Plan</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Amount</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Receipt</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Date</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {payments.map((p) => (
+                  <tr key={p.id} className="hover:bg-surface-muted/30">
+                    <td className="px-4 py-3 font-medium text-foreground max-w-45 truncate">
+                      {p.user_display_name || p.user_id.slice(0, 8)}
+                    </td>
+                    <td className="px-4 py-3 uppercase text-foreground-muted whitespace-nowrap">
+                      {p.plan_key || "—"}
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-foreground whitespace-nowrap">
+                      KES {p.amount_kes}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <Badge
+                        variant={
+                          p.status === "completed" || p.status === "paid"
+                            ? "success"
+                            : p.status === "failed"
+                              ? "danger"
+                              : "warning"
+                        }
+                      >
+                        {p.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-foreground-muted whitespace-nowrap">
+                      {p.provider_receipt || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-foreground-muted whitespace-nowrap">
+                      {new Date(p.created_at).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            itemCount={payments.length}
+            loading={loading}
+            onPageChange={(next) => setPage(next)}
+          />
+        </>
       )}
     </div>
   );

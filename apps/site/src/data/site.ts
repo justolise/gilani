@@ -1,5 +1,8 @@
+import rootPackage from "../../../../package.json";
+
 export const SITE_CONFIG = {
   name: "GilaniAI",
+  version: rootPackage.version,
   tagline: "AI-Powered Tutoring & Study Support",
   description:
     "GilaniAI helps learners across Primary, Secondary, TVET, University, and Professional studies understand concepts, learn from personal notes, practise with quizzes, and organize revision.",
