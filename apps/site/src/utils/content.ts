@@ -53,7 +53,7 @@ export function extractYouTubeId(rawUrl: string | undefined): string | null {
 
 export function getYouTubeEmbedUrl(rawUrl: string | undefined): string | null {
   const id = extractYouTubeId(rawUrl);
-  return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+  return id ? `https://www.youtube.com/embed/${id}` : null;
 }
 
 export function getYouTubeThumbnailUrl(rawUrl: string | undefined): string | null {

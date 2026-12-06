@@ -70,8 +70,8 @@ const youtubeEmbedUrl = getYouTubeEmbedUrl(featuredVideo);
             title={articleTitle}
             class="w-full aspect-video min-h-[220px] sm:min-h-[380px]"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen
-            loading="lazy"
           />
         </figure>
       ) : featuredVideo ? (
