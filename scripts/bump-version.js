@@ -37,12 +37,22 @@ for (const rel of ["apps/site/package.json", "apps/web/package.json"]) {
   }
 }
 
-// 2. Sync apps/api/pyproject.toml
+// 2. Sync apps/api/pyproject.toml and apps/api/uv.lock
 const pyprojectPath = path.join(rootDir, "apps/api/pyproject.toml");
 if (fs.existsSync(pyprojectPath)) {
   const content = fs.readFileSync(pyprojectPath, "utf8");
   const updated = content.replace(/^version\s*=\s*"[^"]*"/m, `version = "${version}"`);
   fs.writeFileSync(pyprojectPath, updated, "utf8");
+}
+
+const uvLockPath = path.join(rootDir, "apps/api/uv.lock");
+if (fs.existsSync(uvLockPath)) {
+  const lockContent = fs.readFileSync(uvLockPath, "utf8");
+  const updatedLock = lockContent.replace(
+    /(\[\[package\]\]\s*\nname = "api"\s*\nversion = )"[^"]*"/,
+    `$1"${version}"`,
+  );
+  fs.writeFileSync(uvLockPath, updatedLock, "utf8");
 }
 
 // 3. Sync apps/web/public/sw.js if present

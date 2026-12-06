@@ -31,7 +31,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json apps/site/package.json apps/web/package.json apps/api/pyproject.toml android/app/build.gradle
+          git add package.json apps/site/package.json apps/web/package.json apps/api/pyproject.toml apps/api/uv.lock android/app/build.gradle
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): v${VERSION}"
             git tag -a "v${VERSION}" -m "Release v${VERSION}"
