@@ -1,0 +1,128 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+const sections = [
+  {
+    id: "ai-tutor",
+    title: "AI Tutor",
+    what: "Interactive streaming AI tutoring that adapts to your chosen education level, curriculum, tone, teaching style (Socratic, step-by-step, or inquiry-based), and explanation depth.",
+    who: "Learners who want guided reasoning rather than bare final answers.",
+    supports: "Renders mathematical notation (LaTeX), chemical formulas and equations (mhchem), code blocks, molecular structures, function plots, and Mermaid diagrams.",
+    access: "Available under AI Tutor in the learning workspace.",
+  },
+  {
+    id: "conversations",
+    title: "Conversations & History",
+    what: "Persistent study threads with automatic topic titles, message editing, response retry, feedback ratings, and image/document attachments (document, photo, or camera).",
+    who: "Students managing multiple subjects or long-running revision topics across devices.",
+    supports: "Keeps worked examples and explanations organized by topic for later review.",
+    access: "Available in the conversation sidebar inside AI Tutor.",
+  },
+  {
+    id: "notes",
+    title: "Notes & Document Learning",
+    what: "Upload PDF, DOCX, TXT, or Markdown study materials for automated chunking, indexing, and structured AI summaries.",
+    who: "Secondary, TVET, university, and professional learners studying from personal handouts or lecture notes.",
+    supports: "Grounds AI tutor responses in your own private uploaded documents via retrieval-augmented generation (RAG).",
+    access: "Available under My Notes in the learning workspace.",
+  },
+  {
+    id: "quizzes",
+    title: "Quizzes",
+    what: "Generate 3–15 multiple-choice practice questions on any topic with selectable difficulty (easy, medium, hard, mixed) and detailed explanations.",
+    who: "Learners testing recall and application before quizzes, mocks, or exams.",
+    supports: "Server-side scoring records attempts and highlights weak topics for follow-up revision.",
+    access: "Available under Quizzes in the learning workspace.",
+  },
+  {
+    id: "planner",
+    title: "Study Planner",
+    what: "Creates dated study tasks around your exam goal, subjects, daily study budget, and target exam date, with task completion tracking.",
+    who: "Learners balancing multiple subjects or preparing for upcoming assessments.",
+    supports: "Uses quiz weak topics to prioritize revision tasks.",
+    access: "Available under Study Planner in the learning workspace.",
+  },
+  {
+    id: "teacher-review",
+    title: "Teacher Review & Escalation",
+    what: "Escalate any study thread to a verified teacher (or the general review queue) when you want human feedback or clarification.",
+    who: "Students who want human verification and teachers reviewing assigned learner questions.",
+    supports: "Pairs AI study support with human oversight while keeping student privacy boundaries intact.",
+    access: "Available from any AI Tutor conversation or under Teacher Review.",
+  },
+  {
+    id: "account",
+    title: "Learning & Account Management",
+    what: "Passwordless OTP and Google sign-in, daily quota visibility, M-Pesa plan upgrades and token top-ups, JSON data export, and OTP-confirmed account deletion.",
+    who: "All learners, teachers, and platform administrators.",
+    supports: "Transparent usage tracking and user control over personal data.",
+    access: "Available under Profile, Subscription & Payments, and Settings.",
+  },
+];
+---
+
+<MarketingLayout
+  title={`Features — ${SITE_CONFIG.name}`}
+  description="Explore GilaniAI's AI Tutor, personal notes with RAG, quiz generator, study planner, and teacher escalation workflows."
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Features" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Platform Features
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted max-w-2xl leading-relaxed">
+        Every tool inside GilaniAI is built to help you understand concepts, practise actively,
+        and keep your revision organized.
+      </p>
+    </div>
+
+    <div class="space-y-6">
+      {
+        sections.map((sec) => (
+          <section
+            id={sec.id}
+            class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-4 scroll-mt-24"
+          >
+            <h2 class="font-serif text-2xl font-bold text-foreground">{sec.title}</h2>
+            <dl class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt class="font-semibold text-foreground">What it does</dt>
+                <dd class="text-foreground-muted mt-1 leading-relaxed">{sec.what}</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-foreground">Who benefits</dt>
+                <dd class="text-foreground-muted mt-1 leading-relaxed">{sec.who}</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-foreground">How it supports learning</dt>
+                <dd class="text-foreground-muted mt-1 leading-relaxed">{sec.supports}</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-foreground">How to access</dt>
+                <dd class="text-foreground-muted mt-1 leading-relaxed">{sec.access}</dd>
+              </div>
+            </dl>
+          </section>
+        ))
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <a
+        href={SITE_CONFIG.getStartedUrl}
+        class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+      >
+        Get Started
+      </a>
+      <a
+        href="/how-it-works"
+        class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+      >
+        See How It Works
+      </a>
+    </div>
+  </section>
+</MarketingLayout>

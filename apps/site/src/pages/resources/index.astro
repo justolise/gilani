@@ -1,0 +1,128 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../../data/site";
+import {
+  estimateReadingTime,
+  formatEditorialDate,
+  getPublishedResources,
+} from "../../utils/content";
+
+const resources = await getPublishedResources();
+const categories = Array.from(new Set(resources.map((r) => r.data.category))).sort();
+---
+
+<MarketingLayout
+  title={`Study Resources — ${SITE_CONFIG.name}`}
+  description="Public study guides, revision frameworks, and exam preparation checklists from GilaniAI."
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Study Resources" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Study Resources
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted max-w-2xl leading-relaxed">
+        Original study guides and revision checklists designed for independent learners across
+        secondary, TVET, university, and professional studies.
+      </p>
+    </div>
+
+    {
+      categories.length > 0 && (
+        <div class="flex flex-wrap items-center gap-2" id="resource-filters">
+          <button
+            type="button"
+            data-filter="all"
+            class="filter-btn rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
+          >
+            All Resources
+          </button>
+          {categories.map((cat) => (
+            <button
+              type="button"
+              data-filter={cat}
+              class="filter-btn rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )
+    }
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="resource-grid">
+      {
+        resources.map((res) => (
+          <article
+            class="resource-card rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors"
+            data-category={res.data.category}
+          >
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
+                  {res.data.category}
+                </span>
+                <span class="rounded-full border border-border px-2.5 py-0.5 text-foreground-muted">
+                  {res.data.level}
+                </span>
+              </div>
+              <h2 class="font-serif text-xl font-bold text-foreground">
+                <a href={`/resources/${res.id}`} class="hover:text-primary transition-colors">
+                  {res.data.title}
+                </a>
+              </h2>
+              <p class="text-sm text-foreground-muted leading-relaxed">{res.data.description}</p>
+            </div>
+            <div class="flex items-center justify-between gap-3 pt-3 border-t border-border text-xs text-foreground-muted">
+              <span>
+                {formatEditorialDate(res.data.publishedAt)} &bull; {estimateReadingTime(res.body)}
+              </span>
+              <div class="flex items-center gap-3 shrink-0">
+                {res.data.downloadUrl && (
+                  <a
+                    href={res.data.downloadUrl}
+                    download
+                    class="rounded-lg border border-border bg-background px-2.5 py-1 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                  >
+                    {res.data.fileLabel || "Download"}
+                  </a>
+                )}
+                <a
+                  href={`/resources/${res.id}`}
+                  class="font-semibold text-primary hover:underline underline-offset-4"
+                >
+                  Read guide &rarr;
+                </a>
+              </div>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+</MarketingLayout>
+
+<script is:inline>
+  (() => {
+    const buttons = Array.from(document.querySelectorAll("#resource-filters .filter-btn"));
+    const cards = Array.from(document.querySelectorAll("#resource-grid .resource-card"));
+    if (!buttons.length) return;
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const filter = btn.getAttribute("data-filter") || "all";
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "filter-btn rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
+            : "filter-btn rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer";
+        });
+        cards.forEach((card) => {
+          const match = filter === "all" || card.getAttribute("data-category") === filter;
+          card.toggleAttribute("hidden", !match);
+        });
+      });
+    });
+  })();
+</script>

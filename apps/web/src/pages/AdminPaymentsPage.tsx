@@ -1,0 +1,207 @@
+import React, { useEffect, useState } from "react";
+import { CreditCard, RefreshCw, AlertTriangle, CheckCircle2, AlertCircle } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import type { AdminPaymentItem, StuckPaymentsResponse } from "../api/client";
+
+export const AdminPaymentsPage: React.FC = () => {
+  const { api } = useAuth();
+  const toast = useToast();
+  const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
+  const [stuckReport, setStuckReport] = useState<StuckPaymentsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [checkingStuck, setCheckingStuck] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadPayments = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.listAdminPayments();
+      setPayments(Array.isArray(data) ? data : []);
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Unable to load payment records.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      try {
+        const data = await api.listAdminPayments();
+        if (!ignore) setPayments(Array.isArray(data) ? data : []);
+      } catch (err: unknown) {
+        if (!ignore) {
+          const msg = getFriendlyErrorMessage(err, "Unable to load payment records.");
+          setError(msg);
+          toast.error(msg);
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [api, toast]);
+
+  const handleCheckStuck = async () => {
+    setCheckingStuck(true);
+    setError(null);
+    try {
+      const res = await api.checkStuckPayments(30);
+      setStuckReport(res);
+      toast.info(`Found ${res.stuck_count} stuck pending payment(s).`);
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Could not run stuck payment check.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setCheckingStuck(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground flex items-center gap-2">
+            <CreditCard className="size-5 text-success" />
+            <span>M-Pesa Payments &amp; Reconciliation</span>
+          </h1>
+          <p className="text-xs text-foreground-muted mt-1">
+            Inspect payment transactions and check for pending checkouts older than 30 minutes.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCheckStuck}
+            disabled={checkingStuck}
+            className="gap-1.5"
+          >
+            <AlertTriangle className="size-3.5 text-warning" />
+            <span>{checkingStuck ? "Checking…" : "Check Stuck Payments"}</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={loadPayments} disabled={loading}>
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-xs font-medium text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {stuckReport && (
+        <Card
+          className={`space-y-2 ${
+            stuckReport.stuck_count > 0
+              ? "border-warning/40 bg-warning/5"
+              : "border-success/30 bg-success/5"
+          }`}
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            {stuckReport.stuck_count > 0 ? (
+              <AlertTriangle className="size-4 text-warning" />
+            ) : (
+              <CheckCircle2 className="size-4 text-success" />
+            )}
+            <span>
+              Stuck Check Result: {stuckReport.stuck_count} pending payment
+              {stuckReport.stuck_count === 1 ? "" : "s"} older than 30 minutes
+            </span>
+          </div>
+          {stuckReport.payments.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              {stuckReport.payments.map((sp) => (
+                <div
+                  key={sp.id}
+                  className="text-xs text-foreground-muted flex flex-wrap justify-between gap-2 border-t border-border/60 pt-1.5"
+                >
+                  <span>
+                    {sp.user_display_name || sp.user_email || sp.user_id} — KES {sp.amount_kes} (
+                    {sp.plan_key || "topup"})
+                  </span>
+                  <span className="font-mono">{sp.checkout_request_id || sp.id}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {loading ? (
+        <Card className="py-12">
+          <Loader text="Loading payment records..." />
+        </Card>
+      ) : payments.length === 0 ? (
+        <EmptyState
+          icon={<CreditCard className="size-6" />}
+          title="No payment transactions yet"
+          description="M-Pesa checkout records will appear here once initiated."
+        />
+      ) : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border bg-surface-muted/50 text-foreground-muted uppercase">
+              <tr>
+                <th className="px-4 py-3 font-semibold">User</th>
+                <th className="px-4 py-3 font-semibold">Plan</th>
+                <th className="px-4 py-3 font-semibold">Amount</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Receipt</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {payments.map((p) => (
+                <tr key={p.id} className="hover:bg-surface-muted/30">
+                  <td className="px-4 py-3 font-medium text-foreground">
+                    {p.user_display_name || p.user_id.slice(0, 8)}
+                  </td>
+                  <td className="px-4 py-3 uppercase text-foreground-muted">{p.plan_key || "—"}</td>
+                  <td className="px-4 py-3 font-semibold text-foreground">KES {p.amount_kes}</td>
+                  <td className="px-4 py-3">
+                    <Badge
+                      variant={
+                        p.status === "completed" || p.status === "paid"
+                          ? "success"
+                          : p.status === "failed"
+                            ? "danger"
+                            : "warning"
+                      }
+                    >
+                      {p.status}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-foreground-muted">
+                    {p.provider_receipt || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-foreground-muted">
+                    {new Date(p.created_at).toLocaleDateString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,67 @@
+---
+import LegalLayout from "../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<LegalLayout
+  policyTitle="Cookie & Browser Storage Policy"
+  title={`Cookie Policy — ${SITE_CONFIG.name}`}
+  description="How GilaniAI uses browser local storage and essential session technologies."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Overview</h2>
+  <p>
+    GilaniAI keeps browser storage minimal. The public marketing site ({SITE_CONFIG.url}) is
+    statically generated and does not set advertising or cross-site tracking cookies.
+  </p>
+
+  <h2>2. Technologies Actually Used in the Learning App</h2>
+  <p>
+    When you sign in to the authenticated application ({SITE_CONFIG.appUrl}), the browser uses{" "}
+    <code>localStorage</code> for essential session continuity and user interface preferences:
+  </p>
+  <div class="overflow-x-auto my-4 rounded-xl border border-border">
+    <table class="w-full text-left text-xs border-collapse">
+      <thead>
+        <tr class="border-b border-border bg-surface-muted text-foreground">
+          <th class="p-3 font-semibold">Key / Mechanism</th>
+          <th class="p-3 font-semibold">Category</th>
+          <th class="p-3 font-semibold">Purpose</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-border text-foreground-muted">
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_token</td>
+          <td class="p-3">Essential</td>
+          <td class="p-3">Stores your authenticated Bearer access token so you remain signed in.</td>
+        </tr>
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_theme</td>
+          <td class="p-3">Preference</td>
+          <td class="p-3">Remembers your System / Light / Dark appearance choice.</td>
+        </tr>
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_sidebar_collapsed</td>
+          <td class="p-3">Preference</td>
+          <td class="p-3">Remembers whether the desktop navigation sidebar is collapsed.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>3. Analytics &amp; Third-Party Cookies</h2>
+  <p>
+    We do not currently run third-party advertising trackers on {SITE_CONFIG.url}. If optional
+    analytics are enabled in the future, this policy and any required consent controls will be
+    updated before activation.
+  </p>
+
+  <h2>4. Managing Browser Storage</h2>
+  <p>
+    You can clear cookies and <code>localStorage</code> anytime from your browser settings.
+    Clearing <code>gilani_token</code> will sign you out of {SITE_CONFIG.appUrl}.
+  </p>
+</LegalLayout>

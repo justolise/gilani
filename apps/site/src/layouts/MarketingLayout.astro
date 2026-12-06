@@ -1,0 +1,16 @@
+---
+import BaseLayout, { type Props as BaseProps } from "./BaseLayout.astro";
+import { organizationSchema, websiteSchema } from "../utils/seo";
+
+export interface Props extends BaseProps {}
+
+const { jsonLd, ...rest } = Astro.props;
+const defaultSchemas = [organizationSchema(), websiteSchema()];
+const mergedSchemas = jsonLd
+  ? [...defaultSchemas, ...(Array.isArray(jsonLd) ? jsonLd : [jsonLd])]
+  : defaultSchemas;
+---
+
+<BaseLayout {...rest} jsonLd={mergedSchemas}>
+  <slot />
+</BaseLayout>

@@ -1,0 +1,402 @@
+import React, { useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth";
+import { useTheme } from "../context/useTheme";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import {
+  Download,
+  Trash2,
+  Sun,
+  Moon,
+  Laptop,
+  User,
+  Shield,
+  Bell,
+  AlertTriangle,
+  Sparkles,
+} from "lucide-react";
+import { Card, Button, Input } from "../components/ui";
+import { cn } from "../components/ui/cn";
+
+type Theme = "system" | "light" | "dark";
+
+export const SettingsPage: React.FC = () => {
+  const { user, signOut, api } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const toast = useToast();
+  const [tutorTone, setTutorTone] = useState("encouraging");
+  const [tutorStyle, setTutorStyle] = useState("socratic");
+  const [tutorDepth, setTutorDepth] = useState("standard");
+  const [savingTutor, setSavingTutor] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deletionStep, setDeletionStep] = useState<"idle" | "confirm" | "otp">("idle");
+  const [otp, setOtp] = useState("");
+  const [statusMsg, setStatusMsg] = useState<{ text: string; type: "success" | "error" } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let ignore = false;
+    async function loadSettings() {
+      try {
+        const res = await api.getSettings();
+        if (!ignore && res?.pedagogy) {
+          setTutorTone(res.pedagogy.tutor_tone || "encouraging");
+          setTutorStyle(res.pedagogy.tutor_style || "socratic");
+          setTutorDepth(res.pedagogy.tutor_depth || "standard");
+        }
+      } catch {
+        // Keep defaults if settings endpoint fails
+      }
+    }
+    loadSettings();
+    return () => {
+      ignore = true;
+    };
+  }, [api]);
+
+  const handleSaveTutorSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTutor(true);
+    setStatusMsg(null);
+    try {
+      await api.updateSettings({
+        pedagogy: {
+          tutor_tone: tutorTone,
+          tutor_style: tutorStyle,
+          tutor_depth: tutorDepth,
+        },
+      });
+      setStatusMsg({ text: "AI Tutor preferences saved.", type: "success" });
+      toast.success("AI Tutor preferences saved.");
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(err, "Could not save AI Tutor preferences.");
+      setStatusMsg({ text: msg, type: "error" });
+      toast.error(msg);
+    } finally {
+      setSavingTutor(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    setExporting(true);
+    setStatusMsg(null);
+    try {
+      const data = await api.exportData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gilani-data-${user?.id || "export"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg({ text: "Data export downloaded successfully.", type: "success" });
+    } catch {
+      setStatusMsg({ text: "Failed to export data. Please try again.", type: "error" });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleRequestDeletion = async () => {
+    setStatusMsg(null);
+    try {
+      await api.requestAccountDeletion();
+      setDeletionStep("otp");
+      setStatusMsg({
+        text: "A verification code has been sent. Enter it to confirm permanent account deletion.",
+        type: "success",
+      });
+    } catch {
+      setStatusMsg({
+        text: "Failed to initiate account deletion. Please try again.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleConfirmDeletion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMsg(null);
+    try {
+      await api.confirmAccountDeletion(otp);
+      signOut();
+    } catch {
+      setStatusMsg({ text: "Invalid or expired verification code.", type: "error" });
+    }
+  };
+
+  const themeOptions: { value: Theme; label: string; icon: React.ReactNode }[] = [
+    { value: "system", label: "System", icon: <Laptop className="h-4 w-4" /> },
+    { value: "light", label: "Light", icon: <Sun className="h-4 w-4" /> },
+    { value: "dark", label: "Dark", icon: <Moon className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      <div className="border-b border-border pb-6">
+        <h1 className="text-2xl font-bold font-serif text-foreground tracking-tight">
+          Settings & Preferences
+        </h1>
+        <p className="text-xs text-foreground-muted mt-1">
+          Manage your account, appearance, and security settings.
+        </p>
+      </div>
+
+      {/* Status feedback */}
+      {statusMsg && (
+        <div
+          role="alert"
+          className={cn(
+            "rounded-xl px-4 py-3 text-xs font-medium border",
+            statusMsg.type === "success"
+              ? "bg-success/8 text-success border-success/20"
+              : "bg-danger/8 text-danger border-danger/20",
+          )}
+        >
+          {statusMsg.text}
+        </div>
+      )}
+
+      {/* Profile Summary */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <User className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Account Information</h2>
+        </div>
+        <dl className="space-y-3 text-xs">
+          {user?.email && (
+            <div className="flex justify-between">
+              <dt className="text-foreground-muted">Email</dt>
+              <dd className="font-medium text-foreground">{user.email}</dd>
+            </div>
+          )}
+          {user?.phone && (
+            <div className="flex justify-between">
+              <dt className="text-foreground-muted">Phone</dt>
+              <dd className="font-medium text-foreground">{user.phone}</dd>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <dt className="text-foreground-muted">Account role</dt>
+            <dd className="font-semibold capitalize text-foreground">{user?.role}</dd>
+          </div>
+          {user?.curriculum && (
+            <div className="flex justify-between">
+              <dt className="text-foreground-muted">Curriculum</dt>
+              <dd className="font-medium text-foreground">{user.curriculum}</dd>
+            </div>
+          )}
+        </dl>
+      </Card>
+
+      {/* AI Tutor Preferences */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Sparkles className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">AI Tutor Preferences</h2>
+        </div>
+        <form onSubmit={handleSaveTutorSettings} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-tone" className="block text-xs font-semibold text-foreground">
+                Tutor Tone
+              </label>
+              <select
+                id="tutor-tone"
+                value={tutorTone}
+                onChange={(e) => setTutorTone(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="encouraging">Encouraging</option>
+                <option value="friendly">Warm &amp; Friendly</option>
+                <option value="direct">Direct &amp; Concise</option>
+                <option value="rigorous">Rigorous / Academic</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-style" className="block text-xs font-semibold text-foreground">
+                Teaching Style
+              </label>
+              <select
+                id="tutor-style"
+                value={tutorStyle}
+                onChange={(e) => setTutorStyle(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="socratic">Socratic (Guided)</option>
+                <option value="explanatory">Step-by-Step Explanations</option>
+                <option value="inquiry-based">Inquiry-Based</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="tutor-depth" className="block text-xs font-semibold text-foreground">
+                Explanation Depth
+              </label>
+              <select
+                id="tutor-depth"
+                value={tutorDepth}
+                onChange={(e) => setTutorDepth(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                <option value="foundational">Foundational (Basics)</option>
+                <option value="standard">Standard</option>
+                <option value="advanced">Advanced / Derivations</option>
+                <option value="exam_prep">Exam Prep (Mark Scheme)</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" disabled={savingTutor}>
+              {savingTutor ? "Saving..." : "Save Tutor Preferences"}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* Appearance */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Sun className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Appearance</h2>
+        </div>
+        <p className="text-xs text-foreground-muted mb-4">
+          Choose how GilaniAI looks. System follows your device preference automatically.
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {themeOptions.map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => setTheme(opt.value)}
+              className={cn(
+                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition-all duration-150",
+                theme === opt.value
+                  ? "border-primary bg-primary/8 text-primary shadow-xs"
+                  : "border-border text-foreground-muted hover:border-primary/40 hover:text-foreground",
+              )}
+            >
+              {opt.icon}
+              <span>{opt.label}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* Notifications */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Bell className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
+        </div>
+        <p className="text-xs text-foreground-muted">
+          Notification preferences are managed from the Notifications section. API-controlled
+          delivery settings are shown there when available.
+        </p>
+      </Card>
+
+      {/* Privacy & Data */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Shield className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Privacy & Data</h2>
+        </div>
+        <p className="text-xs text-foreground-muted mb-4">
+          Download a copy of all your personal data stored on GilaniAI. This includes your
+          conversations, notes, quiz results, and account information.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleExportData}
+          disabled={exporting}
+          className="flex items-center gap-2"
+        >
+          <Download className="h-4 w-4" />
+          <span>{exporting ? "Preparing export…" : "Download my data"}</span>
+        </Button>
+      </Card>
+
+      {/* Danger Zone */}
+      <Card className="border-danger/20 bg-danger/4">
+        <div className="flex items-center gap-3 border-b border-danger/20 pb-4 mb-4">
+          <AlertTriangle className="h-4 w-4 text-danger" />
+          <h2 className="text-sm font-semibold text-danger">Danger Zone</h2>
+        </div>
+
+        {deletionStep === "idle" && (
+          <>
+            <p className="text-xs text-foreground-muted mb-4">
+              Permanently delete your account and all associated data. This action cannot be undone
+              and your learning history, notes, and quiz results will be irrevocably removed.
+            </p>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setDeletionStep("confirm")}
+              className="flex items-center gap-2"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Delete my account</span>
+            </Button>
+          </>
+        )}
+
+        {deletionStep === "confirm" && (
+          <div className="space-y-4">
+            <p className="text-xs text-foreground-muted">
+              Are you sure? This will permanently erase your account, all conversations, notes, quiz
+              history and billing records. We will send a verification code to confirm.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleRequestDeletion}
+                className="flex items-center gap-2"
+              >
+                <span>Yes, send me a code</span>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setDeletionStep("idle")}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {deletionStep === "otp" && (
+          <form onSubmit={handleConfirmDeletion} className="space-y-4">
+            <Input
+              label="Verification code"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+              placeholder="Enter 6-digit code"
+              helperText="Enter the code sent to your registered contact."
+            />
+            <div className="flex gap-2">
+              <Button type="submit" variant="danger" size="sm" disabled={otp.length < 6}>
+                Permanently delete account
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDeletionStep("idle");
+                  setOtp("");
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+};

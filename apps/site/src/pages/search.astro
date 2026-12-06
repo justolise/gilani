@@ -1,0 +1,162 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+import { FAQ_CATEGORIES } from "../data/faq";
+import { getPublishedPosts, getPublishedResources } from "../utils/content";
+
+const [posts, resources] = await Promise.all([getPublishedPosts(), getPublishedResources()]);
+
+interface SearchRecord {
+  type: "Article" | "Resource" | "FAQ";
+  title: string;
+  description: string;
+  category: string;
+  url: string;
+}
+
+const searchIndex: SearchRecord[] = [
+  ...posts.map((p) => ({
+    type: "Article" as const,
+    title: p.data.title,
+    description: p.data.description,
+    category: p.data.category,
+    url: `/blog/${p.id}`,
+  })),
+  ...resources.map((r) => ({
+    type: "Resource" as const,
+    title: r.data.title,
+    description: r.data.description,
+    category: r.data.category,
+    url: `/resources/${r.id}`,
+  })),
+  ...FAQ_CATEGORIES.flatMap((cat) =>
+    cat.items.map((item) => ({
+      type: "FAQ" as const,
+      title: item.q,
+      description: item.a,
+      category: cat.category,
+      url: "/faq",
+    })),
+  ),
+];
+---
+
+<MarketingLayout
+  title={`Search — ${SITE_CONFIG.name}`}
+  description="Search public GilaniAI blog articles, study resources, and frequently asked questions."
+>
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-8">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Search" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Search Public Content
+      </h1>
+      <p class="mt-2 text-sm sm:text-base text-foreground-muted">
+        Find blog articles, study guides, and FAQs.
+      </p>
+    </div>
+
+    <div class="space-y-3">
+      <label for="public-search-input" class="sr-only">Search articles, resources, and FAQs</label>
+      <input
+        id="public-search-input"
+        type="search"
+        placeholder="Search by topic (e.g. Socratic, quizzes, M-Pesa, notes)..."
+        class="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-primary"
+      />
+      <div class="flex flex-wrap gap-2" id="search-type-filters">
+        {
+          ["All", "Article", "Resource", "FAQ"].map((t, idx) => (
+            <button
+              type="button"
+              data-type={t}
+              class:list={[
+                "type-btn rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors",
+                idx === 0
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-surface text-foreground-muted hover:text-foreground",
+              ]}
+            >
+              {t === "All" ? "All" : `${t}s`}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    <div id="search-results" class="space-y-3">
+      {
+        searchIndex.map((item) => (
+          <a
+            href={item.url}
+            data-type={item.type}
+            data-search={`${item.type} ${item.category} ${item.title} ${item.description}`.toLowerCase()}
+            class="search-card block rounded-2xl border border-border bg-surface p-5 space-y-1.5 hover:border-primary/40 transition-colors"
+          >
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
+                {item.type}
+              </span>
+              <span class="text-foreground-muted">{item.category}</span>
+            </div>
+            <h2 class="font-serif text-lg font-bold text-foreground">{item.title}</h2>
+            <p class="text-xs sm:text-sm text-foreground-muted leading-relaxed">{item.description}</p>
+          </a>
+        ))
+      }
+    </div>
+
+    <p id="search-empty" hidden class="text-sm text-foreground-muted text-center py-8">
+      No matching public articles, resources, or FAQs found.
+    </p>
+  </section>
+</MarketingLayout>
+
+<script is:inline>
+  (() => {
+    const input = document.getElementById("public-search-input");
+    const empty = document.getElementById("search-empty");
+    const cards = Array.from(document.querySelectorAll("#search-results .search-card"));
+    const typeBtns = Array.from(document.querySelectorAll("#search-type-filters .type-btn"));
+    if (!input || !empty) return;
+
+    let activeType = "All";
+
+    const applyFilter = () => {
+      const q = input.value.trim().toLowerCase();
+      let visible = 0;
+      cards.forEach((card) => {
+        const hay = card.getAttribute("data-search") || "";
+        const type = card.getAttribute("data-type") || "";
+        const matchesType = activeType === "All" || type === activeType;
+        const matchesQuery = !q || hay.includes(q);
+        const show = matchesType && matchesQuery;
+        card.toggleAttribute("hidden", !show);
+        if (show) visible += 1;
+      });
+      empty.toggleAttribute("hidden", visible > 0);
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const initialQ = params.get("q");
+    if (initialQ) {
+      input.value = initialQ;
+      applyFilter();
+    }
+
+    input.addEventListener("input", applyFilter);
+    typeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeType = btn.getAttribute("data-type") || "All";
+        typeBtns.forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "type-btn rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer transition-colors"
+            : "type-btn rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground cursor-pointer transition-colors";
+        });
+        applyFilter();
+      });
+    });
+  })();
+</script>

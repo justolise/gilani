@@ -1,0 +1,154 @@
+import React, { useEffect, useState, useMemo } from "react";
+import { GilaniApiClient } from "../api/client";
+import { AuthContext, type UserProfile } from "./auth-context-def";
+import { ENV } from "../config/env";
+
+const TOKEN_KEY = "gilani_token";
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [token, setToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const api = useMemo(
+    () =>
+      new GilaniApiClient({
+        baseUrl: ENV.API_BASE_URL,
+        getAccessToken: () => token,
+      }),
+    [token],
+  );
+
+  const clearSession = () => {
+    setToken(null);
+    setUser(null);
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const mapMeToProfile = (raw: unknown): UserProfile => {
+    const rawAny = raw as {
+      id?: string;
+      user_id?: string;
+      roles?: string[];
+      role?: string;
+    };
+    const derivedRole: UserProfile["role"] = rawAny.roles?.includes("admin")
+      ? "admin"
+      : rawAny.roles?.includes("teacher")
+        ? "teacher"
+        : rawAny.role === "admin"
+          ? "admin"
+          : rawAny.role === "teacher"
+            ? "teacher"
+            : "student";
+    return {
+      ...(raw as unknown as UserProfile),
+      id: rawAny.user_id || rawAny.id || "",
+      role: derivedRole,
+    };
+  };
+
+  const refreshUser = async (): Promise<void> => {
+    if (!token) return;
+    const raw = await api.getMe();
+    if (raw) {
+      setUser(mapMeToProfile(raw));
+    }
+  };
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadUser() {
+      if (!token) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const raw = await api.getMe();
+        if (!ignore && raw) {
+          setUser(mapMeToProfile(raw));
+        } else if (!ignore) {
+          clearSession();
+        }
+      } catch {
+        if (!ignore) clearSession();
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }
+
+    loadUser();
+    return () => {
+      ignore = true;
+    };
+  }, [token, api]);
+
+  /**
+   * Send a one-time code. `channel` is "email" (default) or "sms".
+   * Handled centrally via GilaniApiClient.
+   */
+  const loginWithOtp = async (destination: string, channel: "email" | "phone"): Promise<void> => {
+    const apiChannel = channel === "phone" ? "sms" : "email";
+    await api.sendOtp(destination, apiChannel);
+  };
+
+  /**
+   * Verify the one-time code and obtain an access token.
+   * Handled centrally via GilaniApiClient.
+   */
+  const setSessionToken = (accessToken: string): void => {
+    setLoading(true);
+    setToken(accessToken);
+    try {
+      localStorage.setItem(TOKEN_KEY, accessToken);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const verifyOtp = async (
+    destination: string,
+    otp: string,
+    channel: "email" | "phone",
+  ): Promise<void> => {
+    const apiChannel = channel === "phone" ? "sms" : "email";
+    const data = await api.verifyOtp(destination, otp, apiChannel);
+    if (data?.access_token) {
+      setSessionToken(data.access_token);
+    }
+  };
+
+  const signOut = () => clearSession();
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        token,
+        loginWithOtp,
+        verifyOtp,
+        setSessionToken,
+        refreshUser,
+        signOut,
+        logout: signOut,
+        api,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};

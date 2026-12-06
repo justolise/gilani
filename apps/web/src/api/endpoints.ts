@@ -1,0 +1,129 @@
+/**
+ * Centralized API endpoint registry for apps/web.
+ *
+ * All backend endpoint paths live in this single file for easy management,
+ * auditing, and refactoring across the web application.
+ * Base URL is never hardcoded here — it is resolved from VITE_API_BASE_URL.
+ */
+export const API_ENDPOINTS = {
+  health: {
+    liveness: "/healthz",
+    readiness: "/readyz",
+    dependencies: "/health/dependencies",
+  },
+  auth: {
+    sendOtp: "/v1/auth/otp/send",
+    verifyOtp: "/v1/auth/otp/verify",
+    completeProfile: "/v1/auth/complete-profile",
+    refresh: "/v1/auth/refresh",
+    logout: "/v1/auth/logout",
+    googleOAuth: "/v1/auth/google",
+  },
+  identity: {
+    me: "/v1/me",
+  },
+  threads: {
+    list: "/v1/threads",
+    create: "/v1/threads",
+    get: (id: string) => `/v1/threads/${id}`,
+    update: (id: string) => `/v1/threads/${id}`,
+    delete: (id: string) => `/v1/threads/${id}`,
+    messages: (threadId: string) => `/v1/threads/${threadId}/messages`,
+    generateTitle: (threadId: string) => `/v1/threads/${threadId}/title`,
+    editMessage: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}`,
+    deleteMessage: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}`,
+    feedback: (threadId: string, messageId: string) =>
+      `/v1/threads/${threadId}/messages/${messageId}/feedback`,
+    escalate: (threadId: string) => `/v1/threads/${threadId}/escalate`,
+  },
+  chat: {
+    sendMessage: (threadId: string) => `/v1/chat/${threadId}/message`,
+    uploadAttachment: "/v1/chat/attachments/upload",
+  },
+  notes: {
+    upload: "/v1/notes/upload",
+    list: "/v1/notes",
+    get: (id: string) => `/v1/notes/${id}`,
+    delete: (id: string) => `/v1/notes/${id}`,
+    retry: (id: string) => `/v1/notes/${id}/retry`,
+  },
+  quizzes: {
+    options: "/v1/quizzes/options",
+    list: "/v1/quizzes",
+    generate: "/v1/quizzes",
+    get: (id: string) => `/v1/quizzes/${id}`,
+    submitAttempt: (id: string) => `/v1/quizzes/${id}/attempts`,
+    delete: (id: string) => `/v1/quizzes/${id}`,
+  },
+  studyPlans: {
+    list: "/v1/study-plans",
+    generate: "/v1/study-plans",
+    get: (id: string) => `/v1/study-plans/${id}`,
+    toggleItem: (itemId: string) => `/v1/study-plans/items/${itemId}`,
+    delete: (id: string) => `/v1/study-plans/${id}`,
+  },
+  teacher: {
+    lookup: (email: string) => `/v1/teacher/lookup?email=${encodeURIComponent(email)}`,
+    escalations: (params?: { status?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set("status", params.status);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      const str = qs.toString();
+      return `/v1/teacher/escalations${str ? `?${str}` : ""}`;
+    },
+    reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
+  },
+  payments: {
+    mpesaInitiate: "/v1/payments/mpesa/initiate",
+    mpesaCallback: "/v1/payments/mpesa/callback",
+    wallet: "/v1/payments/wallet",
+    plans: "/v1/payments/plans",
+    status: (id: string) => `/v1/payments/${id}`,
+  },
+  rateLimits: {
+    status: "/v1/rate-limits/status",
+  },
+  admin: {
+    users: "/v1/admin/users",
+    updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
+    escalations: "/v1/admin/escalations",
+    payments: "/v1/admin/payments",
+    rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
+    resetRateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}/reset`,
+    stats: "/v1/admin/stats",
+    contactMessages: "/v1/admin/contact-messages",
+    newsletterSubscribers: "/v1/admin/newsletter-subscribers",
+    feedback: "/v1/admin/feedback",
+    stuckPaymentsCheck: (olderThanMinutes?: number) =>
+      `/v1/admin/payments/stuck-check${olderThanMinutes ? `?older_than_minutes=${olderThanMinutes}` : ""}`,
+  },
+  communications: {
+    contact: "/v1/contact",
+    newsletterSubscribe: "/v1/newsletter/subscribe",
+  },
+  notifications: {
+    list: "/v1/notifications",
+    markRead: "/v1/notifications/mark-read",
+    delete: (id: string) => `/v1/notifications/${id}`,
+    clearAll: "/v1/notifications",
+    pushSubscribe: "/v1/notifications/push/subscribe",
+    pushUnsubscribe: "/v1/notifications/push/unsubscribe",
+    digest: "/v1/notifications/digest",
+    sendEmail: "/v1/notifications/email",
+  },
+  search: {
+    query: "/v1/search",
+  },
+  settings: {
+    get: "/v1/settings",
+    update: "/v1/settings",
+    clearChat: "/v1/settings/clear-chat",
+    export: "/v1/settings/export",
+    requestDeletion: "/v1/settings/request-deletion",
+    confirmDeletion: "/v1/settings/confirm-deletion",
+    events: "/v1/settings/events",
+  },
+} as const;

@@ -1,0 +1,166 @@
+export interface EducationLevelOption {
+  id: string;
+  label: string;
+  curricula: { id: string; label: string; desc: string }[];
+  classSuggestions: string[];
+  classPlaceholder: string;
+}
+
+export const EDUCATION_LEVELS: EducationLevelOption[] = [
+  {
+    id: "primary",
+    label: "Primary / Elementary",
+    curricula: [
+      { id: "CBC", label: "CBC", desc: "Competency-Based Curriculum" },
+      {
+        id: "British Primary",
+        label: "British Primary",
+        desc: "Cambridge Primary / UK Key Stages 1–2",
+      },
+      { id: "American K-5", label: "American Elementary", desc: "US K-5 Common Core" },
+      { id: "IB PYP", label: "IB PYP", desc: "International Baccalaureate Primary Years" },
+    ],
+    classSuggestions: [
+      "Grade 1",
+      "Grade 2",
+      "Grade 3",
+      "Grade 4",
+      "Grade 5",
+      "Grade 6",
+      "Standard 7",
+      "Standard 8",
+    ],
+    classPlaceholder: "e.g. Grade 5, Class 6, Year 4",
+  },
+  {
+    id: "junior_secondary",
+    label: "Junior / Middle School",
+    curricula: [
+      { id: "CBC", label: "CBC (JSS)", desc: "Junior Secondary School" },
+      { id: "IGCSE", label: "Cambridge Lower", desc: "Lower Secondary / Checkpoint" },
+      { id: "IB MYP", label: "IB MYP", desc: "Middle Years Programme" },
+      { id: "American Middle", label: "American Middle", desc: "Grades 6–8" },
+    ],
+    classSuggestions: ["Grade 7", "Grade 8", "Grade 9", "Year 7", "Year 8", "Year 9"],
+    classPlaceholder: "e.g. Grade 8, Year 8",
+  },
+  {
+    id: "secondary",
+    label: "Secondary / High School",
+    curricula: [
+      { id: "KCSE", label: "KCSE", desc: "Kenya Certificate of Secondary Education" },
+      { id: "CBC", label: "CBC (Senior)", desc: "Senior Secondary Pathways" },
+      { id: "IGCSE", label: "IGCSE", desc: "Cambridge / Edexcel O-Level" },
+      { id: "A-Level", label: "A-Level", desc: "Cambridge International AS & A-Level" },
+      { id: "IB", label: "IB Diploma", desc: "International Baccalaureate DP" },
+      { id: "NECTA", label: "NECTA", desc: "Tanzania CSEE / ACSEE" },
+      { id: "UNEB", label: "UNEB", desc: "Uganda UCE / UACE" },
+      { id: "AP", label: "AP / SAT", desc: "US High School / College Board" },
+    ],
+    classSuggestions: [
+      "Form 1",
+      "Form 2",
+      "Form 3",
+      "Form 4",
+      "Grade 10",
+      "Grade 11",
+      "Grade 12",
+      "Year 10",
+      "Year 11",
+      "Year 12",
+      "Year 13",
+    ],
+    classPlaceholder: "e.g. Form 3, Grade 11, Year 12",
+  },
+  {
+    id: "tvet",
+    label: "TVET / College / Polytechnic",
+    curricula: [
+      { id: "KNEC TVET", label: "KNEC (TVET)", desc: "Artisan, Craft & Diploma Courses" },
+      { id: "CDACC", label: "CBET / CDACC", desc: "Competency-Based Education & Training" },
+      { id: "KASNEB", label: "KASNEB", desc: "CPA, ATD, CS, CIFA" },
+      {
+        id: "City & Guilds",
+        label: "City & Guilds",
+        desc: "Technical & Vocational Qualifications",
+      },
+    ],
+    classSuggestions: [
+      "Artisan",
+      "Craft Certificate",
+      "Module I",
+      "Module II",
+      "Module III",
+      "Diploma Year 1",
+      "Diploma Year 2",
+      "Diploma Year 3",
+    ],
+    classPlaceholder: "e.g. Module II, Diploma Year 1",
+  },
+  {
+    id: "university",
+    label: "University / Undergraduate",
+    curricula: [
+      { id: "University", label: "University / Degree", desc: "Bachelor's Degree Program" },
+      { id: "Engineering", label: "Engineering & Tech", desc: "BSc / BEng / Computer Science" },
+      {
+        id: "Medicine & Health",
+        label: "Medicine & Health",
+        desc: "MBChB, Nursing, Pharmacy, Public Health",
+      },
+      {
+        id: "Business & Law",
+        label: "Business, Econ & Law",
+        desc: "BCom, Economics, LLB, Finance",
+      },
+    ],
+    classSuggestions: [
+      "Year 1",
+      "Year 2",
+      "Year 3",
+      "Year 4",
+      "Year 5",
+      "Year 6",
+      "Semester 1",
+      "Semester 2",
+    ],
+    classPlaceholder: "e.g. Year 2 Sem 1, BSc CS Year 3",
+  },
+  {
+    id: "postgraduate",
+    label: "Postgraduate & Research",
+    curricula: [
+      { id: "Masters", label: "Masters (MSc / MA / MBA)", desc: "Graduate Coursework & Thesis" },
+      { id: "PhD", label: "Doctorate (PhD)", desc: "Doctoral Research & Seminars" },
+      { id: "Postgrad Diploma", label: "Postgraduate Diploma", desc: "PGDE / Specialist Diploma" },
+    ],
+    classSuggestions: ["Masters Year 1", "Masters Year 2", "PhD Candidate", "Research / Thesis"],
+    classPlaceholder: "e.g. MSc Data Science Year 1",
+  },
+  {
+    id: "professional",
+    label: "Professional & Lifelong Learning",
+    curricula: [
+      {
+        id: "Professional Cert",
+        label: "Professional Exam",
+        desc: "CPA, ACCA, CFA, AWS, PMP, Bar",
+      },
+      { id: "General", label: "Self-Study / General", desc: "Independent or Open Learning" },
+    ],
+    classSuggestions: ["Foundation", "Intermediate", "Advanced", "Exam Prep"],
+    classPlaceholder: "e.g. CPA Section 4, AWS Solutions Architect",
+  },
+];
+
+export const ALL_PRESET_CURRICULA = Array.from(
+  new Map(EDUCATION_LEVELS.flatMap((lvl) => lvl.curricula).map((c) => [c.id, c])).values(),
+);
+
+export function inferLevelFromCurriculum(curriculum?: string | null): string {
+  if (!curriculum) return "secondary";
+  const match = EDUCATION_LEVELS.find((lvl) =>
+    lvl.curricula.some((c) => c.id.toLowerCase() === curriculum.toLowerCase()),
+  );
+  return match?.id ?? "university";
+}

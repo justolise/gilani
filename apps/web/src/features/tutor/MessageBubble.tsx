@@ -1,0 +1,304 @@
+import React, { useState } from "react";
+import {
+  Check,
+  Copy,
+  FileText,
+  GraduationCap,
+  Pencil,
+  RotateCcw,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from "lucide-react";
+import { StreamingMarkdown } from "./StreamingMarkdown";
+import { useToast } from "../../context/toast-context-def";
+import { cn } from "../../components/ui/cn";
+
+export interface MessageAttachment {
+  filename: string;
+  url: string;
+  contentType?: string;
+  previewUrl?: string;
+}
+
+export interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  feedback?: "up" | "down" | null;
+  attachment?: MessageAttachment;
+}
+
+interface MessageBubbleProps {
+  message: Message;
+  isStreaming?: boolean;
+  isLastAssistant?: boolean;
+  disabledActions?: boolean;
+  onFeedback?: (messageId: string, vote: "up" | "down") => void;
+  onRetry?: () => void;
+  onEscalate?: () => void;
+  onEditUserMessage?: (messageId: string, newContent: string) => void;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export const MessageBubble: React.FC<MessageBubbleProps> = ({
+  message,
+  isStreaming = false,
+  isLastAssistant = false,
+  disabledActions = false,
+  onFeedback,
+  onRetry,
+  onEscalate,
+  onEditUserMessage,
+}) => {
+  const isUser = message.role === "user";
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(message.content);
+
+  const handleCopy = async () => {
+    if (!message.content) return;
+    const ok = await copyTextToClipboard(message.content);
+    if (ok) {
+      setCopied(true);
+      toast.success(isUser ? "Message copied to clipboard." : "Response copied to clipboard.");
+      window.setTimeout(() => setCopied(false), 1800);
+    } else {
+      toast.error("Could not copy to clipboard.");
+    }
+  };
+
+  const handleStartEdit = () => {
+    setDraft(message.content);
+    setEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setDraft(message.content);
+    setEditing(false);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    setEditing(false);
+    if (trimmed !== message.content) {
+      onEditUserMessage?.(message.id, trimmed);
+    } else {
+      toast.info("No changes made to your message.");
+    }
+  };
+
+  if (isUser) {
+    return (
+      <div className="flex flex-col items-end gap-1.5 w-full max-w-full min-w-0 ml-auto sm:max-w-2xl group">
+        {editing ? (
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full rounded-2xl border border-border bg-surface p-3 shadow-xs space-y-2.5"
+          >
+            <textarea
+              rows={3}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
+              autoFocus
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+              >
+                <X className="size-3.5" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                disabled={!draft.trim() || disabledActions}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+              >
+                <Check className="size-3.5" />
+                <span>Save &amp; Resend</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="min-w-0 max-w-full overflow-hidden rounded-2xl rounded-tr-xs bg-primary text-primary-foreground px-3.5 sm:px-4 py-3 shadow-xs text-sm leading-relaxed whitespace-pre-wrap wrap-break-word space-y-2.5">
+              {message.attachment && (
+                <div className="space-y-1.5">
+                  {message.attachment.contentType?.startsWith("image/") ||
+                  /\.(png|jpe?g|gif|webp)$/i.test(message.attachment.filename) ? (
+                    <a
+                      href={message.attachment.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block overflow-hidden rounded-xl border border-primary-foreground/20 bg-black/10"
+                    >
+                      <img
+                        src={message.attachment.previewUrl || message.attachment.url}
+                        alt={message.attachment.filename}
+                        className="max-h-60 w-auto max-w-full object-contain"
+                      />
+                    </a>
+                  ) : (
+                    <a
+                      href={message.attachment.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-foreground/15 transition-colors max-w-full"
+                    >
+                      <FileText className="size-4 shrink-0" />
+                      <span className="truncate">{message.attachment.filename}</span>
+                    </a>
+                  )}
+                </div>
+              )}
+              {message.content && <div>{message.content}</div>}
+            </div>
+            <div className="flex items-center gap-1 px-1">
+              <button
+                type="button"
+                onClick={handleCopy}
+                aria-label="Copy message"
+                title="Copy message"
+                className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+              >
+                {copied ? (
+                  <Check className="size-3.5 text-success" />
+                ) : (
+                  <Copy className="size-3.5" />
+                )}
+              </button>
+              {onEditUserMessage && (
+                <button
+                  type="button"
+                  onClick={handleStartEdit}
+                  disabled={disabledActions}
+                  aria-label="Edit message"
+                  title="Edit message"
+                  className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const showAssistantActions = isLastAssistant && !isStreaming && message.content.trim().length > 0;
+
+  return (
+    <div className="flex flex-col items-start gap-2 w-full max-w-full min-w-0 mr-auto sm:max-w-4xl">
+      <div className="w-full min-w-0 max-w-full overflow-hidden bg-transparent border-0 shadow-none px-0 py-1 text-foreground wrap-break-word">
+        <StreamingMarkdown content={message.content} isStreaming={isStreaming} />
+      </div>
+
+      {showAssistantActions && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          {onFeedback && (
+            <>
+              <button
+                type="button"
+                onClick={() => onFeedback(message.id, "up")}
+                disabled={disabledActions}
+                aria-label="Helpful response"
+                title="Helpful"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40",
+                  message.feedback === "up"
+                    ? "bg-success/15 text-success font-medium"
+                    : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
+                )}
+              >
+                <ThumbsUp className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onFeedback(message.id, "down")}
+                disabled={disabledActions}
+                aria-label="Not helpful response"
+                title="Needs improvement"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40",
+                  message.feedback === "down"
+                    ? "bg-danger/15 text-danger font-medium"
+                    : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
+                )}
+              >
+                <ThumbsDown className="size-3.5" />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label="Copy response"
+            title="Copy response"
+            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+          >
+            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+          </button>
+
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={disabledActions}
+              aria-label="Retry response"
+              title="Regenerate response"
+              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          )}
+
+          {onEscalate && (
+            <button
+              type="button"
+              onClick={onEscalate}
+              disabled={disabledActions}
+              aria-label="Escalate to teacher"
+              title="Escalate to teacher"
+              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <GraduationCap className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

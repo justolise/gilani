@@ -1,0 +1,83 @@
+---
+import LegalLayout from "../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<LegalLayout
+  policyTitle="Terms of Service"
+  title={`Terms of Service — ${SITE_CONFIG.name}`}
+  description="Terms governing access to and use of GilaniAI, operated by Olise Studios."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Acceptance of Terms</h2>
+  <p>
+    By accessing {SITE_CONFIG.name} ({SITE_CONFIG.url} or {SITE_CONFIG.appUrl}), operated by{" "}
+    <strong>{SITE_CONFIG.business.legalName}</strong>, you agree to these Terms of Service. If you
+    do not agree, do not use the platform.
+  </p>
+
+  <h2>2. Eligibility &amp; Accounts</h2>
+  <p>
+    You must be at least <strong>18 years old</strong> to register independently. Learners under
+    18 require verifiable parent or guardian consent. Authentication is passwordless via Email/SMS
+    one-time codes (OTP) or Google OAuth, and you are responsible for maintaining access to your
+    registered contact method and device.
+  </p>
+
+  <h2>3. Permitted Educational Use</h2>
+  <p>
+    GilaniAI provides AI-assisted tutoring, note summarization, practice quizzes, study planning,
+    and teacher escalation. You agree to follow our{" "}
+    <a href="/legal/acceptable-use">Acceptable Use Policy</a> and your institution's academic
+    integrity rules.
+  </p>
+
+  <h2>4. AI-Generated Content &amp; Disclaimers</h2>
+  <p>
+    AI responses can be incomplete or inaccurate and do not replace qualified teachers, official
+    exam bodies, or professional advice. Please read our{" "}
+    <a href="/legal/ai-use">AI Use &amp; Limitations</a> notice before relying on generated
+    output for assessments.
+  </p>
+
+  <h2>5. Subscriptions, Quotas &amp; Payments</h2>
+  <p>
+    Daily usage limits apply by plan (Free or Pro) and reset at midnight East Africa Time (UTC+3).
+    Paid plans and token top-ups are processed via M-Pesa as described in our{" "}
+    <a href="/legal/payments-refunds">Payment, Subscription &amp; Refund Policy</a>.
+  </p>
+
+  <h2>6. User Content &amp; Intellectual Property</h2>
+  <p>
+    You retain ownership of notes and files you upload, and you confirm you have permission to
+    upload them. Platform software, branding, and design remain the property of{" "}
+    {SITE_CONFIG.business.legalName}. See our{" "}
+    <a href="/legal/intellectual-property">Copyright &amp; Intellectual Property Policy</a>.
+  </p>
+
+  <h2>7. Suspension &amp; Termination</h2>
+  <p>
+    We may suspend or restrict accounts that violate these Terms, attempt to bypass usage limits,
+    or compromise platform security. You may request account deletion anytime from Settings.
+  </p>
+
+  <h2>8. Limitation of Liability &amp; Governing Law</h2>
+  <p>
+    These Terms are governed by the laws of the Republic of Kenya. To the extent permitted by
+    applicable law, {SITE_CONFIG.business.legalName} provides the service on an "as-is" and
+    "as-available" basis and is not liable for indirect or consequential damages arising from
+    educational or examination outcomes.
+  </p>
+
+  <h2>9. Contact</h2>
+  <p>
+    Questions regarding these Terms can be sent to{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>{" "}
+    ({SITE_CONFIG.business.address}).
+  </p>
+</LegalLayout>

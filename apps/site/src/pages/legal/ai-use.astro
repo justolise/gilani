@@ -1,0 +1,44 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<LegalLayout
+  policyTitle="AI Use & Limitations"
+  title={`AI Use & Limitations — ${SITE_CONFIG.name}`}
+  description="Important information for students, parents, and educators about how GilaniAI's AI tutoring works and its limitations."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. AI Can Make Mistakes</h2>
+  <p>
+    GilaniAI uses large language models to generate explanations, worked examples, quiz
+    questions, and study plans. AI outputs can occasionally contain factual, mathematical, or
+    formatting errors. Always verify important answers against official textbooks, syllabus
+    guides, or with a qualified teacher.
+  </p>
+
+  <h2>2. Not a Replacement for Teachers</h2>
+  <p>
+    AI assistance supports independent study and revision—it does not replace classroom
+    teachers, lecturers, examiners, or professional academic/medical/legal advice. When you need
+    human confirmation, use the <strong>Escalate to Teacher</strong> option inside a study
+    conversation.
+  </p>
+
+  <h2>3. Curriculum Coverage &amp; Variability</h2>
+  <p>
+    While GilaniAI prioritizes KCSE, CBC, and IGCSE and adapts to other levels and programs,
+    curriculum alignment depends on available reference materials and the notes you upload.
+    Responses may vary across prompts and sessions.
+  </p>
+
+  <h2>4. Processing of Uploaded Notes &amp; Attachments</h2>
+  <p>
+    When you upload personal notes or attach a document/photo in chat, that content is processed
+    to extract text, generate summaries, and answer your study questions in accordance with our{" "}
+    <a href="/privacy">Privacy Policy</a>.
+  </p>
+</LegalLayout>

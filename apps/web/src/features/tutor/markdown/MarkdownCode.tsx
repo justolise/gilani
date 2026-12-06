@@ -1,0 +1,255 @@
+import React, { Suspense, lazy, useState } from "react";
+import { Check, Copy, WrapText, ListOrdered } from "lucide-react";
+import katex from "katex";
+import "katex/contrib/mhchem";
+import { ErrorBoundary } from "../../../components/ErrorBoundary";
+import { useToast } from "../../../context/toast-context-def";
+import { CalloutCard } from "./CalloutCards";
+import { MermaidDiagram, SafeSvgDiagram, SmilesDiagram } from "./DiagramRenderers";
+import {
+  CircuitDiagramBlock,
+  FreeBodyDiagramBlock,
+  FunctionGraphBlock,
+  GeometryBlock,
+  StructuredMathOrChemCard,
+} from "./EducationalBlocks";
+import { sanitizeMermaidLabels } from "./latexPreprocessor";
+
+const LazyHighlighter = lazy(async () => {
+  const [{ Prism }, { oneDark }] = await Promise.all([
+    import("react-syntax-highlighter"),
+    import("react-syntax-highlighter/dist/esm/styles/prism"),
+  ]);
+  return {
+    default: ({
+      language,
+      wrapLongLines,
+      showLineNumbers,
+      code,
+    }: {
+      language: string;
+      wrapLongLines: boolean;
+      showLineNumbers: boolean;
+      code: string;
+    }) => (
+      <Prism
+        language={language || "text"}
+        style={oneDark}
+        wrapLongLines={wrapLongLines}
+        showLineNumbers={showLineNumbers}
+        customStyle={{
+          margin: 0,
+          borderRadius: 0,
+          padding: "0.9rem 1rem",
+          fontSize: "0.8125rem",
+          lineHeight: "1.6",
+        }}
+      >
+        {code}
+      </Prism>
+    ),
+  };
+});
+
+const MERMAID_PATTERN =
+  /^\s*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|journey|quadrantChart|timeline|xychart-beta|block-beta|mindmap)\b/;
+
+export const MarkdownPre: React.FC<{
+  children?: React.ReactNode;
+  isStreaming?: boolean;
+}> = ({ children, isStreaming = false }) => {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
+  const [showNumbers, setShowNumbers] = useState(false);
+
+  const child = React.Children.only(children) as React.ReactElement<{
+    className?: string;
+    children?: React.ReactNode;
+  }>;
+  const rawLang = (child?.props?.className || "").replace("language-", "").toLowerCase().trim();
+  const langs = rawLang.split(/\s+/).filter(Boolean);
+  const code =
+    typeof child?.props?.children === "string"
+      ? child.props.children.replace(/\n$/, "")
+      : String(child?.props?.children ?? "").replace(/\n$/, "");
+
+  const isMermaid = langs.includes("mermaid") || MERMAID_PATTERN.test(code);
+  if (isMermaid) {
+    const clean = sanitizeMermaidLabels(
+      code
+        .replace(/\$\\longrightarrow\$/g, "-->")
+        .replace(/\$\\rightarrow\$/g, "-->")
+        .replace(/\$\\to\$/g, "-->")
+        .replace(/\$\\leftarrow\$/g, "<--")
+        .replace(/\$\\leftrightarrow\$/g, "<-->"),
+    );
+    return (
+      <ErrorBoundary inline sectionName="Diagram">
+        <MermaidDiagram code={clean} isStreaming={isStreaming} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["smiles", "smi", "molecule", "chemistry:molecule"].includes(l))) {
+    return (
+      <ErrorBoundary inline sectionName="Molecular structure">
+        <SmilesDiagram smiles={code} isStreaming={isStreaming} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (
+    langs.some((l) => ["function-plot", "plot", "maths:graph"].includes(l)) ||
+    (langs.includes("graph") && !MERMAID_PATTERN.test(code))
+  ) {
+    return (
+      <ErrorBoundary inline sectionName="Function graph">
+        <FunctionGraphBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["geometry", "maths:geometry"].includes(l))) {
+    return (
+      <ErrorBoundary inline sectionName="Geometric diagram">
+        <GeometryBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["fbd", "physics:fbd"].includes(l))) {
+    return (
+      <ErrorBoundary inline sectionName="Free body diagram">
+        <FreeBodyDiagramBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["circuit", "physics:circuit"].includes(l))) {
+    return (
+      <ErrorBoundary inline sectionName="Circuit diagram">
+        <CircuitDiagramBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["svg", "diagram"].includes(l))) {
+    return (
+      <ErrorBoundary inline sectionName="SVG illustration">
+        <SafeSvgDiagram code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.some((l) => ["math", "latex", "tex"].includes(l))) {
+    const html = katex.renderToString(code, {
+      throwOnError: false,
+      strict: false,
+      displayMode: true,
+    });
+    return (
+      <div
+        className="my-3 overflow-x-auto rounded-xl border border-border bg-surface-muted/55 px-4 py-3"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  }
+
+  if (langs.some((l) => ["formula", "maths:formula"].includes(l))) {
+    return <StructuredMathOrChemCard title="Formula" code={code} />;
+  }
+  if (langs.some((l) => ["kinematics", "physics:kinematics"].includes(l))) {
+    return <StructuredMathOrChemCard title="Kinematics" code={code} />;
+  }
+  if (langs.some((l) => ["matrix", "maths:matrix"].includes(l))) {
+    return <StructuredMathOrChemCard title="Matrix" code={code} />;
+  }
+  if (langs.some((l) => ["unit", "maths:unit"].includes(l))) {
+    return <StructuredMathOrChemCard title="Units" code={code} />;
+  }
+  if (langs.some((l) => ["chemistry", "chem", "reaction", "chemistry:reaction"].includes(l))) {
+    return <StructuredMathOrChemCard title="Chemical Equation" code={code} />;
+  }
+
+  // Fenced pedagogical cards
+  if (rawLang === "definition") return <CalloutCard kind="DEFINITION">{code}</CalloutCard>;
+  if (rawLang === "example" || rawLang === "worked-example") {
+    return <CalloutCard kind="EXAMPLE">{code}</CalloutCard>;
+  }
+  if (rawLang === "warning" || rawLang === "common-mistake") {
+    return <CalloutCard kind="WARNING">{code}</CalloutCard>;
+  }
+  if (rawLang === "tip" || rawLang === "study-tip") {
+    return <CalloutCard kind="TIP">{code}</CalloutCard>;
+  }
+  if (rawLang === "summary") return <CalloutCard kind="SUMMARY">{code}</CalloutCard>;
+  if (rawLang === "practice") return <CalloutCard kind="PRACTICE">{code}</CalloutCard>;
+
+  const displayLang = langs[0] || "code";
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    toast.success("Code copied to clipboard.");
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <ErrorBoundary inline sectionName="Code block">
+      <div className="my-3.5 overflow-hidden rounded-xl border border-border bg-[#282c34] shadow-xs">
+        <div className="flex items-center justify-between border-b border-white/10 bg-black/25 px-3.5 py-2 text-[11px] text-slate-300">
+          <span className="font-mono font-semibold uppercase tracking-wider">{displayLang}</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setWrapLines((v) => !v)}
+              className={`rounded-md p-1 hover:bg-white/10 cursor-pointer ${
+                wrapLines ? "text-white bg-white/10" : "text-slate-300"
+              }`}
+              title="Toggle line wrap"
+            >
+              <WrapText className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNumbers((v) => !v)}
+              className={`rounded-md p-1 hover:bg-white/10 cursor-pointer ${
+                showNumbers ? "text-white bg-white/10" : "text-slate-300"
+              }`}
+              title="Toggle line numbers"
+            >
+              <ListOrdered className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="rounded-md p-1 hover:bg-white/10 text-slate-300 cursor-pointer"
+              title="Copy code"
+            >
+              {copied ? (
+                <Check className="size-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <Suspense
+            fallback={
+              <pre className="p-4 text-xs font-mono text-slate-200 overflow-x-auto">{code}</pre>
+            }
+          >
+            <LazyHighlighter
+              language={displayLang}
+              wrapLongLines={wrapLines}
+              showLineNumbers={showNumbers}
+              code={code}
+            />
+          </Suspense>
+        </div>
+      </div>
+    </ErrorBoundary>
+  );
+};

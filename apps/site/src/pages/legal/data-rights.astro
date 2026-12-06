@@ -1,0 +1,59 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<LegalLayout
+  policyTitle="Data Rights & Account Deletion"
+  title={`Data Rights & Account Deletion — ${SITE_CONFIG.name}`}
+  description="How to access, export, correct, or delete your personal data in GilaniAI."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Your Data Rights</h2>
+  <p>
+    Under Kenya's Data Protection Act 2019 and applicable privacy rules, you may request:
+  </p>
+  <ul>
+    <li>Access to and export of the personal data associated with your account.</li>
+    <li>Correction of inaccurate profile details (directly in Profile or via support).</li>
+    <li>Deletion of your account and associated learning records, subject to lawful retention exceptions.</li>
+    <li>Information about how your data is processed or to submit a privacy concern.</li>
+  </ul>
+
+  <h2>2. Self-Service Data Export</h2>
+  <p>
+    Signed-in users can download a JSON export of their account data anytime from{" "}
+    <strong>Settings &rarr; Export Data</strong> inside {SITE_CONFIG.appUrl}.
+  </p>
+
+  <h2>3. Account Deletion, Backups &amp; Retention</h2>
+  <p>
+    Inside <strong>Settings</strong> in the learning app, you can initiate permanent account
+    deletion, which sends a 6-digit verification code (OTP) to confirm your request before
+    proceeding.
+  </p>
+  <ul>
+    <li>
+      <strong>Database Backups:</strong> Encrypted database backups rotate on a{" "}
+      <strong>30-day</strong> cycle, meaning deleted account records are purged from rolling backups
+      within 30 days.
+    </li>
+    <li>
+      <strong>Financial &amp; Audit Records:</strong> M-Pesa payment records, wallet ledger entries,
+      and security audit logs are retained as required for Kenyan accounting, tax, and fraud
+      prevention obligations.
+    </li>
+  </ul>
+
+  <h2>4. Privacy Requests</h2>
+  <p>
+    To submit a privacy request or complaint, email{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>
+    .
+  </p>
+</LegalLayout>

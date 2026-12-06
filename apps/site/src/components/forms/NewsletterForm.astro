@@ -1,0 +1,112 @@
+---
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<section class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-4">
+  <div class="space-y-1.5">
+    <p class="text-xs font-semibold uppercase tracking-wider text-primary">Newsletter</p>
+    <h2 class="font-serif text-xl font-bold text-foreground">
+      Get study guides &amp; platform updates
+    </h2>
+    <p class="text-xs sm:text-sm text-foreground-muted">
+      Occasional updates on new learning guides, study tools, and educational articles.
+    </p>
+  </div>
+
+  <form
+    id="newsletter-form"
+    data-api-base={SITE_CONFIG.apiBaseUrl}
+    class="flex flex-col sm:flex-row gap-2.5"
+    novalidate
+  >
+    <label for="newsletter-email" class="sr-only">Email address</label>
+    <input
+      id="newsletter-email"
+      name="email"
+      type="email"
+      required
+      maxlength="320"
+      placeholder="you@example.com"
+      class="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-primary"
+    />
+    <button
+      id="newsletter-submit"
+      type="submit"
+      class="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+    >
+      Subscribe
+    </button>
+  </form>
+
+  <p
+    id="newsletter-feedback"
+    hidden
+    role="status"
+    class="text-xs font-medium"
+  ></p>
+
+  <p class="text-[11px] text-foreground-muted">
+    By subscribing, you agree to receive occasional updates from {SITE_CONFIG.name} and accept our{" "}
+    <a href="/privacy" class="text-primary underline underline-offset-3">Privacy Policy</a>. You can
+    unsubscribe anytime.
+  </p>
+</section>
+
+<script is:inline>
+  (() => {
+    const form = document.getElementById("newsletter-form");
+    const emailInput = document.getElementById("newsletter-email");
+    const submitBtn = document.getElementById("newsletter-submit");
+    const feedback = document.getElementById("newsletter-feedback");
+    if (!form || !emailInput || !submitBtn || !feedback) return;
+
+    const showMsg = (text, isError) => {
+      feedback.textContent = text;
+      feedback.hidden = false;
+      feedback.className = isError ? "text-xs font-medium text-danger" : "text-xs font-medium text-success";
+    };
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = emailInput.value.trim();
+      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        showMsg("Please enter a valid email address.", true);
+        return;
+      }
+
+      const apiBase = (form.getAttribute("data-api-base") || "").replace(/\/+$/, "");
+      if (!apiBase) {
+        showMsg(
+          "Newsletter signup is not configured in this preview. Contact support@gilaniai.site.",
+          true,
+        );
+        return;
+      }
+
+      submitBtn.setAttribute("disabled", "true");
+      submitBtn.textContent = "Subscribing…";
+
+      try {
+        const res = await fetch(`${apiBase}/v1/newsletter/subscribe`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(body?.error?.message || "Could not subscribe right now.");
+        }
+        showMsg(body?.message || "Successfully subscribed to the newsletter.", false);
+        form.reset();
+      } catch (err) {
+        showMsg(
+          err instanceof Error ? err.message : "Could not subscribe right now. Please try again.",
+          true,
+        );
+      } finally {
+        submitBtn.removeAttribute("disabled");
+        submitBtn.textContent = "Subscribe";
+      }
+    });
+  })();
+</script>

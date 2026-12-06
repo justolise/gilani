@@ -1,0 +1,66 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<MarketingLayout
+  title={`About — ${SITE_CONFIG.name}`}
+  description="Learn about GilaniAI's mission, educational vision, and responsible approach to AI-assisted learning."
+>
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "About" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        About {SITE_CONFIG.name}
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted leading-relaxed">
+        GilaniAI is built to make structured, patient, and curriculum-aware academic support
+        accessible to learners—while respecting the irreplaceable role of human teachers.
+      </p>
+    </div>
+
+    <div class="prose-editorial rounded-2xl border border-border bg-surface p-6 sm:p-10 space-y-6">
+      <h2>Our Purpose &amp; Mission</h2>
+      <p>
+        Many learners have textbooks or lecture notes but still get stuck on why a solution works,
+        how to test themselves effectively, or how to turn a broad syllabus into a realistic
+        revision schedule. GilaniAI brings those pieces together in one focused workspace.
+      </p>
+
+      <h2>Educational Vision</h2>
+      <p>
+        We prioritize KCSE, CBC, and IGCSE learners while supporting education across Primary,
+        Secondary, TVET, University, Postgraduate, and Professional levels. By letting learners
+        upload their own study notes and customize tutor style and depth, GilaniAI adapts to what
+        each student is actually studying.
+      </p>
+
+      <h2>Responsible AI in Education</h2>
+      <ul>
+        <li>
+          <strong>Guidance over shortcuts:</strong> Support Socratic questioning and worked
+          reasoning rather than encouraging blind copying.
+        </li>
+        <li>
+          <strong>Human oversight:</strong> Built-in teacher escalation lets students request
+          human review whenever they need confirmation.
+        </li>
+        <li>
+          <strong>Privacy and safety first:</strong> Personal notes and conversations remain scoped
+          to the learner's account.
+        </li>
+      </ul>
+
+      <h2>Contact &amp; Location</h2>
+      <p>
+        {SITE_CONFIG.business.name} &mdash; {SITE_CONFIG.business.address}. For support, feedback,
+        or partnership inquiries, email{" "}
+        <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+          {SITE_CONFIG.business.supportEmail}
+        </a>{" "}
+        or use our <a href="/contact">contact form</a>.
+      </p>
+    </div>
+  </section>
+</MarketingLayout>

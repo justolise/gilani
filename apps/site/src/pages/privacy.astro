@@ -1,0 +1,113 @@
+---
+import LegalLayout from "../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<LegalLayout
+  policyTitle="Privacy Policy"
+  title={`Privacy Policy — ${SITE_CONFIG.name}`}
+  description="How Olise Studios (GilaniAI) collects, processes, stores, and protects personal and learning data."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Overview &amp; Contact Information</h2>
+  <p>
+    <strong>{SITE_CONFIG.business.legalName}</strong>, operating <strong>{SITE_CONFIG.business.name}</strong>{" "}
+    ({SITE_CONFIG.business.address}; privacy &amp; support contact:{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>
+    ), operates the GilaniAI public website and learning application. This policy describes how
+    information is handled across those services in line with Kenya's Data Protection Act 2019.
+  </p>
+
+  <h2>2. Information We Collect</h2>
+  <ul>
+    <li>
+      <strong>Account &amp; Profile Information:</strong> Email address or phone number used for
+      passwordless OTP sign-in, Google OAuth identity details (if chosen), display name, role
+      (student, teacher, or admin), education level, curriculum/program, class/year, and tutor
+      preferences.
+    </li>
+    <li>
+      <strong>Learning Activity &amp; Conversations:</strong> Study threads, messages, feedback
+      ratings, uploaded chat attachments (images or documents), generated quizzes, quiz attempts,
+      study plans, and teacher escalation requests.
+    </li>
+    <li>
+      <strong>Uploaded Notes &amp; Documents:</strong> Personal study files (PDF, DOCX, TXT,
+      Markdown) uploaded for summarization and retrieval-augmented tutoring.
+    </li>
+    <li>
+      <strong>Payment &amp; Billing Metadata:</strong> M-Pesa phone number, plan selection, token
+      top-up amount, checkout request identifiers, M-Pesa receipt references, and transaction
+      status. GilaniAI does not collect or store payment card numbers.
+    </li>
+    <li>
+      <strong>Communications:</strong> Inquiries submitted through our contact form and email
+      addresses submitted for newsletter updates.
+    </li>
+    <li>
+      <strong>Technical &amp; Usage Information:</strong> Standard server request logs (including
+      request IDs and error diagnostics) and browser-stored preferences described in our{" "}
+      <a href="/cookies">Cookie Policy</a>.
+    </li>
+  </ul>
+
+  <h2>3. How We Use Information</h2>
+  <ul>
+    <li>Authenticate your session and enforce role-based access controls.</li>
+    <li>Deliver curriculum- and level-aware AI tutoring, quizzes, note summaries, and study plans.</li>
+    <li>Route study sessions to verified teachers when you request a teacher escalation.</li>
+    <li>Process M-Pesa subscriptions and token top-ups and maintain financial audit records.</li>
+    <li>Enforce daily usage quotas and protect the platform against abuse.</li>
+    <li>Send transactional notifications and respond to support inquiries.</li>
+  </ul>
+
+  <h2>4. Service Providers &amp; Data Processing</h2>
+  <p>To operate GilaniAI, data is processed through configured infrastructure providers:</p>
+  <ul>
+    <li>
+      <strong>Authentication &amp; Database / File Storage:</strong> Supabase Auth, PostgreSQL
+      (with pgvector), and Supabase Storage (or configured S3-compatible storage).
+    </li>
+    <li>
+      <strong>AI Model Providers:</strong> Configured server-side LLM providers (such as Google
+      Gemini, OpenAI, Groq, or Anthropic) process your prompts, retrieved note excerpts, and
+      attachments solely to generate requested responses.
+    </li>
+    <li>
+      <strong>Payments &amp; Messaging:</strong> Safaricom M-Pesa (Daraja STK Push) for payments,
+      plus configured email/SMS delivery providers for OTPs and notifications.
+    </li>
+  </ul>
+
+  <h2>5. Children &amp; Minors</h2>
+  <p>
+    Learners must be at least <strong>18 years old</strong> to register independently. Learners
+    under 18 may only use GilaniAI with parent or guardian consent. Parents or guardians may
+    contact{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>{" "}
+    to review or request deletion of a minor's account data.
+  </p>
+
+  <h2>6. Retention, Security &amp; Your Rights</h2>
+  <p>
+    Data is transmitted over HTTPS/TLS and protected with server-side authentication, ownership
+    checks, and database row-level security. You can export your data in JSON format or initiate
+    OTP-confirmed account deletion inside Settings in the learning application, subject to a{" "}
+    <strong>30-day</strong> database backup rotation window and statutory financial-record
+    retention obligations. See our{" "}
+    <a href="/legal/data-rights">Data Rights &amp; Account Deletion</a> page for details.
+  </p>
+
+  <h2>7. Changes to This Policy</h2>
+  <p>
+    We may update this Privacy Policy as the platform evolves and will update the effective and
+    last-updated dates above when material changes are made.
+  </p>
+</LegalLayout>

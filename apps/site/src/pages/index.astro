@@ -1,0 +1,431 @@
+---
+import { Image } from "astro:assets";
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+import { PUBLIC_PLANS, TOKEN_TOPUP_INFO } from "../data/pricing";
+import { FAQ_CATEGORIES } from "../data/faq";
+import { formatEditorialDate, getPublishedPosts } from "../utils/content";
+import dashboardImg from "../assets/dashboard.png";
+import heroLibraryImg from "../assets/hero-library.png";
+
+const challenges = [
+  {
+    title: "Difficulty understanding concepts",
+    desc: "Textbooks often skip intermediate reasoning steps, leaving learners stuck on why a formula or rule works.",
+  },
+  {
+    title: "Limited personalized explanations",
+    desc: "One-size-fits-all explanations rarely match a learner's pace, education level, or preferred style.",
+  },
+  {
+    title: "Insufficient targeted practice",
+    desc: "Passive reading does not show which sub-topics still need work before an assessment.",
+  },
+  {
+    title: "Disorganized revision & notes",
+    desc: "Personal PDFs, lecture handouts, and study schedules are often scattered across devices.",
+  },
+];
+
+const capabilities = [
+  {
+    title: "AI Tutoring & Conversations",
+    desc: "Step-by-step Socratic or explanatory guidance with full LaTeX math, mhchem chemistry, code blocks, and diagrams—saved across sessions.",
+    href: "/features#ai-tutor",
+  },
+  {
+    title: "Personal Notes & Document RAG",
+    desc: "Upload PDFs, Word documents, or text notes to generate summaries and ground tutor answers in your own materials.",
+    href: "/features#notes",
+  },
+  {
+    title: "Practice Quizzes & Weak-Topic Analysis",
+    desc: "Generate 3–15 multiple-choice questions on any topic, get server-scored feedback, and spot areas to revise.",
+    href: "/features#quizzes",
+  },
+  {
+    title: "Structured Study Planner",
+    desc: "Organize dated revision tasks around your subjects, daily study time, and upcoming exam dates.",
+    href: "/features#planner",
+  },
+  {
+    title: "Teacher Review & Escalation",
+    desc: "Escalate a study conversation to a verified teacher when you need human confirmation or deeper guidance.",
+    href: "/educators",
+  },
+  {
+    title: "Flexible Plans & M-Pesa",
+    desc: "Start free every day, or upgrade to Pro and one-time token top-ups through M-Pesa STK Push.",
+    href: "/pricing",
+  },
+];
+
+const steps = [
+  { num: "01", title: "Create an account", desc: "Sign in passwordlessly with Email/SMS OTP or Google." },
+  { num: "02", title: "Set your learning context", desc: "Choose your education level, curriculum or program, and class or year." },
+  { num: "03", title: "Ask questions & upload notes", desc: "Study with guided explanations, math/science notation, and your own files." },
+  { num: "04", title: "Practise with quizzes", desc: "Test understanding and review explanations for every question." },
+  { num: "05", title: "Plan revision & escalate when needed", desc: "Track study tasks or request human teacher review." },
+];
+
+const featuredFaqs = [
+  FAQ_CATEGORIES[0].items[0],
+  FAQ_CATEGORIES[0].items[1],
+  FAQ_CATEGORIES[1].items[2],
+  FAQ_CATEGORIES[3].items[0],
+];
+
+const latestPosts = (await getPublishedPosts()).slice(0, 3);
+---
+
+<MarketingLayout
+  title={`${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`}
+  description={SITE_CONFIG.description}
+>
+  <!-- 1. Hero -->
+  <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <div class="lg:col-span-7 space-y-6">
+        <p class="inline-flex items-center rounded-full border border-border bg-surface px-3.5 py-1 text-xs font-semibold text-primary">
+          AI-Powered Tutoring &amp; Study Support
+        </p>
+        <h1 class="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
+          Understand concepts deeply, learn from your notes, and organize your revision.
+        </h1>
+        <p class="text-base sm:text-lg text-foreground-muted leading-relaxed max-w-2xl">
+          GilaniAI is a structured AI study companion for learners across Primary, Secondary, TVET,
+          University, Postgraduate, and Professional studies—combining guided tutoring, practice
+          quizzes, study planning, and optional human teacher review.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            href={SITE_CONFIG.getStartedUrl}
+            class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors shadow-xs"
+          >
+            Get Started
+          </a>
+          <a
+            href="/features"
+            class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+          >
+            Explore Features
+          </a>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5">
+        <div class="overflow-hidden rounded-2xl border border-border bg-surface p-2 shadow-sm">
+          <Image
+            src={heroLibraryImg}
+            alt="Students studying in a library with digital learning tools"
+            class="w-full h-auto rounded-xl object-cover"
+            widths={[480, 800]}
+            sizes="(max-width: 1024px) 100vw, 40vw"
+            loading="eager"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Learning Challenges -->
+  <section class="border-y border-border bg-surface py-14 sm:py-18">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+      <div class="max-w-2xl space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">Why GilaniAI</p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Built around real everyday study bottlenecks
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {
+          challenges.map((c) => (
+            <div class="rounded-2xl border border-border bg-background p-5 space-y-2">
+              <h3 class="font-serif text-base font-bold text-foreground">{c.title}</h3>
+              <p class="text-xs sm:text-sm text-foreground-muted leading-relaxed">{c.desc}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Main Capabilities -->
+  <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-10">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div class="max-w-2xl space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">Capabilities</p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Everything you need in one focused learning workspace
+        </h2>
+      </div>
+      <a
+        href="/features"
+        class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+      >
+        View all features &rarr;
+      </a>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {
+        capabilities.map((cap) => (
+          <a
+            href={cap.href}
+            class="group rounded-2xl border border-border bg-surface p-6 space-y-2.5 hover:border-primary/40 transition-colors shadow-xs"
+          >
+            <h3 class="font-serif text-lg font-bold text-foreground group-hover:text-primary transition-colors">
+              {cap.title}
+            </h3>
+            <p class="text-sm text-foreground-muted leading-relaxed">{cap.desc}</p>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- 4. How It Works -->
+  <section class="border-y border-border bg-surface py-14 sm:py-20">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="max-w-2xl space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wider text-primary">Workflow</p>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+            How GilaniAI works
+          </h2>
+        </div>
+        <a
+          href="/how-it-works"
+          class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+        >
+          See full walkthrough &rarr;
+        </a>
+      </div>
+      <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+        {
+          steps.map((s) => (
+            <li class="rounded-2xl border border-border bg-background p-5 space-y-2">
+              <span class="font-mono text-xs font-semibold text-primary">{s.num}</span>
+              <h3 class="font-serif text-base font-bold text-foreground">{s.title}</h3>
+              <p class="text-xs text-foreground-muted leading-relaxed">{s.desc}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <!-- 5. Curricula & Education Levels -->
+  <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+    <div class="rounded-3xl border border-border bg-surface p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div class="lg:col-span-7 space-y-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+          Levels &amp; Curricula
+        </p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Adaptable across school, TVET, university, and professional study
+        </h2>
+        <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
+          GilaniAI prioritizes KCSE, CBC, and IGCSE while allowing learners to set any education
+          level, exam board, degree program, or class—and upload their own course notes so answers
+          stay grounded in their exact syllabus.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          {
+            ["Primary", "Junior & Secondary", "KCSE / CBC / IGCSE", "TVET & Diploma", "University", "Postgraduate", "Professional"].map(
+              (tag) => (
+                <span class="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
+                  {tag}
+                </span>
+              ),
+            )
+          }
+        </div>
+      </div>
+
+      <!-- 6. Product Visual -->
+      <div class="lg:col-span-5">
+        <div class="overflow-hidden rounded-2xl border border-border bg-background p-2">
+          <Image
+            src={dashboardImg}
+            alt="GilaniAI learning workspace preview"
+            width={1664}
+            height={928}
+            class="w-full h-auto aspect-[1664/928] rounded-xl object-cover"
+            widths={[480, 800]}
+            sizes="(max-width: 1024px) 100vw, 40vw"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Pricing Preview -->
+  <section class="border-y border-border bg-surface py-14 sm:py-20">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="max-w-2xl space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wider text-primary">Pricing</p>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+            Simple plans with M-Pesa support
+          </h2>
+          <p class="text-sm text-foreground-muted">
+            {TOKEN_TOPUP_INFO.resetNote} Need extra capacity? Top up at {TOKEN_TOPUP_INFO.rateLabel}.
+          </p>
+        </div>
+        <a
+          href="/pricing"
+          class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+        >
+          Compare plans &amp; M-Pesa details &rarr;
+        </a>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+        {
+          PUBLIC_PLANS.map((plan) => (
+            <div
+              class:list={[
+                "rounded-2xl border p-6 sm:p-8 flex flex-col justify-between space-y-6",
+                plan.highlighted
+                  ? "border-primary bg-background shadow-sm"
+                  : "border-border bg-background",
+              ]}
+            >
+              <div class="space-y-4">
+                <div class="flex items-baseline justify-between gap-2">
+                  <h3 class="font-serif text-xl font-bold text-foreground">{plan.label}</h3>
+                  <span class="font-serif text-2xl font-bold text-foreground">
+                    {plan.priceLabel}
+                    <span class="text-xs font-sans font-normal text-foreground-muted">
+                      {" "}
+                      / {plan.periodLabel}
+                    </span>
+                  </span>
+                </div>
+                <p class="text-sm text-foreground-muted">{plan.description}</p>
+                <ul class="space-y-2 text-xs sm:text-sm text-foreground">
+                  {plan.features.map((feat) => (
+                    <li class="flex items-start gap-2">
+                      <span class="text-primary font-bold" aria-hidden="true">&#10003;</span>
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <a
+                href={SITE_CONFIG.getStartedUrl}
+                class:list={[
+                  "inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors",
+                  plan.highlighted
+                    ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                    : "border border-border bg-surface text-foreground hover:bg-surface-muted",
+                ]}
+              >
+                {plan.id === "free" ? "Start Free" : "Choose Pro"}
+              </a>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Education Articles & Resources + 9. Top FAQs -->
+  <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10">
+    <div class="lg:col-span-5 space-y-5">
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+        Editorial &amp; Guides
+      </p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Education articles &amp; study resources
+      </h2>
+      <p class="text-sm text-foreground-muted leading-relaxed">
+        Explore study strategies, curriculum updates, and practical guides on responsible AI-assisted
+        learning for students, parents, and educators.
+      </p>
+      {
+        latestPosts.length > 0 && (
+          <ul class="space-y-2.5">
+            {latestPosts.map((post) => (
+              <li class="rounded-xl border border-border bg-surface p-3.5 hover:border-primary/40 transition-colors">
+                <a href={`/blog/${post.id}`} class="block space-y-1">
+                  <span class="text-[11px] font-semibold text-primary">
+                    {post.data.category} &bull; {formatEditorialDate(post.data.publishedAt)}
+                  </span>
+                  <span class="block text-sm font-semibold text-foreground hover:text-primary transition-colors">
+                    {post.data.title}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      <div class="flex flex-wrap gap-3 pt-1">
+        <a
+          href="/blog"
+          class="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Visit Education Blog
+        </a>
+        <a
+          href="/resources"
+          class="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Browse Study Resources
+        </a>
+      </div>
+    </div>
+
+    <div class="lg:col-span-7 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-serif text-2xl font-bold text-foreground">Frequently asked questions</h2>
+        <a href="/faq" class="text-xs font-semibold text-primary hover:underline underline-offset-4">
+          All FAQs &rarr;
+        </a>
+      </div>
+      <div class="space-y-3">
+        {
+          featuredFaqs.map((item) => (
+            <details class="rounded-2xl border border-border bg-surface p-4 sm:p-5 group">
+              <summary class="cursor-pointer list-none font-semibold text-sm text-foreground flex items-center justify-between gap-3">
+                <span>{item.q}</span>
+                <span class="text-foreground-muted text-xs group-open:rotate-180 transition-transform">
+                  &#9662;
+                </span>
+              </summary>
+              <p class="mt-3 text-xs sm:text-sm text-foreground-muted leading-relaxed">{item.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Final CTA -->
+  <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16 sm:pb-24">
+    <div class="rounded-3xl border border-primary/25 bg-surface p-8 sm:p-12 text-center space-y-5">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Ready to study with clearer explanations?
+      </h2>
+      <p class="text-sm sm:text-base text-foreground-muted max-w-xl mx-auto">
+        Sign in passwordlessly in seconds to start chatting with the AI tutor, uploading study
+        notes, and organizing your revision.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Get Started Free
+        </a>
+        <a
+          href="/contact"
+          class="rounded-xl border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Contact Us
+        </a>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

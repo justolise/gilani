@@ -1,0 +1,1046 @@
+import { API_ENDPOINTS } from "./endpoints";
+import type { components } from "./schema";
+
+// ─── Re-exported schema types ───────────────────────────────────────────────
+export type MeResponse = components["schemas"]["MeResponse"];
+export type MeUpdateRequest = components["schemas"]["MeUpdateRequest"];
+export type ThreadResponse = components["schemas"]["ThreadResponse"];
+export type ThreadListResponse = components["schemas"]["ThreadListResponse"];
+export type CreateThreadRequest = components["schemas"]["CreateThreadRequest"];
+export type UpdateThreadRequest = components["schemas"]["UpdateThreadRequest"];
+export type MessageResponse = components["schemas"]["MessageResponse"];
+export type MessageListResponse = components["schemas"]["MessageListResponse"];
+export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
+export type FeedbackRequest = components["schemas"]["FeedbackRequest"];
+export type FeedbackResponse = components["schemas"]["FeedbackResponse"];
+export type EscalationRequest = components["schemas"]["EscalationRequest"];
+export type EscalationResponse = components["schemas"]["EscalationResponse"];
+export type NoteResponse = components["schemas"]["NoteResponse"];
+export type NoteListResponse = components["schemas"]["NoteListResponse"];
+export type NoteUploadResponse = components["schemas"]["NoteUploadResponse"];
+
+export interface EditMessageRequest {
+  content: string;
+}
+
+export interface EditMessageResponse {
+  edited_message: MessageResponse;
+  deleted_subsequent_count: number;
+}
+
+export interface ChatAttachmentUploadResponse {
+  file_id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  url: string;
+}
+
+export interface CompleteProfileRequest {
+  display_name: string;
+  role: "student" | "teacher";
+  curriculum?: string;
+  grade_level?: string;
+  age_confirmed_18_plus?: boolean;
+  guardian_consent?: boolean;
+  guardian_name?: string;
+  guardian_email?: string;
+}
+
+export interface PedagogicalSettings {
+  tutor_tone: string;
+  tutor_style: string;
+  tutor_depth: string;
+  latex_auto_render?: boolean;
+  code_execution_enabled?: boolean;
+}
+
+export interface SettingsResponse {
+  user_id: string;
+  pedagogy: PedagogicalSettings;
+}
+
+export interface SettingsUpdateRequest {
+  pedagogy?: Partial<PedagogicalSettings>;
+}
+
+// ─── Domain response interfaces (aligned with FastAPI Pydantic schemas) ─────
+
+export interface QuizQuestionItem {
+  id: string;
+  question: string;
+  options: string[];
+  correct_index?: number;
+  explanation?: string;
+  difficulty?: string;
+  topic?: string;
+}
+
+export interface QuizResponse {
+  id: string;
+  user_id: string;
+  topic: string;
+  difficulty: string;
+  questions: QuizQuestionItem[];
+  created_at?: string | null;
+}
+
+export interface QuizListResponse {
+  quizzes: QuizResponse[];
+  total: number;
+}
+
+export interface QuizFormOptionsResponse {
+  plan: string;
+  max_questions: number;
+  difficulties: string[];
+  quizzes_used_today: number;
+  quizzes_max_today: number;
+}
+
+export interface QuizAttemptResponse {
+  id: string;
+  quiz_id: string;
+  user_id: string;
+  score: number;
+  total: number;
+  answers: Record<string, unknown>;
+  created_at?: string | null;
+}
+
+export interface StudyPlanItem {
+  id: string;
+  scheduled_date: string;
+  subject: string;
+  topic: string;
+  duration_minutes: number;
+  completed: boolean;
+}
+
+export interface StudyPlanResponse {
+  id: string;
+  user_id: string;
+  goal: string;
+  exam_date?: string | null;
+  items: StudyPlanItem[];
+  created_at?: string | null;
+}
+
+export interface StudyPlanListResponse {
+  plans: StudyPlanResponse[];
+  total: number;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  read: boolean;
+  link?: string | null;
+  created_at?: string | null;
+}
+
+export interface NotificationListResponse {
+  items: NotificationItem[];
+  unread_count: number;
+}
+
+export interface WalletBalanceResponse {
+  balance_tokens: number;
+  active_plan: string;
+  plan_expires_at?: string | null;
+}
+
+export interface PlanDetailsResponse {
+  id: string;
+  label: string;
+  description: string;
+  price_kes: number;
+  daily_messages: number;
+  daily_quizzes: number;
+  daily_planners: number;
+  daily_notes: number;
+  features: string[];
+  topup_tokens_per_kes?: number;
+  topup_min_kes?: number;
+  topup_non_expiring?: boolean;
+  topup_non_refundable?: boolean;
+}
+
+export interface MpesaInitiateResponse {
+  payment_id: string;
+  checkout_request_id: string;
+  customer_message: string;
+  amount_kes: number;
+  plan: string;
+}
+
+export interface PaymentStatusResponse {
+  id: string;
+  status: string;
+  amount_kes: number;
+  plan_key?: string | null;
+  checkout_request_id?: string | null;
+  provider_receipt?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RateLimitStatusResponse {
+  plan: string;
+  daily_messages_limit: number;
+  daily_messages_remaining: number;
+  daily_quizzes_limit: number;
+  daily_quizzes_remaining: number;
+  daily_planners_limit: number;
+  daily_planners_remaining: number;
+  daily_notes_limit: number;
+  daily_notes_remaining: number;
+  resets_in_seconds: number;
+}
+
+export interface TeacherLookupResponse {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface TeacherEscalationItem {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  student_display_name: string;
+  reviewer_id?: string | null;
+  status: "pending" | "in_review" | "resolved" | "closed";
+  reason?: string | null;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface AdminUserProfile {
+  user_id: string;
+  display_name?: string | null;
+  email?: string | null;
+  curriculum?: string | null;
+  grade_level?: string | null;
+  role: "student" | "teacher" | "admin";
+  conversation_count: number;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  users: AdminUserProfile[];
+  total: number;
+}
+
+export interface UpdateUserRoleRequest {
+  role: "student" | "teacher" | "admin";
+  reason?: string;
+}
+
+export interface UpdateUserRoleResponse {
+  user_id: string;
+  previous_role: string;
+  new_role: string;
+  updated_at: string;
+}
+
+export interface AdminPlatformStats {
+  total_conversations: number;
+  total_messages: number;
+  total_notes: number;
+  total_escalations: number;
+  open_escalations: number;
+}
+
+export interface AdminEscalationItem {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  reason?: string | null;
+  status: string;
+  reviewer_id?: string | null;
+  created_at: string;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  amount_kes: number;
+  plan_key?: string | null;
+  status: string;
+  provider_receipt?: string | null;
+  created_at: string;
+}
+
+export interface AdminRateLimitItem {
+  action: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_in_seconds: number;
+}
+
+export interface AdminUserRateLimitsResponse {
+  user_id: string;
+  plan: string;
+  quotas: AdminRateLimitItem[];
+}
+
+export interface AdminContactMessageItem {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  created_at: string;
+}
+
+export interface AdminNewsletterSubscriberItem {
+  id: string;
+  email: string;
+  subscribed: boolean;
+  created_at: string;
+}
+
+export interface AdminFeedbackItem {
+  id: string;
+  message_id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  user_email?: string | null;
+  rating: number;
+  comment?: string | null;
+  created_at: string;
+}
+
+export interface DependencyHealthResponse {
+  status: string;
+  dependencies: Record<string, string>;
+}
+
+export interface StuckPaymentItem {
+  id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  user_email?: string | null;
+  amount_kes: number;
+  plan_key?: string | null;
+  checkout_request_id?: string | null;
+  created_at: string;
+}
+
+export interface StuckPaymentsResponse {
+  ok: boolean;
+  stuck_count: number;
+  payments: StuckPaymentItem[];
+}
+
+// ─── Error types ────────────────────────────────────────────────────────────
+
+export interface ApiErrorDetail {
+  code: string;
+  message: string;
+  request_id?: string;
+}
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId?: string;
+
+  constructor(status: number, detail: ApiErrorDetail) {
+    super(detail.message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = detail.code;
+    this.requestId = detail.request_id;
+  }
+}
+
+// ─── SSE streaming types ─────────────────────────────────────────────────────
+
+export type SseDeltaChunk = { type: "text-delta"; textDelta: string };
+export type SseAnnotationChunk = {
+  type: "message-annotations";
+  annotations: {
+    messageId?: string;
+    threadTitle?: string;
+    sources?: { title: string; url: string }[];
+  }[];
+};
+export type SseStepStartChunk = { type: "step-start"; step: number };
+export type SseStepFinishChunk = { type: "step-finish"; step: number; finishReason?: string };
+export type SseToolCallChunk = { type: "tool-call"; toolCallId: string; toolName: string };
+export type SseToolResultChunk = {
+  type: "tool-result";
+  toolCallId: string;
+  toolName: string;
+  ok?: boolean;
+};
+export type SseToolStatusChunk = {
+  type: "tool-status";
+  toolName: string;
+  status: string;
+  message: string;
+};
+export type SseErrorChunk = { type: "error"; error: string };
+export type SseChunk =
+  | SseDeltaChunk
+  | SseAnnotationChunk
+  | SseStepStartChunk
+  | SseStepFinishChunk
+  | SseToolCallChunk
+  | SseToolResultChunk
+  | SseToolStatusChunk
+  | SseErrorChunk;
+
+export interface StreamCallbacks {
+  onChunk: (text: string) => void;
+  onMessageId?: (id: string) => void;
+  onThreadTitle?: (title: string) => void;
+  onStepStart?: (step: number) => void;
+  onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
+  onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
+  onToolStatus?: (status: { toolName: string; status: string; message: string }) => void;
+  onStepFinish?: (step: number, finishReason?: string) => void;
+  onError?: (message: string) => void;
+  onDone?: () => void;
+}
+
+// ─── Client setup ────────────────────────────────────────────────────────────
+
+function resolveBaseUrl(explicitBaseUrl?: string): string {
+  const baseUrl = explicitBaseUrl ?? import.meta.env.VITE_API_BASE_URL;
+  if (!baseUrl) {
+    throw new Error("VITE_API_BASE_URL environment variable is required.");
+  }
+  return baseUrl.replace(/\/+$/, "");
+}
+
+export interface ApiClientOptions {
+  baseUrl?: string;
+  getAccessToken: () => Promise<string | null> | string | null;
+}
+
+// ─── GilaniApiClient ─────────────────────────────────────────────────────────
+
+export class GilaniApiClient {
+  private readonly baseUrl: string;
+  private readonly getAccessToken: () => Promise<string | null> | string | null;
+
+  constructor(options: ApiClientOptions) {
+    this.baseUrl = resolveBaseUrl(options.baseUrl);
+    this.getAccessToken = options.getAccessToken;
+  }
+
+  private async authHeaders(): Promise<Headers> {
+    const token = await this.getAccessToken();
+    const headers = new Headers({ Accept: "application/json" });
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return headers;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = await this.authHeaders();
+    if (init.body !== undefined && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    if (!response.ok) {
+      let detail: ApiErrorDetail = {
+        code: "HTTP_ERROR",
+        message: `Request failed with status ${response.status}`,
+      };
+      try {
+        const body = (await response.json()) as {
+          error?: ApiErrorDetail;
+          detail?: string | { message?: string };
+        };
+        if (body?.error) {
+          detail = body.error;
+        } else if (typeof body?.detail === "string") {
+          detail = { code: "HTTP_ERROR", message: body.detail };
+        } else if (body?.detail?.message) {
+          detail = { code: "HTTP_ERROR", message: body.detail.message };
+        }
+      } catch {
+        // Non-JSON error response; keep fallback.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+    if (response.status === 204 || response.headers.get("content-length") === "0") {
+      return undefined as T;
+    }
+    const text = await response.text();
+    if (!text) return undefined as T;
+    return JSON.parse(text) as T;
+  }
+
+  // ── Identity ──────────────────────────────────────────────────────────────
+
+  getMe(): Promise<MeResponse> {
+    return this.request<MeResponse>(API_ENDPOINTS.identity.me, { method: "GET" });
+  }
+
+  updateMe(payload: MeUpdateRequest): Promise<MeResponse> {
+    return this.request<MeResponse>(API_ENDPOINTS.identity.me, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ── Threads ───────────────────────────────────────────────────────────────
+
+  listThreads(): Promise<ThreadListResponse> {
+    return this.request<ThreadListResponse>(API_ENDPOINTS.threads.list, { method: "GET" });
+  }
+
+  createThread(payload: CreateThreadRequest): Promise<ThreadResponse> {
+    return this.request<ThreadResponse>(API_ENDPOINTS.threads.create, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getThread(threadId: string): Promise<ThreadResponse> {
+    return this.request<ThreadResponse>(API_ENDPOINTS.threads.get(threadId), { method: "GET" });
+  }
+
+  updateThread(threadId: string, payload: UpdateThreadRequest): Promise<ThreadResponse> {
+    return this.request<ThreadResponse>(API_ENDPOINTS.threads.update(threadId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteThread(threadId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.threads.delete(threadId), { method: "DELETE" });
+  }
+
+  // ── Messages ──────────────────────────────────────────────────────────────
+
+  listMessages(threadId: string): Promise<MessageListResponse> {
+    return this.request<MessageListResponse>(API_ENDPOINTS.threads.messages(threadId), {
+      method: "GET",
+    });
+  }
+
+  editMessage(
+    threadId: string,
+    messageId: string,
+    payload: EditMessageRequest,
+  ): Promise<EditMessageResponse> {
+    return this.request<EditMessageResponse>(
+      API_ENDPOINTS.threads.editMessage(threadId, messageId),
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  // ── Feedback & Escalation ─────────────────────────────────────────────────
+
+  submitFeedback(
+    threadId: string,
+    messageId: string,
+    payload: FeedbackRequest,
+  ): Promise<FeedbackResponse> {
+    return this.request<FeedbackResponse>(API_ENDPOINTS.threads.feedback(threadId, messageId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  escalateThread(threadId: string, payload: EscalationRequest): Promise<EscalationResponse> {
+    return this.request<EscalationResponse>(API_ENDPOINTS.threads.escalate(threadId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async uploadChatAttachment(file: File): Promise<ChatAttachmentUploadResponse> {
+    const headers = await this.authHeaders();
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.chat.uploadAttachment}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
+      try {
+        const body = (await response.json()) as { error?: ApiErrorDetail };
+        if (body.error) detail = body.error;
+      } catch {
+        // Fall back to status text.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+
+    return (await response.json()) as ChatAttachmentUploadResponse;
+  }
+
+  // ── Notes ─────────────────────────────────────────────────────────────────
+
+  async uploadNote(file: File, title?: string): Promise<NoteUploadResponse> {
+    const headers = await this.authHeaders();
+    // Do not set Content-Type header so the browser sets the multipart boundary automatically
+    const formData = new FormData();
+    formData.append("file", file);
+    if (title) formData.append("title", title);
+
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.notes.upload}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
+      try {
+        const body = (await response.json()) as { error?: ApiErrorDetail };
+        if (body.error) detail = body.error;
+      } catch {
+        // Fall back to status text.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+
+    return (await response.json()) as NoteUploadResponse;
+  }
+
+  listNotes(params?: {
+    limit?: number;
+    offset?: number;
+    status?: string;
+  }): Promise<NoteListResponse> {
+    const query = new URLSearchParams();
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    if (params?.offset !== undefined) query.set("offset", String(params.offset));
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString();
+    const path = qs ? `${API_ENDPOINTS.notes.list}?${qs}` : API_ENDPOINTS.notes.list;
+    return this.request<NoteListResponse>(path, { method: "GET" });
+  }
+
+  getNote(noteId: string): Promise<NoteResponse> {
+    return this.request<NoteResponse>(API_ENDPOINTS.notes.get(noteId), { method: "GET" });
+  }
+
+  deleteNote(noteId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.notes.delete(noteId), { method: "DELETE" });
+  }
+
+  retryNote(noteId: string): Promise<NoteResponse> {
+    return this.request<NoteResponse>(API_ENDPOINTS.notes.retry(noteId), { method: "POST" });
+  }
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
+
+  sendOtp(destination: string, channel: "email" | "sms"): Promise<{ message?: string }> {
+    return this.request<{ message?: string }>(API_ENDPOINTS.auth.sendOtp, {
+      method: "POST",
+      body: JSON.stringify({ channel, destination }),
+    });
+  }
+
+  verifyOtp(
+    destination: string,
+    token: string,
+    channel: "email" | "sms",
+  ): Promise<{ access_token: string; token_type?: string }> {
+    return this.request<{ access_token: string; token_type?: string }>(
+      API_ENDPOINTS.auth.verifyOtp,
+      {
+        method: "POST",
+        body: JSON.stringify({ channel, destination, token }),
+      },
+    );
+  }
+
+  completeProfile(payload: CompleteProfileRequest): Promise<MeResponse> {
+    return this.request<MeResponse>(API_ENDPOINTS.auth.completeProfile, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getGoogleOAuthUrl(redirectTo?: string): Promise<{ url: string; provider: string }> {
+    const qs = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : "";
+    return this.request<{ url: string; provider: string }>(
+      `${API_ENDPOINTS.auth.googleOAuth}${qs}`,
+      { method: "GET" },
+    );
+  }
+
+  // ── Quizzes ───────────────────────────────────────────────────────────────
+
+  getQuizOptions(): Promise<QuizFormOptionsResponse> {
+    return this.request<QuizFormOptionsResponse>(API_ENDPOINTS.quizzes.options, { method: "GET" });
+  }
+
+  listQuizzes(limit = 50, offset = 0): Promise<QuizListResponse> {
+    return this.request<QuizListResponse>(
+      `${API_ENDPOINTS.quizzes.list}?limit=${limit}&offset=${offset}`,
+      { method: "GET" },
+    );
+  }
+
+  generateQuiz(payload: {
+    topic: string;
+    difficulty?: string;
+    question_count?: number;
+  }): Promise<QuizResponse> {
+    return this.request<QuizResponse>(API_ENDPOINTS.quizzes.generate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getQuiz(quizId: string): Promise<QuizResponse> {
+    return this.request<QuizResponse>(API_ENDPOINTS.quizzes.get(quizId), { method: "GET" });
+  }
+
+  submitQuizAttempt(
+    quizId: string,
+    payload: {
+      answers: { question_id: string; selected_index: number; topic?: string }[];
+    },
+  ): Promise<QuizAttemptResponse> {
+    return this.request<QuizAttemptResponse>(API_ENDPOINTS.quizzes.submitAttempt(quizId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteQuiz(quizId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.quizzes.delete(quizId), { method: "DELETE" });
+  }
+
+  // ── Study Plans ───────────────────────────────────────────────────────────
+
+  listStudyPlans(limit = 50, offset = 0): Promise<StudyPlanListResponse> {
+    return this.request<StudyPlanListResponse>(
+      `${API_ENDPOINTS.studyPlans.list}?limit=${limit}&offset=${offset}`,
+      { method: "GET" },
+    );
+  }
+
+  generateStudyPlan(payload: {
+    goal: string;
+    exam_date?: string | null;
+    subjects?: string[];
+    daily_hours?: number;
+  }): Promise<StudyPlanResponse> {
+    return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.generate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getStudyPlan(planId: string): Promise<StudyPlanResponse> {
+    return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.get(planId), { method: "GET" });
+  }
+
+  toggleStudyPlanItem(itemId: string, completed?: boolean): Promise<StudyPlanItem> {
+    return this.request<StudyPlanItem>(API_ENDPOINTS.studyPlans.toggleItem(itemId), {
+      method: "PATCH",
+      body: completed !== undefined ? JSON.stringify({ completed }) : JSON.stringify({}),
+    });
+  }
+
+  deleteStudyPlan(planId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.studyPlans.delete(planId), { method: "DELETE" });
+  }
+
+  // ── Notifications ─────────────────────────────────────────────────────────
+
+  listNotifications(limit = 30): Promise<NotificationListResponse> {
+    return this.request<NotificationListResponse>(
+      `${API_ENDPOINTS.notifications.list}?limit=${limit}`,
+      { method: "GET" },
+    );
+  }
+
+  markNotificationsRead(notificationIds?: string[]): Promise<{ marked_count: number }> {
+    return this.request<{ marked_count: number }>(API_ENDPOINTS.notifications.markRead, {
+      method: "PATCH",
+      body: JSON.stringify(notificationIds ? { notification_ids: notificationIds } : {}),
+    });
+  }
+
+  deleteNotification(notificationId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.notifications.delete(notificationId), {
+      method: "DELETE",
+    });
+  }
+
+  clearAllNotifications(): Promise<{ deleted_count?: number }> {
+    return this.request<{ deleted_count?: number }>(API_ENDPOINTS.notifications.clearAll, {
+      method: "DELETE",
+    });
+  }
+
+  // ── Payments, Wallet & Rate Limits ────────────────────────────────────────
+
+  getWallet(): Promise<WalletBalanceResponse> {
+    return this.request<WalletBalanceResponse>(API_ENDPOINTS.payments.wallet, { method: "GET" });
+  }
+
+  listPlans(): Promise<PlanDetailsResponse[]> {
+    return this.request<PlanDetailsResponse[]>(API_ENDPOINTS.payments.plans, { method: "GET" });
+  }
+
+  initiateMpesaPayment(payload: {
+    phone: string;
+    plan: "pro" | "topup";
+    amount?: number;
+  }): Promise<MpesaInitiateResponse> {
+    return this.request<MpesaInitiateResponse>(API_ENDPOINTS.payments.mpesaInitiate, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getPaymentStatus(paymentId: string): Promise<PaymentStatusResponse> {
+    return this.request<PaymentStatusResponse>(API_ENDPOINTS.payments.status(paymentId), {
+      method: "GET",
+    });
+  }
+
+  getRateLimitStatus(): Promise<RateLimitStatusResponse> {
+    return this.request<RateLimitStatusResponse>(API_ENDPOINTS.rateLimits.status, {
+      method: "GET",
+    });
+  }
+
+  // ── Settings ──────────────────────────────────────────────────────────────
+
+  getSettings(): Promise<SettingsResponse> {
+    return this.request<SettingsResponse>(API_ENDPOINTS.settings.get, { method: "GET" });
+  }
+
+  updateSettings(payload: SettingsUpdateRequest): Promise<SettingsResponse> {
+    return this.request<SettingsResponse>(API_ENDPOINTS.settings.update, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  exportData(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
+  }
+
+  requestAccountDeletion(): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.requestDeletion, { method: "POST" });
+  }
+
+  confirmAccountDeletion(otp: string): Promise<unknown> {
+    return this.request<unknown>(API_ENDPOINTS.settings.confirmDeletion, {
+      method: "POST",
+      body: JSON.stringify({ otp }),
+    });
+  }
+
+  // ── Teacher ───────────────────────────────────────────────────────────────
+
+  lookupTeacher(email: string): Promise<TeacherLookupResponse> {
+    return this.request<TeacherLookupResponse>(API_ENDPOINTS.teacher.lookup(email), {
+      method: "GET",
+    });
+  }
+
+  listTeacherEscalations(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherEscalationItem[]> {
+    return this.request<TeacherEscalationItem[]>(API_ENDPOINTS.teacher.escalations(params), {
+      method: "GET",
+    });
+  }
+
+  reviewTeacherEscalation(
+    id: string,
+    payload: { resolution_note?: string; status: "in_review" | "resolved" | "closed" },
+  ): Promise<TeacherEscalationItem> {
+    return this.request<TeacherEscalationItem>(API_ENDPOINTS.teacher.reviewEscalation(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ── Admin ─────────────────────────────────────────────────────────────────
+
+  listAdminUsers(): Promise<AdminUserListResponse> {
+    return this.request<AdminUserListResponse>(API_ENDPOINTS.admin.users, { method: "GET" });
+  }
+
+  updateAdminUserRole(
+    userId: string,
+    payload: UpdateUserRoleRequest,
+  ): Promise<UpdateUserRoleResponse> {
+    return this.request<UpdateUserRoleResponse>(API_ENDPOINTS.admin.updateRole(userId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminEscalations(): Promise<AdminEscalationItem[]> {
+    return this.request<AdminEscalationItem[]>(API_ENDPOINTS.admin.escalations, { method: "GET" });
+  }
+
+  getAdminStats(): Promise<AdminPlatformStats> {
+    return this.request<AdminPlatformStats>(API_ENDPOINTS.admin.stats, { method: "GET" });
+  }
+
+  listAdminPayments(): Promise<AdminPaymentItem[]> {
+    return this.request<AdminPaymentItem[]>(API_ENDPOINTS.admin.payments, { method: "GET" });
+  }
+
+  checkStuckPayments(olderThanMinutes?: number): Promise<StuckPaymentsResponse> {
+    return this.request<StuckPaymentsResponse>(
+      API_ENDPOINTS.admin.stuckPaymentsCheck(olderThanMinutes),
+      { method: "GET" },
+    );
+  }
+
+  getAdminUserRateLimits(userId: string): Promise<AdminUserRateLimitsResponse> {
+    return this.request<AdminUserRateLimitsResponse>(API_ENDPOINTS.admin.rateLimits(userId), {
+      method: "GET",
+    });
+  }
+
+  resetAdminUserRateLimits(userId: string): Promise<{ message: string; user_id: string }> {
+    return this.request<{ message: string; user_id: string }>(
+      API_ENDPOINTS.admin.resetRateLimits(userId),
+      { method: "POST" },
+    );
+  }
+
+  listAdminContactMessages(): Promise<AdminContactMessageItem[]> {
+    return this.request<AdminContactMessageItem[]>(API_ENDPOINTS.admin.contactMessages, {
+      method: "GET",
+    });
+  }
+
+  listAdminNewsletterSubscribers(): Promise<AdminNewsletterSubscriberItem[]> {
+    return this.request<AdminNewsletterSubscriberItem[]>(
+      API_ENDPOINTS.admin.newsletterSubscribers,
+      { method: "GET" },
+    );
+  }
+
+  listAdminFeedback(): Promise<AdminFeedbackItem[]> {
+    return this.request<AdminFeedbackItem[]>(API_ENDPOINTS.admin.feedback, { method: "GET" });
+  }
+
+  getHealthDependencies(): Promise<DependencyHealthResponse> {
+    return this.request<DependencyHealthResponse>(API_ENDPOINTS.health.dependencies, {
+      method: "GET",
+    });
+  }
+
+  // ── Chat streaming ────────────────────────────────────────────────────────
+
+  /**
+   * Stream a chat message via SSE. Calls `callbacks.onChunk` for each text
+   * delta, `onMessageId` when the assistant message ID annotation arrives,
+   * `onError` on stream errors, and `onDone` when [DONE] is received.
+   *
+   * Compatible with the Vercel AI SDK wire format produced by the FastAPI
+   * `/v1/chat/{thread_id}/message` endpoint.
+   */
+  async streamMessage(
+    threadId: string,
+    payload: SendMessageRequest,
+    callbacks: StreamCallbacks,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const headers = await this.authHeaders();
+    headers.set("Content-Type", "application/json");
+
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.chat.sendMessage(threadId)}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    });
+
+    if (!response.ok || !response.body) {
+      const friendly =
+        response.status === 401
+          ? "Your session has expired. Please sign in again."
+          : response.status === 429
+            ? "You have reached your daily tutor message limit. Please try again later."
+            : "The AI tutor is temporarily unavailable. Please try again in a moment.";
+      callbacks.onError?.(friendly);
+      callbacks.onDone?.();
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const raw = line.slice(6).trim();
+        if (raw === "[DONE]") {
+          callbacks.onDone?.();
+          return;
+        }
+        try {
+          const chunk = JSON.parse(raw) as SseChunk;
+          if (chunk.type === "text-delta") {
+            callbacks.onChunk(chunk.textDelta);
+          } else if (chunk.type === "step-start") {
+            callbacks.onStepStart?.(chunk.step);
+          } else if (chunk.type === "tool-call") {
+            callbacks.onToolCall?.({
+              toolCallId: chunk.toolCallId,
+              toolName: chunk.toolName,
+            });
+          } else if (chunk.type === "tool-result") {
+            callbacks.onToolResult?.({
+              toolCallId: chunk.toolCallId,
+              toolName: chunk.toolName,
+              ok: chunk.ok,
+            });
+          } else if (chunk.type === "tool-status") {
+            callbacks.onToolStatus?.({
+              toolName: chunk.toolName,
+              status: chunk.status,
+              message: chunk.message,
+            });
+          } else if (chunk.type === "step-finish") {
+            callbacks.onStepFinish?.(chunk.step, chunk.finishReason);
+          } else if (chunk.type === "message-annotations") {
+            const first = chunk.annotations[0];
+            if (first?.messageId) callbacks.onMessageId?.(first.messageId);
+            if (first?.threadTitle) callbacks.onThreadTitle?.(first.threadTitle);
+          } else if (chunk.type === "error") {
+            callbacks.onError?.(chunk.error);
+          }
+        } catch {
+          // Malformed SSE line — skip.
+        }
+      }
+    }
+    callbacks.onDone?.();
+  }
+}

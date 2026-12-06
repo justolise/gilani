@@ -1,0 +1,78 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+const journey = [
+  {
+    step: "1. Passwordless Registration",
+    desc: "Open the learning app and sign in with your email address, phone number (6-digit OTP), or Google account—no password to create or forget.",
+  },
+  {
+    step: "2. Profile & Learning Preferences",
+    desc: "During onboarding, choose your education level (Primary through Postgraduate or Professional), curriculum or degree program, and class or year. Adjust tutor tone, style, and depth anytime in Settings.",
+  },
+  {
+    step: "3. Asking Questions & Attaching Work",
+    desc: "Start a study session in AI Tutor, type a question, or attach a document, photo, or camera capture of a problem you are working through.",
+  },
+  {
+    step: "4. Understanding Explanations",
+    desc: "Receive structured explanations with math equations, balanced chemical formulas, code blocks, and diagrams. Edit your prompt or retry if you want another angle.",
+  },
+  {
+    step: "5. Studying Personal Notes",
+    desc: "Upload PDFs, Word documents, or text notes in My Notes. GilaniAI indexes your private files so the tutor can reference them during your study sessions.",
+  },
+  {
+    step: "6. Practising With Quizzes",
+    desc: "Generate topic-based multiple-choice quizzes, submit answers for server-side scoring, review explanations, and identify weak topics.",
+  },
+  {
+    step: "7. Organizing Revision",
+    desc: "Build a dated study plan around your exam dates and daily hours, and check off completed sessions as you progress.",
+  },
+  {
+    step: "8. Requesting Teacher Review",
+    desc: "When you need human confirmation on a difficult topic, escalate your conversation to a verified teacher and receive a written response in the app.",
+  },
+];
+---
+
+<MarketingLayout
+  title={`How It Works — ${SITE_CONFIG.name}`}
+  description="Follow the GilaniAI learning journey from passwordless sign-in and onboarding to AI tutoring, notes, quizzes, study planning, and teacher review."
+>
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "How It Works" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        How GilaniAI Works
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted leading-relaxed">
+        From first sign-in to daily revision, every workflow is designed to keep you actively
+        learning.
+      </p>
+    </div>
+
+    <ol class="space-y-4">
+      {
+        journey.map((item) => (
+          <li class="rounded-2xl border border-border bg-surface p-5 sm:p-6 space-y-1.5">
+            <h2 class="font-serif text-lg font-bold text-foreground">{item.step}</h2>
+            <p class="text-sm text-foreground-muted leading-relaxed">{item.desc}</p>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="pt-2">
+      <a
+        href={SITE_CONFIG.getStartedUrl}
+        class="inline-flex rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+      >
+        Start Learning Free
+      </a>
+    </div>
+  </section>
+</MarketingLayout>
