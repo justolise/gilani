@@ -9,6 +9,7 @@ export const API_ENDPOINTS = {
   health: {
     liveness: "/healthz",
     readiness: "/readyz",
+    dependencies: "/health/dependencies",
   },
   auth: {
     sendOtp: "/v1/auth/otp/send",
@@ -98,9 +99,6 @@ export const API_ENDPOINTS = {
     feedback: "/v1/admin/feedback",
     stuckPaymentsCheck: (olderThanMinutes?: number) =>
       `/v1/admin/payments/stuck-check${olderThanMinutes ? `?older_than_minutes=${olderThanMinutes}` : ""}`,
-  },
-  health: {
-    dependencies: "/health/dependencies",
   },
   communications: {
     contact: "/v1/contact",
