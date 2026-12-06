@@ -106,3 +106,14 @@ class StuckPaymentsResponse(BaseModel):
     ok: bool = True
     stuck_count: int
     payments: list[StuckPaymentItem]
+
+
+class AdminFeedbackItem(BaseModel):
+    id: uuid.UUID
+    message_id: uuid.UUID
+    user_id: uuid.UUID
+    user_display_name: str | None = None
+    user_email: str | None = None
+    rating: int
+    comment: str | None = None
+    created_at: datetime

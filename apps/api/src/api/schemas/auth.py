@@ -16,7 +16,7 @@ import re
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class OtpChannel:
@@ -112,6 +112,24 @@ class CompleteProfileRequest(BaseModel):
         max_length=120,
         description="Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)",
     )
+    age_confirmed_18_plus: bool = Field(
+        default=True,
+        description="True if the user confirms they are at least 18 years old",
+    )
+    guardian_consent: bool = Field(
+        default=False,
+        description="Parent or legal guardian consent confirmation (required when under 18)",
+    )
+    guardian_name: str | None = Field(
+        default=None,
+        max_length=120,
+        description="Parent or legal guardian full name (required when under 18)",
+    )
+    guardian_email: str | None = Field(
+        default=None,
+        max_length=320,
+        description="Parent or legal guardian email address (required when under 18)",
+    )
 
     @field_validator("display_name")
     @classmethod
@@ -122,6 +140,23 @@ class CompleteProfileRequest(BaseModel):
                 "Display name can only contain letters, numbers, spaces, hyphens, and apostrophes."
             )
         return clean
+
+    @model_validator(mode="after")
+    def validate_age_and_guardian_consent(self) -> CompleteProfileRequest:
+        if not self.age_confirmed_18_plus:
+            if self.role == "teacher":
+                raise ValueError("Teachers and tutors must be at least 18 years old.")
+            if not self.guardian_consent:
+                raise ValueError(
+                    "Parent or legal guardian consent is required for learners under 18."
+                )
+            if not self.guardian_name or len(self.guardian_name.strip()) < 2:
+                raise ValueError("Please provide your parent or legal guardian's full name.")
+            if not self.guardian_email or "@" not in self.guardian_email.strip():
+                raise ValueError("Please provide a valid parent or legal guardian email address.")
+            self.guardian_name = self.guardian_name.strip()
+            self.guardian_email = self.guardian_email.strip().lower()
+        return self
 
 
 class RefreshSessionRequest(BaseModel):

@@ -195,12 +195,12 @@ export const NotesPage: React.FC = () => {
 
     return (
       <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <Button variant="outline" size="sm" onClick={() => navigate("/app/notes")}>
             <ArrowLeft className="size-4" />
             <span>Back to My Notes</span>
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {selectedNote.status === "failed" && (
               <Button
                 variant="secondary"

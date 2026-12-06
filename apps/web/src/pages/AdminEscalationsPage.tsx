@@ -103,7 +103,7 @@ export const AdminEscalationsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-border bg-surface p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface p-1">
             {(["all", "pending", "in_review", "resolved"] as FilterTab[]).map((tab) => (
               <button
                 key={tab}

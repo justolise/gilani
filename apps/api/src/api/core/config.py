@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     mpesa_passkey: str = ""
     mpesa_callback_url: str = ""  # must be HTTPS and publicly reachable
     mpesa_callback_secret: str = ""  # HMAC secret for callback signature validation
+    mpesa_allowed_ips: str = ""  # Comma-separated Safaricom callback IPs/CIDRs
 
     # Rate limiting (EAT-aligned daily quotas)
     rate_limit_free_messages: int = 10

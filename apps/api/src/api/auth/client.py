@@ -171,10 +171,12 @@ class SupabaseAuthClient:
         scopes: str | None = None,
     ) -> str:
         """Construct the OAuth authorize URL."""
+        from urllib.parse import urlencode
+
         self._ensure_configured()
-        url = f"{self._auth_base_url}/authorize?provider={provider}"
+        params: dict[str, str] = {"provider": provider}
         if redirect_to:
-            url += f"&redirect_to={redirect_to}"
+            params["redirect_to"] = redirect_to
         if scopes:
-            url += f"&scopes={scopes}"
-        return url
+            params["scopes"] = scopes
+        return f"{self._auth_base_url}/authorize?{urlencode(params)}"

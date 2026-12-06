@@ -9,6 +9,9 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Loader } from "./components/ui";
 
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const AuthCallbackPage = lazy(() =>
+  import("./pages/AuthCallbackPage").then((m) => ({ default: m.AuthCallbackPage })),
+);
 const OnboardingPage = lazy(() =>
   import("./pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage })),
 );
@@ -77,6 +80,7 @@ export const App: React.FC = () => {
                 <Routes>
                   {/* Public Authentication Routes */}
                   <Route path="/login" element={<LoginPage />} />
+                  <Route path="/auth/callback" element={<AuthCallbackPage />} />
                   <Route
                     path="/onboarding"
                     element={

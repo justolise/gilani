@@ -67,7 +67,7 @@ export const TeacherDashboard: React.FC = () => {
             and provide curriculum-aligned guidance.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="info">Instructor</Badge>
           <Link to="/teacher/escalations">
             <Button variant="primary" size="sm">
@@ -164,7 +164,7 @@ export const TeacherDashboard: React.FC = () => {
                   className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0 hover:bg-surface-muted/40 rounded-lg px-2 -mx-2 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold text-foreground">
                         {item.student_display_name || "Student"}
                       </span>

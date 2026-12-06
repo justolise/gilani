@@ -1,0 +1,61 @@
+---
+import BaseLayout, { type Props as BaseProps } from "./BaseLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+export interface Props extends BaseProps {
+  policyTitle: string;
+  version?: string;
+  effectiveDate?: string;
+  lastUpdated?: string;
+  reviewRequired?: boolean;
+}
+
+const {
+  policyTitle,
+  version = "1.0-draft",
+  effectiveDate = "Pending legal review",
+  lastUpdated = "December 2026",
+  reviewRequired = true,
+  ...seoProps
+} = Astro.props;
+---
+
+<BaseLayout {...seoProps}>
+  <div class="mx-auto max-w-3xl px-4 sm:px-6 py-10 sm:py-16">
+    <Breadcrumbs
+      items={[
+        { label: "Home", href: "/" },
+        { label: "Legal" },
+        { label: policyTitle },
+      ]}
+    />
+
+    <header class="border-b border-border pb-6 mb-8 space-y-3">
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+        Legal &amp; Trust
+      </p>
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+        {policyTitle}
+      </h1>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground-muted">
+        <span>Version: {version}</span>
+        <span>Effective: {effectiveDate}</span>
+        <span>Last updated: {lastUpdated}</span>
+      </div>
+      {
+        reviewRequired && (
+          <div class="rounded-xl border border-warning/40 bg-surface-muted px-4 py-3 text-xs text-foreground">
+            <strong>[LEGAL REVIEW REQUIRED]</strong> — Proposed policy details ({SITE_CONFIG.business.name},{" "}
+            {SITE_CONFIG.business.address}, {SITE_CONFIG.business.supportEmail}) are pending final
+            qualified legal sign-off prior to formal publication.
+          </div>
+        )
+      }
+    </header>
+
+    <div class="prose-editorial rounded-2xl border border-border bg-surface p-6 sm:p-10 shadow-xs">
+      <slot />
+    </div>
+  </div>
+</BaseLayout>

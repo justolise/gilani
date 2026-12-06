@@ -93,10 +93,10 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
 
     mock_db = AsyncMock()
     mock_db.add = MagicMock()
-    # 1. get_thread, 2. profile, 3. get_thread update
+    # 1. resolve_user_plan_key (None -> free), 2. get_thread, 3. profile, 4. get_thread update
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_thread, mock_profile, mock_thread])
+            scalar_one_or_none=MagicMock(side_effect=[None, mock_thread, mock_profile, mock_thread])
         )
     )
     mock_db.commit = AsyncMock()

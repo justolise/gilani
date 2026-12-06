@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /app/
+Disallow: /teacher/
+Disallow: /admin/
+
+Sitemap: https://gilaniai.site/sitemap-index.xml

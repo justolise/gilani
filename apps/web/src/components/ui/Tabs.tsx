@@ -17,7 +17,10 @@ export interface TabsProps {
 
 export const Tabs: React.FC<TabsProps> = ({ tabs, activeTab, onChange, className }) => {
   return (
-    <div className={cn("flex space-x-1 border-b border-border p-0.5", className)} role="tablist">
+    <div
+      className={cn("flex flex-wrap items-center gap-1 border-b border-border p-0.5", className)}
+      role="tablist"
+    >
       {tabs.map((tab) => {
         const isActive = tab.id === activeTab;
         return (

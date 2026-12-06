@@ -74,6 +74,20 @@ def test_readiness_degraded_hides_internals(app_with_mocks):
     assert "secret" not in response.text
 
 
+def test_readiness_redis_missing_is_degraded(app_with_mocks):
+    mock_db = AsyncMock()
+    app_with_mocks.dependency_overrides[get_db] = lambda: mock_db
+    app_with_mocks.dependency_overrides[get_redis] = lambda: None
+
+    client = TestClient(app_with_mocks)
+    response = client.get("/readyz")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "degraded",
+        "checks": {"database": "ok", "redis": "unavailable"},
+    }
+
+
 def test_standard_error_envelope(app_with_mocks):
     client = TestClient(app_with_mocks)
     response = client.get("/missing", headers={"X-Request-ID": "req-123"})

@@ -10,15 +10,23 @@ import {
   Mail,
   ArrowRight,
   AlertCircle,
+  Activity,
 } from "lucide-react";
 import { Card, Badge, Button, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
-import type { AdminPlatformStats } from "../api/client";
+import type {
+  AdminPlatformStats,
+  DependencyHealthResponse,
+  StuckPaymentsResponse,
+} from "../api/client";
 
 export const AdminDashboard: React.FC = () => {
   const { api } = useAuth();
   const [userTotal, setUserTotal] = useState<number | null>(null);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
+  const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
+  const [stuckResult, setStuckResult] = useState<StuckPaymentsResponse | null>(null);
+  const [checkingStuck, setCheckingStuck] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,9 +34,10 @@ export const AdminDashboard: React.FC = () => {
     let ignore = false;
     async function loadStats() {
       try {
-        const [usersRes, statsRes] = await Promise.allSettled([
+        const [usersRes, statsRes, healthRes] = await Promise.allSettled([
           api.listAdminUsers(),
           api.getAdminStats(),
+          api.getHealthDependencies(),
         ]);
 
         if (!ignore) {
@@ -37,6 +46,9 @@ export const AdminDashboard: React.FC = () => {
           }
           if (statsRes.status === "fulfilled") {
             setStats(statsRes.value);
+          }
+          if (healthRes.status === "fulfilled") {
+            setDepsHealth(healthRes.value);
           }
           if (usersRes.status === "rejected" && statsRes.status === "rejected") {
             setError("Unable to load platform administration metrics.");
@@ -51,6 +63,18 @@ export const AdminDashboard: React.FC = () => {
       ignore = true;
     };
   }, [api]);
+
+  const handleRunStuckCheck = async () => {
+    setCheckingStuck(true);
+    try {
+      const res = await api.checkStuckPayments(30);
+      setStuckResult(res);
+    } catch {
+      setError("Failed to run stuck payments diagnostic.");
+    } finally {
+      setCheckingStuck(false);
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
@@ -202,6 +226,49 @@ export const AdminDashboard: React.FC = () => {
           </Link>
         </Card>
       </div>
+
+      <Card className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Activity className="w-4 h-4 text-primary" />
+            <span>Platform Diagnostics &amp; Maintenance</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRunStuckCheck}
+            disabled={checkingStuck}
+          >
+            {checkingStuck ? "Checking..." : "Run Stuck Payment Check"}
+          </Button>
+        </div>
+
+        {depsHealth?.dependencies && (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(depsHealth.dependencies).map(([dep, depStatus]) => (
+              <Badge
+                key={dep}
+                variant={
+                  depStatus === "ok" || depStatus === "configured"
+                    ? "success"
+                    : depStatus === "unconfigured"
+                      ? "warning"
+                      : "danger"
+                }
+              >
+                {dep}: {depStatus}
+              </Badge>
+            ))}
+          </div>
+        )}
+
+        {stuckResult && (
+          <p className="text-xs text-foreground-muted">
+            Stuck pending payments (&gt;30 min):{" "}
+            <span className="font-semibold text-foreground">{stuckResult.stuck_count}</span>
+          </p>
+        )}
+      </Card>
 
       <Card className="space-y-3 border-warning/30 bg-warning/5">
         <div className="flex items-center gap-2 text-warning font-semibold text-sm">

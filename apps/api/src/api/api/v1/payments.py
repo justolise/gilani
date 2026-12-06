@@ -12,10 +12,11 @@ Endpoints:
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -31,7 +32,7 @@ from api.schemas.commerce import (
     PlanDetailsResponse,
     WalletBalanceResponse,
 )
-from api.services.payment_service import PaymentService
+from api.services.payment_service import TOPUP_MIN_KES, TOPUP_TOKENS_PER_KES, PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -55,6 +56,52 @@ async def initiate_mpesa_payment(
     return await service.initiate_payment(user_id=principal.user_id, req=req)
 
 
+DEFAULT_SAFARICOM_CALLBACK_IPS: tuple[str, ...] = (
+    "196.201.214.200",
+    "196.201.214.206",
+    "196.201.213.114",
+    "196.201.214.207",
+    "196.201.214.208",
+    "196.201.213.44",
+    "196.201.212.127",
+    "196.201.212.138",
+    "196.201.212.129",
+    "196.201.212.136",
+    "196.201.212.74",
+    "196.201.212.69",
+)
+
+
+def _extract_client_ip(request: Request) -> str | None:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        candidate = forwarded.split(",")[0].strip()
+        if candidate:
+            return candidate
+    if request.client and request.client.host:
+        return request.client.host
+    return None
+
+
+def _is_ip_allowed(client_ip: str | None, allowed_entries: list[str]) -> bool:
+    if not client_ip:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+    for entry in allowed_entries:
+        try:
+            if "/" in entry:
+                if ip_obj in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif ip_obj == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 @router.post(
     "/mpesa/callback",
     status_code=status.HTTP_200_OK,
@@ -62,15 +109,34 @@ async def initiate_mpesa_payment(
     description="Webhook invoked by Safaricom Daraja upon STK push completion.",
 )
 async def mpesa_callback(
+    request: Request,
     payload: MpesaCallbackPayload,
     token: str | None = Query(default=None),
     service: PaymentService = Depends(get_payment_service),
 ) -> Any:
     expected_secret = getattr(settings, "mpesa_callback_secret", "")
-    if expected_secret and token:
-        # Constant-time comparison
-        if not hmac.compare_digest(token, expected_secret):
+    allowed_ips_raw = getattr(settings, "mpesa_allowed_ips", "")
+    env = getattr(settings, "environment", "development").lower()
+
+    if expected_secret:
+        if not token or not hmac.compare_digest(token, expected_secret):
             raise ForbiddenError("Invalid callback token.")
+
+    if allowed_ips_raw:
+        allowed_list = [ip.strip() for ip in allowed_ips_raw.split(",") if ip.strip()]
+    elif env == "production":
+        allowed_list = list(DEFAULT_SAFARICOM_CALLBACK_IPS)
+    else:
+        allowed_list = []
+
+    if allowed_list:
+        client_ip = _extract_client_ip(request)
+        if not _is_ip_allowed(client_ip, allowed_list):
+            raise ForbiddenError("Callback source IP not allowlisted.")
+
+    if env == "production" and not expected_secret and not allowed_ips_raw:
+        # In production, default Safaricom IP allowlist was already enforced above.
+        pass
 
     return await service.process_callback(payload)
 
@@ -113,6 +179,10 @@ async def list_plans() -> Any:
                 "Standard response speed",
                 "Standard PDF & Word session exports",
             ],
+            topup_tokens_per_kes=TOPUP_TOKENS_PER_KES,
+            topup_min_kes=TOPUP_MIN_KES,
+            topup_non_expiring=True,
+            topup_non_refundable=True,
         ),
         PlanDetailsResponse(
             id="pro",
@@ -131,6 +201,10 @@ async def list_plans() -> Any:
                 "Priority response speed",
                 "Interactive learning dashboard & stats",
             ],
+            topup_tokens_per_kes=TOPUP_TOKENS_PER_KES,
+            topup_min_kes=TOPUP_MIN_KES,
+            topup_non_expiring=True,
+            topup_non_refundable=True,
         ),
     ]
 

@@ -1,0 +1,194 @@
+media:
+  - name: images
+    label: Blog & Editorial Images
+    input: apps/site/public/images
+    output: /images
+    extensions: [png, jpg, jpeg, webp, gif, svg]
+  - name: downloads
+    label: Downloadable Resources (PDFs & Docs)
+    input: apps/site/public/downloads
+    output: /downloads
+    extensions: [pdf, docx, txt, md, zip]
+
+content:
+  - name: blog
+    label: Education Blog
+    type: collection
+    path: apps/site/src/content/blog
+    format: yaml-frontmatter
+    filename: "{primary}.md"
+    view:
+      fields: [title, category, publishedAt, draft]
+      primary: title
+      sort: [publishedAt, title]
+      default:
+        sort: publishedAt
+        order: desc
+    fields:
+      - name: title
+        label: Title
+        type: string
+        required: true
+      - name: description
+        label: Summary / Excerpt
+        type: text
+        required: true
+      - name: publishedAt
+        label: Published Date
+        type: date
+        required: true
+      - name: updatedAt
+        label: Updated Date
+        type: date
+      - name: author
+        label: Author ID
+        type: string
+        default: gilaniai-editorial
+        required: true
+      - name: category
+        label: Category
+        type: select
+        required: true
+        options:
+          values:
+            - Education News
+            - Curriculum and Learning
+            - Modern Education
+            - AI in Education
+            - Study Skills
+            - Examination Preparation
+            - Student Guidance
+            - Teacher Resources
+            - Parent Resources
+      - name: tags
+        label: Tags
+        type: string
+        list: true
+      - name: featuredImage
+        label: Featured Image
+        type: image
+        options:
+          media: images
+      - name: imageAlt
+        label: Image Alt Text
+        type: string
+      - name: featured
+        label: Featured on Blog Home
+        type: boolean
+        default: false
+      - name: draft
+        label: Draft (hide from public site)
+        type: boolean
+        default: true
+      - name: sources
+        label: Sources & References
+        type: object
+        list: true
+        fields:
+          - name: label
+            label: Source Title
+            type: string
+            required: true
+          - name: url
+            label: Source URL
+            type: string
+            required: true
+      - name: seoTitle
+        label: SEO Title (optional)
+        type: string
+      - name: seoDescription
+        label: SEO Description (optional)
+        type: string
+      - name: body
+        label: Article Body
+        type: rich-text
+
+  - name: resources
+    label: Study Resources & Downloads
+    type: collection
+    path: apps/site/src/content/resources
+    format: yaml-frontmatter
+    filename: "{primary}.md"
+    view:
+      fields: [title, category, level, draft]
+      primary: title
+      sort: [publishedAt, title]
+      default:
+        sort: publishedAt
+        order: desc
+    fields:
+      - name: title
+        label: Title
+        type: string
+        required: true
+      - name: description
+        label: Description
+        type: text
+        required: true
+      - name: category
+        label: Category
+        type: select
+        required: true
+        options:
+          values:
+            - Study Guides
+            - Examination Preparation
+            - Subject Guides
+            - Revision Tips
+            - EdTech Guides
+      - name: level
+        label: Education Level
+        type: string
+        default: All Levels
+      - name: publishedAt
+        label: Published Date
+        type: date
+        required: true
+      - name: updatedAt
+        label: Updated Date
+        type: date
+      - name: downloadUrl
+        label: Downloadable File (PDF / Document)
+        type: file
+        options:
+          media: downloads
+      - name: fileLabel
+        label: Download Button Label
+        type: string
+        default: Download PDF
+      - name: draft
+        label: Draft (hide from public site)
+        type: boolean
+        default: true
+      - name: body
+        label: Guide Content
+        type: rich-text
+
+  - name: authors
+    label: Authors
+    type: collection
+    path: apps/site/src/content/authors
+    format: json
+    extension: json
+    filename: "{primary}.json"
+    view:
+      fields: [name, role]
+      primary: name
+    fields:
+      - name: name
+        label: Name
+        type: string
+        required: true
+      - name: role
+        label: Role / Title
+        type: string
+        required: true
+      - name: bio
+        label: Biography
+        type: text
+        required: true
+      - name: avatar
+        label: Avatar Image
+        type: image
+        options:
+          media: images

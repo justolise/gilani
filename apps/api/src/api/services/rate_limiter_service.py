@@ -1,5 +1,5 @@
 """
-Redis distributed rate limiter for GilaniAI (with in-memory fallback).
+Redis distributed rate limiter for GilaniAI.
 
 Features:
 - East Africa Time (EAT, UTC+3) daily boundary alignment.
@@ -7,11 +7,13 @@ Features:
 - Plan-aware quotas (free vs pro).
 - Returns 429 Too Many Requests via RateLimitError.
 - Atomic refund mechanism for pre-generation failures.
+- Explicit outage policy: fails closed (503 ServiceUnavailableError) when Redis
+  is unreachable or missing in production. Never uses process-local memory
+  counters as a multi-instance fallback.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -20,7 +22,8 @@ from typing import Any
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.core.errors import RateLimitError
+from api.core.config import settings
+from api.core.errors import RateLimitError, ServiceUnavailableError
 from api.db.repositories.commerce_repository import CommerceRepository
 
 logger = logging.getLogger(__name__)
@@ -43,10 +46,6 @@ PLAN_LIMITS: dict[str, dict[str, int]] = {
         "notes": 5,
     },
 }
-
-# Process-local fallback counters used when Redis is unavailable (e.g. local dev)
-_memory_counters: dict[tuple[str, str, str], int] = {}
-_memory_lock = asyncio.Lock()
 
 
 def get_eat_midnight_seconds() -> tuple[str, int]:
@@ -74,7 +73,7 @@ async def resolve_user_plan_key(db: AsyncSession, user_id: uuid.UUID) -> str:
 
 
 class RateLimiterService:
-    """Redis-backed atomic rate limiter aligned to EAT midnight (with in-memory fallback)."""
+    """Redis-backed atomic rate limiter aligned to EAT midnight."""
 
     def __init__(self, redis: Redis | None) -> None:
         self._redis = redis
@@ -89,32 +88,42 @@ class RateLimiterService:
         """
         Atomically check and consume quota for an action.
         Returns: (allowed, remaining, resets_in_seconds)
+
+        Outage policy:
+        - In production, a missing Redis client fails closed with 503.
+        - In non-production with Redis unconfigured (None), bypasses with a warning
+          for local/unit-test ergonomics without maintaining process-local counters.
+        - If a configured Redis client fails mid-request, fails closed with 503.
         """
         date_str, expire_secs = get_eat_midnight_seconds()
         limit = PLAN_LIMITS.get(plan_key, PLAN_LIMITS["free"]).get(action, 10)
 
         if self._redis is None:
-            mem_key = (str(user_id), action, date_str)
-            async with _memory_lock:
-                # Prune stale date keys occasionally
-                if len(_memory_counters) > 4096:
-                    stale = [k for k in _memory_counters if k[2] != date_str]
-                    for k in stale:
-                        _memory_counters.pop(k, None)
-                current_usage = _memory_counters.get(mem_key, 0) + cost
-                if current_usage > limit:
-                    raise RateLimitError(
-                        f"Daily {action} limit exceeded for {plan_key} plan. "
-                        f"Used {limit}/{limit}. Resets at midnight EAT."
-                    )
-                _memory_counters[mem_key] = current_usage
-            return True, max(0, limit - current_usage), expire_secs
+            if settings.environment.lower() == "production":
+                logger.error(
+                    "Redis unavailable in production during rate limit check for %s", action
+                )
+                raise ServiceUnavailableError(
+                    "Rate limiting service is temporarily unavailable. Please try again shortly."
+                )
+            logger.warning(
+                "Redis client is None in %s environment; skipping distributed rate limit for %s",
+                settings.environment,
+                action,
+            )
+            return True, limit, expire_secs
 
         key = f"ratelimit:{user_id}:{action}:{date_str}"
-        async with self._redis.pipeline(transaction=True) as pipe:
-            pipe.incrby(key, cost)
-            pipe.expire(key, expire_secs + 3600)
-            results = await pipe.execute()
+        try:
+            async with self._redis.pipeline(transaction=True) as pipe:
+                pipe.incrby(key, cost)
+                pipe.expire(key, expire_secs + 3600)
+                results = await pipe.execute()
+        except Exception as exc:
+            logger.error("Redis rate limit check failed for %s: %s", action, exc)
+            raise ServiceUnavailableError(
+                "Rate limiting service is temporarily unavailable. Please try again shortly."
+            ) from exc
 
         current_usage = int(results[0])
         if current_usage > limit:
@@ -146,16 +155,15 @@ class RateLimiterService:
 
         for action, limit in limits.items():
             current = 0
-            if self._redis is None:
-                current = _memory_counters.get((str(user_id), action, date_str), 0)
-            else:
+            if self._redis is not None:
                 key = f"ratelimit:{user_id}:{action}:{date_str}"
-                val = await self._redis.get(key)
-                if val:
-                    try:
+                try:
+                    val = await self._redis.get(key)
+                    if val:
                         current = int(val)
-                    except ValueError:
-                        current = 0
+                except Exception as exc:
+                    logger.warning("Failed to read rate limit status for %s: %s", action, exc)
+                    current = 0
 
             status[f"daily_{action}_limit"] = limit
             status[f"daily_{action}_remaining"] = max(0, limit - current)
@@ -169,14 +177,10 @@ class RateLimiterService:
         amount: int = 1,
     ) -> None:
         """Atomically refund requests on pre-generation failures."""
-        date_str, _ = get_eat_midnight_seconds()
         if self._redis is None:
-            mem_key = (str(user_id), action, date_str)
-            async with _memory_lock:
-                cur = _memory_counters.get(mem_key, 0)
-                _memory_counters[mem_key] = max(0, cur - amount)
             return
 
+        date_str, _ = get_eat_midnight_seconds()
         key = f"ratelimit:{user_id}:{action}:{date_str}"
         try:
             await self._redis.decrby(key, amount)

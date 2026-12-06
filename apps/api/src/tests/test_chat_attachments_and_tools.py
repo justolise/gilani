@@ -210,6 +210,9 @@ class TestChatSseAttachmentsAndTools:
             db = AsyncMock()
             db.add = MagicMock()
             db.commit = AsyncMock()
+            db.execute = AsyncMock(
+                return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=None))
+            )
             yield db
 
         app.dependency_overrides = {

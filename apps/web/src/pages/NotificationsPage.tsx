@@ -120,7 +120,7 @@ export const NotificationsPage: React.FC = () => {
           </p>
         </div>
         {items.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {unreadCount > 0 && (
               <Button variant="outline" size="sm" onClick={() => handleMarkRead()} disabled={busy}>
                 <CheckCheck className="size-3.5" />

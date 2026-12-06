@@ -338,14 +338,20 @@ export const BillingPage: React.FC = () => {
               />
 
               {selectedPayType === "topup" && (
-                <Input
-                  label="Amount (KES, minimum 10)"
-                  type="number"
-                  min={10}
-                  required
-                  value={topupAmount}
-                  onChange={(e) => setTopupAmount(e.target.value)}
-                />
+                <div className="space-y-1.5">
+                  <Input
+                    label={`Amount (KES, minimum ${plans[0]?.topup_min_kes ?? 10})`}
+                    type="number"
+                    min={plans[0]?.topup_min_kes ?? 10}
+                    required
+                    value={topupAmount}
+                    onChange={(e) => setTopupAmount(e.target.value)}
+                  />
+                  <p className="text-[11px] text-foreground-muted">
+                    Rate: {(plans[0]?.topup_tokens_per_kes ?? 1000).toLocaleString()} tokens per
+                    KES. Unused top-up tokens never expire and are non-refundable.
+                  </p>
+                </div>
               )}
 
               <div className="flex justify-end gap-2 pt-2">

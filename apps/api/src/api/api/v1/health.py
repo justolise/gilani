@@ -50,7 +50,7 @@ async def readiness(
         except Exception:
             checks["redis"] = "unavailable"
     else:
-        checks["redis"] = "ok"  # degraded/unconfigured mode allowed for testing
+        checks["redis"] = "unavailable"
 
     all_ready = all(value == "ok" for value in checks.values())
     if not all_ready:

@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { Mail, Newspaper, RefreshCw, AlertCircle } from "lucide-react";
+import { Mail, Newspaper, RefreshCw, AlertCircle, Star } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
-import type { AdminContactMessageItem, AdminNewsletterSubscriberItem } from "../api/client";
+import type {
+  AdminContactMessageItem,
+  AdminFeedbackItem,
+  AdminNewsletterSubscriberItem,
+} from "../api/client";
 
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { useToast } from "../context/toast-context-def";
 
-type CommTab = "contact" | "newsletter";
+type CommTab = "contact" | "newsletter" | "feedback";
 
 export const AdminCommunicationsPage: React.FC = () => {
   const { api } = useAuth();
@@ -15,15 +19,17 @@ export const AdminCommunicationsPage: React.FC = () => {
   const [tab, setTab] = useState<CommTab>("contact");
   const [messages, setMessages] = useState<AdminContactMessageItem[]>([]);
   const [subscribers, setSubscribers] = useState<AdminNewsletterSubscriberItem[]>([]);
+  const [feedback, setFeedback] = useState<AdminFeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
     setError(null);
-    const [msgRes, subRes] = await Promise.allSettled([
+    const [msgRes, subRes, fbRes] = await Promise.allSettled([
       api.listAdminContactMessages(),
       api.listAdminNewsletterSubscribers(),
+      api.listAdminFeedback(),
     ]);
     if (msgRes.status === "fulfilled") {
       setMessages(Array.isArray(msgRes.value) ? msgRes.value : []);
@@ -31,13 +37,22 @@ export const AdminCommunicationsPage: React.FC = () => {
     if (subRes.status === "fulfilled") {
       setSubscribers(Array.isArray(subRes.value) ? subRes.value : []);
     }
-    if (msgRes.status === "rejected" || subRes.status === "rejected") {
+    if (fbRes.status === "fulfilled") {
+      setFeedback(Array.isArray(fbRes.value) ? fbRes.value : []);
+    }
+    if (
+      msgRes.status === "rejected" ||
+      subRes.status === "rejected" ||
+      fbRes.status === "rejected"
+    ) {
       const msg = getFriendlyErrorMessage(
         msgRes.status === "rejected"
           ? msgRes.reason
           : subRes.status === "rejected"
             ? subRes.reason
-            : null,
+            : fbRes.status === "rejected"
+              ? fbRes.reason
+              : null,
         "Some communication records could not be loaded.",
       );
       setError(msg);
@@ -49,9 +64,10 @@ export const AdminCommunicationsPage: React.FC = () => {
   useEffect(() => {
     let ignore = false;
     async function init() {
-      const [msgRes, subRes] = await Promise.allSettled([
+      const [msgRes, subRes, fbRes] = await Promise.allSettled([
         api.listAdminContactMessages(),
         api.listAdminNewsletterSubscribers(),
+        api.listAdminFeedback(),
       ]);
       if (ignore) return;
       if (msgRes.status === "fulfilled") {
@@ -60,7 +76,14 @@ export const AdminCommunicationsPage: React.FC = () => {
       if (subRes.status === "fulfilled") {
         setSubscribers(Array.isArray(subRes.value) ? subRes.value : []);
       }
-      if (msgRes.status === "rejected" || subRes.status === "rejected") {
+      if (fbRes.status === "fulfilled") {
+        setFeedback(Array.isArray(fbRes.value) ? fbRes.value : []);
+      }
+      if (
+        msgRes.status === "rejected" ||
+        subRes.status === "rejected" ||
+        fbRes.status === "rejected"
+      ) {
         setError("Some communication records could not be loaded right now.");
       }
       setLoading(false);
@@ -84,8 +107,8 @@ export const AdminCommunicationsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-border bg-surface p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface p-1">
             <button
               type="button"
               onClick={() => setTab("contact")}
@@ -107,6 +130,17 @@ export const AdminCommunicationsPage: React.FC = () => {
               }`}
             >
               Subscribers ({subscribers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("feedback")}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                tab === "feedback"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-foreground-muted hover:text-foreground"
+              }`}
+            >
+              Feedback ({feedback.length})
             </button>
           </div>
           <Button variant="outline" size="sm" onClick={loadAll} disabled={loading}>
@@ -156,28 +190,63 @@ export const AdminCommunicationsPage: React.FC = () => {
             ))}
           </div>
         )
-      ) : subscribers.length === 0 ? (
+      ) : tab === "newsletter" ? (
+        subscribers.length === 0 ? (
+          <EmptyState
+            icon={<Newspaper className="size-6" />}
+            title="No newsletter subscribers"
+            description="Newsletter opt-ins from the public site will appear here."
+          />
+        ) : (
+          <Card className="divide-y divide-border p-0">
+            {subscribers.map((s) => (
+              <div key={s.id} className="flex items-center justify-between px-4 py-3 text-xs">
+                <span className="font-medium text-foreground">{s.email}</span>
+                <div className="flex items-center gap-3">
+                  <Badge variant={s.subscribed ? "success" : "neutral"}>
+                    {s.subscribed ? "Subscribed" : "Unsubscribed"}
+                  </Badge>
+                  <span className="text-foreground-muted">
+                    {new Date(s.created_at).toLocaleDateString()}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </Card>
+        )
+      ) : feedback.length === 0 ? (
         <EmptyState
-          icon={<Newspaper className="size-6" />}
-          title="No newsletter subscribers"
-          description="Newsletter opt-ins from the public site will appear here."
+          icon={<Star className="size-6" />}
+          title="No tutor feedback yet"
+          description="Learner ratings and comments on AI tutor responses will appear here."
         />
       ) : (
-        <Card className="divide-y divide-border p-0">
-          {subscribers.map((s) => (
-            <div key={s.id} className="flex items-center justify-between px-4 py-3 text-xs">
-              <span className="font-medium text-foreground">{s.email}</span>
-              <div className="flex items-center gap-3">
-                <Badge variant={s.subscribed ? "success" : "neutral"}>
-                  {s.subscribed ? "Subscribed" : "Unsubscribed"}
-                </Badge>
-                <span className="text-foreground-muted">
-                  {new Date(s.created_at).toLocaleDateString()}
+        <div className="grid gap-3">
+          {feedback.map((fb) => (
+            <Card key={fb.id} className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={fb.rating >= 4 ? "success" : fb.rating >= 3 ? "warning" : "danger"}
+                  >
+                    {fb.rating} / 5
+                  </Badge>
+                  <span className="text-sm font-semibold text-foreground">
+                    {fb.user_display_name || fb.user_email || fb.user_id}
+                  </span>
+                </div>
+                <span className="text-xs text-foreground-muted">
+                  {new Date(fb.created_at).toLocaleString()}
                 </span>
               </div>
-            </div>
+              {fb.comment && (
+                <p className="text-sm text-foreground bg-surface-muted/60 rounded-xl border border-border p-3 whitespace-pre-wrap">
+                  {fb.comment}
+                </p>
+              )}
+            </Card>
           ))}
-        </Card>
+        </div>
       )}
     </div>
   );

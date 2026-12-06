@@ -112,6 +112,10 @@ class PlanDetailsResponse(BaseModel):
     daily_planners: int
     daily_notes: int
     features: list[str]
+    topup_tokens_per_kes: int = 1000
+    topup_min_kes: int = 10
+    topup_non_expiring: bool = True
+    topup_non_refundable: bool = True
 
 
 class RateLimitStatusResponse(BaseModel):

@@ -144,13 +144,24 @@ class AuthService:
         if not profile:
             raise BadRequestError("User profile does not exist.")
 
-        # Update profile with username, curriculum, grade_level, and onboarding flag
+        from datetime import UTC, datetime
+
+        existing_prefs = dict(getattr(profile, "preferences", None) or {})
+        existing_prefs["age_confirmed_18_plus"] = req.age_confirmed_18_plus
+        if not req.age_confirmed_18_plus:
+            existing_prefs["guardian_consent"] = req.guardian_consent
+            existing_prefs["guardian_name"] = req.guardian_name
+            existing_prefs["guardian_email"] = req.guardian_email
+        existing_prefs["consent_recorded_at"] = datetime.now(UTC).isoformat()
+
+        # Update profile with username, curriculum, grade_level, preferences, and onboarding flag
         profile = await self._identity_repo.update_profile(
             profile,
             display_name=req.display_name,
             curriculum=req.curriculum,
             grade_level=req.grade_level,
             onboarding_completed=True,
+            preferences=existing_prefs,
         )
 
         # Assign chosen role if not already assigned

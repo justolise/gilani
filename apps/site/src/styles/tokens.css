@@ -1,0 +1,43 @@
+:root {
+  --radius: 0.75rem;
+
+  /* Light mode: Warm parchment & rich terracotta (aligned with apps/web) */
+  --background: hsl(38 25% 98%);
+  --foreground: hsl(24 20% 10%);
+  --surface: hsl(0 0% 100%);
+  --surface-muted: hsl(38 20% 95%);
+  --foreground-muted: hsl(24 10% 40%);
+
+  --primary: hsl(22 96% 35%);
+  --primary-hover: hsl(22 96% 29%);
+  --primary-foreground: hsl(38 30% 98%);
+
+  --border: hsl(24 20% 10% / 0.1);
+  --ring: hsl(22 75% 48% / 0.4);
+
+  --success: hsl(152 57% 40%);
+  --warning: hsl(38 92% 50%);
+  --danger: hsl(0 70% 45%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Deep charcoal with warm undertone (aligned with apps/web .dark) */
+    --background: #0f1117;
+    --foreground: #f0ede8;
+    --surface: #161a23;
+    --surface-muted: #1e222d;
+    --foreground-muted: rgba(240, 237, 232, 0.55);
+
+    --primary: #d4754a;
+    --primary-hover: #c5653b;
+    --primary-foreground: #0f1117;
+
+    --border: rgba(255, 255, 255, 0.07);
+    --ring: #d4754a;
+
+    --success: hsl(152 57% 45%);
+    --warning: hsl(38 92% 55%);
+    --danger: hsl(0 70% 58%);
+  }
+}

@@ -118,6 +118,47 @@ class MpesaClient:
             )
             return resp.json()
 
+    async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+        """
+        Query Safaricom Daraja STK Push Query API to independently verify
+        transaction completion before settlement.
+        """
+        if not self.consumer_key or not self.consumer_secret:
+            return {"ResultCode": "0", "mocked": True}
+
+        timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+        password_str = f"{self.shortcode}{self.passkey}{timestamp}"
+        password = base64.b64encode(password_str.encode()).decode("utf-8")
+
+        base_url = getattr(settings, "mpesa_api_url", "") or (
+            "https://api.safaricom.co.ke"
+            if self.env == "production"
+            else "https://sandbox.safaricom.co.ke"
+        )
+        auth_url = f"{base_url}/oauth/v1/generate?grant_type=client_credentials"
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            auth_resp = await client.get(
+                auth_url,
+                auth=(self.consumer_key, self.consumer_secret),
+            )
+            auth_data = auth_resp.json()
+            access_token = auth_data.get("access_token")
+
+            query_url = f"{base_url}/mpesa/stkpushquery/v1/query"
+            payload = {
+                "BusinessShortCode": self.shortcode,
+                "Password": password,
+                "Timestamp": timestamp,
+                "CheckoutRequestID": checkout_request_id,
+            }
+            resp = await client.post(
+                query_url,
+                json=payload,
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            return resp.json()
+
 
 class PaymentService:
     """Business service orchestrating payments and wallet balance."""
@@ -219,6 +260,29 @@ class PaymentService:
             return {"ResultCode": 0, "ResultDesc": "Already processed"}
 
         if result_code == 0:
+            # Independent Daraja status verification when Daraja credentials are configured
+            if self._mpesa.consumer_key and self._mpesa.consumer_secret:
+                try:
+                    verify_resp = await self._mpesa.query_stk_status(
+                        checkout_request_id=checkout_id
+                    )
+                    if str(verify_resp.get("ResultCode")) != "0":
+                        logger.warning(
+                            "Daraja STK status verification failed for %s: %s",
+                            checkout_id,
+                            verify_resp,
+                        )
+                        payment.status = "failed"
+                        await self._db.commit()
+                        return {"ResultCode": 0, "ResultDesc": "Verification failed"}
+                except Exception as exc:
+                    logger.error(
+                        "Daraja STK status verification error for %s: %s",
+                        checkout_id,
+                        exc,
+                    )
+                    raise BadRequestError("Unable to verify M-Pesa transaction status.") from exc
+
             # Payment successful
             payment.status = "completed"
 

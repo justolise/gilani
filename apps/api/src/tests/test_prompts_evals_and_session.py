@@ -49,7 +49,8 @@ class TestAIPrompts:
     def test_sanitize_curriculum_and_input(self):
         assert sanitize_curriculum("kcse") == "KCSE"
         assert sanitize_curriculum("cbc") == "CBC"
-        assert sanitize_curriculum("non_existent") is None
+        assert sanitize_curriculum("Custom Track") == "Custom Track"
+        assert sanitize_curriculum("") is None
         assert sanitize_user_input("hello\x00world") == "helloworld"
 
     def test_build_quiz_prompt(self):

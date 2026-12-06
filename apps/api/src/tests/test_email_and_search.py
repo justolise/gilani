@@ -143,13 +143,15 @@ async def test_email_service_sends_and_logs():
     mock_session.flush = AsyncMock()
 
     service = EmailService(session=mock_session)
-    success = await service.send_email(
-        to="test@example.com",
-        subject="Test Subject",
-        html_content="<p>Hello</p>",
-        plain_text="Hello",
-        user_id=USER_A_ID,
-    )
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("api.services.email_service.settings.resend_api_key", "")
+        success = await service.send_email(
+            to="test@example.com",
+            subject="Test Subject",
+            html_content="<p>Hello</p>",
+            plain_text="Hello",
+            user_id=USER_A_ID,
+        )
     assert success is True
     assert mock_session.add.called
     added_obj = mock_session.add.call_args[0][0]

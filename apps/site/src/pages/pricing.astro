@@ -1,0 +1,142 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+import { PUBLIC_PLANS, TOKEN_TOPUP_INFO } from "../data/pricing";
+
+const pricingFaqs = [
+  {
+    q: "What is the difference between the Pro Plan and Token Top-Ups?",
+    a: "The Pro Plan (KES 500/month) raises your daily action quotas across messages, quizzes, study plans, and note summaries. Token Top-Ups (KES 1 = 1,000 tokens, minimum KES 10) are one-time purchases credited to your wallet.",
+  },
+  {
+    q: "How do M-Pesa payments work?",
+    a: "Inside Subscription & Payments in the learning app, enter your Kenyan M-Pesa phone number to receive an STK Push prompt. Once confirmed, your plan or token wallet is credited automatically.",
+  },
+  {
+    q: "What happens when a paid plan expires?",
+    a: "When a paid subscription period ends without renewal, your account reverts to the Free Plan daily quotas automatically. Your saved conversations, notes, quizzes, and study plans remain intact.",
+  },
+  {
+    q: "Where can I check my subscription or payment status?",
+    a: "Sign in to the learning application and open Subscription & Payments to view your active plan, expiry date, token balance, and payment history.",
+  },
+];
+---
+
+<MarketingLayout
+  title={`Pricing — ${SITE_CONFIG.name}`}
+  description="Transparent Free and Pro plans plus M-Pesa token top-ups for GilaniAI."
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Pricing" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Plans &amp; Pricing
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted max-w-2xl leading-relaxed">
+        Start free every day, upgrade to Pro for higher daily study quotas, or purchase one-time
+        token top-ups via {TOKEN_TOPUP_INFO.paymentMethod}. {TOKEN_TOPUP_INFO.resetNote}
+      </p>
+    </div>
+
+    <!-- Plans -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {
+        PUBLIC_PLANS.map((plan) => (
+          <div
+            class:list={[
+              "rounded-2xl border p-6 sm:p-8 flex flex-col justify-between space-y-6 bg-surface",
+              plan.highlighted ? "border-primary shadow-sm" : "border-border",
+            ]}
+          >
+            <div class="space-y-4">
+              <div class="flex items-baseline justify-between gap-2">
+                <h2 class="font-serif text-2xl font-bold text-foreground">{plan.label}</h2>
+                <div class="text-right">
+                  <span class="font-serif text-3xl font-bold text-foreground">
+                    {plan.priceLabel}
+                  </span>
+                  <span class="block text-xs text-foreground-muted">{plan.periodLabel}</span>
+                </div>
+              </div>
+              <p class="text-sm text-foreground-muted">{plan.description}</p>
+              <ul class="space-y-2.5 text-sm text-foreground pt-2">
+                {plan.features.map((feat) => (
+                  <li class="flex items-start gap-2.5">
+                    <span class="text-primary font-bold" aria-hidden="true">&#10003;</span>
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <a
+              href={
+                plan.id === "free"
+                  ? SITE_CONFIG.getStartedUrl
+                  : `${SITE_CONFIG.appUrl}/app/billing`
+              }
+              class:list={[
+                "inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold transition-colors",
+                plan.highlighted
+                  ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                  : "border border-border bg-background text-foreground hover:bg-surface-muted",
+              ]}
+            >
+              {plan.id === "free" ? "Start Free" : "Upgrade in App"}
+            </a>
+          </div>
+        ))
+      }
+    </div>
+
+    <!-- One-time Token Top-ups -->
+    <div class="rounded-2xl border border-border bg-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <div class="space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+          One-Time Purchase
+        </p>
+        <h2 class="font-serif text-xl font-bold text-foreground">
+          Pay-As-You-Go Token Top-Ups
+        </h2>
+        <p class="text-sm text-foreground-muted">
+          {TOKEN_TOPUP_INFO.rateLabel} &bull; {TOKEN_TOPUP_INFO.minTopupLabel} &bull; Paid via{" "}
+          {TOKEN_TOPUP_INFO.paymentMethod}.
+        </p>
+      </div>
+      <a
+        href={`${SITE_CONFIG.appUrl}/app/billing`}
+        class="rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors shrink-0 text-center"
+      >
+        Manage Billing in App
+      </a>
+    </div>
+
+    <!-- Pricing FAQs -->
+    <div class="space-y-4">
+      <h2 class="font-serif text-2xl font-bold text-foreground">Pricing Questions</h2>
+      <div class="space-y-3">
+        {
+          pricingFaqs.map((item) => (
+            <details class="rounded-2xl border border-border bg-surface p-4 sm:p-5 group">
+              <summary class="cursor-pointer list-none font-semibold text-sm text-foreground flex items-center justify-between gap-3">
+                <span>{item.q}</span>
+                <span class="text-foreground-muted text-xs group-open:rotate-180 transition-transform">
+                  &#9662;
+                </span>
+              </summary>
+              <p class="mt-3 text-xs sm:text-sm text-foreground-muted leading-relaxed">{item.a}</p>
+            </details>
+          ))
+        }
+      </div>
+      <p class="text-xs text-foreground-muted">
+        See also our{" "}
+        <a href="/legal/payments-refunds" class="text-primary underline underline-offset-3">
+          Payment, Subscription &amp; Refund Policy
+        </a>
+        .
+      </p>
+    </div>
+  </section>
+</MarketingLayout>

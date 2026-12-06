@@ -400,7 +400,8 @@ class TestPromptBuilder:
 
         assert sanitize_curriculum("a-level") == "A-Level"
         assert sanitize_curriculum("KCSE") == "KCSE"
-        assert sanitize_curriculum("invalid") is None
+        assert sanitize_curriculum("Custom Curriculum") == "Custom Curriculum"
+        assert sanitize_curriculum("") is None
         assert sanitize_curriculum(None) is None
 
     def test_rag_injection_on_last_user_message(self):

@@ -227,3 +227,37 @@ def test_google_oauth_url():
         mock_service.get_google_oauth_url.assert_called_once()
     finally:
         app.dependency_overrides.clear()
+
+
+def test_complete_profile_under_18_requires_guardian_consent():
+    from pydantic import ValidationError
+
+    from api.schemas.auth import CompleteProfileRequest
+
+    with pytest.raises(ValidationError, match="guardian consent"):
+        CompleteProfileRequest(
+            display_name="Young Learner",
+            role="student",
+            age_confirmed_18_plus=False,
+            guardian_consent=False,
+        )
+
+    with pytest.raises(ValidationError, match="at least 18"):
+        CompleteProfileRequest(
+            display_name="Young Teacher",
+            role="teacher",
+            age_confirmed_18_plus=False,
+            guardian_consent=True,
+            guardian_name="Parent Name",
+            guardian_email="parent@example.com",
+        )
+
+    valid = CompleteProfileRequest(
+        display_name="Young Learner",
+        role="student",
+        age_confirmed_18_plus=False,
+        guardian_consent=True,
+        guardian_name="Jane Wanjiku",
+        guardian_email="jane@example.com",
+    )
+    assert valid.guardian_email == "jane@example.com"

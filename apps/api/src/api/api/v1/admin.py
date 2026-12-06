@@ -16,11 +16,12 @@ from api.db.models.commerce import Payment
 from api.db.models.communications import ContactMessage, NewsletterSubscriber
 from api.db.models.identity import Role, User, UserProfile, UserRole, UserRoleHistory
 from api.db.models.knowledge import Note
-from api.db.models.learning import Conversation, Escalation, Message
+from api.db.models.learning import Conversation, Escalation, Message, MessageFeedback
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.admin import (
     AdminContactMessageItem,
     AdminEscalationItem,
+    AdminFeedbackItem,
     AdminNewsletterSubscriberItem,
     AdminPaymentItem,
     AdminPlatformStats,
@@ -464,3 +465,36 @@ async def check_stuck_payments(
         stuck_count=len(stuck_items),
         payments=stuck_items,
     )
+
+
+@router.get(
+    "/feedback",
+    response_model=list[AdminFeedbackItem],
+    status_code=status.HTTP_200_OK,
+    summary="List learner message feedback (Admin only)",
+)
+async def list_admin_feedback(
+    limit: int = Query(default=100, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> list[AdminFeedbackItem]:
+    stmt = (
+        select(MessageFeedback, User, UserProfile)
+        .join(User, User.id == MessageFeedback.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .order_by(MessageFeedback.created_at.desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        AdminFeedbackItem(
+            id=fb.id,
+            message_id=fb.message_id,
+            user_id=fb.user_id,
+            user_display_name=profile.display_name if profile else None,
+            user_email=user.email,
+            rating=fb.rating,
+            comment=fb.comment,
+            created_at=fb.created_at,
+        )
+        for fb, user, profile in rows
+    ]

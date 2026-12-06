@@ -1,0 +1,49 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<LegalLayout
+  policyTitle="Acceptable Use Policy"
+  title={`Acceptable Use Policy — ${SITE_CONFIG.name}`}
+  description="Rules for safe, lawful, and respectful use of GilaniAI."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Purpose</h2>
+  <p>
+    This Acceptable Use Policy keeps GilaniAI safe, fair, and reliable for all students,
+    teachers, and educators.
+  </p>
+
+  <h2>2. Prohibited Activities</h2>
+  <ul>
+    <li>Harassment, abuse, hate speech, or threatening behavior toward any user or reviewer.</li>
+    <li>Fraud, impersonation, or misrepresentation of identity or role.</li>
+    <li>
+      Attempting to access another user's account, conversations, notes, or private data, or
+      probing/bypassing authentication and authorization controls.
+    </li>
+    <li>Uploading malware, executable payloads, or unlawful/harmful material.</li>
+    <li>
+      Automated scraping, bot flooding, prompt-injection attacks, or attempting to bypass daily
+      usage quotas or rate limits.
+    </li>
+    <li>
+      Submitting copyrighted textbooks or examination papers you do not have permission to upload.
+    </li>
+    <li>Using the service for any unlawful activity.</li>
+  </ul>
+
+  <h2>3. Enforcement</h2>
+  <p>
+    Violations may result in rate-limiting, temporary suspension, or account termination. Report
+    abuse to{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>
+    .
+  </p>
+</LegalLayout>

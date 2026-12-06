@@ -95,8 +95,12 @@ export const API_ENDPOINTS = {
     stats: "/v1/admin/stats",
     contactMessages: "/v1/admin/contact-messages",
     newsletterSubscribers: "/v1/admin/newsletter-subscribers",
+    feedback: "/v1/admin/feedback",
     stuckPaymentsCheck: (olderThanMinutes?: number) =>
       `/v1/admin/payments/stuck-check${olderThanMinutes ? `?older_than_minutes=${olderThanMinutes}` : ""}`,
+  },
+  health: {
+    dependencies: "/health/dependencies",
   },
   communications: {
     contact: "/v1/contact",

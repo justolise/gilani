@@ -1,0 +1,69 @@
+---
+import MarketingLayout from "../../../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../../../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../../../data/site";
+import {
+  estimateReadingTime,
+  formatEditorialDate,
+  getPublishedPosts,
+  slugifyTerm,
+} from "../../../utils/content";
+
+export async function getStaticPaths() {
+  const posts = await getPublishedPosts();
+  const categoryMap = new Map<string, { label: string; posts: typeof posts }>();
+
+  for (const post of posts) {
+    const slug = slugifyTerm(post.data.category);
+    const existing = categoryMap.get(slug);
+    if (existing) {
+      existing.posts.push(post);
+    } else {
+      categoryMap.set(slug, { label: post.data.category, posts: [post] });
+    }
+  }
+
+  return Array.from(categoryMap.entries()).map(([category, info]) => ({
+    params: { category },
+    props: { categoryLabel: info.label, posts: info.posts },
+  }));
+}
+
+const { categoryLabel, posts } = Astro.props;
+---
+
+<MarketingLayout
+  title={`${categoryLabel} — Blog — ${SITE_CONFIG.name}`}
+  description={`Educational articles and guides in ${categoryLabel}.`}
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-8">
+    <div>
+      <Breadcrumbs
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Blog", href: "/blog" },
+          { label: categoryLabel },
+        ]}
+      />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">{categoryLabel}</h1>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {
+        posts.map((post) => (
+          <article class="rounded-2xl border border-border bg-surface p-6 space-y-3 hover:border-primary/40 transition-colors">
+            <div class="text-xs text-foreground-muted">
+              {formatEditorialDate(post.data.publishedAt)} &bull; {estimateReadingTime(post.body)}
+            </div>
+            <h2 class="font-serif text-xl font-bold text-foreground">
+              <a href={`/blog/${post.id}`} class="hover:text-primary transition-colors">
+                {post.data.title}
+              </a>
+            </h2>
+            <p class="text-sm text-foreground-muted leading-relaxed">{post.data.description}</p>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+</MarketingLayout>

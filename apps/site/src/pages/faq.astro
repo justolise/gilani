@@ -1,0 +1,96 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+import { FAQ_CATEGORIES } from "../data/faq";
+---
+
+<MarketingLayout
+  title={`FAQ — ${SITE_CONFIG.name}`}
+  description="Frequently asked questions about GilaniAI's AI tutor, notes, quizzes, study planner, M-Pesa pricing, and privacy."
+>
+  <section class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "FAQ" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Frequently Asked Questions
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted leading-relaxed">
+        Clear answers about how GilaniAI works, what it costs, and how your study data is handled.
+      </p>
+    </div>
+
+    <div>
+      <label for="faq-search" class="sr-only">Filter FAQs</label>
+      <input
+        id="faq-search"
+        type="search"
+        placeholder="Search questions (e.g. M-Pesa, notes, teacher, OTP)..."
+        class="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-primary"
+      />
+    </div>
+
+    <div id="faq-list" class="space-y-8">
+      {
+        FAQ_CATEGORIES.map((cat) => (
+          <div class="faq-category space-y-3">
+            <h2 class="font-serif text-xl font-bold text-foreground">{cat.category}</h2>
+            <div class="space-y-3">
+              {cat.items.map((item) => (
+                <details
+                  class="faq-item rounded-2xl border border-border bg-surface p-4 sm:p-5 group"
+                  data-search={`${cat.category} ${item.q} ${item.a}`.toLowerCase()}
+                >
+                  <summary class="cursor-pointer list-none font-semibold text-sm text-foreground flex items-center justify-between gap-3">
+                    <span>{item.q}</span>
+                    <span class="text-foreground-muted text-xs group-open:rotate-180 transition-transform">
+                      &#9662;
+                    </span>
+                  </summary>
+                  <p class="mt-3 text-xs sm:text-sm text-foreground-muted leading-relaxed">
+                    {item.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <p id="faq-empty" hidden class="text-sm text-foreground-muted text-center py-8">
+      No matching questions found. Try another keyword or <a href="/contact" class="text-primary underline">contact us</a>.
+    </p>
+  </section>
+</MarketingLayout>
+
+<script is:inline>
+  (() => {
+    const input = document.getElementById("faq-search");
+    const empty = document.getElementById("faq-empty");
+    const categories = Array.from(document.querySelectorAll(".faq-category"));
+    if (!input || !empty) return;
+
+    input.addEventListener("input", () => {
+      const q = input.value.trim().toLowerCase();
+      let totalVisible = 0;
+
+      categories.forEach((cat) => {
+        const items = Array.from(cat.querySelectorAll(".faq-item"));
+        let catVisible = 0;
+        items.forEach((el) => {
+          const hay = el.getAttribute("data-search") || "";
+          const match = !q || hay.includes(q);
+          el.toggleAttribute("hidden", !match);
+          if (match) {
+            catVisible += 1;
+            totalVisible += 1;
+          }
+        });
+        cat.toggleAttribute("hidden", catVisible === 0);
+      });
+
+      empty.toggleAttribute("hidden", totalVisible > 0);
+    });
+  })();
+</script>

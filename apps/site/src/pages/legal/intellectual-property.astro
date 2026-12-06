@@ -1,0 +1,46 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<LegalLayout
+  policyTitle="Copyright & Intellectual Property Policy"
+  title={`Intellectual Property — ${SITE_CONFIG.name}`}
+  description="Ownership of GilaniAI platform materials, user-uploaded study notes, and copyright takedown procedure."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Platform Materials</h2>
+  <p>
+    The GilaniAI name, interface design, software code, and original editorial guides published
+    on {SITE_CONFIG.url} belong to {SITE_CONFIG.business.legalName} ({SITE_CONFIG.business.name}) or its licensors and may not be
+    reproduced or redistributed without permission.
+  </p>
+
+  <h2>2. User-Submitted Study Materials</h2>
+  <p>
+    You retain ownership of the personal notes, documents, and attachments you upload to{" "}
+    {SITE_CONFIG.appUrl}. By uploading materials, you grant GilaniAI permission to process,
+    index, and summarize them strictly to deliver the tutoring and study-support features you
+    request.
+  </p>
+
+  <h2>3. Permission &amp; Third-Party Copyrights</h2>
+  <p>
+    You must only upload study materials that you own or have permission to use for personal
+    study. Do not upload or redistribute pirated textbooks, copyrighted exam papers, or
+    unauthorized third-party publications.
+  </p>
+
+  <h2>4. Copyright Complaints &amp; Takedown Requests</h2>
+  <p>
+    If you believe material on {SITE_CONFIG.url} infringes your copyright, send a notice
+    identifying the work, the exact URL, and your contact details to{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>{" "}
+    ({SITE_CONFIG.business.address}).
+  </p>
+</LegalLayout>

@@ -41,6 +41,10 @@ export interface CompleteProfileRequest {
   role: "student" | "teacher";
   curriculum?: string;
   grade_level?: string;
+  age_confirmed_18_plus?: boolean;
+  guardian_consent?: boolean;
+  guardian_name?: string;
+  guardian_email?: string;
 }
 
 export interface PedagogicalSettings {
@@ -158,6 +162,10 @@ export interface PlanDetailsResponse {
   daily_planners: number;
   daily_notes: number;
   features: string[];
+  topup_tokens_per_kes?: number;
+  topup_min_kes?: number;
+  topup_non_expiring?: boolean;
+  topup_non_refundable?: boolean;
 }
 
 export interface MpesaInitiateResponse {
@@ -295,6 +303,22 @@ export interface AdminNewsletterSubscriberItem {
   email: string;
   subscribed: boolean;
   created_at: string;
+}
+
+export interface AdminFeedbackItem {
+  id: string;
+  message_id: string;
+  user_id: string;
+  user_display_name?: string | null;
+  user_email?: string | null;
+  rating: number;
+  comment?: string | null;
+  created_at: string;
+}
+
+export interface DependencyHealthResponse {
+  status: string;
+  dependencies: Record<string, string>;
 }
 
 export interface StuckPaymentItem {
@@ -648,6 +672,14 @@ export class GilaniApiClient {
     });
   }
 
+  getGoogleOAuthUrl(redirectTo?: string): Promise<{ url: string; provider: string }> {
+    const qs = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : "";
+    return this.request<{ url: string; provider: string }>(
+      `${API_ENDPOINTS.auth.googleOAuth}${qs}`,
+      { method: "GET" },
+    );
+  }
+
   // ── Quizzes ───────────────────────────────────────────────────────────────
 
   getQuizOptions(): Promise<QuizFormOptionsResponse> {
@@ -904,6 +936,16 @@ export class GilaniApiClient {
       API_ENDPOINTS.admin.newsletterSubscribers,
       { method: "GET" },
     );
+  }
+
+  listAdminFeedback(): Promise<AdminFeedbackItem[]> {
+    return this.request<AdminFeedbackItem[]>(API_ENDPOINTS.admin.feedback, { method: "GET" });
+  }
+
+  getHealthDependencies(): Promise<DependencyHealthResponse> {
+    return this.request<DependencyHealthResponse>(API_ENDPOINTS.health.dependencies, {
+      method: "GET",
+    });
   }
 
   // ── Chat streaming ────────────────────────────────────────────────────────

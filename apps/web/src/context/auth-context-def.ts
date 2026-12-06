@@ -22,6 +22,7 @@ export interface AuthContextType {
   token: string | null;
   loginWithOtp: (destination: string, type: "email" | "phone") => Promise<void>;
   verifyOtp: (destination: string, otp: string, type: "email" | "phone") => Promise<void>;
+  setSessionToken: (accessToken: string) => void;
   refreshUser: () => Promise<void>;
   /** Sign out / clear session */
   signOut: () => void;

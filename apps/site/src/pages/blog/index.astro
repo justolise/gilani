@@ -1,0 +1,164 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import NewsletterForm from "../../components/forms/NewsletterForm.astro";
+import { SITE_CONFIG } from "../../data/site";
+import {
+  estimateReadingTime,
+  formatEditorialDate,
+  getAuthorsMap,
+  getPublishedPosts,
+  slugifyTerm,
+} from "../../utils/content";
+
+const posts = await getPublishedPosts();
+const authorsMap = await getAuthorsMap();
+
+const featuredPost = posts.find((p) => p.data.featured) ?? posts[0] ?? null;
+const remainingPosts = featuredPost ? posts.filter((p) => p.id !== featuredPost.id) : [];
+
+const categories = Array.from(new Set(posts.map((p) => p.data.category))).sort();
+---
+
+<MarketingLayout
+  title={`Education Blog — ${SITE_CONFIG.name}`}
+  description="Study skills, examination preparation, curriculum guides, and responsible AI in education."
+>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div>
+        <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Blog" }]} />
+        <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+          Education Blog
+        </h1>
+        <p class="mt-2 text-base text-foreground-muted max-w-2xl">
+          Practical learning strategies, exam preparation guides, and perspectives on responsible
+          AI in education.
+        </p>
+      </div>
+      <a
+        href="/rss.xml"
+        class="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted transition-colors shrink-0 self-start sm:self-auto"
+      >
+        RSS Feed
+      </a>
+    </div>
+
+    <!-- Category Navigation -->
+    {
+      categories.length > 0 && (
+        <nav aria-label="Blog categories" class="flex flex-wrap items-center gap-2">
+          <a
+            href="/blog"
+            aria-current="page"
+            class="rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground"
+          >
+            All Articles
+          </a>
+          {categories.map((cat) => (
+            <a
+              href={`/blog/category/${slugifyTerm(cat)}`}
+              class="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors"
+            >
+              {cat}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+
+    <!-- Featured Article -->
+    {
+      featuredPost && (
+        <article class="rounded-3xl border border-border bg-surface p-6 sm:p-10 space-y-4 shadow-xs">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <span class="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
+              Featured &bull; {featuredPost.data.category}
+            </span>
+            <span class="text-foreground-muted">
+              {formatEditorialDate(featuredPost.data.publishedAt)}
+            </span>
+            <span class="text-foreground-muted">
+              {estimateReadingTime(featuredPost.body)}
+            </span>
+          </div>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground leading-snug">
+            <a
+              href={`/blog/${featuredPost.id}`}
+              class="hover:text-primary transition-colors"
+            >
+              {featuredPost.data.title}
+            </a>
+          </h2>
+          <p class="text-sm sm:text-base text-foreground-muted leading-relaxed max-w-3xl">
+            {featuredPost.data.description}
+          </p>
+          <div class="flex items-center justify-between pt-2">
+            <span class="text-xs text-foreground-muted">
+              By{" "}
+              <strong class="text-foreground">
+                {authorsMap.get(featuredPost.data.author)?.data.name ?? featuredPost.data.author}
+              </strong>
+            </span>
+            <a
+              href={`/blog/${featuredPost.id}`}
+              class="text-xs font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Read article &rarr;
+            </a>
+          </div>
+        </article>
+      )
+    }
+
+    <!-- Latest Articles Grid -->
+    {
+      remainingPosts.length > 0 && (
+        <div class="space-y-5">
+          <h2 class="font-serif text-2xl font-bold text-foreground">Latest Articles</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {remainingPosts.map((post) => (
+              <article class="rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4 hover:border-primary/40 transition-colors">
+                <div class="space-y-2.5">
+                  <div class="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
+                    <a
+                      href={`/blog/category/${slugifyTerm(post.data.category)}`}
+                      class="font-semibold text-primary hover:underline"
+                    >
+                      {post.data.category}
+                    </a>
+                    <span>&bull;</span>
+                    <span>{formatEditorialDate(post.data.publishedAt)}</span>
+                    <span>&bull;</span>
+                    <span>{estimateReadingTime(post.body)}</span>
+                  </div>
+                  <h3 class="font-serif text-xl font-bold text-foreground leading-snug">
+                    <a href={`/blog/${post.id}`} class="hover:text-primary transition-colors">
+                      {post.data.title}
+                    </a>
+                  </h3>
+                  <p class="text-sm text-foreground-muted leading-relaxed">
+                    {post.data.description}
+                  </p>
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
+                  <span class="text-foreground-muted">
+                    {authorsMap.get(post.data.author)?.data.name ?? post.data.author}
+                  </span>
+                  <a
+                    href={`/blog/${post.id}`}
+                    class="font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    Read &rarr;
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    <NewsletterForm />
+  </section>
+</MarketingLayout>

@@ -133,6 +133,32 @@ async def test_rate_limiter_refund():
     mock_redis.decrby.assert_awaited_once()
 
 
+@pytest.mark.asyncio
+async def test_rate_limiter_fails_closed_in_production_without_redis(monkeypatch):
+    from api.core.errors import ServiceUnavailableError
+
+    monkeypatch.setattr("api.services.rate_limiter_service.settings.environment", "production")
+    service = RateLimiterService(redis=None)
+    with pytest.raises(ServiceUnavailableError):
+        await service.check_and_consume(user_id=STUDENT_ID, action="messages", plan_key="free")
+
+
+@pytest.mark.asyncio
+async def test_rate_limiter_fails_closed_on_redis_error():
+    from api.core.errors import ServiceUnavailableError
+
+    mock_redis = MagicMock()
+    pipe = MagicMock()
+    pipe.incrby = MagicMock()
+    pipe.expire = MagicMock()
+    pipe.execute = AsyncMock(side_effect=ConnectionError("Redis connection lost"))
+    mock_redis.pipeline.return_value.__aenter__.return_value = pipe
+
+    service = RateLimiterService(redis=mock_redis)
+    with pytest.raises(ServiceUnavailableError):
+        await service.check_and_consume(user_id=STUDENT_ID, action="messages", plan_key="free")
+
+
 # ==============================================================================
 # 2. Payments Route Tests (Server-owned pricing & M-Pesa STK)
 # ==============================================================================
@@ -252,3 +278,94 @@ def test_get_rate_limit_status_route():
         assert "resets_in_seconds" in data
     finally:
         app.dependency_overrides.clear()
+
+
+def test_mpesa_callback_rejects_missing_token_when_secret_set(monkeypatch):
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "super-secret")
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.process_callback = AsyncMock(
+        return_value={"ResultCode": 0, "ResultDesc": "Success"}
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
+    try:
+        resp = client.post(
+            "/v1/payments/mpesa/callback",
+            json={"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0}}},
+        )
+        assert resp.status_code == 403
+        mock_service.process_callback.assert_not_awaited()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_mpesa_callback_rejects_disallowed_ip(monkeypatch):
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "super-secret")
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_allowed_ips", "196.201.214.200")
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.process_callback = AsyncMock(
+        return_value={"ResultCode": 0, "ResultDesc": "Success"}
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
+    try:
+        resp = client.post(
+            "/v1/payments/mpesa/callback?token=super-secret",
+            headers={"X-Forwarded-For": "203.0.113.5"},
+            json={"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0}}},
+        )
+        assert resp.status_code == 403
+        mock_service.process_callback.assert_not_awaited()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_mpesa_callback_allows_allowlisted_ip_and_valid_token(monkeypatch):
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "super-secret")
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_allowed_ips", "196.201.214.200")
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.process_callback = AsyncMock(
+        return_value={"ResultCode": 0, "ResultDesc": "Success"}
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
+    try:
+        resp = client.post(
+            "/v1/payments/mpesa/callback?token=super-secret",
+            headers={"X-Forwarded-For": "196.201.214.200"},
+            json={"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0}}},
+        )
+        assert resp.status_code == 200
+        mock_service.process_callback.assert_awaited_once()
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_process_callback_verifies_daraja_stk_status_before_settlement():
+    from api.schemas.commerce import MpesaCallbackPayload
+
+    mock_db = AsyncMock()
+    mock_db.commit = AsyncMock()
+    mock_repo = MagicMock()
+    payment = MagicMock(
+        id=PAYMENT_ID,
+        user_id=STUDENT_ID,
+        plan_key="pro",
+        amount_kes=500,
+        status="pending",
+    )
+    mock_repo.get_payment_by_checkout_id = AsyncMock(return_value=payment)
+    mock_repo.record_fulfilment = AsyncMock(return_value=True)
+    mock_repo.activate_subscription = AsyncMock()
+
+    mock_mpesa = MagicMock()
+    mock_mpesa.consumer_key = "key"
+    mock_mpesa.consumer_secret = "secret"
+    mock_mpesa.query_stk_status = AsyncMock(return_value={"ResultCode": "1032"})
+
+    svc = PaymentService(db=mock_db, mpesa_client=mock_mpesa, commerce_repo=mock_repo)
+    payload = MpesaCallbackPayload(
+        Body={"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0, "ResultDesc": "OK"}}
+    )
+    result = await svc.process_callback(payload)
+    assert result["ResultDesc"] == "Verification failed"
+    assert payment.status == "failed"
+    mock_repo.activate_subscription.assert_not_awaited()

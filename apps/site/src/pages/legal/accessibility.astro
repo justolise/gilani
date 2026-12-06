@@ -1,0 +1,40 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<LegalLayout
+  policyTitle="Accessibility Statement"
+  title={`Accessibility Statement — ${SITE_CONFIG.name}`}
+  description="GilaniAI's commitment to accessible education technology and how to report accessibility barriers."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Commitment</h2>
+  <p>
+    GilaniAI is committed to making our public website ({SITE_CONFIG.url}) and learning
+    application ({SITE_CONFIG.appUrl}) usable across desktop and mobile devices, keyboards, and
+    assistive technologies, aiming for WCAG 2.2 AA practices.
+  </p>
+
+  <h2>2. Measures Taken</h2>
+  <ul>
+    <li>Semantic HTML landmarks, headings, and skip-to-content navigation.</li>
+    <li>Keyboard-accessible menus, forms, and visible focus indicators.</li>
+    <li>Support for <code>prefers-reduced-motion</code> and high-contrast text/surface ratios.</li>
+    <li>Descriptive alternative text for editorial images and ARIA labels on icon controls.</li>
+  </ul>
+
+  <h2>3. Known Limitations &amp; Feedback</h2>
+  <p>
+    Complex interactive visualizations (such as mathematical graphs, molecular canvases, and
+    auto-generated diagrams inside the AI tutor) may have limited screen-reader descriptions. If
+    you encounter an accessibility barrier, please email{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>{" "}
+    with the page URL and a description of the issue.
+  </p>
+</LegalLayout>

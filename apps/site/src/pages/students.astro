@@ -1,0 +1,77 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+const benefits = [
+  {
+    title: "Independent learning at your own pace",
+    desc: "Ask follow-up questions freely until a concept clicks, without feeling rushed.",
+  },
+  {
+    title: "Clear step-by-step reasoning",
+    desc: "Follow worked mathematical steps, chemical equations, code walkthroughs, and visual diagrams.",
+  },
+  {
+    title: "Practice & self-testing",
+    desc: "Generate targeted quizzes, check explanations for missed questions, and see weak topics clearly.",
+  },
+  {
+    title: "Learn from your own materials",
+    desc: "Upload class handouts and personal notes so your study sessions reflect what you are actually studying.",
+  },
+  {
+    title: "Organized exam & term revision",
+    desc: "Turn exam goals and available daily hours into a clear list of dated study tasks.",
+  },
+  {
+    title: "Human backup when needed",
+    desc: "Escalate tricky study sessions to a verified teacher instead of guessing when stakes are high.",
+  },
+];
+---
+
+<MarketingLayout
+  title={`For Students — ${SITE_CONFIG.name}`}
+  description="How students across Primary, Secondary, TVET, University, and Professional studies use GilaniAI for independent study, practice, and revision."
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "For Students" }]} />
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">
+        Built for Independent Learners
+      </h1>
+      <p class="mt-3 text-base text-foreground-muted max-w-2xl leading-relaxed">
+        Whether you are preparing for KCSE, CBC, IGCSE, TVET modules, university coursework, or
+        professional exams, GilaniAI helps you build genuine understanding rather than shortcuts.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {
+        benefits.map((b) => (
+          <div class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+            <h2 class="font-serif text-lg font-bold text-foreground">{b.title}</h2>
+            <p class="text-sm text-foreground-muted leading-relaxed">{b.desc}</p>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="rounded-2xl border border-border bg-surface-muted p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <h2 class="font-serif text-lg font-bold text-foreground">Academic integrity comes first</h2>
+        <p class="text-xs sm:text-sm text-foreground-muted">
+          GilaniAI is designed to guide your thinking and support revision—never to replace your own
+          effort or your teachers.
+        </p>
+      </div>
+      <a
+        href={SITE_CONFIG.getStartedUrl}
+        class="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors shrink-0 text-center"
+      >
+        Start Studying
+      </a>
+    </div>
+  </section>
+</MarketingLayout>

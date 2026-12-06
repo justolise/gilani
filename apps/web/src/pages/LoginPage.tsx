@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { Mail, Phone, KeyRound, ArrowRight, GraduationCap, Loader2 } from "lucide-react";
+import { Mail, Phone, KeyRound, ArrowRight, Loader2 } from "lucide-react";
 import { Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -40,7 +40,7 @@ function detectDestination(raw: string): DetectedDestination | null {
 }
 
 export const LoginPage: React.FC = () => {
-  const { loginWithOtp, verifyOtp, user, loading: authLoading } = useAuth();
+  const { loginWithOtp, verifyOtp, api, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [destination, setDestination] = useState("");
@@ -49,6 +49,7 @@ export const LoginPage: React.FC = () => {
   const [step, setStep] = useState<Step>("request");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
   const submittingRef = useRef(false);
 
   // Redirect if already authenticated
@@ -113,6 +114,19 @@ export const LoginPage: React.FC = () => {
     await submitOtpCode(otp);
   };
 
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setOauthLoading(true);
+    try {
+      const redirectTo = `${window.location.origin}/auth/callback`;
+      const res = await api.getGoogleOAuthUrl(redirectTo);
+      window.location.assign(res.url);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Unable to start Google sign-in. Please try again."));
+      setOauthLoading(false);
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -127,9 +141,13 @@ export const LoginPage: React.FC = () => {
       <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 bg-primary text-primary-foreground relative overflow-hidden">
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-12">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-foreground/20 font-serif font-bold text-lg">
-              G
-            </div>
+            <img
+              src="/icons/icon-192.png"
+              alt="GilaniAI"
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl shadow-xs"
+            />
             <span className="font-serif font-bold text-xl">GilaniAI</span>
           </div>
           <h1 className="text-4xl font-bold font-serif leading-tight mb-4">
@@ -151,16 +169,20 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Right: Auth form */}
-      <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-sm space-y-8">
+      <div className="flex flex-1 flex-col items-center justify-center p-4 sm:p-10">
+        <div className="w-full max-w-82.5 sm:max-w-sm space-y-5 sm:space-y-8 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
           {/* Mobile brand mark */}
-          <div className="lg:hidden flex flex-col items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-              <GraduationCap className="h-6 w-6" />
-            </div>
+          <div className="lg:hidden flex flex-col items-center gap-2">
+            <img
+              src="/icons/icon-192.png"
+              alt="GilaniAI"
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl shadow-xs"
+            />
             <div className="text-center">
-              <h1 className="text-xl font-serif font-bold text-foreground">GilaniAI</h1>
-              <p className="text-xs text-foreground-muted mt-0.5">
+              <h1 className="text-lg font-serif font-bold text-foreground">GilaniAI</h1>
+              <p className="text-[11px] text-foreground-muted mt-0.5">
                 AI-Powered Study &amp; Research Tutor
               </p>
             </div>
@@ -168,10 +190,10 @@ export const LoginPage: React.FC = () => {
 
           {/* Heading */}
           <div>
-            <h2 className="text-2xl font-bold font-serif text-foreground">
+            <h2 className="text-xl sm:text-2xl font-bold font-serif text-foreground">
               {step === "request" ? "Sign in to your account" : "Verify your identity"}
             </h2>
-            <p className="text-xs text-foreground-muted mt-1.5">
+            <p className="text-xs text-foreground-muted mt-1">
               {step === "request"
                 ? "Enter your email or phone number. We will automatically send a 6-digit code."
                 : `A 6-digit code was sent via ${resolved?.channel === "phone" ? "SMS" : "email"} to ${resolved?.normalized || destination}.`}
@@ -227,7 +249,7 @@ export const LoginPage: React.FC = () => {
                 type="submit"
                 variant="primary"
                 size="lg"
-                disabled={submitting || !destination.trim()}
+                disabled={submitting || oauthLoading || !destination.trim()}
                 className="w-full flex items-center justify-center gap-2"
               >
                 {submitting ? (
@@ -239,6 +261,53 @@ export const LoginPage: React.FC = () => {
                   <>
                     <span>Continue</span>
                     <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-[11px] uppercase">
+                  <span className="bg-background px-2.5 text-foreground-muted">or</span>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={submitting || oauthLoading}
+                onClick={handleGoogleSignIn}
+                className="w-full flex items-center justify-center gap-2.5"
+              >
+                {oauthLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Redirecting to Google…</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                      />
+                    </svg>
+                    <span>Continue with Google</span>
                   </>
                 )}
               </Button>

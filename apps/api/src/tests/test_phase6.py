@@ -69,7 +69,7 @@ class TestQuizzesApi:
         resp = client.get("/v1/quizzes/options")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["plan"] == "standard"
+        assert data["plan"] == "free"
         assert "difficulties" in data
         assert data["max_questions"] > 0
 

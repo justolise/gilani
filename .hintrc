@@ -10,6 +10,14 @@
           "border-left: 3px solid color-mix(in srgb, var(--primary) 65%, transparent)"
         ]
       }
-    ]
-  }
+    ],
+    "compat-api/html": "off"
+  },
+  "browserslist": [
+    "defaults",
+    "not ie 11",
+    "not and_ff <= 158",
+    "not firefox <= 158",
+    "not opera <= 135"
+  ]
 }

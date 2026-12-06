@@ -1,0 +1,61 @@
+---
+import LegalLayout from "../../layouts/LegalLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+import { TOKEN_TOPUP_INFO } from "../../data/pricing";
+---
+
+<LegalLayout
+  policyTitle="Payment, Subscription & Refund Policy"
+  title={`Payments & Refunds — ${SITE_CONFIG.name}`}
+  description="How GilaniAI subscriptions, M-Pesa STK Push payments, non-expiring token top-ups, and payment status work."
+  version="1.0"
+  effectiveDate="December 6, 2026"
+  lastUpdated="December 6, 2026"
+  reviewRequired={false}
+>
+  <h2>1. Plans &amp; One-Time Token Top-Ups</h2>
+  <ul>
+    <li><strong>Free Plan:</strong> KES 0 — daily starter quotas (10 messages, 2 quizzes, 2 planners, 2 notes/day).</li>
+    <li><strong>Pro Plan:</strong> KES 500/month — expanded daily quotas (50 messages, 10 quizzes, 10 planners, 5 note summaries/day).</li>
+    <li>
+      <strong>Token Top-Ups (One-Time Purchase):</strong> {TOKEN_TOPUP_INFO.rateLabel} (
+      {TOKEN_TOPUP_INFO.minTopupLabel}). <strong>Unused tokens never expire.</strong>
+    </li>
+  </ul>
+  <p>
+    Daily plan quotas reset at midnight East Africa Time (EAT, UTC+3).
+  </p>
+
+  <h2>2. Payment Method &amp; Confirmation</h2>
+  <p>
+    Payments are initiated inside the authenticated learning app via{" "}
+    <strong>Safaricom M-Pesa STK Push</strong>. When you confirm the prompt on your phone, our
+    backend processes the Daraja callback idempotently, activates your plan or credits your token
+    wallet ledger, and records the M-Pesa receipt.
+  </p>
+
+  <h2>3. Expiry, Renewal &amp; Checking Status</h2>
+  <p>
+    Pro subscriptions have a monthly expiry date and do not auto-charge without your M-Pesa STK
+    confirmation. When a paid period expires, your account reverts to Free Plan limits while
+    keeping your saved study data and any unused token balance. You can view your active plan,
+    token balance, and payment history anytime under <strong>Subscription &amp; Payments</strong> in
+    the app.
+  </p>
+
+  <h2>4. Non-Refundable Policy &amp; Duplicate Charge Reconciliation</h2>
+  <p>
+    All completed Pro subscriptions and token top-up purchases are{" "}
+    <strong>non-refundable</strong> (and unused tokens never expire). If an M-Pesa prompt times
+    out or fails before completion, no charge is credited or billed by GilaniAI.
+  </p>
+  <p>
+    If you were debited by M-Pesa due to a duplicate transaction or technical error and your
+    account was not updated, contact{" "}
+    <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
+      {SITE_CONFIG.business.supportEmail}
+    </a>{" "}
+    with your M-Pesa receipt code so {SITE_CONFIG.business.legalName} can investigate and
+    reconcile the payment.
+  </p>
+</LegalLayout>

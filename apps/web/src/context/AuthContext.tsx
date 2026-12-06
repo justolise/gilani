@@ -109,6 +109,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * Verify the one-time code and obtain an access token.
    * Handled centrally via GilaniApiClient.
    */
+  const setSessionToken = (accessToken: string): void => {
+    setLoading(true);
+    setToken(accessToken);
+    try {
+      localStorage.setItem(TOKEN_KEY, accessToken);
+    } catch {
+      // Ignore
+    }
+  };
+
   const verifyOtp = async (
     destination: string,
     otp: string,
@@ -117,13 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const apiChannel = channel === "phone" ? "sms" : "email";
     const data = await api.verifyOtp(destination, otp, apiChannel);
     if (data?.access_token) {
-      const accessToken: string = data.access_token;
-      setToken(accessToken);
-      try {
-        localStorage.setItem(TOKEN_KEY, accessToken);
-      } catch {
-        // Ignore
-      }
+      setSessionToken(data.access_token);
     }
   };
 
@@ -137,6 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         loginWithOtp,
         verifyOtp,
+        setSessionToken,
         refreshUser,
         signOut,
         logout: signOut,

@@ -129,7 +129,7 @@ export const AppLayout: React.FC = () => {
                 className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
               />
               <div className="leading-tight truncate">
-                <span className="font-serif font-bold tracking-tight text-foreground text-sm block">
+                <span className="font-serif font-bold tracking-tight text-primary text-sm block">
                   GilaniAI
                 </span>
                 <span className="text-[10px] text-foreground-muted capitalize">

@@ -1,0 +1,32 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<MarketingLayout
+  title={`Page Not Found — ${SITE_CONFIG.name}`}
+  description="The page you requested could not be found."
+  noindex={true}
+>
+  <section class="mx-auto max-w-3xl px-4 sm:px-6 py-24 text-center space-y-6">
+    <p class="text-xs font-semibold uppercase tracking-wider text-primary">404</p>
+    <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">Page not found</h1>
+    <p class="text-sm sm:text-base text-foreground-muted max-w-md mx-auto">
+      The page you are looking for may have moved or does not exist.
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+      <a
+        href="/"
+        class="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+      >
+        Return Home
+      </a>
+      <a
+        href={SITE_CONFIG.loginUrl}
+        class="rounded-xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+      >
+        Go to App
+      </a>
+    </div>
+  </section>
+</MarketingLayout>
