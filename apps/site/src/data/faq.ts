@@ -18,7 +18,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: "Who is GilaniAI built for?",
-        a: "GilaniAI supports learners across Primary, Secondary, TVET, University, Postgraduate, and Professional studies, with KCSE, CBC, and IGCSE as initial curriculum priorities.",
+        a: "GilaniAI is designed for learners in Kenya across CBC, KCSE, IGCSE, TVET, college, university, and professional studies. It provides general AI tutoring and can use your uploaded notes as context. The depth of curriculum- or programme-specific coverage depends on the subject and learning materials available.",
       },
       {
         q: "How do I create an account and sign in?",
