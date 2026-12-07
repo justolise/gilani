@@ -71,6 +71,7 @@ export function articleSchema(opts: {
   publishedAt: string;
   updatedAt?: string;
   authorName: string;
+  authorUrl?: string;
   imageUrl?: string;
   category?: string;
   keywords?: string[];
@@ -92,6 +93,7 @@ export function articleSchema(opts: {
     author: {
       "@type": "Person",
       name: opts.authorName,
+      ...(opts.authorUrl ? { url: opts.authorUrl } : {}),
     },
     publisher: {
       "@id": `${SITE_CONFIG.url}/#organization`,
