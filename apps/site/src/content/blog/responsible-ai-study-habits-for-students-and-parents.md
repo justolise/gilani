@@ -21,7 +21,7 @@ AI is most useful when it supports learning rather than replacing a student's ef
 
 ## 1. Use AI to understand, not to avoid learning
 
-A student can ask an AI tutor to explain a difficult concept, give a hint or create questions for practice. The student should still attempt the work and understand the final answer.
+A student can ask an AI tutor to explain a difficult concept, give a hint or create questions for practice. The student should still attempt the work and understand the final answer. Our [guide to using AI for KCSE revision](/blog/how-to-revise-smarter-with-ai-a-guide-for-kenyan-students/) gives examples of using an AI tutor without handing over the learning.
 
 For example, instead of asking:
 
@@ -68,7 +68,7 @@ If a tool supports document-based study, you can ask it to create questions from
 
 > Create five revision questions using only the notes I provided. If the notes do not contain enough information to answer a question, tell me rather than guessing. Put the answers after the questions so I can attempt them first.
 
-Read the generated questions and answers carefully. Correct errors before using them for revision.
+Read the generated questions and answers carefully. Correct errors before using them for revision. You can also use our [study-notes structuring guide](/resources/effective-note-summarization-guide/) to prepare concise material for self-testing.
 
 ## 5. Use AI to practise, not to replace teachers
 

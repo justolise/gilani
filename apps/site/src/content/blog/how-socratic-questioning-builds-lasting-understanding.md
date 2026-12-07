@@ -118,7 +118,7 @@ Yes, as a study aid. Ask it to guide your reasoning, check your attempts and exp
 
 ## Learn the reasoning, then practise independently
 
-A useful learning session should leave you more capable of solving the next question on your own. Start by identifying where you are stuck, work through the idea and then test yourself without looking at the explanation.
+A useful learning session should leave you more capable of solving the next question on your own. Start by identifying where you are stuck, work through the idea and then test yourself without looking at the explanation. If you want to apply this approach to examination practice, see our guide to [solving multi-step KCSE Mathematics questions](/blog/mastering-kcse-mathematics-step-by-step-video-walkthrough/) and [using AI for KCSE revision](/blog/how-to-revise-smarter-with-ai-a-guide-for-kenyan-students/).
 
 GilaniAI's Socratic tutoring style is designed to support this step-by-step approach.
 

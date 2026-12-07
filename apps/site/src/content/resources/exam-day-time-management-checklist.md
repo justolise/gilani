@@ -7,7 +7,7 @@ publishedAt: "2026-12-05"
 draft: false
 ---
 
-Good preparation combines steady topic coverage with realistic practice under timed conditions.
+Good preparation combines steady topic coverage with realistic practice under timed conditions. If you are still planning your weekly study sessions, see our [guide to building a KCSE revision timetable](/blog/organizing-revision-with-practice-quizzes-and-study-plans/).
 
 ## Two weeks before the assessment
 
@@ -18,5 +18,5 @@ Good preparation combines steady topic coverage with realistic practice under ti
 ## During the paper
 
 - **Budget minutes by mark allocation:** Spend proportional time on high-mark structured questions rather than getting stuck early on a single low-mark item.
-- **Show clear working:** State the formula, show substitution with units, and write a clear final line.
+- **Show clear working:** State the formula, show substitution with units, and write a clear final line. Our guide to [solving multi-step KCSE Mathematics questions](/blog/mastering-kcse-mathematics-step-by-step-video-walkthrough/) gives a practical example of showing and checking each step.
 - **Reserve 5–10 minutes at the end** to check arithmetic, units, and unanswered sub-parts.

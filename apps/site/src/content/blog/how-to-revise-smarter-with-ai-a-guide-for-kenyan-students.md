@@ -54,7 +54,7 @@ If the first explanation is still unclear, ask for a different example or identi
 
 ## 3. Use past papers to practise examination questions
 
-Past papers help you practise applying what you have learnt. Attempt the question yourself before asking an AI tutor to explain it.
+Past papers help you practise applying what you have learnt. Attempt the question yourself before asking an AI tutor to explain it. For a subject-specific example, follow our guide to [solving multi-step KCSE Mathematics questions](/blog/mastering-kcse-mathematics-step-by-step-video-walkthrough/).
 
 A useful routine is:
 
@@ -101,7 +101,7 @@ Ask the AI to stay within the material you provide:
 
 > Use only the notes I have shared to create ten revision questions on [topic]. If the notes do not contain enough information to answer a question, say so instead of guessing. Put the answers after the questions so I can attempt them first.
 
-Only upload documents you are allowed to share. Avoid including passwords, private information or another person's personal details. Check generated summaries and answers against the original notes because AI can misread or invent details.
+Only upload documents you are allowed to share. Avoid including passwords, private information or another person's personal details. Check generated summaries and answers against the original notes because AI can misread or invent details. Our [guide to structuring study notes](/resources/effective-note-summarization-guide/) explains how to organise material for recall and practice.
 
 ## 7. Use hints before asking for full answers
 
