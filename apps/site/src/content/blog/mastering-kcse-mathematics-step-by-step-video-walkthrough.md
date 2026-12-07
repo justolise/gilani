@@ -79,7 +79,7 @@ A quick check can reveal an arithmetic slip even when your method was correct.
 
 ## 4. Use KCSE Mathematics past papers actively
 
-Past papers are useful when you attempt the questions before looking at the solutions. Try this process:
+Past papers are useful when you attempt the questions before looking at the solutions. For a broader revision routine, see our [guide to using AI for KCSE study](/blog/how-to-revise-smarter-with-ai-a-guide-for-kenyan-students/). Try this process:
 
 1. Choose a question from a topic you have already studied.
 2. Work without notes for a set amount of time.
@@ -123,7 +123,7 @@ GilaniAI's Socratic tutoring approach is designed to guide learners through ques
 | Session 4 | Reattempt questions you previously got wrong |
 | Session 5 | Try a mixed set of questions under timed conditions |
 
-Adjust the number and length of sessions to your timetable. Consistent focused practice is more useful than creating a timetable you cannot realistically follow.
+Adjust the number and length of sessions to your timetable. Consistent focused practice is more useful than creating a timetable you cannot realistically follow. You can plan those sessions with our [KCSE revision timetable guide](/blog/organizing-revision-with-practice-quizzes-and-study-plans/) and use the [exam time-management checklist](/resources/exam-day-time-management-checklist/) when practising under timed conditions.
 
 ## KCSE Mathematics revision: common questions
 
