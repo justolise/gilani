@@ -32,14 +32,16 @@ export async function getStaticPaths() {
 }
 
 const { tagLabel, posts } = Astro.props;
+const tagDescription = `Browse GilaniAI learning articles related to ${tagLabel}, including practical explanations and study guidance.`;
 ---
-
+ 
 <MarketingLayout
   title={`#${tagLabel} — Blog — ${SITE_CONFIG.name}`}
-  description={`Articles tagged with ${tagLabel} on GilaniAI.`}
+  description={tagDescription}
+  noindex
 >
   <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-8">
-    <div>
+    <div class="space-y-4">
       <Breadcrumbs
         items={[
           { label: "Home", href: "/" },
@@ -48,6 +50,9 @@ const { tagLabel, posts } = Astro.props;
         ]}
       />
       <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">#{tagLabel}</h1>
+      <p class="max-w-3xl text-base leading-relaxed text-foreground-muted">
+        {tagDescription}
+      </p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
