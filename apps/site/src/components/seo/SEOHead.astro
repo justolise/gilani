@@ -1,6 +1,6 @@
 ---
 import { SITE_CONFIG } from "../../data/site";
-import { buildCanonicalUrl } from "../../utils/seo";
+import { buildCanonicalPageUrl, buildCanonicalUrl } from "../../utils/seo";
 
 export interface Props {
   title?: string;
@@ -28,7 +28,7 @@ const {
   jsonLd,
 } = Astro.props;
 
-const canonicalUrl = canonical ?? buildCanonicalUrl(Astro.url.pathname);
+const canonicalUrl = canonical ?? buildCanonicalPageUrl(Astro.url.pathname);
 const resolvedOgImage = ogImage.startsWith("http") ? ogImage : buildCanonicalUrl(ogImage);
 const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
