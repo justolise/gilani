@@ -43,6 +43,8 @@ const jsonLd = articleSchema({
   publishedAt: post.data.publishedAt.toISOString(),
   updatedAt: post.data.updatedAt?.toISOString(),
   authorName,
+  category: post.data.category,
+  keywords: post.data.tags,
   imageUrl: post.data.featuredImage ? buildCanonicalUrl(post.data.featuredImage) : undefined,
 });
 ---
