@@ -4,7 +4,7 @@ import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 
 // @astrojs/sitemap does not inspect page-level robots metadata.
-// Keep taxonomy archives out of the sitemap while they are noindexed.
+// Keep noindexed search and taxonomy pages out of the sitemap.
 export default defineConfig({
   site: "https://gilaniai.site",
   output: "static",
@@ -13,7 +13,8 @@ export default defineConfig({
       filter: (page) =>
         !page.includes("/404") &&
         !page.includes("/blog/category/") &&
-        !page.includes("/blog/tag/"),
+        !page.includes("/blog/tag/") &&
+        !/\/search\/?$/.test(page),
     }),
   ],
   vite: {
