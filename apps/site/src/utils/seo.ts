@@ -12,6 +12,16 @@ export function buildCanonicalUrl(pathname: string, siteUrl: string = SITE_CONFI
   return `${base}${cleanPath.replace(/\/+$/, "")}`;
 }
 
+export function buildCanonicalPageUrl(
+  pathname: string,
+  siteUrl: string = SITE_CONFIG.url,
+): string {
+  const base = siteUrl.replace(/\/+$/, "");
+  const cleanPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  if (cleanPath === "/") return `${base}/`;
+  return `${base}${cleanPath.replace(/\/+$/, "")}/`;
+}
+
 export function organizationSchema() {
   return {
     "@context": "https://schema.org",
@@ -47,7 +57,7 @@ export function breadcrumbSchema(items: BreadcrumbItem[]) {
       "@type": "ListItem",
       position: idx + 1,
       name: item.label,
-      ...(item.href ? { item: buildCanonicalUrl(item.href) } : {}),
+      ...(item.href ? { item: buildCanonicalPageUrl(item.href) } : {}),
     })),
   };
 }
