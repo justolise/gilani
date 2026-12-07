@@ -1,32 +1,31 @@
 ---
-title: Mastering KCSE Mathematics Step by Step (Video Walkthrough)
+title: "Mastering KCSE Mathematics Step by Step: A Revision Guide"
 description: >-
-  Watch how to break down multi-step KCSE algebra and calculus problems using
+  Learn a structured approach to multi-step KCSE mathematics problems using
   active recall, formula verification, and guided hints.
 publishedAt: 2026-12-06
 updatedAt: 2026-12-06
 author: gilaniai-editorial
 category: Examination Preparation
 tags:
-  - "- \"KCSE\" - "
-  - "- \"Mathematics\""
-  - "- \"Video Guide\""
-  - "- \"Revision\""
+  - KCSE
+  - Mathematics
+  - Revision
+  - Problem Solving
 featuredImage: /images/maths.webp
-imageAlt: Worked KCSE mathematics problem walkthrough
-featuredVideo: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+imageAlt: Worked KCSE mathematics problem
 featured: true
 draft: false
 ---
 Solving multi-step mathematics questions under exam pressure is rarely about memorizing final answers—it is about knowing **which rule to apply first** and checking every intermediate step.
 
-## **What this video walkthrough covers**
+## **A step-by-step KCSE problem-solving routine**
 
-1. **Reading the command verb** (*calculate*, *hence*, *show that*, *derive*).
-2. **Writing the formula before substituting** so method marks are always protected.
-3. **Checking units, signs, and rounding** at the final line.
+1. **Read the command verb** (*calculate*, *hence*, *show that*, *derive*).
+2. **Write the formula before substituting** so method marks are protected.
+3. **Check units, signs, and rounding** in the final line.
 
-> **Tip:** Pause the video after the question appears, attempt the first two steps on paper, and only then resume to compare your method.
+> **Tip:** Before checking a worked solution, attempt the first two steps on paper. Then compare your method and identify where your reasoning differs.
 
 ## **Practice routine with GilaniAI**
 
