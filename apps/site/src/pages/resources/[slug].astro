@@ -7,6 +7,10 @@ import {
   formatEditorialDate,
   getPublishedResources,
 } from "../../utils/content";
+import {
+  buildCanonicalPageUrl,
+  learningResourceSchema,
+} from "../../utils/seo";
 
 export async function getStaticPaths() {
   const resources = await getPublishedResources();
@@ -18,11 +22,23 @@ export async function getStaticPaths() {
 
 const { resource } = Astro.props;
 const { Content } = await render(resource);
+const canonicalUrl = buildCanonicalPageUrl(`/resources/${resource.id}`);
+const jsonLd = learningResourceSchema({
+  title: resource.data.title,
+  description: resource.data.description,
+  url: canonicalUrl,
+  category: resource.data.category,
+  educationalLevel: resource.data.level,
+  publishedAt: resource.data.publishedAt.toISOString(),
+  updatedAt: resource.data.updatedAt?.toISOString(),
+});
 ---
 
 <ArticleLayout
   title={`${resource.data.title} — Study Resources — ${SITE_CONFIG.name}`}
   description={resource.data.description}
+  canonical={canonicalUrl}
+  jsonLd={jsonLd}
   articleTitle={resource.data.title}
   summary={resource.data.description}
   category={`${resource.data.category} • ${resource.data.level}`}
