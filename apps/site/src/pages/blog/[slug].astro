@@ -9,7 +9,7 @@ import {
   getPublishedPosts,
   slugifyTerm,
 } from "../../utils/content";
-import { articleSchema, buildCanonicalUrl } from "../../utils/seo";
+import { articleSchema, buildCanonicalPageUrl, buildCanonicalUrl } from "../../utils/seo";
 
 export async function getStaticPaths() {
   const posts = await getPublishedPosts();
@@ -35,7 +35,7 @@ const relatedPosts = allPosts
   )
   .slice(0, 2);
 
-const canonicalUrl = buildCanonicalUrl(`/blog/${post.id}`);
+const canonicalUrl = buildCanonicalPageUrl(`/blog/${post.id}`);
 const jsonLd = articleSchema({
   title: post.data.seoTitle ?? post.data.title,
   description: post.data.seoDescription ?? post.data.description,
