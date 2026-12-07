@@ -243,9 +243,9 @@ const latestPosts = [
           {
             ["CBC", "KCSE", "IGCSE", "University", "TVET", "Colleges", "Professional Studies"].map(
               (tag) =>
-                tag === "CBC" ? (
+                tag === "CBC" || tag === "University" ? (
                   <a
-                    href="/cbc/"
+                    href={tag === "CBC" ? "/cbc/" : "/university/"}
                     class="rounded-full border border-primary/40 bg-background px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-muted transition-colors"
                   >
                     {tag} study support
