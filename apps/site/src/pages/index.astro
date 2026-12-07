@@ -15,19 +15,19 @@ import heroLibraryImg from "../assets/hero-library.png";
 const challenges = [
   {
     title: "Difficulty understanding concepts",
-    desc: "Textbooks often skip intermediate reasoning steps, leaving learners stuck on why a formula or rule works.",
+    desc: "Learning materials can skip intermediate reasoning steps, leaving learners unsure why a concept, formula, or rule works.",
   },
   {
     title: "Limited personalized explanations",
-    desc: "One-size-fits-all explanations rarely match a learner's pace, education level, or preferred style.",
+    desc: "One-size-fits-all explanations rarely match a learner's pace, education level, or programme.",
   },
   {
     title: "Insufficient targeted practice",
-    desc: "Passive reading does not show which sub-topics still need work before an assessment.",
+    desc: "Passive reading does not show which topics need more work before an exam, assignment, or practical assessment.",
   },
   {
     title: "Disorganized revision & notes",
-    desc: "Personal PDFs, lecture handouts, and study schedules are often scattered across devices.",
+    desc: "Personal PDFs, lecture handouts, course notes, and study schedules are often scattered across devices.",
   },
 ];
 
@@ -87,23 +87,24 @@ const latestPosts = [
 ---
 
 <MarketingLayout
-  title="GilaniAI | AI Study Companion for Students in East Africa"
-  description="GilaniAI helps secondary-school students in Kenya and across East Africa understand difficult topics, practise with quizzes, study from their own notes, and organise revision with AI-powered learning support."
+  title="GilaniAI | AI Tutor for Learners in Kenya"
+  description="GilaniAI is an AI tutor for learners in Kenya across CBC, KCSE, IGCSE, TVET, college, university and professional studies. Understand difficult topics, learn from your notes, practise with quizzes, and organise your studies."
 >
   <!-- 1. Hero -->
   <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
       <div class="lg:col-span-7 space-y-6">
         <p class="inline-flex items-center rounded-full border border-border bg-surface px-3.5 py-1 text-xs font-semibold text-primary">
-          AI-Powered Tutoring &amp; Study Support
+          AI Tutoring &amp; Study Support in Kenya
         </p>
         <h1 class="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
-          An AI study companion for secondary-school students.
+          An AI tutor for every stage of learning.
         </h1>
         <p class="text-base sm:text-lg text-foreground-muted leading-relaxed max-w-2xl">
-          Built with Kenyan secondary-school learners in mind, GilaniAI helps you understand difficult
-          school topics, practise with quizzes, learn from your own notes, and organise revision
-          with guided AI study support. Learners can set their education level and curriculum.
+          Whether you're in school, college, TVET, university or professional studies, GilaniAI helps you
+          understand difficult topics, work through questions, learn from your own notes, and organise
+          your studies with guided AI support. Set your education level, curriculum or programme to
+          shape your study context.
         </p>
         <div class="flex flex-wrap items-center gap-3 pt-1">
           <a
@@ -230,16 +231,17 @@ const latestPosts = [
           Levels &amp; Curricula
         </p>
         <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
-          Adaptable across school, TVET, university, and professional study
+          Adaptable across education levels and learning pathways
         </h2>
         <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
-          GilaniAI prioritizes KCSE, CBC, and IGCSE while allowing learners to set any education
-          level, exam board, degree program, or class—and upload their own course notes so answers
-          stay grounded in their exact syllabus.
+          Choose the education level and curriculum or programme you are studying. GilaniAI can explain
+          concepts, work through questions, and use your uploaded notes as context—whether you are
+          learning through CBC, preparing for KCSE or IGCSE, studying at a TVET or college, attending
+          university, or pursuing professional studies.
         </p>
         <div class="flex flex-wrap gap-2 pt-1">
           {
-            ["Primary", "Junior & Secondary", "KCSE / CBC / IGCSE", "TVET & Diploma", "University", "Postgraduate", "Professional"].map(
+            ["CBC", "KCSE", "IGCSE", "University", "TVET", "Colleges", "Professional Studies"].map(
               (tag) => (
                 <span class="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
                   {tag}
