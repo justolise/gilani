@@ -8,11 +8,11 @@ updatedAt: 2026-12-06
 author: gilaniai-editorial
 category: Student Guidance
 tags:
-  - "- \"KCSE\" "
-  - " - \"IGCSE\" "
-  - "- \"CBC\""
-  - "- \"Active Recall\""
-  - "- \"Exam Revision\""
+  - KCSE
+  - IGCSE
+  - CBC
+  - Active Recall
+  - Exam Revision
 featuredImage: /images/maths.webp
 imageAlt: Sample question
 featured: true
