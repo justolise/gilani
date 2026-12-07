@@ -242,11 +242,19 @@ const latestPosts = [
         <div class="flex flex-wrap gap-2 pt-1">
           {
             ["CBC", "KCSE", "IGCSE", "University", "TVET", "Colleges", "Professional Studies"].map(
-              (tag) => (
-                <span class="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
-                  {tag}
-                </span>
-              ),
+              (tag) =>
+                tag === "CBC" ? (
+                  <a
+                    href="/cbc/"
+                    class="rounded-full border border-primary/40 bg-background px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-muted transition-colors"
+                  >
+                    {tag} study support
+                  </a>
+                ) : (
+                  <span class="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
+                    {tag}
+                  </span>
+                ),
             )
           }
         </div>
