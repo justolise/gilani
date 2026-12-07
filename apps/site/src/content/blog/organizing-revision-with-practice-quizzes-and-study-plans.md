@@ -17,7 +17,7 @@ draft: false
 
 A useful KCSE revision timetable does more than divide the day into blocks labelled Mathematics, Biology or English. It tells you exactly what to study, when to practise it and how to check whether you understand it.
 
-The best timetable is one you can follow alongside lessons, homework, rest and other responsibilities. Start with the time you actually have rather than planning an unrealistic number of study hours.
+The best timetable is one you can follow alongside lessons, homework, rest and other responsibilities. Start with the time you actually have rather than planning an unrealistic number of study hours. If you need help organising your materials first, see our [guide to structuring study notes](/resources/effective-note-summarization-guide/).
 
 ## 1. List your subjects and topics
 
@@ -83,7 +83,7 @@ This creates a feedback loop: revise, test yourself, identify a gap and schedule
 
 ## 6. Example of a flexible weekly revision timetable
 
-This is an example, not an official KCSE timetable. Replace the subjects and topics with the ones you are currently studying, and adjust the time blocks to fit your day.
+This is an example, not an official KCSE timetable. Replace the subjects and topics with the ones you are currently studying, and adjust the time blocks to fit your day. For additional advice on timed practice, use the [exam preparation and time-budgeting checklist](/resources/exam-day-time-management-checklist/).
 
 | Day | Main revision task | Short follow-up |
 | --- | --- | --- |
