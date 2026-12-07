@@ -5,7 +5,7 @@ export const SITE_CONFIG = {
   version: rootPackage.version,
   tagline: "AI-Powered Tutoring & Study Support",
   description:
-    "GilaniAI helps learners across Primary, Secondary, TVET, University, and Professional studies understand concepts, learn from personal notes, practise with quizzes, and organize revision.",
+    "GilaniAI is an AI tutor for learners in Kenya across CBC, KCSE, IGCSE, TVET, college, university, and professional studies. Learners can explore concepts, study from personal notes, practise with quizzes, and organise their learning.",
   url: "https://gilaniai.site",
   appUrl: "https://app.gilaniai.site",
   loginUrl: "https://app.gilaniai.site/login",
