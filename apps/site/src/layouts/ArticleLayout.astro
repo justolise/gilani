@@ -2,7 +2,11 @@
 import BaseLayout, { type Props as BaseProps } from "./BaseLayout.astro";
 import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
 import { getYouTubeEmbedUrl } from "../utils/content";
-import type { BreadcrumbItem } from "../utils/seo";
+import {
+  organizationSchema,
+  websiteSchema,
+  type BreadcrumbItem,
+} from "../utils/seo";
 
 export interface Props extends BaseProps {
   articleTitle: string;
@@ -38,9 +42,16 @@ const {
 } = Astro.props;
 
 const youtubeEmbedUrl = getYouTubeEmbedUrl(featuredVideo);
+const sharedSchemas = [organizationSchema(), websiteSchema()];
+const pageSchemas = seoProps.jsonLd
+  ? Array.isArray(seoProps.jsonLd)
+    ? seoProps.jsonLd
+    : [seoProps.jsonLd]
+  : [];
+const mergedSchemas = [...sharedSchemas, ...pageSchemas];
 ---
 
-<BaseLayout {...seoProps} ogType="article">
+<BaseLayout {...seoProps} ogType="article" jsonLd={mergedSchemas}>
   <article class="mx-auto max-w-3xl px-4 sm:px-6 py-10 sm:py-16">
     <Breadcrumbs items={breadcrumbs} />
     <header class="border-b border-border pb-8 mb-8 space-y-4">
