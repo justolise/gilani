@@ -26,6 +26,7 @@ export function organizationSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": `${SITE_CONFIG.url}/#organization`,
     name: SITE_CONFIG.name,
     url: SITE_CONFIG.url,
     logo: buildCanonicalUrl(SITE_CONFIG.defaultOgImage),
@@ -43,6 +44,7 @@ export function websiteSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${SITE_CONFIG.url}/#website`,
     name: SITE_CONFIG.name,
     url: SITE_CONFIG.url,
     description: SITE_CONFIG.description,
@@ -70,6 +72,8 @@ export function articleSchema(opts: {
   updatedAt?: string;
   authorName: string;
   imageUrl?: string;
+  category?: string;
+  keywords?: string[];
 }) {
   return {
     "@context": "https://schema.org",
@@ -77,6 +81,12 @@ export function articleSchema(opts: {
     headline: opts.title,
     description: opts.description,
     url: opts.url,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": opts.url,
+    },
+    ...(opts.category ? { articleSection: opts.category } : {}),
+    ...(opts.keywords?.length ? { keywords: opts.keywords.join(", ") } : {}),
     datePublished: opts.publishedAt,
     ...(opts.updatedAt ? { dateModified: opts.updatedAt } : {}),
     author: {
@@ -84,13 +94,43 @@ export function articleSchema(opts: {
       name: opts.authorName,
     },
     publisher: {
-      "@type": "Organization",
-      name: SITE_CONFIG.name,
-      logo: {
-        "@type": "ImageObject",
-        url: buildCanonicalUrl(SITE_CONFIG.defaultOgImage),
-      },
+      "@id": `${SITE_CONFIG.url}/#organization`,
     },
     ...(opts.imageUrl ? { image: opts.imageUrl } : {}),
+  };
+}
+
+export function learningResourceSchema(opts: {
+  title: string;
+  description: string;
+  url: string;
+  category: string;
+  educationalLevel: string;
+  publishedAt: string;
+  updatedAt?: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "LearningResource",
+    name: opts.title,
+    description: opts.description,
+    url: opts.url,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": opts.url,
+    },
+    learningResourceType: "Educational resource",
+    educationalLevel: opts.educationalLevel,
+    about: {
+      "@type": "Thing",
+      name: opts.category,
+    },
+    datePublished: opts.publishedAt,
+    ...(opts.updatedAt ? { dateModified: opts.updatedAt } : {}),
+    isAccessibleForFree: true,
+    inLanguage: "en",
+    publisher: {
+      "@id": `${SITE_CONFIG.url}/#organization`,
+    },
   };
 }
