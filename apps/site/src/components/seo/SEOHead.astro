@@ -10,6 +10,7 @@ export interface Props {
   ogImageAlt?: string;
   ogType?: "website" | "article";
   noindex?: boolean;
+  robots?: "index, follow" | "noindex, follow" | "noindex, nofollow";
   publishedAt?: string;
   updatedAt?: string;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
@@ -23,6 +24,7 @@ const {
   ogImageAlt = `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`,
   ogType = "website",
   noindex = false,
+  robots,
   publishedAt,
   updatedAt,
   jsonLd,
@@ -30,6 +32,7 @@ const {
 
 const canonicalUrl = canonical ?? buildCanonicalPageUrl(Astro.url.pathname);
 const resolvedOgImage = ogImage.startsWith("http") ? ogImage : buildCanonicalUrl(ogImage);
+const robotsContent = robots ?? (noindex ? "noindex, nofollow" : "index, follow");
 const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
@@ -37,7 +40,7 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>{title}</title>
 <meta name="description" content={description} />
-<meta name="robots" content={noindex ? "noindex, nofollow" : "index, follow"} />
+<meta name="robots" content={robotsContent} />
 <link rel="canonical" href={canonicalUrl} />
 
 <!-- Icons -->
