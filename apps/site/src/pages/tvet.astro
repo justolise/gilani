@@ -1,0 +1,278 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<MarketingLayout
+  title="AI Tutor for TVET Students in Kenya | GilaniAI"
+  description="GilaniAI supports TVET learners in Kenya with step-by-step explanations, study from personal notes, topic quizzes, and organised revision for technical and vocational courses."
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+    <div>
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "TVET Study Support" }]} />
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary mb-3">
+        AI study support for technical and vocational learners in Kenya
+      </p>
+      <h1 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-foreground leading-tight">
+        An AI Study Tutor for TVET Students in Kenya
+      </h1>
+      <p class="mt-5 text-base sm:text-lg text-foreground-muted max-w-3xl leading-relaxed">
+        Technical and vocational courses combine concepts, calculations, procedures, and practical
+        learning. GilaniAI helps you understand difficult topics, work through examples, study from
+        your own notes, and practise what you have learned with quizzes. Bring your course unit,
+        module, or assessment topic into each study session.
+      </p>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Start Learning
+        </a>
+        <a
+          href="/features"
+          class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Explore GilaniAI Features
+        </a>
+      </div>
+    </div>
+
+    <section class="space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Support for the theory behind practical skills
+      </h2>
+      <p class="text-sm sm:text-base text-foreground-muted leading-relaxed max-w-3xl">
+        Understanding why a process works is an important part of learning a technical skill.
+        Use GilaniAI to revisit terminology, understand underlying principles, review calculations,
+        and ask questions about course concepts. Combine this study support with instructor
+        demonstrations, workshop practice, and the official materials for your programme.
+      </p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Break down technical concepts</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Ask for a step-by-step explanation of a principle, process, formula, or technical term.
+            Request examples or a simpler explanation when a topic is unfamiliar.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Study from course notes</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Upload supported PDF, DOCX, TXT, or Markdown materials. GilaniAI can use your private
+            notes, handouts, and revision documents as context for tutor responses and summaries.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Practise knowledge and calculations</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Generate topic-based multiple-choice quizzes, choose a difficulty, submit your answers,
+            and review explanations to identify areas that need more revision.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Organise module revision</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Build a dated study plan around your modules, available study time, and assessment
+            dates. Track completed tasks and revisit topics that need further practice.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-border bg-surface p-6 sm:p-9 space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">Different training areas</p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Bring the subject and module you are studying
+        </h2>
+        <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
+          TVET programmes cover a wide range of occupational and technical areas. The examples
+          below show the kinds of concepts learners may want to revise; they are not a catalogue
+          of GilaniAI-certified courses or a claim of complete curriculum coverage.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="rounded-2xl border border-border bg-background p-5 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Engineering &amp; construction</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Review technical terminology, mathematical principles, measurements, materials, and
+            concepts from your class notes.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-border bg-background p-5 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">ICT &amp; digital skills</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Clarify computing concepts, understand code examples, revise networks and systems, and
+            practise key ideas from your learning materials.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-border bg-background p-5 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Business &amp; services</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Work through business principles, accounting concepts, service procedures, and
+            terminology relevant to your course.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-5">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        A practical way to use GilaniAI alongside your training
+      </h2>
+      <ol class="space-y-3">
+        <li class="rounded-xl border border-border bg-surface p-5">
+          <h3 class="font-semibold text-foreground">1. Identify the module and learning outcome</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            State your programme, module, topic, and the particular idea or calculation you want
+            to understand. Include the learning outcome or question where available.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-surface p-5">
+          <h3 class="font-semibold text-foreground">2. Add relevant learning materials</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Upload your notes or handouts so the tutor can use them as context. Only upload
+            documents you are permitted to share and process.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-surface p-5">
+          <h3 class="font-semibold text-foreground">3. Explain, practise, and review</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Ask for a worked example, try a practice quiz, and review the explanations. Take
+            questions you cannot resolve to your trainer or instructor.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-surface p-5">
+          <h3 class="font-semibold text-foreground">4. Apply skills under proper supervision</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Use your institution's workshop, laboratory, fieldwork, and safety procedures for
+            practical training. AI explanations are for study support; they do not replace
+            hands-on instruction, competent supervision, equipment training, or safety protocols.
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="space-y-5">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        What GilaniAI supports—and its limits
+      </h2>
+      <div class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-3">
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          GilaniAI provides general AI tutoring and can use your uploaded study materials as
+          context. Its learning tools include explanations, document-based learning, practice
+          quizzes, study planning, and teacher review.
+        </p>
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          It does not claim complete, independently verified coverage of every TVET institution,
+          qualification, occupational standard, module, or assessment requirement in Kenya.
+          AI responses can contain errors. Follow your trainer's instructions, official
+          programme documents, and institutional safety requirements.
+        </p>
+        <div class="flex flex-wrap gap-3 pt-1">
+          <a
+            href="/features#notes"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Explore notes and document learning
+          </a>
+          <a
+            href="/features#quizzes"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Explore practice quizzes
+          </a>
+          <a
+            href="/how-it-works"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            See how GilaniAI works
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Frequently asked questions
+      </h2>
+      <div class="space-y-3">
+        <details class="rounded-2xl border border-border bg-surface p-5">
+          <summary class="cursor-pointer font-semibold text-sm text-foreground">
+            Is GilaniAI suitable for TVET students in Kenya?
+          </summary>
+          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
+            TVET learners can use GilaniAI for general explanations, studying from uploaded course
+            notes, topic quizzes, and revision planning. The tutor does not replace practical
+            instruction or trainer supervision.
+          </p>
+        </details>
+        <details class="rounded-2xl border border-border bg-surface p-5">
+          <summary class="cursor-pointer font-semibold text-sm text-foreground">
+            Can I upload my module notes?
+          </summary>
+          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
+            You can upload supported PDF, DOCX, TXT, or Markdown study documents. GilaniAI can use
+            uploaded materials as context when answering questions and preparing summaries.
+          </p>
+        </details>
+        <details class="rounded-2xl border border-border bg-surface p-5">
+          <summary class="cursor-pointer font-semibold text-sm text-foreground">
+            Does GilaniAI cover every TVET course or qualification?
+          </summary>
+          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
+            We do not claim complete verified coverage of every Kenyan TVET course, qualification,
+            or module. Share your course context and relevant learning materials to make a study
+            session more specific, and confirm requirements with your institution.
+          </p>
+        </details>
+        <details class="rounded-2xl border border-border bg-surface p-5">
+          <summary class="cursor-pointer font-semibold text-sm text-foreground">
+            Can it teach me how to operate tools or machinery?
+          </summary>
+          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
+            It can help explain related concepts and help you revise written procedures or course
+            notes. It cannot provide hands-on training or replace approved instruction,
+            equipment-specific training, risk assessments, or supervision.
+          </p>
+        </details>
+        <details class="rounded-2xl border border-border bg-surface p-5">
+          <summary class="cursor-pointer font-semibold text-sm text-foreground">
+            Can I use it to prepare for module assessments?
+          </summary>
+          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
+            You can create topic-based quizzes, review explanations, and organise study tasks
+            around assessment dates. Use these tools alongside your trainer's guidance and
+            official assessment materials.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-primary/25 bg-surface p-8 sm:p-10 text-center space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Strengthen your understanding, one module at a time
+      </h2>
+      <p class="text-sm sm:text-base text-foreground-muted max-w-2xl mx-auto leading-relaxed">
+        Bring a technical concept, course note, or revision question to your next GilaniAI study
+        session.
+      </p>
+      <div class="flex flex-wrap justify-center gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Get Started
+        </a>
+        <a
+          href="/how-it-works"
+          class="rounded-xl border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          See How It Works
+        </a>
+      </div>
+    </section>
+  </section>
+</MarketingLayout>
