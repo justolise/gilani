@@ -9,6 +9,17 @@ import {
   slugifyTerm,
 } from "../../../utils/content";
 
+const categoryDescriptions: Record<string, string> = {
+  "AI in Education":
+    "Explore practical guidance on using artificial intelligence responsibly in learning, with students, parents, and educators kept at the centre of education.",
+  "Examination Preparation":
+    "Find structured revision guidance for secondary-school examinations, including topic practice, problem-solving habits, quizzes, and focused study plans.",
+  "Study Skills":
+    "Build stronger learning habits with practical approaches to active learning, asking better questions, understanding difficult ideas, and remembering what you study.",
+  "Student Guidance":
+    "Explore practical advice for secondary-school learners on planning revision, using learning tools thoughtfully, and building confidence in their studies.",
+};
+
 export async function getStaticPaths() {
   const posts = await getPublishedPosts();
   const categoryMap = new Map<string, { label: string; posts: typeof posts }>();
@@ -30,14 +41,18 @@ export async function getStaticPaths() {
 }
 
 const { categoryLabel, posts } = Astro.props;
+const categoryDescription =
+  categoryDescriptions[categoryLabel] ??
+  `Explore learning articles and practical study guidance in ${categoryLabel}.`;
 ---
-
+ 
 <MarketingLayout
-  title={`${categoryLabel} — Blog — ${SITE_CONFIG.name}`}
-  description={`Educational articles and guides in ${categoryLabel}.`}
+  title={`${categoryLabel} Study Guides — Blog — ${SITE_CONFIG.name}`}
+  description={categoryDescription}
+  noindex={posts.length < 3}
 >
   <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-8">
-    <div>
+    <div class="space-y-4">
       <Breadcrumbs
         items={[
           { label: "Home", href: "/" },
@@ -46,6 +61,9 @@ const { categoryLabel, posts } = Astro.props;
         ]}
       />
       <h1 class="font-serif text-3xl sm:text-4xl font-bold text-foreground">{categoryLabel}</h1>
+      <p class="max-w-3xl text-base leading-relaxed text-foreground-muted">
+        {categoryDescription}
+      </p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
