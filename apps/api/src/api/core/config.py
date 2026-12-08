@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
 
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
 
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-3-5-sonnet-20241022"
@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
 
     # Embedding (pgvector RAG pipeline — provider-neutral)
-    embedding_model: str = "text-embedding-004"
+    embedding_model: str = "gemini-embedding-001"
     embedding_api_key: str = ""  # falls back to gemini_api_key if unset
 
     # Document ingestion

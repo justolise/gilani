@@ -146,6 +146,7 @@ class GeminiProvider(LLMProvider):
                                     or f"call_{step}_{len(pending_calls) + 1}"
                                 )
                                 fc_args = dict(getattr(fc, "args", None) or {})
+                                assert fc is not None
                                 pending_calls.append((call_id, fc.name or "", fc_args))
                             elif getattr(part, "thought", False):
                                 model_parts.append(part)
@@ -186,9 +187,15 @@ class GeminiProvider(LLMProvider):
                 break
         except Exception as exc:
             msg = str(exc)
-            if "429" in msg or "quota" in msg.lower() or "rate" in msg.lower():
+            if (
+                "429" in msg
+                or "503" in msg
+                or "unavailable" in msg.lower()
+                or "quota" in msg.lower()
+                or "rate" in msg.lower()
+            ):
                 raise _GeminiRateLimitError(
-                    "Gemini quota exceeded. Please try again shortly."
+                    "Gemini is temporarily busy or quota exceeded. Please try again shortly."
                 ) from exc
             raise
 
