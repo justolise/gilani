@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@vercel/analytics": "^2.0.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.10",
     "jsxgraph": "^1.12.2",
