@@ -101,7 +101,9 @@ export const MarkdownPre: React.FC<{
 
   if (
     langs.some((l) => ["function-plot", "plot", "maths:graph"].includes(l)) ||
-    (langs.includes("graph") && !MERMAID_PATTERN.test(code))
+    (langs.includes("graph") && !MERMAID_PATTERN.test(code)) ||
+    /^Function specification:\s*\{/i.test(code.trim()) ||
+    (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code))
   ) {
     const cleanGraphCode = code.trim().startsWith("{")
       ? code
