@@ -117,7 +117,7 @@ class AnthropicProvider(LLMProvider):
                 body: dict[str, Any] = {
                     "model": resolved_model,
                     "messages": formatted_messages,
-                    "max_tokens": 4096,
+                    "max_tokens": 8192,
                     "temperature": temperature,
                     "stream": True,
                 }
@@ -128,6 +128,7 @@ class AnthropicProvider(LLMProvider):
 
                 blocks_by_idx: dict[int, dict[str, Any]] = {}
                 step_tokens = 0
+                step_finish_reason = "stop"
 
                 try:
                     async with client.stream(
@@ -192,6 +193,10 @@ class AnthropicProvider(LLMProvider):
                                     if idx in blocks_by_idx:
                                         blocks_by_idx[idx]["input_json"] += partial
                             elif event_type in ("message_start", "message_delta"):
+                                if event_type == "message_delta":
+                                    delta_obj = event.get("delta") or {}
+                                    if delta_obj.get("stop_reason") == "max_tokens":
+                                        step_finish_reason = "max_tokens"
                                 usage = (
                                     event.get("usage")
                                     or (event.get("message") or {}).get("usage")
@@ -267,7 +272,7 @@ class AnthropicProvider(LLMProvider):
                     )
                     continue
 
-                last_finish_reason = "tool_calls" if tool_blocks else "stop"
+                last_finish_reason = "tool_calls" if tool_blocks else step_finish_reason
                 break
 
         yield StreamChunk(

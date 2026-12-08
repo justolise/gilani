@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal, require_roles
@@ -18,6 +18,7 @@ from api.db.models.communications import Notification
 from api.db.models.learning import Message
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
+from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.schemas.learning import (
     ReviewEscalationRequest,
     TeacherEscalationItemResponse,
@@ -101,6 +102,7 @@ async def list_teacher_escalations(
 async def review_escalation(
     escalation_id: uuid.UUID,
     body: ReviewEscalationRequest,
+    background_tasks: BackgroundTasks,
     principal: AuthenticatedPrincipal = Depends(require_roles("teacher", "admin")),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherEscalationItemResponse:
@@ -144,7 +146,7 @@ async def review_escalation(
                 title="Teacher Review Available 📚",
                 body=f"{teacher_name} has responded to your escalated study session.",
                 type="escalation",
-                link=f"/tutor/{esc.conversation_id}",
+                link=f"/app/chat/{esc.conversation_id}",
                 read=False,
                 created_at=datetime.now(UTC),
             )
@@ -169,6 +171,7 @@ async def review_escalation(
                         payload={
                             "email": student_email,
                             "user_name": student_display,
+                            "conversation_id": str(esc.conversation_id),
                             "conversation_title": thread_title,
                             "teacher_name": teacher_name,
                             "notes": body.resolution_note,
@@ -195,6 +198,7 @@ async def review_escalation(
     )
     db.add(audit_entry)
     await db.commit()
+    background_tasks.add_task(dispatch_outbox_in_background)
 
     profile = await identity_repo.get_profile(updated_esc.user_id)
     return TeacherEscalationItemResponse(

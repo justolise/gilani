@@ -72,3 +72,32 @@ services:
         sync: false
       - key: MPESA_CALLBACK_SECRET
         sync: false
+
+  - type: worker
+    name: gilani-worker
+    runtime: python
+    rootDir: apps/api
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run --no-sync arq api.jobs.worker.WorkerSettings
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.15"
+      - key: ENVIRONMENT
+        value: production
+      - key: APP_URL
+        value: https://app.gilaniai.site
+      - key: REDIS_URL
+        sync: false
+      - key: ARQ_REDIS_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false

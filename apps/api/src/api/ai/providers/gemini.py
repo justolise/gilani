@@ -90,6 +90,7 @@ class GeminiProvider(LLMProvider):
 
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
+            "max_output_tokens": 8192,
             "system_instruction": system_prompt if system_prompt else None,
             "response_mime_type": "application/json" if response_schema is not None else None,
             "response_schema": response_schema,
@@ -110,6 +111,7 @@ class GeminiProvider(LLMProvider):
             for step in range(1, steps_limit + 1):
                 final_step = step
                 step_tokens = 0
+                step_finish_reason = "stop"
                 model_parts: list[gtypes.Part] = []
                 pending_calls: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -127,6 +129,12 @@ class GeminiProvider(LLMProvider):
                         step_tokens = chunk_tokens
 
                     candidates = getattr(chunk, "candidates", None) or []
+                    if candidates:
+                        raw_fr = getattr(candidates[0], "finish_reason", None)
+                        if raw_fr is not None:
+                            fr_str = str(getattr(raw_fr, "value", raw_fr)).lower()
+                            if "max_tokens" in fr_str or "length" in fr_str:
+                                step_finish_reason = "max_tokens"
                     if candidates and getattr(candidates[0], "content", None):
                         raw_parts = getattr(candidates[0].content, "parts", None) or []
                         for part in raw_parts:
@@ -174,7 +182,7 @@ class GeminiProvider(LLMProvider):
                     contents.append(gtypes.Content(role="user", parts=response_parts))
                     continue
 
-                last_finish_reason = "tool_calls" if pending_calls else "stop"
+                last_finish_reason = "tool_calls" if pending_calls else step_finish_reason
                 break
         except Exception as exc:
             msg = str(exc)

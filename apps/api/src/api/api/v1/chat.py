@@ -280,6 +280,8 @@ async def _stream_chat(
     full_text = ""
     total_tokens = 0
     active_step: int | None = None
+    final_finish_reason = "stop"
+    continuation_count = 0
     seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
     try:
@@ -360,15 +362,58 @@ async def _stream_chat(
                     active_step = None
                 if chunk.is_final:
                     total_tokens = chunk.total_tokens
-                    if active_step is not None:
+                    final_finish_reason = chunk.finish_reason or "stop"
+                    if final_finish_reason != "max_tokens" and active_step is not None:
                         yield _sse_data(
                             {
                                 "type": "step-finish",
                                 "step": active_step,
-                                "finishReason": chunk.finish_reason or "stop",
+                                "finishReason": final_finish_reason,
                             }
                         )
                         active_step = None
+
+            # Auto-continue if the model hit max_tokens mid-sentence or mid-formula
+            for _cont_attempt in range(2):
+                if final_finish_reason != "max_tokens" or not full_text.strip():
+                    break
+                continuation_count += 1
+                cont_messages = [
+                    *final_messages,
+                    ChatMessage(role="assistant", content=full_text),
+                    ChatMessage(
+                        role="user",
+                        content=(
+                            "Continue seamlessly from the exact point where your previous "
+                            "response stopped. Do not repeat any earlier text, headings, or "
+                            "steps. Complete any unfinished sentence, derivation, or formula."
+                        ),
+                    ),
+                ]
+                async for cont_chunk in provider.stream(
+                    cont_messages,
+                    model=model,
+                    system_prompt=SYSTEM_PROMPT,
+                    temperature=0.2,
+                    max_steps=1,
+                    tools=None,
+                ):
+                    if cont_chunk.text:
+                        full_text += cont_chunk.text
+                        yield _sse_text_delta(cont_chunk.text)
+                    if cont_chunk.is_final:
+                        total_tokens += cont_chunk.total_tokens
+                        final_finish_reason = cont_chunk.finish_reason or "stop"
+
+            if active_step is not None:
+                yield _sse_data(
+                    {
+                        "type": "step-finish",
+                        "step": active_step,
+                        "finishReason": final_finish_reason,
+                    }
+                )
+                active_step = None
     except Exception as exc:
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
@@ -402,6 +447,8 @@ async def _stream_chat(
                     "model": model,
                     "total_tokens": total_tokens,
                     "response_length": len(safe_response),
+                    "finish_reason": final_finish_reason,
+                    "continuation_count": continuation_count,
                 },
                 created_at=datetime.now(UTC),
             )

@@ -120,6 +120,11 @@ class Settings(BaseSettings):
     at_username: str = "sandbox"
     at_api_key: str = ""
 
+    # Web Push / VAPID (optional)
+    vapid_private_key: str = ""
+    vapid_public_key: str = ""
+    vapid_subject: str = "mailto:noreply@gilaniai.site"
+
     # Resilience & Timeouts (all configurable via env — sensible defaults)
     db_connect_timeout_seconds: float = 5.0
     db_statement_timeout_seconds: float = 15.0

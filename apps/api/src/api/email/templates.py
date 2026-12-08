@@ -415,6 +415,7 @@ def escalation_resolved_email(
     teacher_name: str,
     resolution_notes: str | None = None,
     app_url: str | None = None,
+    conversation_id: str | None = None,
 ) -> tuple[str, str, str]:
     url = app_url or settings.app_url
     subject = f"Your Question Has Been Reviewed by {teacher_name}"
@@ -446,14 +447,65 @@ def escalation_resolved_email(
     {notes_html}
     <p style="margin:0">You can return to your chat anytime to continue your revision.</p>"""
 
+    chat_path = f"/app/chat/{conversation_id}" if conversation_id else "/app/chat"
     html_content = base_email_template(
         heading="Teacher Review Complete",
         body=body,
         button_text="Resume Conversation",
-        button_url=f"{url}/tutor",
+        button_url=f"{url}{chat_path}",
         app_url=url,
     )
     plain_text = f"Your question in '{conversation_title}' was reviewed by {teacher_name}."
+    return subject, html_content, plain_text
+
+
+def escalation_created_email(
+    recipient_name: str,
+    student_name: str,
+    conversation_title: str,
+    reason: str | None = None,
+    app_url: str | None = None,
+) -> tuple[str, str, str]:
+    url = app_url or settings.app_url
+    subject = f"New Student Escalation from {student_name}"
+    name = escape_html(recipient_name or "Teacher")
+    student = escape_html(student_name or "A student")
+    reason_html = ""
+    if reason:
+        r_style = (
+            "margin:16px 0;background:#0f1117;border:1px solid #2a2d3a;"
+            "border-radius:8px;padding:14px;color:#e5e7eb;font-size:13px"
+        )
+        tag_style = (
+            "margin:0 0 6px;font-size:11px;color:#6b7280;text-transform:uppercase;font-weight:600"
+        )
+        reason_html = f"""
+        <div style="{r_style}">
+          <p style="{tag_style}">
+            Student Note:
+          </p>
+          {escape_html(reason)}
+        </div>"""
+
+    body = f"""
+    <p style="margin:0 0 14px">Hi <strong>{name}</strong>,</p>
+    <p style="margin:0 0 14px">
+      <strong>{student}</strong> has escalated study session
+      <strong>"{escape_html(conversation_title)}"</strong> for teacher review.
+    </p>
+    {reason_html}
+    <p style="margin:0">Open the Teacher Escalations queue to review and respond.</p>"""
+
+    html_content = base_email_template(
+        heading="New Escalation Request",
+        body=body,
+        button_text="Review Escalation",
+        button_url=f"{url}/teacher/escalations",
+        app_url=url,
+    )
+    plain_text = f"{student_name} escalated '{conversation_title}' for review." + (
+        f" Note: {reason}" if reason else ""
+    )
     return subject, html_content, plain_text
 
 

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import redis.asyncio as redis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from api.api.router import api_v1_router, health_router
 from api.core.config import settings
@@ -30,6 +31,7 @@ app = FastAPI(
 )
 
 app.add_middleware(RequestIDMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 if settings.allowed_origins:
     app.add_middleware(
         CORSMiddleware,

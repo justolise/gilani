@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Check,
   Copy,
+  Share2,
   FileText,
   GraduationCap,
   Pencil,
@@ -270,6 +271,27 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
           >
             {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const shareText = `${message.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`;
+              if (navigator.share) {
+                try {
+                  await navigator.share({ title: "GilaniAI Study Note", text: shareText });
+                  return;
+                } catch {
+                  // Fall back to clipboard if user cancels or share fails
+                }
+              }
+              await navigator.clipboard.writeText(shareText);
+            }}
+            aria-label="Share response"
+            title="Share study note"
+            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+          >
+            <Share2 className="size-3.5" />
           </button>
 
           {onRetry && (

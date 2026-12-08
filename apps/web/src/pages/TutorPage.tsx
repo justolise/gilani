@@ -89,7 +89,7 @@ export const TutorPage: React.FC = () => {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
-  const textInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
@@ -855,7 +855,10 @@ export const TutorPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+          <form
+            onSubmit={handleSendMessage}
+            className="rounded-2xl border border-border bg-surface shadow-sm transition-all focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20"
+          >
             <input
               ref={docInputRef}
               type="file"
@@ -878,90 +881,125 @@ export const TutorPage: React.FC = () => {
               onChange={handleAttachmentSelect}
               className="hidden"
             />
-            <div ref={attachMenuRef} className="relative shrink-0">
-              {attachMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Attachment options"
-                  className="absolute bottom-full left-0 mb-2 w-44 rounded-xl border border-border bg-card p-1.5 shadow-lg z-30"
-                >
+            <textarea
+              ref={textInputRef}
+              rows={1}
+              placeholder={
+                messages.length === 0 ? "How can I help you study today?" : "Reply to Gilani..."
+              }
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 176)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  if (
+                    (input.trim() || attachment) &&
+                    threadId &&
+                    !streaming &&
+                    !uploadingAttachment
+                  ) {
+                    e.currentTarget.form?.requestSubmit();
+                    e.currentTarget.style.height = "auto";
+                  }
+                }
+              }}
+              disabled={streaming || !threadId}
+              className="w-full max-h-44 resize-none overflow-y-auto bg-transparent px-4 pt-3.5 pb-1.5 text-sm text-foreground placeholder:text-foreground-muted outline-none disabled:opacity-50"
+            />
+            <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
+              <div className="flex items-center gap-2">
+                <div ref={attachMenuRef} className="relative shrink-0">
+                  {attachMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Attachment options"
+                      className="absolute bottom-full left-0 mb-2 w-44 rounded-xl border border-border bg-card p-1.5 shadow-lg z-30"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          docInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <FileText className="size-4 text-primary shrink-0" />
+                        <span>Document</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          photoInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <ImageIcon className="size-4 text-primary shrink-0" />
+                        <span>Photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          cameraInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                      >
+                        <Camera className="size-4 text-primary shrink-0" />
+                        <span>Camera</span>
+                      </button>
+                    </div>
+                  )}
                   <button
                     type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      docInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                    onClick={() => setAttachMenuOpen((prev) => !prev)}
+                    disabled={streaming || !threadId || uploadingAttachment}
+                    aria-label="Attach document, photo, or camera"
+                    aria-expanded={attachMenuOpen}
+                    title="Attach document, photo, or camera"
+                    className="inline-flex items-center justify-center rounded-lg p-2 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    <FileText className="size-4 text-primary shrink-0" />
-                    <span>Document</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      photoInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
-                  >
-                    <ImageIcon className="size-4 text-primary shrink-0" />
-                    <span>Photo</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      cameraInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
-                  >
-                    <Camera className="size-4 text-primary shrink-0" />
-                    <span>Camera</span>
+                    {uploadingAttachment ? (
+                      <Loader2 className="size-4 animate-spin text-primary" />
+                    ) : (
+                      <Paperclip className="size-4" />
+                    )}
                   </button>
                 </div>
+                <span className="hidden sm:inline text-[11px] text-foreground-muted/70">
+                  Enter to send · Shift+Enter for new line
+                </span>
+              </div>
+
+              {streaming ? (
+                <button
+                  type="button"
+                  onClick={handleStopStream}
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                  className="inline-flex size-8 items-center justify-center rounded-xl bg-danger text-white hover:bg-danger/90 transition-colors cursor-pointer"
+                >
+                  <Square className="size-3.5 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={(!input.trim() && !attachment) || !threadId || uploadingAttachment}
+                  aria-label="Send message"
+                  title="Send message"
+                  className="inline-flex size-8 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <Send className="size-3.5" />
+                </button>
               )}
-              <button
-                type="button"
-                onClick={() => setAttachMenuOpen((prev) => !prev)}
-                disabled={streaming || !threadId || uploadingAttachment}
-                aria-label="Attach document, photo, or camera"
-                aria-expanded={attachMenuOpen}
-                title="Attach document, photo, or camera"
-                className="inline-flex items-center justify-center rounded-xl border border-border bg-surface p-3 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                {uploadingAttachment ? (
-                  <Loader2 className="size-4 animate-spin text-primary" />
-                ) : (
-                  <Paperclip className="size-4" />
-                )}
-              </button>
             </div>
-            <input
-              ref={textInputRef}
-              type="text"
-              placeholder={messages.length === 0 ? "Ask Gilani anything" : "Reply to Gilani"}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={streaming || !threadId}
-              className="flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground placeholder:text-foreground-muted outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/30"
-            />
-            {streaming ? (
-              <Button type="button" variant="danger" onClick={handleStopStream}>
-                <Square className="size-4" />
-                <span>Stop</span>
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                disabled={(!input.trim() && !attachment) || !threadId || uploadingAttachment}
-              >
-                <Send className="size-4" />
-                <span className="hidden sm:inline">Send</span>
-              </Button>
-            )}
           </form>
         </div>
       </div>

@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
+from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.schemas.learning import (
     CreateThreadRequest,
     EditMessageRequest,
@@ -176,8 +177,12 @@ async def submit_feedback(
 async def escalate_thread(
     thread_id: uuid.UUID,
     payload: EscalationRequest,
+    background_tasks: BackgroundTasks,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> EscalationResponse:
     """Request a teacher or admin review for this study session thread."""
-    return await LearningService(db).create_escalation(principal, thread_id, payload)
+    res = await LearningService(db).create_escalation(principal, thread_id, payload)
+    if not res.already_open:
+        background_tasks.add_task(dispatch_outbox_in_background)
+    return res

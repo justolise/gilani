@@ -19,6 +19,7 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "pyjwt[crypto]>=2.15.1",
     "python-multipart>=0.0.34",
+    "pywebpush>=2.0.0",
     "redis>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "supabase>=2.24,<3",

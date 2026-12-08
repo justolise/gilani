@@ -1,14 +1,18 @@
+import inspect
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.dependencies import get_db
 from api.db.models.commerce import OutboxEvent
-from api.db.models.communications import ContactMessage, NewsletterSubscriber
+from api.db.models.communications import ContactMessage, NewsletterSubscriber, Notification
+from api.db.models.identity import User, UserRole
+from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.schemas.communications import (
     ContactSubmitRequest,
     ContactSubmitResponse,
@@ -30,6 +34,7 @@ router = APIRouter(
 )
 async def submit_contact_message(
     payload: ContactSubmitRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     now = datetime.now(UTC)
@@ -60,7 +65,47 @@ async def submit_contact_message(
     )
     db.add(outbox)
 
+    # 3. Notify active admins in-app (best-effort)
+    try:
+        admin_exec = await db.execute(
+            select(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .where(
+                UserRole.role_key == "admin",
+                UserRole.revoked_at.is_(None),
+                User.status == "active",
+            )
+        )
+        scalars_obj = admin_exec.scalars()
+        if inspect.iscoroutine(scalars_obj):
+            scalars_obj.close()
+            admin_rows: list[uuid.UUID] = []
+        else:
+            raw_rows = scalars_obj.all()
+            if inspect.iscoroutine(raw_rows):
+                raw_rows.close()
+                admin_rows = []
+            else:
+                admin_rows = list(raw_rows)
+        subject_label = payload.subject or payload.category or "General Inquiry"
+        for admin_id in set(admin_rows):
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=admin_id,
+                    title=f"New Contact Inquiry: {subject_label}",
+                    body=f"{payload.name} ({payload.email}): {payload.message[:140]}",
+                    type="contact",
+                    link="/admin/communications",
+                    read=False,
+                    created_at=now,
+                )
+            )
+    except Exception:
+        pass
+
     await db.commit()
+    background_tasks.add_task(dispatch_outbox_in_background)
 
     return ContactSubmitResponse(
         id=contact_id,
@@ -77,6 +122,7 @@ async def submit_contact_message(
 )
 async def subscribe_newsletter(
     payload: NewsletterSubscribeRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     subscriber_id = uuid.uuid4()
@@ -112,6 +158,7 @@ async def subscribe_newsletter(
     db.add(outbox)
 
     await db.commit()
+    background_tasks.add_task(dispatch_outbox_in_background)
 
     return NewsletterSubscribeResponse(
         id=sub_id,

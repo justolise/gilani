@@ -11,11 +11,15 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import ConflictError, ForbiddenError, NotFoundError, request_id_ctx
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
+from api.db.models.communications import Notification
+from api.db.models.identity import User, UserProfile, UserRole
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import (
     CreateThreadRequest,
@@ -292,5 +296,75 @@ class LearningService:
                 created_at=datetime.now(UTC),
             )
         )
+
+        # Notify assigned teacher (or active teachers/admins if unassigned) in-app and via email
+        try:
+            student_profile = (
+                await self._s.execute(
+                    select(UserProfile.display_name).where(UserProfile.user_id == principal.user_id)
+                )
+            ).scalar_one_or_none()
+            student_name = student_profile or principal.email or "A student"
+            thread_title = getattr(thread, "title", None) or "Study Session"
+
+            if reviewer_id:
+                recipient_stmt = select(User).where(
+                    User.id == reviewer_id,
+                    User.status == "active",
+                )
+            else:
+                recipient_stmt = (
+                    select(User)
+                    .join(UserRole, UserRole.user_id == User.id)
+                    .where(
+                        UserRole.role_key.in_(["teacher", "admin"]),
+                        UserRole.revoked_at.is_(None),
+                        User.status == "active",
+                        User.id != principal.user_id,
+                    )
+                    .distinct()
+                )
+            recipients = list((await self._s.execute(recipient_stmt)).scalars().all())
+            reason_preview = f" — {payload.reason[:100]}" if payload.reason else ""
+            for recipient in recipients:
+                self._s.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=recipient.id,
+                        title="New Student Escalation",
+                        body=(
+                            f'{student_name} escalated "{thread_title}" for review{reason_preview}.'
+                        ),
+                        type="escalation",
+                        link="/teacher/escalations",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+                if recipient.email:
+                    rec_profile = (
+                        await self._s.execute(
+                            select(UserProfile.display_name).where(
+                                UserProfile.user_id == recipient.id
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    self._s.add(
+                        OutboxEvent(
+                            id=uuid.uuid4(),
+                            event_type="learning.escalation_created",
+                            payload={
+                                "email": recipient.email,
+                                "recipient_name": rec_profile or "Teacher",
+                                "student_name": student_name,
+                                "conversation_title": thread_title,
+                                "reason": payload.reason,
+                            },
+                            status="pending",
+                        )
+                    )
+        except Exception:
+            pass
+
         await self._s.commit()
         return EscalationResponse.model_validate(esc)

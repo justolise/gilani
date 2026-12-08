@@ -97,6 +97,7 @@ async def stream_openai_compatible(
             body: dict[str, Any] = {
                 "model": model,
                 "messages": formatted_messages,
+                "max_tokens": 8192,
                 "temperature": temperature,
                 "stream": True,
             }
@@ -108,6 +109,7 @@ async def stream_openai_compatible(
 
             step_text = ""
             step_tokens = 0
+            step_finish_reason = "stop"
             tool_acc: dict[int, dict[str, str]] = {}
 
             try:
@@ -147,6 +149,9 @@ async def stream_openai_compatible(
                         choices = chunk_data.get("choices", [])
                         if not choices:
                             continue
+                        raw_fr = choices[0].get("finish_reason")
+                        if raw_fr in ("length", "max_tokens"):
+                            step_finish_reason = "max_tokens"
                         delta = choices[0].get("delta", {})
 
                         text_chunk = delta.get("content") or ""
@@ -236,7 +241,7 @@ async def stream_openai_compatible(
                     )
                 continue
 
-            last_finish_reason = "tool_calls" if tool_acc else "stop"
+            last_finish_reason = "tool_calls" if tool_acc else step_finish_reason
             break
 
     yield StreamChunk(

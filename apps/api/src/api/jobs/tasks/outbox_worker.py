@@ -15,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
+from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
     contact_auto_reply_email,
+    escalation_created_email,
     escalation_resolved_email,
     mpesa_receipt_email,
     newsletter_welcome_email,
@@ -139,12 +141,35 @@ async def process_outbox_events(
                     convo_title = str(payload.get("conversation_title", "Chat"))
                     teacher_name = str(payload.get("teacher_name", "GilaniAI Teacher"))
                     notes = payload.get("notes")
+                    convo_id = payload.get("conversation_id")
 
                     esc_sub, esc_html, esc_text = escalation_resolved_email(
                         user_name=user_name,
                         conversation_title=convo_title,
                         teacher_name=teacher_name,
                         resolution_notes=str(notes) if notes else None,
+                        conversation_id=str(convo_id) if convo_id else None,
+                    )
+                    await email_service.send_email(
+                        to=email,
+                        subject=esc_sub,
+                        html_content=esc_html,
+                        plain_text=esc_text,
+                    )
+
+            elif event_type == "learning.escalation_created":
+                email = str(payload.get("email", ""))
+                if email:
+                    recipient_name = str(payload.get("recipient_name", "Teacher"))
+                    student_name = str(payload.get("student_name", "Student"))
+                    convo_title = str(payload.get("conversation_title", "Study Session"))
+                    reason = payload.get("reason")
+
+                    esc_sub, esc_html, esc_text = escalation_created_email(
+                        recipient_name=recipient_name,
+                        student_name=student_name,
+                        conversation_title=convo_title,
+                        reason=str(reason) if reason else None,
                     )
                     await email_service.send_email(
                         to=email,
@@ -169,3 +194,12 @@ async def process_outbox_events(
 
     await session.commit()
     return processed_count
+
+
+async def dispatch_outbox_in_background(limit: int = 20) -> None:
+    """Best-effort immediate outbox processor for FastAPI BackgroundTasks."""
+    try:
+        async with async_session_factory() as session:
+            await process_outbox_events(session, limit=limit)
+    except Exception as exc:
+        logger.warning("Background outbox dispatch failed: %s", exc)
