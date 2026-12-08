@@ -110,17 +110,13 @@ export const FunctionGraphBlock: React.FC<{ code: string }> = ({ code }) => {
             label: d.label,
           }));
       }
-      if (parsed && !parsed.xRange && parsed.xAxis?.domain) {
-        parsed.xRange = parsed.xAxis.domain;
+      if (parsed && parsed.xAxis?.domain) {
+        parsed.xMin ??= parsed.xAxis.domain[0];
+        parsed.xMax ??= parsed.xAxis.domain[1];
       }
-      if (parsed && !parsed.yRange && parsed.yAxis?.domain) {
-        parsed.yRange = parsed.yAxis.domain;
-      }
-      if (parsed && !parsed.xLabel && parsed.xAxis?.label) {
-        parsed.xLabel = parsed.xAxis.label;
-      }
-      if (parsed && !parsed.yLabel && parsed.yAxis?.label) {
-        parsed.yLabel = parsed.yAxis.label;
+      if (parsed && parsed.yAxis?.domain) {
+        parsed.yMin ??= parsed.yAxis.domain[0];
+        parsed.yMax ??= parsed.yAxis.domain[1];
       }
       if (parsed && !parsed.functions && parsed.expr) {
         parsed.functions = [{ expr: parsed.expr }];
