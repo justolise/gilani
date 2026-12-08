@@ -292,15 +292,14 @@ export function preprocessLatex(raw: string): string {
     .replace(/[\x00-\x1F]ce\b/g, "\\ce");
 
   // ── Step 2: Protect math blocks FIRST (before any \\ stripping) ───────────
-  const MATH_TOKEN = "\x00MATH\x00";
   const mathBlocks: string[] = [];
   s = s.replace(/\$\$[\s\S]*?\$\$/g, (m) => {
-    mathBlocks.push(m);
-    return MATH_TOKEN;
+    const idx = mathBlocks.push(m) - 1;
+    return `\x00MATH_${idx}\x00`;
   });
   s = s.replace(/\$(?!\s)[^\$\n]*?(?<!\s)\$/g, (m) => {
-    mathBlocks.push(m);
-    return MATH_TOKEN;
+    const idx = mathBlocks.push(m) - 1;
+    return `\x00MATH_${idx}\x00`;
   });
 
   // ── Step 3: Strip AI-generated \\ line-break artifacts (plain text only) ──
@@ -311,7 +310,7 @@ export function preprocessLatex(raw: string): string {
   const fenceCount = (s.match(/```/g) || []).length;
   if (fenceCount % 2 !== 0) {
     // Unbalanced fences (still streaming) – restore math and bail early
-    s = s.replace(new RegExp(MATH_TOKEN, "g"), () => mathBlocks.shift()!);
+    s = s.replace(/\x00MATH_(\d+)\x00/g, (_, idx) => mathBlocks[Number(idx)] ?? "");
     return s;
   }
 
@@ -479,7 +478,7 @@ export function preprocessLatex(raw: string): string {
   );
 
   // Restore protected blocks
-  s = s.replace(new RegExp(MATH_TOKEN, "g"), () => repairMatrix(mathBlocks.shift()!));
+  s = s.replace(/\x00MATH_(\d+)\x00/g, (_, idx) => repairMatrix(mathBlocks[Number(idx)] ?? ""));
   s = s.replace(new RegExp(INLINE_CODE_TOKEN, "g"), () => inlineCodeBlocks.shift()!);
   s = s.replace(new RegExp(FENCE_TOKEN, "g"), () => fenceBlocks.shift()!);
   s = s.replace(new RegExp(LINK_TOKEN, "g"), () => linkBlocks.shift()!);
