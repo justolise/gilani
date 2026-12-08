@@ -103,9 +103,12 @@ export const MarkdownPre: React.FC<{
     langs.some((l) => ["function-plot", "plot", "maths:graph"].includes(l)) ||
     (langs.includes("graph") && !MERMAID_PATTERN.test(code))
   ) {
+    const cleanGraphCode = code.trim().startsWith("{")
+      ? code
+      : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
     return (
       <ErrorBoundary inline sectionName="Function graph">
-        <FunctionGraphBlock code={code} />
+        <FunctionGraphBlock code={cleanGraphCode} />
       </ErrorBoundary>
     );
   }
