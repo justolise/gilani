@@ -96,7 +96,32 @@ interface GraphSpec {
 export const FunctionGraphBlock: React.FC<{ code: string }> = ({ code }) => {
   const spec = useMemo<GraphSpec | null>(() => {
     try {
-      const parsed = JSON.parse(code) as GraphSpec;
+      const parsed = JSON.parse(code) as GraphSpec & {
+        data?: Array<{ fn?: string; expr?: string; color?: string; label?: string }>;
+        xAxis?: { label?: string; domain?: [number, number] };
+        yAxis?: { label?: string; domain?: [number, number] };
+      };
+      if (parsed && !parsed.functions && Array.isArray(parsed.data)) {
+        parsed.functions = parsed.data
+          .filter((d) => typeof (d.expr ?? d.fn) === "string")
+          .map((d) => ({
+            expr: (d.expr ?? d.fn) as string,
+            color: d.color,
+            label: d.label,
+          }));
+      }
+      if (parsed && !parsed.xRange && parsed.xAxis?.domain) {
+        parsed.xRange = parsed.xAxis.domain;
+      }
+      if (parsed && !parsed.yRange && parsed.yAxis?.domain) {
+        parsed.yRange = parsed.yAxis.domain;
+      }
+      if (parsed && !parsed.xLabel && parsed.xAxis?.label) {
+        parsed.xLabel = parsed.xAxis.label;
+      }
+      if (parsed && !parsed.yLabel && parsed.yAxis?.label) {
+        parsed.yLabel = parsed.yAxis.label;
+      }
       if (parsed && !parsed.functions && parsed.expr) {
         parsed.functions = [{ expr: parsed.expr }];
       }
