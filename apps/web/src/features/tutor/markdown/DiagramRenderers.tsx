@@ -372,7 +372,7 @@ export const SafeSvgDiagram: React.FC<{ code: string }> = ({ code }) => {
           </button>
         </div>
         <div
-          className="overflow-x-auto p-4 flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
+          className="overflow-x-auto bg-white text-slate-900 p-4 flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
           dangerouslySetInnerHTML={{ __html: cleanSvg }}
         />
       </div>
@@ -381,7 +381,10 @@ export const SafeSvgDiagram: React.FC<{ code: string }> = ({ code }) => {
         onClose={() => setLightboxOpen(false)}
         title="Illustration"
       >
-        <div dangerouslySetInnerHTML={{ __html: cleanSvg }} />
+        <div
+          className="bg-white text-slate-900 rounded-xl p-4"
+          dangerouslySetInnerHTML={{ __html: cleanSvg }}
+        />
       </DiagramLightbox>
     </>
   );
