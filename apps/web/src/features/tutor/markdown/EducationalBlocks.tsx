@@ -208,7 +208,7 @@ export const FunctionGraphBlock: React.FC<{ code: string }> = ({ code }) => {
               className="inline-flex items-center gap-1.5 text-[11px] text-foreground"
             >
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color }} />
-              <span className="font-mono">{c.label || `y = ${c.expr}`}</span>
+              <InlineKatex math={c.label || `y = ${c.expr}`} />
             </span>
           ))}
         </div>
