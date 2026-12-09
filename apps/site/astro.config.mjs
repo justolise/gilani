@@ -12,7 +12,7 @@ export default defineConfig({
       filter: (page) =>
         !page.includes("/404") &&
         !page.includes("/blog/tag/") &&
-        !/\\/search\\/?$/.test(page),
+        !page.includes("/search"),
     }),
   ],
   vite: {
