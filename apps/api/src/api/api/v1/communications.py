@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +18,10 @@ from api.schemas.communications import (
     ContactSubmitResponse,
     NewsletterSubscribeRequest,
     NewsletterSubscribeResponse,
+    NewsletterUnsubscribeRequest,
+    NewsletterUnsubscribeResponse,
 )
+from api.services.newsletter_service import verify_unsubscribe_token
 
 router = APIRouter(
     prefix="",
@@ -166,3 +169,34 @@ async def subscribe_newsletter(
         subscribed=is_sub,
         message="Successfully subscribed to the newsletter.",
     )
+
+
+
+@router.post(
+    "/newsletter/unsubscribe",
+    response_model=NewsletterUnsubscribeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Unsubscribe from the GilaniAI newsletter",
+)
+async def unsubscribe_newsletter(
+    payload: NewsletterUnsubscribeRequest,
+    db: AsyncSession = Depends(get_db),
+) -> NewsletterUnsubscribeResponse:
+    subscriber_id = verify_unsubscribe_token(payload.token)
+    if subscriber_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This unsubscribe link is invalid or has expired.",
+        )
+
+    subscriber = (
+        await db.execute(
+            select(NewsletterSubscriber).where(NewsletterSubscriber.id == subscriber_id)
+        )
+    ).scalar_one_or_none()
+
+    if subscriber is not None and subscriber.subscribed:
+        subscriber.subscribed = False
+        await db.commit()
+
+    return NewsletterUnsubscribeResponse()
