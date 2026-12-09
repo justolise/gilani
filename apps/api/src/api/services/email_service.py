@@ -36,6 +36,7 @@ class EmailService:
         from_email: str | None = None,
         reply_to: str | None = None,
         user_id: uuid.UUID | None = None,
+        include_newsletter_unsubscribe: bool = False,
     ) -> bool:
         """
         Send a transactional email. If RESEND_API_KEY is configured, delivers
@@ -51,7 +52,7 @@ class EmailService:
 
         # If this address is also an active newsletter subscriber, every
         # newsletter-related email includes a secure unsubscribe link.
-        if self._session is not None and len(recipients) == 1:
+        if include_newsletter_unsubscribe and self._session is not None and len(recipients) == 1:
             subscriber_result = await self._session.execute(
                 select(NewsletterSubscriber).where(
                     NewsletterSubscriber.email == recipients[0],
@@ -77,7 +78,7 @@ class EmailService:
                         ),
                     )
                     plain_text = (
-                        f"{plain_text or ''}\\n\\nUnsubscribe: {unsubscribe_url}"
+                        f"{plain_text or ''}\n\nUnsubscribe: {unsubscribe_url}"
                     )
                 except RuntimeError:
                     status_str = "failed"
