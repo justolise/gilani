@@ -34,7 +34,9 @@ export const AdminCommunicationsPage: React.FC = () => {
   const [broadcastTitle, setBroadcastTitle] = useState("");
   const [broadcastBody, setBroadcastBody] = useState("");
   const [broadcastLink, setBroadcastLink] = useState("");
-  const [sendEmailCopy, setSendEmailCopy] = useState(false);
+  const [sendNewsletterEmail, setSendNewsletterEmail] = useState(true);
+  const [sendPush, setSendPush] = useState(true);
+  const [sendInApp, setSendInApp] = useState(true);
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastSuccess, setBroadcastSuccess] = useState<string | null>(null);
 
@@ -50,9 +52,17 @@ export const AdminCommunicationsPage: React.FC = () => {
         title: broadcastTitle.trim(),
         body: broadcastBody.trim(),
         link: broadcastLink.trim() || undefined,
-        send_email: sendEmailCopy,
+        send_newsletter_email: sendNewsletterEmail,
+        send_push: sendPush,
+        send_in_app: sendInApp,
       });
-      const msg = `Delivered to ${res.recipients_count} subscriber inbox(es)${res.emails_sent > 0 ? ` (${res.emails_sent} email(s) sent)` : ""}.`;
+      const msg = [
+        sendNewsletterEmail
+          ? "Newsletter emails: " + res.newsletter_emails_sent + " sent, " + res.newsletter_emails_failed + " failed"
+          : null,
+        sendPush ? "Push: " + res.push_sent + " delivered, " + res.push_failed + " failed" : null,
+        sendInApp ? "In-app: " + res.in_app_created + " created" : null,
+      ].filter(Boolean).join(" · ");
       setBroadcastSuccess(msg);
       toast.success(msg);
       setBroadcastTitle("");
@@ -340,11 +350,11 @@ export const AdminCommunicationsPage: React.FC = () => {
           <div className="space-y-1">
             <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
               <Send className="size-4 text-primary" />
-              <span>Send Message to Subscriber Inboxes</span>
+              <span>Send Newsletter &amp; Push Campaign</span>
             </h2>
             <p className="text-xs text-foreground-muted">
-              Deliver an in-app inbox notification (and optional email copy) to learners subscribed
-              to notifications or weekly digest updates.
+              Send a campaign to opted-in newsletter email addresses and app users who have enabled
+              push notifications. Delivery results are reported separately for each channel.
             </p>
           </div>
 
@@ -403,21 +413,46 @@ export const AdminCommunicationsPage: React.FC = () => {
               maxLength={512}
             />
 
-            <label className="flex items-center gap-2 text-xs text-foreground-muted cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendEmailCopy}
-                onChange={(e) => setSendEmailCopy(e.target.checked)}
-                className="h-4 w-4 rounded border-border accent-primary"
-              />
-              <span>Also send an email copy to subscribers with an email address</span>
-            </label>
+            <div className="space-y-3 rounded-xl border border-border bg-surface-muted/40 p-3">
+              <label className="flex items-center gap-2 text-xs text-foreground-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendNewsletterEmail}
+                  onChange={(e) => setSendNewsletterEmail(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                <span>Send email to the public newsletter subscriber list (opt-in addresses)</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-foreground-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendPush}
+                  onChange={(e) => setSendPush(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                <span>Send Web Push to users with an active push subscription</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-foreground-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendInApp}
+                  onChange={(e) => setSendInApp(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                <span>Create an in-app inbox notification for the selected audience</span>
+              </label>
+            </div>
 
             <div className="flex justify-end">
               <Button
                 type="submit"
                 size="sm"
-                disabled={sendingBroadcast || !broadcastTitle.trim() || !broadcastBody.trim()}
+                disabled={
+                  sendingBroadcast ||
+                  !broadcastTitle.trim() ||
+                  !broadcastBody.trim() ||
+                  (!sendNewsletterEmail && !sendPush && !sendInApp)
+                }
                 className="gap-1.5"
               >
                 <Send className="size-3.5" />
