@@ -22,6 +22,7 @@ export const NotificationsPage: React.FC = () => {
       const res = await api.listNotifications(50);
       setItems(res.items || []);
       setUnreadCount(res.unread_count ?? 0);
+      window.dispatchEvent(new Event("gilani:notifications-updated"));
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load notifications.");
       setError(msg);
@@ -39,6 +40,7 @@ export const NotificationsPage: React.FC = () => {
         if (!ignore && res) {
           setItems(res.items || []);
           setUnreadCount(res.unread_count ?? 0);
+          window.dispatchEvent(new Event("gilani:notifications-updated"));
         }
       } catch (err: unknown) {
         if (!ignore) {
@@ -76,6 +78,7 @@ export const NotificationsPage: React.FC = () => {
     setError(null);
     try {
       await api.deleteNotification(id);
+      window.dispatchEvent(new Event("gilani:notifications-updated"));
       setItems((prev) => {
         const target = prev.find((n) => n.id === id);
         if (target && !target.read) {
@@ -97,6 +100,7 @@ export const NotificationsPage: React.FC = () => {
       await api.clearAllNotifications();
       setItems([]);
       setUnreadCount(0);
+      window.dispatchEvent(new Event("gilani:notifications-updated"));
       toast.success("Notifications cleared.");
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Could not clear notifications.");
