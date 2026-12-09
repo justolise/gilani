@@ -1,5 +1,7 @@
 import uuid
 
+import pytest
+
 from api.services.newsletter_service import (
     create_unsubscribe_token,
     verify_unsubscribe_token,
@@ -7,7 +9,10 @@ from api.services.newsletter_service import (
 
 
 def test_newsletter_unsubscribe_token_round_trip(monkeypatch):
-    monkeypatch.setattr("api.services.newsletter_service.settings.auth_jwt_secret", "test-secret")
+    monkeypatch.setattr(
+        "api.services.newsletter_service.settings.auth_jwt_secret",
+        "test-secret",
+    )
     subscriber_id = uuid.uuid4()
 
     token = create_unsubscribe_token(subscriber_id, now=1_800_000_000)
@@ -36,9 +41,5 @@ def test_newsletter_unsubscribe_token_rejects_expired_token(monkeypatch):
 def test_newsletter_unsubscribe_token_requires_secret(monkeypatch):
     monkeypatch.setattr("api.services.newsletter_service.settings.auth_jwt_secret", "")
 
-    try:
+    with pytest.raises(RuntimeError, match="AUTH_JWT_SECRET"):
         create_unsubscribe_token(uuid.uuid4(), now=1_800_000_000)
-    except RuntimeError as exc:
-        assert "AUTH_JWT_SECRET" in str(exc)
-    else:
-        raise AssertionError("Token creation should fail without AUTH_JWT_SECRET")
