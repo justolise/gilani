@@ -7,7 +7,7 @@ import { SITE_CONFIG } from "../../data/site";
   title="Newsletter Unsubscribe | GilaniAI"
   description="Manage your GilaniAI newsletter subscription."
 >
-  <main class="mx-auto flex min-h-[60vh] max-w-xl items-center px-5 py-20">
+  <main data-api-base={SITE_CONFIG.apiBaseUrl} class="mx-auto flex min-h-[60vh] max-w-xl items-center px-5 py-20">
     <section class="w-full rounded-2xl border border-border bg-surface p-8 text-center">
       <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">Newsletter preferences</p>
       <h1 class="mb-4 font-serif text-2xl font-bold text-foreground">Unsubscribe</h1>
@@ -22,11 +22,12 @@ import { SITE_CONFIG } from "../../data/site";
       </a>
     </section>
   </main>
-  <script is:inline define:vars={{ apiBaseUrl: SITE_CONFIG.apiBaseUrl }}>
+  <script is:inline>
     (() => {
       const feedback = document.getElementById("unsubscribe-feedback");
       if (!feedback) return;
       const token = new URLSearchParams(window.location.search).get("token");
+      const apiBaseUrl = document.querySelector("main")?.getAttribute("data-api-base") || "";
       if (!token) {
         feedback.textContent = "This unsubscribe link is missing its token. Please use the link from your email.";
         return;
