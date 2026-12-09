@@ -171,7 +171,6 @@ async def subscribe_newsletter(
     )
 
 
-
 @router.post(
     "/newsletter/unsubscribe",
     response_model=NewsletterUnsubscribeResponse,
