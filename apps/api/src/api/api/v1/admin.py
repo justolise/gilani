@@ -641,10 +641,10 @@ async def broadcast_admin_notification(
 ) -> AdminBroadcastResponse:
     from urllib.parse import urlparse
 
+    from api.core.config import settings
     from api.email.templates import base_email_template, escape_html
     from api.services.email_service import EmailService
     from api.services.push_service import send_web_push
-    from api.core.config import settings
 
     # The newsletter list is separate from registered app users and contains
     # only addresses that explicitly opted in through the public signup form.
@@ -709,7 +709,11 @@ async def broadcast_admin_notification(
         button_url=(
             payload.link
             if payload.link and payload.link.startswith(("https://", "http://"))
-            else f"{settings.app_url}{payload.link}" if payload.link and payload.link.startswith("/") else None
+            else (
+                f"{settings.app_url}{payload.link}"
+                if payload.link and payload.link.startswith("/")
+                else None
+            )
         ),
     )
 
@@ -760,6 +764,9 @@ async def broadcast_admin_notification(
             "updates.push.services.mozilla.com",
         )
         for user, subscription in recipients:
+            # Digest-only recipients are not push targets.
+            if not subscription:
+                continue
             endpoint = subscription.get("endpoint")
             host = urlparse(endpoint).hostname if isinstance(endpoint, str) else None
             allowed = bool(
