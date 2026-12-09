@@ -52,7 +52,11 @@ class EmailService:
 
         # If this address is also an active newsletter subscriber, every
         # newsletter-related email includes a secure unsubscribe link.
-        if include_newsletter_unsubscribe and self._session is not None and len(recipients) == 1:
+        if (
+            include_newsletter_unsubscribe
+            and self._session is not None
+            and len(recipients) == 1
+        ):
             subscriber_result = await self._session.execute(
                 select(NewsletterSubscriber).where(
                     NewsletterSubscriber.email == recipients[0],
