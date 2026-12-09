@@ -36,7 +36,9 @@ async def send_web_push(
             "url": url or "/app",
         }
     )
-    vapid_claims = {"sub": settings.vapid_subject or "mailto:noreply@gilaniai.site"}
+    vapid_claims: dict[str, str | int] = {
+        "sub": settings.vapid_subject or "mailto:noreply@gilaniai.site"
+    }
 
     try:
         await asyncio.to_thread(
