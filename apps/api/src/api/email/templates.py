@@ -316,10 +316,16 @@ def newsletter_welcome_email(
         body=body,
         button_text="Explore Learning Tools",
         button_url=f"{url}/tutor",
-        footer_note=f"Subscribed with {escape_html(email)}. Use the unsubscribe link below to stop these emails.",
+        footer_note=(
+            f"Subscribed with {escape_html(email)}. "
+            "Use the unsubscribe link below to stop these emails."
+        ),
         app_url=url,
     )
-    plain_text = f"You are subscribed to the GilaniAI newsletter with {email}. Welcome!\nUse the unsubscribe link included below to stop these emails."
+    plain_text = (
+        f"You are subscribed to the GilaniAI newsletter with {email}. Welcome!\n"
+        "Use the unsubscribe link included below to stop these emails."
+    )
     return subject, html_content, plain_text
 
 
