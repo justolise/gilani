@@ -50,46 +50,48 @@ class EmailService:
         status_str = "sent"
         error_cat: str | None = None
 
-        # If this address is also an active newsletter subscriber, every
-        # newsletter-related email includes a secure unsubscribe link.
-        if (
-            include_newsletter_unsubscribe
-            and self._session is not None
-            and len(recipients) == 1
-        ):
-            subscriber_result = await self._session.execute(
-                select(NewsletterSubscriber).where(
-                    NewsletterSubscriber.email == recipients[0],
-                    NewsletterSubscriber.subscribed.is_(True),
+        # Re-check consent immediately before delivery and include the signed link.
+        if include_newsletter_unsubscribe:
+            if self._session is None:
+                status_str = "failed"
+                error_cat = "NEWSLETTER_SESSION_REQUIRED"
+            else:
+                subscriber_result = await self._session.execute(
+                    select(NewsletterSubscriber).where(
+                        NewsletterSubscriber.email == recipients[0],
+                        NewsletterSubscriber.subscribed.is_(True),
+                    )
                 )
-            )
-            newsletter_subscriber = subscriber_result.scalar_one_or_none()
-            if newsletter_subscriber is not None:
-                try:
-                    token = create_unsubscribe_token(newsletter_subscriber.id)
-                    unsubscribe_url = (
-                        f"{settings.site_url.rstrip('/')}/newsletter/unsubscribe"
-                        f"?token={token}"
-                    )
-                    html_content = html_content.replace(
-                        "</body>",
-                        (
-                            '<p style="margin:24px 0 0;font-size:11px;color:#6b7280;'
-                            'text-align:center">You received this email because you '
-                            'subscribed to the GilaniAI newsletter. '
-                            f'<a href="{unsubscribe_url}" style="color:#C96A3D">'
-                            "Unsubscribe</a></p></body>"
-                        ),
-                    )
-                    plain_text = (
-                        f"{plain_text or ''}\n\nUnsubscribe: {unsubscribe_url}"
-                    )
-                except RuntimeError:
+                newsletter_subscriber = subscriber_result.scalar_one_or_none()
+                if newsletter_subscriber is None:
                     status_str = "failed"
-                    error_cat = "NEWSLETTER_UNSUBSCRIBE_NOT_CONFIGURED"
-                    logger.error(
-                        "Newsletter email blocked: AUTH_JWT_SECRET is not configured."
-                    )
+                    error_cat = "NEWSLETTER_SUBSCRIPTION_INACTIVE"
+                else:
+                    try:
+                        token = create_unsubscribe_token(newsletter_subscriber.id)
+                        unsubscribe_url = (
+                            f"{settings.site_url.rstrip('/')}/newsletter/unsubscribe"
+                            f"?token={token}"
+                        )
+                        html_content = html_content.replace(
+                            "</body>",
+                            (
+                                '<p style="margin:24px 0 0;font-size:11px;color:#6b7280;'
+                                'text-align:center">You received this email because you '
+                                'subscribed to the GilaniAI newsletter. '
+                                f'<a href="{unsubscribe_url}" style="color:#C96A3D">'
+                                "Unsubscribe</a></p></body>"
+                            ),
+                        )
+                        plain_text = (
+                            f"{plain_text or ''}\\n\\nUnsubscribe: {unsubscribe_url}"
+                        )
+                    except RuntimeError:
+                        status_str = "failed"
+                        error_cat = "NEWSLETTER_UNSUBSCRIBE_NOT_CONFIGURED"
+                        logger.error(
+                            "Newsletter email blocked: AUTH_JWT_SECRET is not configured."
+                        )
 
         if status_str == "sent" and settings.resend_api_key:
             payload: dict[str, object] = {
