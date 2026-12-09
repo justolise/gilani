@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     email_from_address: str = "noreply@gilaniai.site"
     email_admin_address: str = "support@gilaniai.site"
     app_url: str = "https://gilaniai.site"
+    site_url: str = "https://gilaniai.site"
 
     # M-Pesa (Safaricom Daraja API — required for payments in production)
     mpesa_env: str = "sandbox"  # "sandbox" | "production"

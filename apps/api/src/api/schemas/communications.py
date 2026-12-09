@@ -30,3 +30,12 @@ class NewsletterSubscribeResponse(BaseModel):
     email: str
     subscribed: bool
     message: str = "Successfully subscribed to the newsletter."
+
+
+class NewsletterUnsubscribeRequest(BaseModel):
+    token: str = Field(..., min_length=40, max_length=256)
+
+
+class NewsletterUnsubscribeResponse(BaseModel):
+    subscribed: bool = False
+    message: str = "You have been unsubscribed from the GilaniAI newsletter."

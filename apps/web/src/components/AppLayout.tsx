@@ -28,7 +28,7 @@ import { Drawer } from "./ui/Drawer";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 export const AppLayout: React.FC = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, api } = useAuth();
   const { theme, setTheme } = useTheme();
   const location = useLocation();
 
@@ -43,12 +43,39 @@ export const AppLayout: React.FC = () => {
 
   // Mobile drawer state tracked with last known path
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [lastPath, setLastPath] = useState(location.pathname);
 
   if (location.pathname !== lastPath) {
     setLastPath(location.pathname);
     setMobileDrawerOpen(false);
   }
+
+  useEffect(() => {
+    let active = true;
+    const refreshUnreadCount = async () => {
+      try {
+        const response = await api.listNotifications(1);
+        if (active) setUnreadNotificationCount(response.unread_count ?? 0);
+      } catch {
+        // Keep the last known count when notifications are temporarily unavailable.
+      }
+    };
+
+    const handleNotificationsUpdated = () => {
+      void refreshUnreadCount();
+    };
+
+    void refreshUnreadCount();
+    const intervalId = window.setInterval(refreshUnreadCount, 30_000);
+    window.addEventListener("gilani:notifications-updated", handleNotificationsUpdated);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("gilani:notifications-updated", handleNotificationsUpdated);
+    };
+  }, [api, user?.id, location.pathname]);
 
   useEffect(() => {
     try {
@@ -196,10 +223,21 @@ export const AppLayout: React.FC = () => {
                           ? "bg-primary text-primary-foreground shadow-xs"
                           : "text-foreground-muted hover:bg-sidebar-accent hover:text-foreground",
                         collapsed && "justify-center px-0",
+                        link.label === "Notifications" && "relative",
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       {!collapsed && <span className="truncate">{link.label}</span>}
+                      {link.label === "Notifications" && unreadNotificationCount > 0 && (
+                        <span
+                          className={cn(
+                            "ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[9px] font-bold leading-none text-white",
+                            collapsed && "absolute -right-1 -top-1 ml-0 min-w-4 text-center",
+                          )}
+                        >
+                          {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -270,10 +308,15 @@ export const AppLayout: React.FC = () => {
             {primaryRole !== "admin" && (
               <Link
                 to={primaryRole === "teacher" ? "/teacher/notifications" : "/app/notifications"}
-                aria-label="Notifications"
-                className="rounded-lg p-1.5 text-foreground-muted hover:bg-surface-muted hover:text-foreground transition-colors"
+                aria-label={"Notifications" + (unreadNotificationCount > 0 ? ", " + unreadNotificationCount + " unread" : "")}
+                className="relative rounded-lg p-1.5 text-foreground-muted hover:bg-surface-muted hover:text-foreground transition-colors"
               >
                 <Bell className="h-4 w-4" />
+                {unreadNotificationCount > 0 && (
+                  <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-danger px-1 py-0.5 text-center text-[9px] font-bold leading-none text-white">
+                    {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                  </span>
+                )}
               </Link>
             )}
             <Link
@@ -370,6 +413,11 @@ export const AppLayout: React.FC = () => {
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{link.label}</span>
+                  {link.label === "Notifications" && unreadNotificationCount > 0 && (
+                    <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}

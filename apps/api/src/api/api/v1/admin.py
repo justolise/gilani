@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -17,6 +18,7 @@ from api.db.models.communications import (
     ContactMessage,
     NewsletterSubscriber,
     Notification,
+    NotificationLog,
 )
 from api.db.models.identity import (
     Role,
@@ -50,6 +52,8 @@ from api.schemas.admin import (
     UpdateUserRoleResponse,
 )
 from api.services.rate_limiter_service import RateLimiterService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/admin",
@@ -628,31 +632,46 @@ async def list_admin_feedback(
     "/notifications/broadcast",
     response_model=AdminBroadcastResponse,
     status_code=status.HTTP_200_OK,
-    summary="Send inbox message to notification/digest subscribers (Admin only)",
+    summary="Send newsletter email and push/in-app broadcasts (Admin only)",
 )
 async def broadcast_admin_notification(
     payload: AdminBroadcastRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AdminBroadcastResponse:
+    from urllib.parse import urlparse
+
+    from api.core.config import settings
     from api.email.templates import base_email_template, escape_html
     from api.services.email_service import EmailService
+    from api.services.push_service import send_web_push
 
-    rows = (
+    # The newsletter list is separate from registered app users and contains
+    # only addresses that explicitly opted in through the public signup form.
+    newsletter_emails: list[str] = []
+    if payload.send_newsletter_email:
+        newsletter_stmt = select(NewsletterSubscriber.email).where(
+            NewsletterSubscriber.subscribed.is_(True)
+        )
+        newsletter_emails = list((await db.execute(newsletter_stmt)).scalars().all())
+
+    # App-user preferences control push and in-app delivery. Never infer
+    # newsletter consent from an app account or a push subscription.
+    settings_rows = (
         await db.execute(
             select(User, UserSettings).join(UserSettings, UserSettings.user_id == User.id)
         )
     ).all()
 
-    now = datetime.now(UTC)
-    recipients: list[User] = []
-    for user, user_settings in rows:
+    recipients: list[tuple[User, dict[str, Any]]] = []
+    for user, user_settings in settings_rows:
         prefs = (
             user_settings.custom_preferences
             if isinstance(user_settings.custom_preferences, dict)
             else {}
         )
-        has_push = bool(prefs.get("push_subscription"))
+        subscription = prefs.get("push_subscription")
+        has_push = isinstance(subscription, dict) and bool(subscription.get("endpoint"))
         has_digest = bool(prefs.get("notificationsDigest", False))
 
         if payload.audience == "notifications" and not has_push:
@@ -662,40 +681,128 @@ async def broadcast_admin_notification(
         if payload.audience == "all_subscribed" and not (has_push or has_digest):
             continue
 
-        recipients.append(user)
-        db.add(
-            Notification(
-                id=uuid.uuid4(),
-                user_id=user.id,
-                title=payload.title.strip(),
-                body=payload.body.strip(),
-                type="info",
-                link=payload.link.strip() if payload.link else None,
-                read=False,
+        recipients.append((user, subscription if isinstance(subscription, dict) else {}))
+        if payload.send_in_app:
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=user.id,
+                    title=payload.title.strip(),
+                    body=payload.body.strip(),
+                    type="announcement",
+                    link=payload.link.strip() if payload.link else None,
+                    read=False,
+                )
             )
-        )
 
+    # Persist inbox notifications before making external network calls.
+    if payload.send_in_app:
+        await db.flush()
+    await db.commit()
+
+    email_svc = EmailService(session=db)
+    safe_body = escape_html(payload.body.strip()).replace("\n", "<br/>")
+    html_content = base_email_template(
+        heading=payload.title.strip(),
+        body=f"<p>{safe_body}</p>",
+        button_text="Read more →" if payload.link else None,
+        button_url=(
+            payload.link
+            if payload.link and payload.link.startswith(("https://", "http://"))
+            else (
+                f"{settings.app_url}{payload.link}"
+                if payload.link and payload.link.startswith("/")
+                else None
+            )
+        ),
+    )
+
+    newsletter_emails_sent = 0
+    newsletter_emails_failed = 0
+    if payload.send_newsletter_email:
+        for email in newsletter_emails:
+            try:
+                delivered = await email_svc.send_email(
+                    to=email,
+                    subject=payload.title.strip(),
+                    html_content=html_content,
+                    plain_text=payload.body.strip(),
+                    include_newsletter_unsubscribe=True,
+                )
+                if delivered:
+                    newsletter_emails_sent += 1
+                else:
+                    newsletter_emails_failed += 1
+            except Exception:
+                logger.exception("Newsletter email delivery failed")
+                newsletter_emails_failed += 1
+
+    # Retain the legacy option for sending email to the selected app-user
+    # audience, independently of the opt-in public newsletter list.
     emails_sent = 0
-    if payload.send_email and recipients:
-        email_svc = EmailService(session=db)
-        safe_body = escape_html(payload.body.strip()).replace("\n", "<br/>")
-        html_content = base_email_template(
-            heading=payload.title.strip(),
-            body=f"<p>{safe_body}</p>",
-        )
-        for user in recipients:
+    if payload.send_email:
+        for user, _subscription in recipients:
             if not user.email:
                 continue
-            ok = await email_svc.send_email(
-                to=user.email,
-                subject=payload.title.strip(),
-                html_content=html_content,
-                plain_text=payload.body.strip(),
-                user_id=user.id,
-            )
-            if ok:
-                emails_sent += 1
+            try:
+                if await email_svc.send_email(
+                    to=user.email,
+                    subject=payload.title.strip(),
+                    html_content=html_content,
+                    plain_text=payload.body.strip(),
+                    user_id=user.id,
+                ):
+                    emails_sent += 1
+            except Exception:
+                logger.exception("Admin notification email delivery failed for user %s", user.id)
 
+    push_sent = 0
+    push_failed = 0
+    if payload.send_push:
+        allowed_hosts = (
+            "fcm.googleapis.com",
+            "android.googleapis.com",
+            "updates.push.services.mozilla.com",
+        )
+        for user, subscription in recipients:
+            # Digest-only recipients are not push targets.
+            if not subscription:
+                continue
+            endpoint = subscription.get("endpoint")
+            host = urlparse(endpoint).hostname if isinstance(endpoint, str) else None
+            allowed = bool(
+                host
+                and (
+                    host in allowed_hosts
+                    or host.endswith(".push.apple.com")
+                    or host.endswith(".notify.windows.com")
+                )
+            )
+            delivered = False
+            if allowed:
+                delivered = await send_web_push(
+                    subscription,
+                    title=payload.title.strip(),
+                    body=payload.body.strip(),
+                    url=payload.link,
+                )
+            if delivered:
+                push_sent += 1
+            else:
+                push_failed += 1
+
+            db.add(
+                NotificationLog(
+                    id=uuid.uuid4(),
+                    user_id=user.id,
+                    channel="push",
+                    status="sent" if delivered else "failed",
+                    error_category=None if delivered else "PUSH_DELIVERY_FAILED",
+                    created_at=datetime.now(UTC),
+                )
+            )
+
+    now = datetime.now(UTC)
     db.add(
         AuditLog(
             id=uuid.uuid4(),
@@ -705,8 +812,15 @@ async def broadcast_admin_notification(
             request_id=None,
             metadata_={
                 "audience": payload.audience,
-                "recipients_count": len(recipients),
-                "emails_sent": emails_sent,
+                "send_newsletter_email": payload.send_newsletter_email,
+                "newsletter_recipients": len(newsletter_emails),
+                "newsletter_emails_sent": newsletter_emails_sent,
+                "newsletter_emails_failed": newsletter_emails_failed,
+                "send_push": payload.send_push,
+                "push_sent": push_sent,
+                "push_failed": push_failed,
+                "send_in_app": payload.send_in_app,
+                "in_app_created": len(recipients) if payload.send_in_app else 0,
             },
             created_at=now,
         )
@@ -718,4 +832,9 @@ async def broadcast_admin_notification(
         audience=payload.audience,
         recipients_count=len(recipients),
         emails_sent=emails_sent,
+        newsletter_emails_sent=newsletter_emails_sent,
+        newsletter_emails_failed=newsletter_emails_failed,
+        push_sent=push_sent,
+        push_failed=push_failed,
+        in_app_created=len(recipients) if payload.send_in_app else 0,
     )

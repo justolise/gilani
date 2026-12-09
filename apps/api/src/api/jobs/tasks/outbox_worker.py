@@ -101,6 +101,7 @@ async def process_outbox_events(
                         subject=nl_sub,
                         html_content=nl_html,
                         plain_text=nl_text,
+                        include_newsletter_unsubscribe=True,
                     )
 
             elif event_type in (

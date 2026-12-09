@@ -139,6 +139,9 @@ class AdminBroadcastRequest(BaseModel):
     body: str = Field(..., min_length=1, max_length=4000)
     link: str | None = Field(default=None, max_length=512)
     send_email: bool = False
+    send_newsletter_email: bool = False
+    send_push: bool = False
+    send_in_app: bool = True
 
 
 class AdminBroadcastResponse(BaseModel):
@@ -146,3 +149,8 @@ class AdminBroadcastResponse(BaseModel):
     audience: str
     recipients_count: int
     emails_sent: int = 0
+    newsletter_emails_sent: int = 0
+    newsletter_emails_failed: int = 0
+    push_sent: int = 0
+    push_failed: int = 0
+    in_app_created: int = 0
