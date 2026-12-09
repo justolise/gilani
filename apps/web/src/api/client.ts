@@ -340,6 +340,9 @@ export interface AdminBroadcastRequest {
   body: string;
   link?: string;
   send_email?: boolean;
+  send_newsletter_email?: boolean;
+  send_push?: boolean;
+  send_in_app?: boolean;
 }
 
 export interface AdminBroadcastResponse {
@@ -347,6 +350,11 @@ export interface AdminBroadcastResponse {
   audience: string;
   recipients_count: number;
   emails_sent: number;
+  newsletter_emails_sent: number;
+  newsletter_emails_failed: number;
+  push_sent: number;
+  push_failed: number;
+  in_app_created: number;
 }
 
 export interface StuckPaymentItem {
