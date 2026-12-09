@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -51,6 +52,8 @@ from api.schemas.admin import (
     UpdateUserRoleResponse,
 )
 from api.services.rate_limiter_service import RateLimiterService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/admin",
@@ -641,6 +644,7 @@ async def broadcast_admin_notification(
     from api.email.templates import base_email_template, escape_html
     from api.services.email_service import EmailService
     from api.services.push_service import send_web_push
+    from api.core.config import settings
 
     # The newsletter list is separate from registered app users and contains
     # only addresses that explicitly opted in through the public signup form.
@@ -702,7 +706,11 @@ async def broadcast_admin_notification(
         heading=payload.title.strip(),
         body=f"<p>{safe_body}</p>",
         button_text="Read more →" if payload.link else None,
-        button_url=payload.link if payload.link else None,
+        button_url=(
+            payload.link
+            if payload.link and payload.link.startswith(("https://", "http://"))
+            else f"{settings.app_url}{payload.link}" if payload.link and payload.link.startswith("/") else None
+        ),
     )
 
     newsletter_emails_sent = 0
