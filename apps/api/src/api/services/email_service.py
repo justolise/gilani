@@ -63,7 +63,7 @@ class EmailService:
                 try:
                     token = create_unsubscribe_token(newsletter_subscriber.id)
                     unsubscribe_url = (
-                        f"{settings.app_url.rstrip('/')}/newsletter/unsubscribe"
+                        f"{settings.site_url.rstrip('/')}/newsletter/unsubscribe"
                         f"?token={token}"
                     )
                     html_content = html_content.replace(
