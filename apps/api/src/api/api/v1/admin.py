@@ -727,6 +727,7 @@ async def broadcast_admin_notification(
                     subject=payload.title.strip(),
                     html_content=html_content,
                     plain_text=payload.body.strip(),
+                    include_newsletter_unsubscribe=True,
                 )
                 if delivered:
                     newsletter_emails_sent += 1
