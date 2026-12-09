@@ -84,12 +84,18 @@ class EmailService:
                 status_str = "failed"
                 error_cat = "PROVIDER_UNREACHABLE"
         else:
-            # Development/Testing mock mode
-            logger.info(
-                "[EmailService Mock] Sent email to %s: %s",
-                recipients,
-                subject,
-            )
+            # Never report a production email as sent when no provider is configured.
+            if settings.environment.lower() in {"production", "prod"}:
+                status_str = "failed"
+                error_cat = "EMAIL_PROVIDER_NOT_CONFIGURED"
+                logger.error("Email delivery skipped: RESEND_API_KEY is not configured.")
+            else:
+                # Development/Testing mock mode
+                logger.info(
+                    "[EmailService Mock] Simulated email to %s: %s",
+                    recipients,
+                    subject,
+                )
 
         # Log delivery outcome in communications.notification_logs
         if self._session is not None:
