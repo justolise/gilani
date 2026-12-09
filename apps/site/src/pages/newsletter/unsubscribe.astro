@@ -1,0 +1,55 @@
+---
+import Layout from "../../layouts/BaseLayout.astro";
+import { SITE_CONFIG } from "../../data/site";
+---
+
+<Layout
+  title="Newsletter Unsubscribe | GilaniAI"
+  description="Manage your GilaniAI newsletter subscription."
+>
+  <main class="mx-auto flex min-h-[60vh] max-w-xl items-center px-5 py-20">
+    <section class="w-full rounded-2xl border border-border bg-surface p-8 text-center">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">Newsletter preferences</p>
+      <h1 class="mb-4 font-serif text-2xl font-bold text-foreground">Unsubscribe</h1>
+      <p
+        id="unsubscribe-feedback"
+        class="text-sm text-foreground-muted"
+        role="status"
+        aria-live="polite"
+      >We are processing your request…</p>
+      <a href="/" class="mt-6 inline-block text-sm font-semibold text-primary underline underline-offset-4">
+        Return to GilaniAI
+      </a>
+    </section>
+  </main>
+  <script is:inline define:vars={{ apiBaseUrl: SITE_CONFIG.apiBaseUrl }}>
+    (() => {
+      const feedback = document.getElementById("unsubscribe-feedback");
+      if (!feedback) return;
+      const token = new URLSearchParams(window.location.search).get("token");
+      if (!token) {
+        feedback.textContent = "This unsubscribe link is missing its token. Please use the link from your email.";
+        return;
+      }
+      if (!apiBaseUrl) {
+        feedback.textContent = "Unsubscribe is temporarily unavailable. Please contact support@gilaniai.site.";
+        return;
+      }
+      fetch(`${apiBaseUrl.replace(/\/+$/, "")}/v1/newsletter/unsubscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      })
+        .then(async (response) => {
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result?.detail || "This unsubscribe link is invalid or has expired.");
+          feedback.textContent = result?.message || "You have been unsubscribed successfully.";
+        })
+        .catch((error) => {
+          feedback.textContent = error instanceof Error
+            ? error.message
+            : "We could not process your request. Please contact support@gilaniai.site.";
+        });
+    })();
+  </script>
+</Layout>
