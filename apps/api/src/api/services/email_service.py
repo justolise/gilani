@@ -11,10 +11,12 @@ import uuid
 from datetime import UTC, datetime
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.db.models.communications import NotificationLog
+from api.db.models.communications import NewsletterSubscriber, NotificationLog
+from api.services.newsletter_service import create_unsubscribe_token
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +49,44 @@ class EmailService:
         status_str = "sent"
         error_cat: str | None = None
 
-        if settings.resend_api_key:
+        # If this address is also an active newsletter subscriber, every
+        # newsletter-related email includes a secure unsubscribe link.
+        if self._session is not None and len(recipients) == 1:
+            subscriber_result = await self._session.execute(
+                select(NewsletterSubscriber).where(
+                    NewsletterSubscriber.email == recipients[0],
+                    NewsletterSubscriber.subscribed.is_(True),
+                )
+            )
+            newsletter_subscriber = subscriber_result.scalar_one_or_none()
+            if newsletter_subscriber is not None:
+                try:
+                    token = create_unsubscribe_token(newsletter_subscriber.id)
+                    unsubscribe_url = (
+                        f"{settings.app_url.rstrip('/')}/newsletter/unsubscribe"
+                        f"?token={token}"
+                    )
+                    html_content = html_content.replace(
+                        "</body>",
+                        (
+                            '<p style="margin:24px 0 0;font-size:11px;color:#6b7280;'
+                            'text-align:center">You received this email because you '
+                            'subscribed to the GilaniAI newsletter. '
+                            f'<a href="{unsubscribe_url}" style="color:#C96A3D">'
+                            "Unsubscribe</a></p></body>"
+                        ),
+                    )
+                    plain_text = (
+                        f"{plain_text or ''}\\n\\nUnsubscribe: {unsubscribe_url}"
+                    )
+                except RuntimeError:
+                    status_str = "failed"
+                    error_cat = "NEWSLETTER_UNSUBSCRIBE_NOT_CONFIGURED"
+                    logger.error(
+                        "Newsletter email blocked: AUTH_JWT_SECRET is not configured."
+                    )
+
+        if status_str == "sent" and settings.resend_api_key:
             payload: dict[str, object] = {
                 "from": f"{sender_name} <{sender_address}>",
                 "to": recipients,
@@ -83,7 +122,7 @@ class EmailService:
                 logger.error("Failed to connect to email provider: %s", exc)
                 status_str = "failed"
                 error_cat = "PROVIDER_UNREACHABLE"
-        else:
+        elif status_str == "sent":
             # Never report a production email as sent when no provider is configured.
             if settings.environment.lower() in {"production", "prod"}:
                 status_str = "failed"
