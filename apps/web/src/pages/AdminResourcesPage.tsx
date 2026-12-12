@@ -47,7 +47,23 @@ export const AdminResourcesPage: React.FC = () => {
     }
   }, [api]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    api.listAdminResources({ limit: 100, offset: 0 })
+      .then(result => {
+        if (active) {
+          setItems(result.items);
+          setTotal(result.total);
+        }
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : "Could not load resources.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [api]);
 
   const upload = async (event: React.FormEvent) => {
     event.preventDefault();
