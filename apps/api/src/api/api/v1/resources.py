@@ -172,14 +172,18 @@ async def list_public_resources(
 
     total = (await db.execute(select(func.count(GlobalNote.id)).where(*filters))).scalar() or 0
     rows = (
-        await db.execute(
-            _resource_query()
-            .where(*filters)
-            .order_by(GlobalNote.created_at.desc())
-            .limit(limit)
-            .offset(offset)
+        (
+            await db.execute(
+                _resource_query()
+                .where(*filters)
+                .order_by(GlobalNote.created_at.desc())
+                .limit(limit)
+                .offset(offset)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     return ResourceListResponse(
         items=[_to_response(resource) for resource in rows],
