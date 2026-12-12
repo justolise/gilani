@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import uuid
 import zipfile
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import get_current_principal, get_token_verifier, require_admin
 from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
 from api.core.config import settings
-from api.core.dependencies import get_db
-from api.core.errors import BadRequestError, NotFoundError, UnprocessableEntityError
+from api.core.dependencies import get_db, get_redis
+from api.core.errors import BadRequestError, NotFoundError, RateLimitError, UnprocessableEntityError
 from api.db.models.audit import AuditLog
 from api.db.models.knowledge import GlobalNote
 from api.schemas.resources import (
@@ -224,14 +226,38 @@ async def get_resource(
     return _to_response(resource)
 
 
+async def _enforce_download_limit(
+    request: Request,
+    principal: AuthenticatedPrincipal | None,
+    redis: Redis | None,
+) -> None:
+    if redis is None:
+        return
+    if principal is not None:
+        identity = f"user:{principal.user_id}"
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+        identity = f"ip:{client_ip}"
+    identity_hash = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    hour = datetime.now(UTC).strftime("%Y%m%d%H")
+    key = f"resource-download:{identity_hash}:{hour}"
+    count = await redis.incr(key)
+    if count == 1:
+        await redis.expire(key, 3600)
+    if count > 60:
+        raise RateLimitError("Download limit reached. Try again in an hour.")
+
+
 @resources_router.get(
     "/{resource_id}/download",
     summary="Get a short-lived learning-resource download link",
 )
 async def download_resource(
     resource_id: uuid.UUID,
+    request: Request,
     principal: AuthenticatedPrincipal | None = Depends(_optional_principal),
     db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
 ) -> dict[str, str | int]:
     resource = (
         await db.execute(_resource_query().where(GlobalNote.id == resource_id))
@@ -252,6 +278,7 @@ async def download_resource(
             raise NotFoundError("Resource not found.")
     if not resource.storage_key:
         raise NotFoundError("Resource file not found.")
+    await _enforce_download_limit(request, principal, redis)
 
     from api.storage.factory import get_storage_adapter
 
