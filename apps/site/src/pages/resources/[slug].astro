@@ -49,7 +49,7 @@ const jsonLd = learningResourceSchema({
   readingTime={estimateReadingTime(resource.body)}
   breadcrumbs={[
     { label: "Home", href: "/" },
-    { label: "Study Resources", href: "/resources" },
+    { label: "Study Resources", href: "/resources/" },
     { label: resource.data.title },
   ]}
 >
@@ -76,7 +76,7 @@ const jsonLd = learningResourceSchema({
   <Content />
 
   <div class="mt-10 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-4">
-    <a href="/resources" class="text-xs font-semibold text-primary hover:underline no-underline">
+    <a href="/resources/" class="text-xs font-semibold text-primary hover:underline no-underline">
       &larr; Back to Study Resources
     </a>
     <a

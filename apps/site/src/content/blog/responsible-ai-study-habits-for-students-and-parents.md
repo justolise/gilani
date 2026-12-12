@@ -1,5 +1,5 @@
 ---
-title: "Responsible AI for Students: How to Use AI for Schoolwork"
+title: "Responsible AI Use for Students"
 description: "A practical guide for students, parents and teachers on using AI for learning while protecting privacy, checking accuracy and maintaining academic integrity."
 publishedAt: "2026-12-04"
 updatedAt: "2026-12-07"

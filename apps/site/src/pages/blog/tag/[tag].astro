@@ -45,7 +45,7 @@ const tagDescription = `Browse GilaniAI learning articles related to ${tagLabel}
       <Breadcrumbs
         items={[
           { label: "Home", href: "/" },
-          { label: "Blog", href: "/blog" },
+          { label: "Blog", href: "/blog/" },
           { label: `#${tagLabel}` },
         ]}
       />
@@ -64,7 +64,7 @@ const tagDescription = `Browse GilaniAI learning articles related to ${tagLabel}
               {estimateReadingTime(post.body)}
             </div>
             <h2 class="font-serif text-xl font-bold text-foreground">
-              <a href={`/blog/${post.id}`} class="hover:text-primary transition-colors">
+              <a href={`/blog/${post.id}/`} class="hover:text-primary transition-colors">
                 {post.data.title}
               </a>
             </h2>

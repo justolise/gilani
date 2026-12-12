@@ -1,5 +1,5 @@
 ---
-title: "How to Make a KCSE Revision Timetable You Can Follow"
+title: "Build a KCSE Revision Timetable"
 description: "Build a realistic KCSE revision timetable by organising subjects, prioritising difficult topics, using practice quizzes and reviewing progress each week."
 publishedAt: "2026-12-05"
 updatedAt: "2026-12-07"

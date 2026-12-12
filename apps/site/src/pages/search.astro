@@ -21,14 +21,14 @@ const searchIndex: SearchRecord[] = [
     title: p.data.title,
     description: p.data.description,
     category: p.data.category,
-    url: `/blog/${p.id}`,
+    url: `/blog/${p.id}/`,
   })),
   ...resources.map((r) => ({
     type: "Resource" as const,
     title: r.data.title,
     description: r.data.description,
     category: r.data.category,
-    url: `/resources/${r.id}`,
+    url: `/resources/${r.id}/`,
   })),
   ...FAQ_CATEGORIES.flatMap((cat) =>
     cat.items.map((item) => ({
@@ -36,7 +36,7 @@ const searchIndex: SearchRecord[] = [
       title: item.q,
       description: item.a,
       category: cat.category,
-      url: "/faq",
+      url: "/faq/",
     })),
   ),
 ];
