@@ -9,9 +9,9 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: "Product",
     links: [
-      { label: "Features", href: "/features" },
-      { label: "How It Works", href: "/how-it-works" },
-      { label: "Pricing", href: "/pricing" },
+      { label: "Features", href: "/features/" },
+      { label: "How It Works", href: "/how-it-works/" },
+      { label: "Pricing", href: "/pricing/" },
       { label: "Get Started", href: SITE_CONFIG.getStartedUrl, external: true },
     ],
   },
@@ -19,18 +19,18 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     heading: "Learn",
     links: [
       { label: "KCSE Revision", href: "/kcse/" },
-      { label: "Education Blog", href: "/blog" },
-      { label: "Study Resources", href: "/resources" },
-      { label: "Search", href: "/search" },
-      { label: "FAQs", href: "/faq" },
+      { label: "Education Blog", href: "/blog/" },
+      { label: "Study Resources", href: "/resources/" },
+      { label: "Search", href: "/search/" },
+      { label: "FAQs", href: "/faq/" },
     ],
   },
   {
     heading: "Company",
     links: [
-      { label: "About", href: "/about" },
-      { label: "For Educators", href: "/educators" },
-      { label: "Contact", href: "/contact" },
+      { label: "About", href: "/about/" },
+      { label: "For Educators", href: "/educators/" },
+      { label: "Contact", href: "/contact/" },
       { label: "RSS Feed", href: "/rss.xml" },
     ],
   },
