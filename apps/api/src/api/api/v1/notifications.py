@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal, verify_cron_secret
@@ -119,8 +119,14 @@ async def clear_all_notifications(
     description="Returns the public VAPID key required by browsers to subscribe to Web Push.",
 )
 async def get_push_public_key() -> dict[str, str]:
-    """Expose only the public VAPID key; the private key remains server-side."""
-    return {"public_key": settings.vapid_public_key}
+    """Expose only the public VAPID key; fail clearly when runtime config is absent."""
+    public_key = settings.vapid_public_key.strip()
+    if not public_key or not settings.vapid_private_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Web Push is not configured on this API instance. Check VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY on the backend service, then restart/redeploy it.",
+        )
+    return {"public_key": public_key}
 
 
 @router.post(
