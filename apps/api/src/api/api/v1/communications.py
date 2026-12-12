@@ -164,9 +164,7 @@ async def subscribe_newsletter(
     else:
         existing = (
             await db.execute(
-                select(NewsletterSubscriber).where(
-                    NewsletterSubscriber.email == normalized_email
-                )
+                select(NewsletterSubscriber).where(NewsletterSubscriber.email == normalized_email)
             )
         ).scalar_one_or_none()
         sub_id = existing.id if existing else subscriber_id
