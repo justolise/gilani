@@ -243,10 +243,18 @@ const latestPosts = [
           {
             ["CBC", "KCSE", "IGCSE", "University", "TVET", "Colleges", "Professional Studies"].map(
               (tag) =>
-                ["CBC", "University", "TVET"].includes(tag) ? (
+                ["CBC", "KCSE", "IGCSE", "University", "TVET"].includes(tag) ? (
                   <a
                     href={
-                      tag === "CBC" ? "/cbc/" : tag === "University" ? "/university/" : "/tvet/"
+                      tag === "CBC"
+                        ? "/cbc/"
+                        : tag === "KCSE"
+                          ? "/kcse/"
+                          : tag === "IGCSE"
+                            ? "/igcse/"
+                            : tag === "University"
+                              ? "/university/"
+                              : "/tvet/"
                     }
                     class="rounded-full border border-primary/40 bg-background px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-muted transition-colors"
                   >

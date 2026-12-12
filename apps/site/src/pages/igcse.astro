@@ -1,0 +1,286 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+const faqs = [
+  {
+    question: "Can GilaniAI help with Cambridge IGCSE and Pearson Edexcel International GCSE?",
+    answer:
+      "GilaniAI provides general AI study support for learners using either qualification. Tell the tutor your exam board, subject, syllabus or specification code, and topic. It is not an official Cambridge or Pearson service.",
+  },
+  {
+    question: "Does GilaniAI contain every IGCSE syllabus?",
+    answer:
+      "No. We do not claim a complete, independently verified library of Cambridge or Pearson specifications, subject content, past papers, or mark schemes. Use the current specification and official materials for your examination session.",
+  },
+  {
+    question: "Can I study Mathematics and Science topics?",
+    answer:
+      "You can ask for explanations, worked examples, and practice questions on topics you are studying. Include your subject, syllabus code, and the exact topic, then check important answers against your official course materials.",
+  },
+  {
+    question: "Can I upload my own notes or revision material?",
+    answer:
+      "You can upload supported PDF, DOCX, TXT, or Markdown study materials to your private notes area. Only upload documents you have permission to use and share.",
+  },
+  {
+    question: "Can GilaniAI provide official past papers or mark schemes?",
+    answer:
+      "GilaniAI is not an official examination-board repository. Use Cambridge International or Pearson's official qualification pages for current specifications, past papers, specimen materials, and mark schemes where available.",
+  },
+];
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
+---
+
+<MarketingLayout
+  title="IGCSE AI Tutor & Revision Support in Kenya | GilaniAI"
+  description="Study IGCSE topics with clear explanations, quizzes, help from your own notes and a revision plan. Support for Cambridge and Pearson Edexcel learners in Kenya."
+  jsonLd={jsonLd}
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+    <div class="max-w-4xl space-y-5">
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "IGCSE Study Support" }]} />
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+        Study support for international secondary qualifications
+      </p>
+      <h1 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-foreground leading-tight">
+        Study IGCSE topics with clearer explanations and focused practice
+      </h1>
+      <p class="text-base sm:text-lg text-foreground-muted leading-relaxed max-w-3xl">
+        Whether you are taking Cambridge IGCSE or Pearson Edexcel International GCSE, GilaniAI can
+        help you work through difficult concepts, ask follow-up questions, practise topics, and
+        organise revision. Bring your subject, syllabus code, class notes, and the exact question
+        you are trying to understand.
+      </p>
+      <div class="flex flex-wrap gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Start Studying
+        </a>
+        <a
+          href="/features/"
+          class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Explore GilaniAI Features
+        </a>
+      </div>
+    </div>
+
+    <section class="space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Support for Cambridge and Pearson Edexcel learners
+        </h2>
+        <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
+          International GCSE qualifications are offered by different examination boards, and
+          subject specifications can vary. Tell the tutor which qualification you are taking so
+          that your question has the right context.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-3">
+          <h3 class="font-serif text-lg font-bold text-foreground">Cambridge IGCSE</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Include the Cambridge subject name, syllabus code, syllabus year, and topic when you
+            ask a question. Some subjects offer different assessment routes, so check the
+            specification that applies to your examination session.
+          </p>
+          <a
+            href="https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-upper-secondary/cambridge-igcse/qualification/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Cambridge IGCSE official qualification information
+          </a>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-3">
+          <h3 class="font-serif text-lg font-bold text-foreground">Pearson Edexcel International GCSE</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Include the Pearson subject, specification code, assessment route where relevant, and
+            topic. Check the current specification and assessment information for your subject.
+          </p>
+          <a
+            href="https://qualifications.pearson.com/en/qualifications/edexcel-international-gcses.a-z.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Pearson Edexcel International GCSE qualifications
+          </a>
+        </article>
+      </div>
+    </section>
+
+    <section class="space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Make revision active, not just repetitive
+        </h2>
+        <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
+          Use the tutor to understand a method, attempt a question, review your reasoning, and
+          identify topics that need another round of practice.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Understand difficult concepts</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Ask for a step-by-step explanation, a worked example, or a simpler way to understand
+            one part of a topic. Follow up when a step is still unclear.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Study from your own notes</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Upload supported personal notes, revision summaries, or permitted course documents.
+            Ask the tutor to explain a section or create questions from the material you provide.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Practise with topic quizzes</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Generate 3–15 multiple-choice questions on a topic, submit your answers, and review
+            explanations. Treat these as additional practice, not official examination questions.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Organise your revision</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Build a study plan around your subjects, available time, and examination dates. Track
+            tasks and give more attention to topics that need further practice.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-border bg-surface p-6 sm:p-9 space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">A focused study routine</p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Use your syllabus and materials to guide each session
+        </h2>
+      </div>
+      <ol class="space-y-3">
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">1. Identify the examination board and subject</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            State whether you are taking Cambridge IGCSE or Pearson Edexcel International GCSE.
+            Include the subject and syllabus or specification code.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">2. Name the exact topic and learning objective</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Share the topic, syllabus section, or question you are working on. Ask for the
+            explanation depth you need and request one step at a time if the method is unfamiliar.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">3. Attempt the question before checking the explanation</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Show your working or explain your reasoning. Ask for a hint or feedback on the first
+            step that needs improvement rather than immediately requesting a complete answer.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">4. Verify against the current official specification</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Check syllabus updates, assessment objectives, permitted materials, and examination
+            instructions with your school and the relevant examination board.
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Understand the limits of AI study support
+      </h2>
+      <div class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-3">
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          GilaniAI provides general AI tutoring and can use your uploaded study materials as
+          context. It does not claim a complete, independently verified library of every Cambridge
+          or Pearson syllabus, subject specification, past paper, or mark scheme.
+        </p>
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          AI responses can contain errors or miss an examination-board requirement. Compare
+          important explanations with your current specification, teacher's guidance, and official
+          assessment materials. GilaniAI is an independent study-support service and is not
+          affiliated with or endorsed by Cambridge International or Pearson.
+        </p>
+        <div class="flex flex-wrap gap-3 pt-1">
+          <a
+            href="/features/#notes"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Learn how personal notes work
+          </a>
+          <a
+            href="/how-it-works/"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            See how GilaniAI works
+          </a>
+          <a
+            href="/resources/"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Browse study resources
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-5">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Frequently asked questions about IGCSE study support
+      </h2>
+      <div class="space-y-3">
+        {faqs.map((faq) => (
+          <details class="rounded-2xl border border-border bg-surface p-5">
+            <summary class="cursor-pointer font-semibold text-sm text-foreground">
+              {faq.question}
+            </summary>
+            <p class="mt-3 text-sm text-foreground-muted leading-relaxed">{faq.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-primary/25 bg-surface p-8 sm:p-10 text-center space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Make your next IGCSE study session more focused
+      </h2>
+      <p class="text-sm sm:text-base text-foreground-muted max-w-2xl mx-auto leading-relaxed">
+        Bring a syllabus topic, a question, or your own revision notes to a GilaniAI study session.
+      </p>
+      <div class="flex flex-wrap justify-center gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Get Started
+        </a>
+        <a
+          href="/kcse/"
+          class="rounded-xl border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Explore KCSE Study Support
+        </a>
+      </div>
+    </section>
+  </section>
+</MarketingLayout>
