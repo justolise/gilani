@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   site: "https://gilaniai.site",
   output: "static",
+  trailingSlash: "always",
   integrations: [
     sitemap({
       filter: (page) =>

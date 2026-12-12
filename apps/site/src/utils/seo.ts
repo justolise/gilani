@@ -51,16 +51,19 @@ export function websiteSchema() {
   };
 }
 
-export function breadcrumbSchema(items: BreadcrumbItem[]) {
+export function breadcrumbSchema(items: BreadcrumbItem[], currentPath?: string) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: items.map((item, idx) => ({
-      "@type": "ListItem",
-      position: idx + 1,
-      name: item.label,
-      ...(item.href ? { item: buildCanonicalPageUrl(item.href) } : {}),
-    })),
+    itemListElement: items.map((item, idx) => {
+      const itemPath = item.href ?? (idx === items.length - 1 ? currentPath : undefined);
+      return {
+        "@type": "ListItem",
+        position: idx + 1,
+        name: item.label,
+        ...(itemPath ? { item: buildCanonicalPageUrl(itemPath) } : {}),
+      };
+    }),
   };
 }
 

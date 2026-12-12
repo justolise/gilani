@@ -6,7 +6,7 @@ export interface Props {
 }
 
 const { items } = Astro.props;
-const schema = breadcrumbSchema(items);
+const schema = breadcrumbSchema(items, Astro.url.pathname);
 ---
 
 <nav aria-label="Breadcrumb" class="mb-6">
