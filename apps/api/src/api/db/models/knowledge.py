@@ -66,6 +66,8 @@ class GlobalNote(TimestampMixin, Base):
     # Downloadable resource catalogue metadata. A non-null file_name marks a
     # record as a file resource; text-only global RAG notes remain unaffected.
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    module: Mapped[str | None] = mapped_column(String(120), nullable=True)
     resource_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default="notes", server_default="notes"
     )
