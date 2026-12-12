@@ -226,4 +226,4 @@ async def test_push_public_key_reports_missing_runtime_vapid_configuration():
             response = await client.get("/v1/notifications/push/public-key")
 
     assert response.status_code == 503
-    assert "VAPID_PUBLIC_KEY" in response.json()["detail"]
+    assert "VAPID_PUBLIC_KEY" in response.json()["error"]["message"]
