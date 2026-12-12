@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.guards import get_current_principal, get_token_verifier, require_admin
 from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
 from api.core.dependencies import get_db
-from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, UnprocessableEntityError
+from api.core.errors import BadRequestError, NotFoundError, UnprocessableEntityError
 from api.core.config import settings
 from api.db.models.audit import AuditLog
 from api.db.models.knowledge import GlobalNote
@@ -215,11 +215,13 @@ async def download_resource(
 
     from api.storage.factory import get_storage_adapter
 
+    if not resource.storage_key:
+        raise NotFoundError("Resource file not found.")
     url = await get_storage_adapter().get_signed_url(
         key=resource.storage_key,
         expires_in_seconds=300,
     )
-    return {"download_url": url, "expires_in_seconds": "300"}
+    return {"download_url": url, "expires_in_seconds": 300}
 
 
 @admin_resources_router.get("", response_model=ResourceListResponse, summary="List all uploaded resources")
@@ -348,6 +350,9 @@ async def update_resource(
         raise NotFoundError("Resource not found.")
 
     updates = payload.model_dump(exclude_unset=True)
+    for required_field in ("title", "curriculum", "subject"):
+        if required_field in updates and updates[required_field] is None:
+            raise BadRequestError(f"{required_field} cannot be null.")
     for key, value in updates.items():
         setattr(resource, key, value)
 
