@@ -319,8 +319,10 @@ async def list_admin_resources(
         )
     ).scalar() or 0
     rows = (
-        await db.execute(query.order_by(GlobalNote.created_at.desc()).limit(limit).offset(offset))
-    ).scalars().all()
+        (await db.execute(query.order_by(GlobalNote.created_at.desc()).limit(limit).offset(offset)))
+        .scalars()
+        .all()
+    )
 
     return ResourceListResponse(
         items=[_to_response(resource) for resource in rows],
