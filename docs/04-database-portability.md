@@ -28,7 +28,7 @@ The tracked SQL migrations explicitly create or modify the following application
 - `global_notes`
 - `global_note_chunks`
 
-Source code also references `message_feedback` and `notification_logs`; the inspected migration history does not create these tables. The security migration says `message_feedback` already existed in production without a migration or RLS policy. **VERIFY** the live schema and migration history for these and every other referenced table.
+Source code also references `message_feedback`; the inspected migration history does not create this table. The security migration says `message_feedback` already existed in production without a migration or RLS policy. `communications.notification_logs` is now covered by Alembic revision `0006_notification_logs`, which creates the table and user lookup index when absent while tolerating databases where the table already exists. **VERIFY** the live schema and migration history for `message_feedback` and every other referenced table before treating migration history as live-schema parity.
 
 Other fields are added by later migrations, including note processing status/file metadata, profile preferences JSONB, escalation draft/realtime changes, email verification/onboarding fields and plan/rate-limit changes. Build the final catalogue from live `pg_catalog`/`information_schema`, not from this summary.
 

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal, verify_cron_secret
 from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.config import settings
 from api.core.dependencies import get_db
 from api.schemas.notifications import (
     MarkReadRequest,
@@ -108,6 +109,18 @@ async def clear_all_notifications(
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. Web Push Notification Subscriptions
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/push/public-key",
+    response_model=dict[str, str],
+    status_code=status.HTTP_200_OK,
+    summary="Get the public VAPID key",
+    description="Returns the public VAPID key required by browsers to subscribe to Web Push.",
+)
+async def get_push_public_key() -> dict[str, str]:
+    """Expose only the public VAPID key; the private key remains server-side."""
+    return {"public_key": settings.vapid_public_key}
 
 
 @router.post(

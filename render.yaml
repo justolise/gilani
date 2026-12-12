@@ -58,6 +58,12 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:noreply@gilaniai.site
       - key: MPESA_ENV
         value: production
       - key: MPESA_CONSUMER_KEY

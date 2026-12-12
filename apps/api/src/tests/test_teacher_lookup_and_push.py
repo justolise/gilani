@@ -195,3 +195,16 @@ async def test_push_subscribe_and_unsubscribe():
         assert unsub_resp.status_code == 200
         assert unsub_resp.json()["ok"] is True
         assert "push_subscription" not in mock_settings.custom_preferences
+
+
+@pytest.mark.asyncio
+async def test_push_public_key_is_public_and_never_exposes_private_key():
+    with patch("api.api.v1.notifications.settings.vapid_public_key", "public-vapid-key"):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/v1/notifications/push/public-key")
+
+    assert response.status_code == 200
+    assert response.json() == {"public_key": "public-vapid-key"}
