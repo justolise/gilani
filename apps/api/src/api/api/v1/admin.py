@@ -784,6 +784,7 @@ async def broadcast_admin_notification(
                 )
             )
             delivered = False
+            push_error = "PUSH_ENDPOINT_NOT_ALLOWED"
             if allowed:
                 delivered, push_error = await send_web_push_detailed(
                     subscription,
