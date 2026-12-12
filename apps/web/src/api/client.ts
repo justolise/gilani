@@ -437,6 +437,8 @@ export interface ResourceUploadPayload {
 export interface ResourceUpdatePayload {
   title?: string;
   description?: string | null;
+  topic?: string | null;
+  module?: string | null;
   curriculum?: string;
   subject?: string;
   level?: string | null;
