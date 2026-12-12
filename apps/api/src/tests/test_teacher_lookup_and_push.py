@@ -199,7 +199,10 @@ async def test_push_subscribe_and_unsubscribe():
 
 @pytest.mark.asyncio
 async def test_push_public_key_is_public_and_never_exposes_private_key():
-    with patch("api.api.v1.notifications.settings.vapid_public_key", "public-vapid-key"):
+    with (
+        patch("api.api.v1.notifications.settings.vapid_public_key", "public-vapid-key"),
+        patch("api.api.v1.notifications.settings.vapid_private_key", "private-vapid-key"),
+    ):
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",
