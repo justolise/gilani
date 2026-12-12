@@ -1,0 +1,240 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+
+const faqs = [
+  {
+    question: "Can GilaniAI help me revise for KCSE?",
+    answer:
+      "Yes. You can ask questions about topics you are studying, request step-by-step explanations, practise with topic quizzes, and organise revision tasks. Check important work against your teacher's guidance and official learning materials.",
+  },
+  {
+    question: "Does GilaniAI contain the complete KCSE syllabus?",
+    answer:
+      "We do not claim complete, independently verified coverage of every KCSE subject, topic, or syllabus update. Use the current syllabus and materials issued by your school, KICD, and KNEC as your reference.",
+  },
+  {
+    question: "Can I study Mathematics and Science with the tutor?",
+    answer:
+      "You can ask for help with mathematical methods, scientific concepts, worked examples, and practice questions. Share the exact topic or a question from your revision material so the explanation can focus on what you are learning.",
+  },
+  {
+    question: "Can I use my own notes and past papers?",
+    answer:
+      "You can upload supported personal study notes for the tutor to use as context. Only upload materials you have permission to use, and make sure any past papers or revision materials are from legitimate sources.",
+  },
+  {
+    question: "Will GilaniAI give me the answers in the KCSE exam?",
+    answer:
+      "No. GilaniAI is a study-support tool, not an exam aid. Use it before assessments to understand concepts, practise questions, and improve your revision habits. Follow all examination rules.",
+  },
+];
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
+---
+
+<MarketingLayout
+  title="KCSE Revision & AI Study Tutor in Kenya | GilaniAI"
+  description="Prepare for KCSE with step-by-step study explanations, topic practice quizzes, help with your own notes, and a more organised revision plan. Study support for Kenyan learners."
+  jsonLd={jsonLd}
+>
+  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+    <div class="max-w-4xl space-y-5">
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "KCSE Study Support" }]} />
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">
+        Study support for Kenyan secondary-school learners
+      </p>
+      <h1 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-foreground leading-tight">
+        Prepare for KCSE with clearer explanations and focused revision
+      </h1>
+      <p class="text-base sm:text-lg text-foreground-muted leading-relaxed max-w-3xl">
+        Use GilaniAI as a study companion when a topic is difficult, a worked example is unclear,
+        or you need a better way to practise. Ask questions in your own words, review explanations,
+        test your understanding, and organise the time you have available for revision.
+      </p>
+      <div class="flex flex-wrap gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Start Revising
+        </a>
+        <a
+          href="/resources"
+          class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Explore Study Resources
+        </a>
+      </div>
+    </div>
+
+    <section class="space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Make your revision more active
+        </h2>
+        <p class="text-sm sm:text-base text-foreground-muted leading-relaxed">
+          Reading notes is useful, but effective revision also involves explaining ideas, solving
+          problems, checking your understanding, and returning to topics that need more work.
+          GilaniAI provides tools to support those study activities.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Understand difficult topics</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Ask for a simpler explanation, a worked example, or a concept broken into smaller
+            steps. Follow up when a step is still unclear instead of memorising an answer you do
+            not understand.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Practise with topic quizzes</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Generate practice questions on a topic, submit your answers, and review explanations.
+            Use mistakes to identify what to revise next.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Learn from your own notes</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Upload supported personal notes and ask questions about the material. This can help
+            connect an explanation to the topics and terminology used in your class.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-border bg-surface p-6 space-y-2">
+          <h3 class="font-serif text-lg font-bold text-foreground">Plan your revision time</h3>
+          <p class="text-sm text-foreground-muted leading-relaxed">
+            Build a study plan around your subjects, available time, and assessment goals. Track
+            tasks as you complete them and make room for topics that need another review.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-border bg-surface p-6 sm:p-9 space-y-5">
+      <div class="max-w-3xl space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-primary">A simple revision routine</p>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+          Turn a difficult topic into a practical study session
+        </h2>
+      </div>
+      <ol class="space-y-3">
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">1. Choose one specific topic</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Name the subject and topic you are revising. A focused question is easier to work
+            through than asking to revise an entire subject at once.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">2. Ask for an explanation and example</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Request the reasoning behind each step. For calculations, show your own working and
+            ask where an error may have occurred.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">3. Attempt questions yourself</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Try a practice question before looking at its explanation. Review incorrect answers
+            and repeat the skill with a different question.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-background p-5">
+          <h3 class="font-semibold text-foreground">4. Record what needs more attention</h3>
+          <p class="mt-1 text-sm text-foreground-muted leading-relaxed">
+            Add weak areas to your revision plan and ask your teacher to clarify anything that
+            remains uncertain.
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Use reliable KCSE and curriculum references
+      </h2>
+      <div class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-3">
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          Always use the current syllabus, your school's instructions, and legitimate learning
+          materials as the authority for what you need to study. GilaniAI can make mistakes and
+          does not claim complete, independently verified coverage of every KCSE subject or
+          syllabus update.
+        </p>
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          Check curriculum information and examination guidance with the relevant official
+          organisations. Use AI explanations to support your learning, not to replace your
+          teacher, textbooks, or official examination instructions.
+        </p>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 pt-1">
+          <a
+            href="https://kicd.ac.ke/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Kenya Institute of Curriculum Development (KICD)
+          </a>
+          <a
+            href="https://www.knec.ac.ke/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-sm font-semibold text-primary hover:underline underline-offset-4"
+          >
+            Kenya National Examinations Council (KNEC)
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-5">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Frequently asked questions about KCSE revision
+      </h2>
+      <div class="space-y-3">
+        {faqs.map((faq) => (
+          <details class="rounded-2xl border border-border bg-surface p-5">
+            <summary class="cursor-pointer font-semibold text-sm text-foreground">
+              {faq.question}
+            </summary>
+            <p class="mt-3 text-sm text-foreground-muted leading-relaxed">{faq.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <section class="rounded-3xl border border-primary/25 bg-surface p-8 sm:p-10 text-center space-y-4">
+      <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
+        Make your next revision session count
+      </h2>
+      <p class="text-sm sm:text-base text-foreground-muted max-w-2xl mx-auto leading-relaxed">
+        Work through a concept, practise a topic, or organise your next study session with
+        GilaniAI.
+      </p>
+      <div class="flex flex-wrap justify-center gap-3 pt-1">
+        <a
+          href={SITE_CONFIG.getStartedUrl}
+          class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
+        >
+          Get Started
+        </a>
+        <a
+          href="/blog/mastering-kcse-mathematics-step-by-step-video-walkthrough/"
+          class="rounded-xl border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
+        >
+          Read the KCSE Mathematics Guide
+        </a>
+      </div>
+    </section>
+  </section>
+</MarketingLayout>
