@@ -128,19 +128,22 @@ async def subscribe_newsletter(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> Any:
+    normalized_email = payload.email.strip().lower()
     subscriber_id = uuid.uuid4()
 
-    # Upsert subscriber: if exists and unsubscribed, re-subscribe
+    # Insert new subscribers or reactivate an existing unsubscribed address.
+    # An already-active address produces no new welcome/outbox event.
     stmt = (
         pg_insert(NewsletterSubscriber)
         .values(
             id=subscriber_id,
-            email=payload.email.strip().lower(),
+            email=normalized_email,
             subscribed=True,
         )
         .on_conflict_do_update(
             index_elements=[NewsletterSubscriber.email],
             set_={"subscribed": True},
+            where=NewsletterSubscriber.subscribed.is_(False),
         )
         .returning(
             NewsletterSubscriber.id,
@@ -149,19 +152,30 @@ async def subscribe_newsletter(
         )
     )
     result = (await db.execute(stmt)).first()
-    sub_id, email, is_sub = result if result else (subscriber_id, payload.email.strip().lower(), True)
-
-    # Outbox event
-    outbox = OutboxEvent(
-        id=uuid.uuid4(),
-        event_type="notification.newsletter_subscribed",
-        payload={"subscriber_id": str(sub_id), "email": email},
-        status="pending",
-    )
-    db.add(outbox)
+    if result is not None:
+        sub_id, email, is_sub = result
+        outbox = OutboxEvent(
+            id=uuid.uuid4(),
+            event_type="notification.newsletter_subscribed",
+            payload={"subscriber_id": str(sub_id), "email": email},
+            status="pending",
+        )
+        db.add(outbox)
+    else:
+        existing = (
+            await db.execute(
+                select(NewsletterSubscriber).where(
+                    NewsletterSubscriber.email == normalized_email
+                )
+            )
+        ).scalar_one_or_none()
+        sub_id = existing.id if existing else subscriber_id
+        email = existing.email if existing else normalized_email
+        is_sub = bool(existing.subscribed) if existing else True
 
     await db.commit()
-    background_tasks.add_task(dispatch_outbox_in_background)
+    if result is not None:
+        background_tasks.add_task(dispatch_outbox_in_background)
 
     return NewsletterSubscribeResponse(
         id=sub_id,
