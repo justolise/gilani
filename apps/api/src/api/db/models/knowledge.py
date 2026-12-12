@@ -1,7 +1,7 @@
 import uuid
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -61,6 +61,35 @@ class GlobalNote(TimestampMixin, Base):
     storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     metadata_: Mapped[dict] = mapped_column(
         "metadata", JSONB, nullable=False, default=dict, server_default="{}"
+    )
+
+    # Downloadable resource catalogue metadata. A non-null file_name marks a
+    # record as a file resource; text-only global RAG notes remain unaffected.
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resource_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="notes", server_default="notes"
+    )
+    publication_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="draft", server_default="draft"
+    )
+    access_type: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="restricted", server_default="restricted"
+    )
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(127), nullable=True)
+    file_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    academic_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str] = mapped_column(String(12), nullable=False, default="en", server_default="en")
+    license_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    license_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    source_attribution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    redistribution_allowed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="SET NULL"),
+        nullable=True,
     )
 
 
