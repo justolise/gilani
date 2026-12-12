@@ -70,28 +70,23 @@ class EmailService:
                     try:
                         token = create_unsubscribe_token(newsletter_subscriber.id)
                         unsubscribe_url = (
-                            f"{settings.site_url.rstrip('/')}/newsletter/unsubscribe"
-                            f"?token={token}"
+                            f"{settings.site_url.rstrip('/')}/newsletter/unsubscribe?token={token}"
                         )
                         html_content = html_content.replace(
                             "</body>",
                             (
                                 '<p style="margin:24px 0 0;font-size:11px;color:#6b7280;'
                                 'text-align:center">You received this email because you '
-                                'subscribed to the GilaniAI newsletter. '
+                                "subscribed to the GilaniAI newsletter. "
                                 f'<a href="{unsubscribe_url}" style="color:#C96A3D">'
                                 "Unsubscribe</a></p></body>"
                             ),
                         )
-                        plain_text = (
-                            f"{plain_text or ''}\\n\\nUnsubscribe: {unsubscribe_url}"
-                        )
+                        plain_text = f"{plain_text or ''}\\n\\nUnsubscribe: {unsubscribe_url}"
                     except RuntimeError:
                         status_str = "failed"
                         error_cat = "NEWSLETTER_UNSUBSCRIBE_NOT_CONFIGURED"
-                        logger.error(
-                            "Newsletter email blocked: AUTH_JWT_SECRET is not configured."
-                        )
+                        logger.error("Newsletter email blocked: AUTH_JWT_SECRET is not configured.")
 
         if status_str == "sent" and settings.resend_api_key:
             payload: dict[str, object] = {
