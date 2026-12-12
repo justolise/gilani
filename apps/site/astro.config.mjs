@@ -3,7 +3,7 @@ import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 
-// Keep noindexed tag archives and search pages out of the sitemap.
+// Keep noindexed tag archives, search pages, and transactional endpoints out of the sitemap.
 export default defineConfig({
   site: "https://gilaniai.site",
   output: "static",
@@ -13,7 +13,8 @@ export default defineConfig({
       filter: (page) =>
         !page.includes("/404") &&
         !page.includes("/blog/tag/") &&
-        !page.includes("/search"),
+        !page.includes("/search") &&
+        !page.includes("/newsletter/unsubscribe"),
     }),
   ],
   vite: {
