@@ -45,7 +45,7 @@ def test_rejects_invalid_docx_archive() -> None:
 
 
 def test_accepts_utf8_markdown() -> None:
-    assert _validate_file("revision.md", "text/markdown", "# Biology\nCell structure".encode()) == (
+    assert _validate_file("revision.md", "text/markdown", b"# Biology\nCell structure") == (
         "revision.md",
         ".md",
     )
