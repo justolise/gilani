@@ -16,6 +16,11 @@ type CommTab = "contact" | "newsletter" | "feedback" | "broadcast";
 
 const PAGE_SIZE = 20;
 
+const formatFailureReasons = (reasons?: Record<string, number>) =>
+  Object.entries(reasons ?? {})
+    .map(([reason, count]) => reason.replaceAll("_", " ").toLowerCase() + " (" + count + ")")
+    .join(", ");
+
 export const AdminCommunicationsPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
@@ -62,6 +67,12 @@ export const AdminCommunicationsPage: React.FC = () => {
           : null,
         sendPush ? "Push: " + res.push_sent + " delivered, " + res.push_failed + " failed" : null,
         sendInApp ? "In-app: " + res.in_app_created + " created" : null,
+        res.newsletter_emails_failed > 0 && formatFailureReasons(res.newsletter_failure_reasons)
+          ? "Email failure reasons: " + formatFailureReasons(res.newsletter_failure_reasons)
+          : null,
+        res.push_failed > 0 && formatFailureReasons(res.push_failure_reasons)
+          ? "Push failure reasons: " + formatFailureReasons(res.push_failure_reasons)
+          : null,
       ].filter(Boolean).join(" · ");
       setBroadcastSuccess(msg);
       toast.success(msg);
