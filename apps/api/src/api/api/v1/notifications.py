@@ -124,7 +124,11 @@ async def get_push_public_key() -> dict[str, str]:
     if not public_key or not settings.vapid_private_key.strip():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Web Push is not configured on this API instance. Check VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY on the backend service, then restart/redeploy it.",
+            detail=(
+                "Web Push is not configured on this API instance. Check "
+                "VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY on the backend service, "
+                "then restart or redeploy it."
+            ),
         )
     return {"public_key": public_key}
 
