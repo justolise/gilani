@@ -22,10 +22,10 @@ const year = new Date().getFullYear();
             {SITE_CONFIG.name}
           </span>
         </a>
-        <p class="text-xs leading-relaxed text-foreground-muted max-w-sm">
+        <p class="text-xs leading-relaxed text-foreground max-w-sm">
           {SITE_CONFIG.description}
         </p>
-        <div class="text-xs text-foreground-muted space-y-1">
+        <div class="text-xs text-foreground space-y-1">
           <p>{SITE_CONFIG.business.address}</p>
           <p>
             <a
@@ -51,7 +51,7 @@ const year = new Date().getFullYear();
                   <li>
                     <a
                       href={link.href}
-                      class="text-xs text-foreground-muted hover:text-foreground transition-colors"
+                      class="text-xs text-foreground hover:underline underline-offset-2 transition-colors"
                     >
                       {link.label}
                     </a>
@@ -65,23 +65,23 @@ const year = new Date().getFullYear();
     </div>
 
     <div
-      class="mt-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-border pt-6 text-xs text-foreground-muted"
+      class="mt-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-border pt-6 text-xs text-foreground"
     >
       <p>
         &copy; {year} {SITE_CONFIG.business.legalName} ({SITE_CONFIG.business.name}). All rights
-        reserved. <span class="text-foreground-muted/80">· v{SITE_CONFIG.version}</span>
+        reserved. <span class="text-foreground">· v{SITE_CONFIG.version}</span>
       </p>
       <div class="flex flex-wrap items-center gap-4">
-        <a href="/legal/payments-refunds" class="hover:text-foreground transition-colors">
+        <a href="/legal/payments-refunds" class="hover:underline underline-offset-2 transition-colors">
           Payments &amp; Refunds
         </a>
-        <a href="/legal/intellectual-property" class="hover:text-foreground transition-colors">
+        <a href="/legal/intellectual-property" class="hover:underline underline-offset-2 transition-colors">
           Intellectual Property
         </a>
-        <a href="/legal/data-rights" class="hover:text-foreground transition-colors">
+        <a href="/legal/data-rights" class="hover:underline underline-offset-2 transition-colors">
           Data Rights
         </a>
-        <a href="/legal/accessibility" class="hover:text-foreground transition-colors">
+        <a href="/legal/accessibility" class="hover:underline underline-offset-2 transition-colors">
           Accessibility
         </a>
       </div>

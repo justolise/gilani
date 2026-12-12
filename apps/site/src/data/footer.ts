@@ -18,6 +18,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: "Learn",
     links: [
+      { label: "KCSE Revision", href: "/kcse" },
       { label: "Education Blog", href: "/blog" },
       { label: "Study Resources", href: "/resources" },
       { label: "Search", href: "/search" },
