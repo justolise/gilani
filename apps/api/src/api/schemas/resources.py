@@ -31,6 +31,12 @@ class ResourceResponse(BaseModel):
     resource_type: str
     academic_year: int | None
     language: str
+    publication_status: str
+    access_type: str
+    redistribution_allowed: bool
+    license_name: str | None
+    license_url: str | None
+    source_attribution: str | None
     file_name: str
     content_type: str
     file_size_bytes: int
