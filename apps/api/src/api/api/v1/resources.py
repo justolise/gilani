@@ -78,6 +78,7 @@ def _public_resource_filter():
         GlobalNote.redistribution_allowed.is_(True),
     )
 
+
 def _restricted_resource_filter():
     """Only published restricted resources are visible in the signed-in catalogue."""
     return (
