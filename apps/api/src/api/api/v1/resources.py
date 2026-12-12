@@ -170,9 +170,7 @@ async def list_public_resources(
     if search:
         filters.append(GlobalNote.title.ilike(f"%{search}%"))
 
-    total = (
-        await db.execute(select(func.count(GlobalNote.id)).where(*filters))
-    ).scalar() or 0
+    total = (await db.execute(select(func.count(GlobalNote.id)).where(*filters))).scalar() or 0
     rows = (
         await db.execute(
             _resource_query()
