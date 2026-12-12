@@ -12,6 +12,21 @@ export const SITE_CONFIG = {
   getStartedUrl: "https://app.gilaniai.site/login",
   apiBaseUrl: import.meta.env.PUBLIC_API_BASE_URL || "",
   defaultOgImage: "/icons/icon-512.png",
+  socialProfiles: [
+    {
+      name: "Instagram",
+      url: "https://www.instagram.com/gilani_ai/",
+    },
+    {
+      name: "TikTok",
+      url: "https://www.tiktok.com/@gilaniai",
+    },
+    {
+      name: "Facebook",
+      url: "https://www.facebook.com/share/1J7mbwfPop/",
+    },
+  ],
+  whatsappUrl: "https://wa.me/254102880577",
   business: {
     name: "GilaniAI",
     legalName: "Olise Studios",
