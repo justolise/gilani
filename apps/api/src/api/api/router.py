@@ -20,6 +20,7 @@ from api.api.v1.notifications import router as notifications_router
 from api.api.v1.payments import router as payments_router
 from api.api.v1.quizzes import router as quizzes_router
 from api.api.v1.rate_limits import router as rate_limits_router
+from api.api.v1.resources import admin_resources_router, resources_router
 from api.api.v1.search import router as search_router
 from api.api.v1.settings import router as settings_router
 from api.api.v1.study_plans import router as study_plans_router
@@ -44,5 +45,7 @@ api_v1_router.include_router(admin_router)
 api_v1_router.include_router(communications_router)
 api_v1_router.include_router(search_router)
 api_v1_router.include_router(settings_router)
+api_v1_router.include_router(resources_router)
+api_v1_router.include_router(admin_resources_router)
 
 __all__ = ["api_v1_router", "health_router"]

@@ -20,6 +20,7 @@ import {
   Menu,
   LayoutDashboard,
   Mail,
+  LibraryBig,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
@@ -114,6 +115,7 @@ export const AppLayout: React.FC = () => {
     { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Operations" },
     { label: "Payments", to: "/admin/payments", icon: CreditCard, section: "Operations" },
     { label: "Communications", to: "/admin/communications", icon: Mail, section: "Operations" },
+    { label: "Learning Resources", to: "/admin/resources", icon: LibraryBig, section: "Operations" },
     { label: "Settings", to: "/admin/settings", icon: Settings, section: "Controls" },
   ];
 

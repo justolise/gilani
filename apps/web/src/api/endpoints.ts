@@ -86,7 +86,14 @@ export const API_ENDPOINTS = {
   rateLimits: {
     status: "/v1/rate-limits/status",
   },
+  resources: {
+    list: "/v1/resources",
+    get: (id: string) => `/v1/resources/${id}`,
+    download: (id: string) => `/v1/resources/${id}/download`,
+  },
   admin: {
+    resources: "/v1/admin/resources",
+    resource: (id: string) => `/v1/admin/resources/${id}`,
     users: "/v1/admin/users",
     updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
     updatePlan: (userId: string) => `/v1/admin/users/${userId}/plan`,

@@ -63,6 +63,9 @@ const AdminPaymentsPage = lazy(() =>
 const AdminCommunicationsPage = lazy(() =>
   import("./pages/AdminCommunicationsPage").then((m) => ({ default: m.AdminCommunicationsPage })),
 );
+const AdminResourcesPage = lazy(() =>
+  import("./pages/AdminResourcesPage").then((m) => ({ default: m.AdminResourcesPage })),
+);
 
 const RouteFallback: React.FC = () => (
   <div className="flex min-h-[50vh] items-center justify-center p-6">
@@ -147,6 +150,7 @@ export const App: React.FC = () => {
                     <Route path="escalations" element={<AdminEscalationsPage />} />
                     <Route path="payments" element={<AdminPaymentsPage />} />
                     <Route path="communications" element={<AdminCommunicationsPage />} />
+                    <Route path="resources" element={<AdminResourcesPage />} />
                     <Route path="settings" element={<SettingsPage />} />
                   </Route>
 
