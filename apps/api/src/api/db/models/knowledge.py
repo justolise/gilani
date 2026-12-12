@@ -79,7 +79,9 @@ class GlobalNote(TimestampMixin, Base):
     content_type: Mapped[str | None] = mapped_column(String(127), nullable=True)
     file_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     academic_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    language: Mapped[str] = mapped_column(String(12), nullable=False, default="en", server_default="en")
+    language: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="en", server_default="en"
+    )
     license_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     license_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     source_attribution: Mapped[str | None] = mapped_column(Text, nullable=True)
