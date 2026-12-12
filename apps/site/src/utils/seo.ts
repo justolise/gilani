@@ -31,6 +31,7 @@ export function organizationSchema() {
     url: SITE_CONFIG.url,
     logo: buildCanonicalUrl(SITE_CONFIG.defaultOgImage),
     email: SITE_CONFIG.business.supportEmail,
+    sameAs: SITE_CONFIG.socialProfiles.map((profile) => profile.url),
     address: {
       "@type": "PostalAddress",
       addressLocality: "Kahawa Wendani",
