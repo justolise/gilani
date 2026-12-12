@@ -1,5 +1,5 @@
 ---
-title: "Exam Preparation & Time-Budgeting Checklist"
+title: "Exam Time Management"
 description: "Practical steps for pacing revision weeks, mock tests, and written examinations across secondary and tertiary levels."
 category: "Examination Preparation"
 level: "Secondary & Tertiary"

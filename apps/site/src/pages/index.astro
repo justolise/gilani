@@ -35,32 +35,32 @@ const capabilities = [
   {
     title: "AI Tutoring & Conversations",
     desc: "Step-by-step Socratic or explanatory guidance with full LaTeX math, mhchem chemistry, code blocks, and diagrams—saved across sessions.",
-    href: "/features#ai-tutor",
+    href: "/features/#ai-tutor",
   },
   {
     title: "Personal Notes & Document RAG",
     desc: "Upload PDFs, Word documents, or text notes to generate summaries and ground tutor answers in your own materials.",
-    href: "/features#notes",
+    href: "/features/#notes",
   },
   {
     title: "Practice Quizzes & Weak-Topic Analysis",
     desc: "Generate 3–15 multiple-choice questions on any topic, get server-scored feedback, and spot areas to revise.",
-    href: "/features#quizzes",
+    href: "/features/#quizzes",
   },
   {
     title: "Structured Study Planner",
     desc: "Organize dated revision tasks around your subjects, daily study time, and upcoming exam dates.",
-    href: "/features#planner",
+    href: "/features/#planner",
   },
   {
     title: "Teacher Review & Escalation",
     desc: "Escalate a study conversation to a verified teacher when you need human confirmation or deeper guidance.",
-    href: "/educators",
+    href: "/educators/",
   },
   {
     title: "Flexible Plans & M-Pesa",
     desc: "Start free every day, or upgrade to Pro and one-time token top-ups through M-Pesa STK Push.",
-    href: "/pricing",
+    href: "/pricing/",
   },
 ];
 
@@ -88,7 +88,7 @@ const latestPosts = [
 
 <MarketingLayout
   title="GilaniAI | AI Tutor for Learners in Kenya"
-  description="GilaniAI is an AI tutor for learners in Kenya across CBC, KCSE, IGCSE, TVET, college, university and professional studies. Understand difficult topics, learn from your notes, practise with quizzes, and organise your studies."
+  description="AI tutor for Kenyan learners across CBC, KCSE, IGCSE, TVET and university. Understand topics, study from your notes, practise quizzes and plan revision."
 >
   <!-- 1. Hero -->
   <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
@@ -114,7 +114,7 @@ const latestPosts = [
             Get Started
           </a>
           <a
-            href="/features"
+            href="/features/"
             class="rounded-xl border border-border bg-surface px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
           >
             Explore Features
@@ -169,7 +169,7 @@ const latestPosts = [
         </h2>
       </div>
       <a
-        href="/features"
+        href="/features/"
         class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
       >
         View all features &rarr;
@@ -203,7 +203,7 @@ const latestPosts = [
           </h2>
         </div>
         <a
-          href="/how-it-works"
+          href="/how-it-works/"
           class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
         >
           See full walkthrough &rarr;
@@ -294,7 +294,7 @@ const latestPosts = [
           </p>
         </div>
         <a
-          href="/pricing"
+          href="/pricing/"
           class="text-xs font-semibold text-primary hover:underline underline-offset-4 shrink-0"
         >
           Compare plans &amp; M-Pesa details &rarr;
@@ -371,7 +371,7 @@ const latestPosts = [
                 post.data.featuredImage || getYouTubeThumbnailUrl(post.data.featuredVideo);
               return (
                 <li class="rounded-xl border border-border bg-surface p-3.5 hover:border-primary/40 transition-colors">
-                  <a href={`/blog/${post.id}`} class="flex items-start gap-3">
+                  <a href={`/blog/${post.id}/`} class="flex items-start gap-3">
                     {thumb && (
                       <img
                         src={thumb}
@@ -411,13 +411,13 @@ const latestPosts = [
       }
       <div class="flex flex-wrap gap-3 pt-1">
         <a
-          href="/blog"
+          href="/blog/"
           class="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted transition-colors"
         >
           Visit Education Blog
         </a>
         <a
-          href="/resources"
+          href="/resources/"
           class="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted transition-colors"
         >
           Browse Study Resources
@@ -428,7 +428,7 @@ const latestPosts = [
     <div class="lg:col-span-7 space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="font-serif text-2xl font-bold text-foreground">Frequently asked questions</h2>
-        <a href="/faq" class="text-xs font-semibold text-primary hover:underline underline-offset-4">
+        <a href="/faq/" class="text-xs font-semibold text-primary hover:underline underline-offset-4">
           All FAQs &rarr;
         </a>
       </div>
@@ -468,7 +468,7 @@ const latestPosts = [
           Get Started Free
         </a>
         <a
-          href="/contact"
+          href="/contact/"
           class="rounded-xl border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
         >
           Contact Us

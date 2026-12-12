@@ -7,13 +7,13 @@ export interface NavLink {
 
 export const MAIN_NAV_LINKS: NavLink[] = [
   { label: "Home", href: "/" },
-  { label: "Features", href: "/features" },
-  { label: "How It Works", href: "/how-it-works" },
-  { label: "For Students", href: "/students" },
-  { label: "For Educators", href: "/educators" },
-  { label: "Resources", href: "/resources" },
-  { label: "Pricing", href: "/pricing" },
-  { label: "About", href: "/about" },
+  { label: "Features", href: "/features/" },
+  { label: "How It Works", href: "/how-it-works/" },
+  { label: "For Students", href: "/students/" },
+  { label: "For Educators", href: "/educators/" },
+  { label: "Resources", href: "/resources/" },
+  { label: "Pricing", href: "/pricing/" },
+  { label: "About", href: "/about/" },
 ];
 
 export const HEADER_ACTIONS = {

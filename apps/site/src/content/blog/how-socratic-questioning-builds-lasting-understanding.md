@@ -1,5 +1,5 @@
 ---
-title: "How to Understand Difficult School Topics Step by Step"
+title: "Understand Difficult Topics Step by Step"
 description: "Learn how guided questions, active recall and worked examples can help secondary-school students understand difficult Mathematics and Science topics."
 publishedAt: "2026-12-06"
 updatedAt: "2026-12-07"

@@ -1,9 +1,6 @@
 ---
-title: "How to Use AI to Study for KCSE: A Guide for Kenyan Students"
-description: >-
-  Learn how to use an AI tutor for KCSE revision with active recall, past-paper
-  practice, clear explanations and a realistic study plan—without relying on
-  AI to do the learning for you.
+title: "AI Study Tips for KCSE"
+description: "Use an AI tutor for KCSE revision with active recall, past-paper practice, clear explanations and a realistic study plan."
 publishedAt: 2026-12-06
 updatedAt: 2026-12-07
 author: gilaniai-editorial

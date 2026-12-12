@@ -18,7 +18,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: "Learn",
     links: [
-      { label: "KCSE Revision", href: "/kcse" },
+      { label: "KCSE Revision", href: "/kcse/" },
       { label: "Education Blog", href: "/blog" },
       { label: "Study Resources", href: "/resources" },
       { label: "Search", href: "/search" },
@@ -37,11 +37,11 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: "Legal",
     links: [
-      { label: "Privacy Policy", href: "/privacy" },
-      { label: "Terms of Service", href: "/terms" },
-      { label: "Cookie Policy", href: "/cookies" },
-      { label: "Acceptable Use", href: "/legal/acceptable-use" },
-      { label: "AI Use & Limitations", href: "/legal/ai-use" },
+      { label: "Privacy Policy", href: "/privacy/" },
+      { label: "Terms of Service", href: "/terms/" },
+      { label: "Cookie Policy", href: "/cookies/" },
+      { label: "Acceptable Use", href: "/legal/acceptable-use/" },
+      { label: "AI Use & Limitations", href: "/legal/ai-use/" },
     ],
   },
 ];

@@ -1,5 +1,5 @@
 ---
-title: "KCSE Mathematics Revision: How to Solve Multi-Step Questions"
+title: "Solve Multi-Step KCSE Maths Questions"
 description: >-
   Learn a repeatable method for solving KCSE Mathematics questions, showing
   your working, checking calculations and learning from past-paper mistakes.

@@ -1,5 +1,5 @@
 ---
-title: "How to Structure Study Notes for Faster Revision"
+title: "Study Notes for Revision"
 description: "A repeatable method for turning lecture handouts, textbooks, and PDFs into concise, testable study notes."
 category: "Study Guides"
 level: "All Levels"
