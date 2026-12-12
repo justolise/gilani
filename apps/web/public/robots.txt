@@ -1,7 +1,4 @@
+# The authenticated application is not public search content.
+# Allow crawlers to fetch pages so the X-Robots-Tag response header can be seen.
 User-agent: *
 Allow: /
-Disallow: /app/
-Disallow: /admin/
-Disallow: /teacher/
-
-Sitemap: https://gilaniai.site/sitemap-index.xml
