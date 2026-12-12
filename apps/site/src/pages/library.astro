@@ -1,0 +1,193 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<MarketingLayout
+  title={`Downloadable Learning Library — ${SITE_CONFIG.name}`}
+  description="Browse downloadable notes, past papers, marking schemes and revision materials for Grade 1 onwards."
+>
+  <section class="mx-auto max-w-6xl space-y-8 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+    <div class="max-w-3xl space-y-4">
+      <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Learning Library" }]} />
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">Free study materials</p>
+      <h1 class="font-serif text-3xl font-bold leading-tight text-foreground sm:text-4xl">
+        Downloadable Learning Library
+      </h1>
+      <p class="text-base leading-relaxed text-foreground-muted">
+        Find notes, past papers, marking schemes, worksheets and revision materials. The library
+        starts at Grade 1 and lets you filter by curriculum, subject, grade and resource type.
+      </p>
+    </div>
+
+    <div
+      id="download-library"
+      data-api-base={SITE_CONFIG.apiBaseUrl}
+      class="space-y-6"
+    >
+      <form id="library-filters" class="grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <label class="lg:col-span-2">
+          <span class="mb-1.5 block text-xs font-semibold text-foreground-muted">Search resources</span>
+          <input id="library-search" type="search" placeholder="Search by title..." class="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+        </label>
+        <label>
+          <span class="mb-1.5 block text-xs font-semibold text-foreground-muted">Curriculum</span>
+          <select id="library-curriculum" class="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+            <option value="">All curricula</option>
+            <option>CBC</option><option>KCSE</option><option>IGCSE</option><option>TVET</option><option>University</option>
+          </select>
+        </label>
+        <label>
+          <span class="mb-1.5 block text-xs font-semibold text-foreground-muted">Grade / level</span>
+          <select id="library-level" class="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+            <option value="">All grades</option>
+            {Array.from({ length: 12 }, (_, index) => <option>Grade {index + 1}</option>)}
+            <option>Form 1</option><option>Form 2</option><option>Form 3</option><option>Form 4</option>
+          </select>
+        </label>
+        <label>
+          <span class="mb-1.5 block text-xs font-semibold text-foreground-muted">Resource type</span>
+          <select id="library-type" class="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+            <option value="">All types</option>
+            <option value="notes">Notes</option><option value="past_paper">Past papers</option>
+            <option value="marking_scheme">Marking schemes</option><option value="revision">Revision</option>
+            <option value="textbook">Textbooks</option><option value="worksheet">Worksheets</option>
+          </select>
+        </label>
+        <label class="lg:col-span-2">
+          <span class="mb-1.5 block text-xs font-semibold text-foreground-muted">Subject</span>
+          <input id="library-subject" type="search" placeholder="e.g. Mathematics" class="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+        </label>
+        <div class="flex items-end">
+          <button type="submit" class="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">
+            Apply filters
+          </button>
+        </div>
+      </form>
+
+      <p id="library-status" role="status" aria-live="polite" class="text-sm text-foreground-muted">
+        Loading available resources...
+      </p>
+      <div id="library-results" class="grid gap-4 md:grid-cols-2"></div>
+      <div class="flex items-center justify-between gap-3">
+        <button id="library-previous" type="button" disabled class="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">Previous</button>
+        <span id="library-page" class="text-xs text-foreground-muted"></span>
+        <button id="library-next" type="button" disabled class="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">Next</button>
+      </div>
+    </div>
+
+    <p class="max-w-3xl text-xs leading-relaxed text-foreground-muted">
+      Materials marked as public are made available with redistribution permission. Restricted
+      resources require a GilaniAI account. Always check the source and licence information
+      provided with a resource.
+    </p>
+  </section>
+</MarketingLayout>
+
+<script is:inline>
+  (() => {
+    const root = document.getElementById("download-library");
+    if (!root) return;
+    const apiBase = (root.dataset.apiBase || "").replace(/\/+$/, "");
+    const form = document.getElementById("library-filters");
+    const results = document.getElementById("library-results");
+    const status = document.getElementById("library-status");
+    const pageLabel = document.getElementById("library-page");
+    const previous = document.getElementById("library-previous");
+    const next = document.getElementById("library-next");
+    const pageSize = 24;
+    let offset = 0;
+    let total = 0;
+
+    const value = (id) => document.getElementById(id)?.value?.trim() || "";
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    async function load() {
+      if (!apiBase) {
+        status.textContent = "The learning library is not connected yet. Please try again later.";
+        return;
+      }
+      status.textContent = "Loading resources...";
+      results.replaceChildren();
+      const query = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+      if (value("library-search")) query.set("search", value("library-search"));
+      if (value("library-curriculum")) query.set("curriculum", value("library-curriculum"));
+      if (value("library-level")) query.set("level", value("library-level"));
+      if (value("library-type")) query.set("resource_type", value("library-type"));
+      if (value("library-subject")) query.set("subject", value("library-subject"));
+
+      try {
+        const response = await fetch(`${apiBase}/v1/resources?${query.toString()}`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error("The resource catalogue could not be loaded.");
+        const data = await response.json();
+        total = Number(data.total || 0);
+        status.textContent = total ? `${total} downloadable resources available` : "No resources match these filters yet.";
+        pageLabel.textContent = total ? `Showing ${offset + 1}–${Math.min(offset + data.items.length, total)} of ${total}` : "";
+        previous.disabled = offset === 0;
+        next.disabled = offset + pageSize >= total;
+
+        for (const item of data.items || []) {
+          const card = make("article", "flex flex-col justify-between gap-4 rounded-2xl border border-border bg-surface p-5");
+          const top = make("div", "space-y-2");
+          const tags = make("div", "flex flex-wrap gap-2");
+          tags.append(
+            make("span", "rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary", item.curriculum),
+            make("span", "rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted", item.level || "All levels"),
+            make("span", "rounded-full border border-border px-2.5 py-1 text-[11px] text-foreground-muted", String(item.resource_type).replaceAll("_", " ")),
+          );
+          top.append(tags, make("h2", "font-serif text-lg font-bold text-foreground", item.title));
+          if (item.description) top.append(make("p", "text-sm leading-relaxed text-foreground-muted", item.description));
+          top.append(make("p", "text-xs text-foreground-muted", `${item.subject} · ${item.file_name} · ${Math.max(1, Math.round(item.file_size_bytes / 1024))} KB`));
+          const actions = make("div", "flex items-center justify-between gap-3 border-t border-border pt-3");
+          actions.append(make("span", "text-[11px] text-foreground-muted", item.academic_year ? `Year ${item.academic_year}` : "Study material"));
+          const download = make("button", "rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover", "Download");
+          download.type = "button";
+          download.addEventListener("click", async () => {
+            download.disabled = true;
+            download.textContent = "Preparing...";
+            try {
+              const result = await fetch(`${apiBase}/v1/resources/${encodeURIComponent(item.id)}/download`);
+              if (!result.ok) throw new Error("Could not prepare this download.");
+              const signed = await result.json();
+              window.location.assign(signed.download_url);
+            } catch (error) {
+              status.textContent = error instanceof Error ? error.message : "Download failed.";
+              download.disabled = false;
+              download.textContent = "Download";
+            }
+          });
+          actions.append(download);
+          card.append(top, actions);
+          results.append(card);
+        }
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "Unable to load resources.";
+        previous.disabled = true;
+        next.disabled = true;
+      }
+    }
+
+    form?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      offset = 0;
+      void load();
+    });
+    previous?.addEventListener("click", () => {
+      offset = Math.max(0, offset - pageSize);
+      void load();
+    });
+    next?.addEventListener("click", () => {
+      offset += pageSize;
+      void load();
+    });
+    void load();
+  })();
+</script>
