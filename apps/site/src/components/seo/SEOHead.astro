@@ -32,6 +32,7 @@ const {
 
 const canonicalUrl = canonical ?? buildCanonicalPageUrl(Astro.url.pathname);
 const resolvedOgImage = ogImage.startsWith("http") ? ogImage : buildCanonicalUrl(ogImage);
+const isDefaultOgImage = ogImage === SITE_CONFIG.defaultOgImage;
 const robotsContent = robots ?? (noindex ? "noindex, nofollow" : "index, follow");
 const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
@@ -57,6 +58,10 @@ const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 <meta property="og:description" content={description} />
 <meta property="og:image" content={resolvedOgImage} />
 <meta property="og:image:alt" content={ogImageAlt} />
+{isDefaultOgImage && <meta property="og:image:width" content="1200" />}
+{isDefaultOgImage && <meta property="og:image:height" content="630" />}
+{isDefaultOgImage && <meta property="og:image:type" content="image/png" />}
+<meta property="og:image:secure_url" content={resolvedOgImage} />
 {publishedAt && <meta property="article:published_time" content={publishedAt} />}
 {updatedAt && <meta property="article:modified_time" content={updatedAt} />}
 
