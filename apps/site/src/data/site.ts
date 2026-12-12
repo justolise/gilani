@@ -11,7 +11,7 @@ export const SITE_CONFIG = {
   loginUrl: "https://app.gilaniai.site/login",
   getStartedUrl: "https://app.gilaniai.site/login",
   apiBaseUrl: import.meta.env.PUBLIC_API_BASE_URL || "",
-  defaultOgImage: "/icons/icon-512.png",
+  defaultOgImage: "/og/gilaniai-social-preview.png",
   socialProfiles: [
     {
       name: "Instagram",
