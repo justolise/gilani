@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Card, Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
+import { PushNotificationSettings } from "../components/PushNotificationSettings";
 
 type Theme = "system" | "light" | "dark";
 
@@ -290,10 +291,7 @@ export const SettingsPage: React.FC = () => {
           <Bell className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
         </div>
-        <p className="text-xs text-foreground-muted">
-          Notification preferences are managed from the Notifications section. API-controlled
-          delivery settings are shown there when available.
-        </p>
+        <PushNotificationSettings />
       </Card>
 
       {/* Privacy & Data */}

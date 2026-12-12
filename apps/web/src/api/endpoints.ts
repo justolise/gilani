@@ -111,6 +111,7 @@ export const API_ENDPOINTS = {
     markRead: "/v1/notifications/mark-read",
     delete: (id: string) => `/v1/notifications/${id}`,
     clearAll: "/v1/notifications",
+    pushPublicKey: "/v1/notifications/push/public-key",
     pushSubscribe: "/v1/notifications/push/subscribe",
     pushUnsubscribe: "/v1/notifications/push/unsubscribe",
     digest: "/v1/notifications/digest",

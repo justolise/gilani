@@ -226,15 +226,22 @@ class NotificationService:
                     streak=max(1, messages_count // 5) if messages_count >= 5 else 0,
                 )
 
-                await self.email_service.send_email(
+                delivered = await self.email_service.send_email(
                     to=user.email,
                     subject=subject,
                     html_content=html_content,
                     plain_text=plain_text,
                     user_id=user.id,
                 )
-                sent += 1
+                # EmailService flushes the delivery log; this workflow owns the
+                # transaction and must commit it for the log to survive session close.
+                await self.db.commit()
+                if delivered:
+                    sent += 1
+                else:
+                    failed += 1
             except Exception as exc:
+                await self.db.rollback()
                 logger.error("Failed to send weekly digest to user %s: %s", user.id, exc)
                 failed += 1
 
@@ -331,12 +338,21 @@ class NotificationService:
         else:
             raise BadRequestError(f"Unsupported notification email type: {payload.type}")
 
-        await self.email_service.send_email(
+        delivered = await self.email_service.send_email(
             to=target_user.email,
             subject=subject,
             html_content=html_content,
             plain_text=plain_text,
             user_id=target_user.id,
         )
+        # Persist the NotificationLog flushed by EmailService before closing the request session.
+        await self.db.commit()
 
-        return SendNotificationEmailResponse(ok=True)
+        return SendNotificationEmailResponse(
+            ok=delivered,
+            message=(
+                "Email dispatched successfully."
+                if delivered
+                else "Email delivery failed. Check provider configuration and delivery logs."
+            ),
+        )

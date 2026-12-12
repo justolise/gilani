@@ -146,6 +146,15 @@ export interface NotificationListResponse {
   unread_count: number;
 }
 
+export interface PushSubscriptionPayload {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
 export interface WalletBalanceResponse {
   balance_tokens: number;
   active_plan: string;
@@ -819,6 +828,25 @@ export class GilaniApiClient {
       `${API_ENDPOINTS.notifications.list}?limit=${limit}`,
       { method: "GET" },
     );
+  }
+
+  getPushPublicKey(): Promise<{ public_key: string }> {
+    return this.request<{ public_key: string }>(API_ENDPOINTS.notifications.pushPublicKey, {
+      method: "GET",
+    });
+  }
+
+  subscribePush(subscription: PushSubscriptionPayload): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(API_ENDPOINTS.notifications.pushSubscribe, {
+      method: "POST",
+      body: JSON.stringify({ subscription }),
+    });
+  }
+
+  unsubscribePush(): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(API_ENDPOINTS.notifications.pushUnsubscribe, {
+      method: "DELETE",
+    });
   }
 
   markNotificationsRead(notificationIds?: string[]): Promise<{ marked_count: number }> {
