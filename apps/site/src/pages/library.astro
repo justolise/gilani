@@ -156,6 +156,7 @@ import { SITE_CONFIG } from "../data/site";
           top.append(tags, make("h2", "font-serif text-lg font-bold text-foreground", item.title));
           if (item.description) top.append(make("p", "text-sm leading-relaxed text-foreground-muted", item.description));
           top.append(make("p", "text-xs text-foreground-muted", `${item.subject} · ${item.topic || "General"} · ${item.module || "No module"} · ${item.file_name} · ${Math.max(1, Math.round(item.file_size_bytes / 1024))} KB`));
+          if (item.source_attribution) top.append(make("p", "text-[11px] text-foreground-muted", `Source: ${item.source_attribution}${item.license_name ? ` · Licence: ${item.license_name}` : ""}`));
           const actions = make("div", "flex items-center justify-between gap-3 border-t border-border pt-3");
           actions.append(make("span", "text-[11px] text-foreground-muted", item.academic_year ? `Year ${item.academic_year}` : "Study material"));
           const download = make("button", "rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover", "Download");
