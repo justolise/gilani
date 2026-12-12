@@ -4,7 +4,6 @@ import io
 import zipfile
 
 import pytest
-
 from starlette.requests import Request
 
 from api.api.v1.resources import _enforce_download_limit, _validate_file
