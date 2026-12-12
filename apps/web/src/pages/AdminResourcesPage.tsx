@@ -104,7 +104,7 @@ export const AdminResourcesPage: React.FC = () => {
     setBusy(item.id);
     setError("");
     try {
-      await api.updateAdminResource(item.id, { publication_status: "published", access_type: "restricted" });
+      await api.updateAdminResource(item.id, { publication_status: "published", access_type: item.redistribution_allowed ? "public" : "restricted" });
       setSuccess(`“${item.title}” is published for signed-in learners.`);
       await refresh();
     } catch (err) {
