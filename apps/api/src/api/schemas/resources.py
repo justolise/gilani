@@ -25,6 +25,8 @@ class ResourceResponse(BaseModel):
     id: uuid.UUID
     title: str
     description: str | None
+    topic: str | None
+    module: str | None
     curriculum: str
     subject: str
     level: str | None
@@ -62,6 +64,8 @@ class ResourceUploadResponse(BaseModel):
 class ResourceUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
+    topic: str | None = Field(default=None, max_length=120)
+    module: str | None = Field(default=None, max_length=120)
     curriculum: str | None = Field(default=None, min_length=1, max_length=32)
     subject: str | None = Field(default=None, min_length=1, max_length=64)
     level: str | None = Field(default=None, max_length=32)
