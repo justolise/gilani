@@ -20,7 +20,33 @@ const categoryDescriptions: Record<string, string> = {
     "Explore practical advice for secondary-school learners on planning revision, using learning tools thoughtfully, and building confidence in their studies.",
 };
 
+const categoryGuidance: Record<string, { intro: string; focusAreas: string[] }> = {
+  "Study Skills": {
+    intro:
+      "Effective study is more than rereading notes. These guides focus on helping you identify gaps in your understanding, retrieve information from memory, explain ideas clearly and apply what you have learnt to unfamiliar questions. Use the strategies alongside your class notes, textbooks and teacher's guidance.",
+    focusAreas: [
+      "Use guided questions to break difficult Mathematics and Science topics into manageable steps.",
+      "Practise active recall and explain concepts in your own words.",
+      "Move from worked examples to independent practice and review mistakes.",
+    ],
+  },
+  "Student Guidance": {
+    intro:
+      "Secondary-school revision works best when it is active, organised and realistic. These guides help Kenyan learners plan their study, practise examination questions and use AI tools as support without handing over the learning. Check explanations against your textbooks, class notes, teachers and trusted examination materials.",
+    focusAreas: [
+      "Use an AI tutor for hints, quizzes and explanations while attempting questions yourself.",
+      "Build a revision routine around past-paper practice and an error log.",
+      "Check AI-generated information and protect personal details when using online tools.",
+    ],
+  },
+};
+
 export async function getStaticPaths() {
+  const relatedCategoryBySlug: Record<string, string> = {
+    "study-skills": "Student Guidance",
+    "student-guidance": "Study Skills",
+  };
+
   const posts = await getPublishedPosts();
   const categoryMap = new Map<string, { label: string; posts: typeof posts }>();
 
@@ -34,16 +60,27 @@ export async function getStaticPaths() {
     }
   }
 
-  return Array.from(categoryMap.entries()).map(([category, info]) => ({
-    params: { category },
-    props: { categoryLabel: info.label, posts: info.posts },
-  }));
+  return Array.from(categoryMap.entries()).map(([category, info]) => {
+    const relatedLabel = relatedCategoryBySlug[category];
+    const relatedSlug = relatedLabel ? slugifyTerm(relatedLabel) : undefined;
+
+    return {
+      params: { category },
+      props: {
+        categoryLabel: info.label,
+        posts: info.posts,
+        relatedCategoryLabel:
+          relatedSlug && categoryMap.has(relatedSlug) ? relatedLabel : null,
+      },
+    };
+  });
 }
 
-const { categoryLabel, posts } = Astro.props;
+const { categoryLabel, posts, relatedCategoryLabel } = Astro.props;
 const categoryDescription =
   categoryDescriptions[categoryLabel] ??
   `Explore learning articles and practical study guidance in ${categoryLabel}.`;
+const guidance = categoryGuidance[categoryLabel];
 ---
 
 <MarketingLayout
@@ -55,7 +92,7 @@ const categoryDescription =
       <Breadcrumbs
         items={[
           { label: "Home", href: "/" },
-          { label: "Blog", href: "/blog" },
+          { label: "Blog", href: "/blog/" },
           { label: categoryLabel },
         ]}
       />
@@ -65,6 +102,35 @@ const categoryDescription =
       </p>
     </div>
 
+    {
+      guidance && (
+        <section aria-labelledby="category-guidance-heading" class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-5">
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed text-foreground-muted">
+            {guidance.intro}
+          </p>
+          <div class="space-y-3">
+            <h2 id="category-guidance-heading" class="font-serif text-xl font-bold text-foreground">
+              What you will find in these guides
+            </h2>
+            <ul class="list-disc pl-5 space-y-2 text-sm leading-relaxed text-foreground-muted">
+              {guidance.focusAreas.map((item) => <li>{item}</li>)}
+            </ul>
+          </div>
+          {relatedCategoryLabel && (
+            <p class="border-t border-border pt-4 text-sm text-foreground-muted">
+              You may also find useful guidance in{" "}
+              <a
+                href={`/blog/category/${slugifyTerm(relatedCategoryLabel)}/`}
+                class="font-semibold text-primary hover:underline"
+              >
+                {relatedCategoryLabel}
+              </a>.
+            </p>
+          )}
+        </section>
+      )
+    }
+
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       {
         posts.map((post) => (
@@ -73,7 +139,7 @@ const categoryDescription =
               {formatEditorialDate(post.data.publishedAt)} &bull; {estimateReadingTime(post.body)}
             </div>
             <h2 class="font-serif text-xl font-bold text-foreground">
-              <a href={`/blog/${post.id}`} class="hover:text-primary transition-colors">
+              <a href={`/blog/${post.id}/`} class="hover:text-primary transition-colors">
                 {post.data.title}
               </a>
             </h2>
