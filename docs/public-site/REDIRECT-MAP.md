@@ -13,9 +13,11 @@
 | `/about`, `/contact`, `/faq` | `https://gilaniai.site/{about,contact,faq}` | Preserved | Static Astro pages |
 | `/privacy`, `/terms`, `/cookies` | `https://gilaniai.site/{privacy,terms,cookies}` | Preserved | Current public legal pages; keep indexable |
 | `/legal/*` | `https://gilaniai.site/legal/*` | Preserved | Public legal pages |
-| `/login`, `/onboarding` | `https://app.gilaniai.site/login` | Permanent cross-origin redirect | Authentication belongs to the app |
-| `/app/*`, `/teacher/*`, `/admin/*` | Same path on `app.gilaniai.site` | Permanent cross-origin redirect | Authenticated application routes |
-| `/tutor`, `/notes`, `/quizzes`, `/planner`, `/settings`, `/dashboard` | Corresponding `/app/*` route on `app.gilaniai.site` | Permanent cross-origin redirect | Preserve legacy app links without indexing them on the public site |
+| `/login`, `/onboarding` | `https://app.gilaniai.site/login` | Permanent cross-origin redirect (308) | Handled by Vercel Routing Middleware |
+| `/app/*`, `/teacher/*`, `/admin/*` | Same path on `app.gilaniai.site` | Permanent cross-origin redirect (308) | Authenticated application routes |
+| `/tutor`, `/notes`, `/quizzes`, `/planner`, `/settings`, `/dashboard` | Corresponding `/app/*` route on `app.gilaniai.site` | Permanent cross-origin redirect (308) | Preserve legacy app links without indexing them on the public site |
+
+The routing middleware lives at `apps/site/middleware.ts`, at the Vercel project root beside the site's `package.json`. It preserves query strings and handles both slash and non-slash forms of legacy paths before static-file lookup.
 
 ## Indexing Policy
 
