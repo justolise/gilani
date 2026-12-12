@@ -6,9 +6,24 @@ import zipfile
 import pytest
 from starlette.requests import Request
 
-from api.api.v1.resources import _enforce_download_limit, _validate_file
+from sqlalchemy import select
+
+from api.api.v1.resources import (
+    _enforce_download_limit,
+    _restricted_resource_filter,
+    _validate_file,
+)
+from api.db.models.knowledge import GlobalNote
 from api.core.errors import RateLimitError, UnprocessableEntityError
 from api.schemas.resources import ResourceUpdateRequest
+
+
+def test_restricted_catalogue_filter_only_includes_published_restricted_resources() -> None:
+    statement = select(GlobalNote).where(*_restricted_resource_filter())
+    sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+    assert "publication_status = 'published'" in sql
+    assert "access_type = 'restricted'" in sql
+    assert "access_type = 'public'" not in sql
 
 
 def test_accepts_pdf_with_pdf_signature() -> None:
