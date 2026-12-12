@@ -1051,6 +1051,28 @@ export class GilaniApiClient {
     });
   }
 
+  listRestrictedResources(params?: {
+    curriculum?: string;
+    subject?: string;
+    topic?: string;
+    module?: string;
+    level?: string;
+    resource_type?: string;
+    academic_year?: number;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<LearningResourceList> {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return this.request<LearningResourceList>(`${API_ENDPOINTS.resources.restricted}${suffix}`, {
+      method: "GET",
+    });
+  }
+
   getResourceDownloadUrl(resourceId: string): Promise<{
     download_url: string;
     expires_in_seconds: number;
