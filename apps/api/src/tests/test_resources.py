@@ -5,8 +5,10 @@ import zipfile
 
 import pytest
 
-from api.api.v1.resources import _validate_file
-from api.core.errors import UnprocessableEntityError
+from starlette.requests import Request
+
+from api.api.v1.resources import _enforce_download_limit, _validate_file
+from api.core.errors import RateLimitError, UnprocessableEntityError
 from api.schemas.resources import ResourceUpdateRequest
 
 
@@ -68,3 +70,45 @@ def test_publication_cannot_claim_public_without_redistribution_rights() -> None
             access_type="public",
             redistribution_allowed=False,
         )
+
+
+class FakeRedis:
+    def __init__(self, count: int) -> None:
+        self.count = count
+        self.expiry: int | None = None
+
+    async def incr(self, key: str) -> int:
+        return self.count
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        self.expiry = seconds
+        return True
+
+
+def make_request() -> Request:
+    return Request(
+        {
+            "type": "http",
+            "headers": [],
+            "client": ("192.0.2.10", 12345),
+            "server": ("testserver", 80),
+            "scheme": "http",
+            "method": "GET",
+            "path": "/v1/resources/test/download",
+            "query_string": b"",
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_resource_download_limit_allows_requests_under_quota() -> None:
+    redis = FakeRedis(count=1)
+    await _enforce_download_limit(make_request(), None, redis)  # type: ignore[arg-type]
+    assert redis.expiry == 3600
+
+
+@pytest.mark.asyncio
+async def test_resource_download_limit_rejects_requests_over_quota() -> None:
+    redis = FakeRedis(count=61)
+    with pytest.raises(RateLimitError, match="Download limit reached"):
+        await _enforce_download_limit(make_request(), None, redis)  # type: ignore[arg-type]
