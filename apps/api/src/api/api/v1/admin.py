@@ -735,11 +735,15 @@ async def broadcast_admin_notification(
                 else:
                     newsletter_emails_failed += 1
                     reason = email_svc.last_error_category or "EMAIL_DELIVERY_FAILED"
-                    newsletter_failure_reasons[reason] = newsletter_failure_reasons.get(reason, 0) + 1
+                    newsletter_failure_reasons[reason] = (
+                        newsletter_failure_reasons.get(reason, 0) + 1
+                    )
             except Exception:
                 logger.exception("Newsletter email delivery failed")
                 newsletter_emails_failed += 1
-                newsletter_failure_reasons["UNEXPECTED_EMAIL_ERROR"] = newsletter_failure_reasons.get("UNEXPECTED_EMAIL_ERROR", 0) + 1
+                newsletter_failure_reasons["UNEXPECTED_EMAIL_ERROR"] = (
+                    newsletter_failure_reasons.get("UNEXPECTED_EMAIL_ERROR", 0) + 1
+                )
 
     # Retain the legacy option for sending email to the selected app-user
     # audience, independently of the opt-in public newsletter list.
