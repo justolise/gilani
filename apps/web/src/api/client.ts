@@ -388,6 +388,8 @@ export interface LearningResource {
   id: string;
   title: string;
   description: string | null;
+  topic: string | null;
+  module: string | null;
   curriculum: string;
   subject: string;
   level: string | null;
@@ -421,6 +423,8 @@ export interface ResourceUploadPayload {
   level: string;
   resource_type: string;
   description?: string;
+  topic?: string;
+  module?: string;
   academic_year?: number;
   language: string;
   access_type: "public" | "restricted";
@@ -1026,6 +1030,8 @@ export class GilaniApiClient {
   listResources(params?: {
     curriculum?: string;
     subject?: string;
+    topic?: string;
+    module?: string;
     level?: string;
     resource_type?: string;
     academic_year?: number;
