@@ -135,7 +135,7 @@ async def subscribe_newsletter(
         pg_insert(NewsletterSubscriber)
         .values(
             id=subscriber_id,
-            email=payload.email,
+            email=payload.email.strip().lower(),
             subscribed=True,
         )
         .on_conflict_do_update(
@@ -149,7 +149,7 @@ async def subscribe_newsletter(
         )
     )
     result = (await db.execute(stmt)).first()
-    sub_id, email, is_sub = result if result else (subscriber_id, payload.email, True)
+    sub_id, email, is_sub = result if result else (subscriber_id, payload.email.strip().lower(), True)
 
     # Outbox event
     outbox = OutboxEvent(
