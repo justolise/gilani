@@ -36,6 +36,35 @@ const year = new Date().getFullYear();
             </a>
           </p>
         </div>
+        <div class="space-y-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-foreground">Connect with us</h2>
+          <ul class="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+            {SITE_CONFIG.socialProfiles.map((profile) => (
+              <li>
+                <a
+                  href={profile.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`GilaniAI on ${profile.name}`}
+                  class="text-foreground hover:text-primary underline underline-offset-3 transition-colors"
+                >
+                  {profile.name}
+                </a>
+              </li>
+            ))}
+            <li>
+              <a
+                href={SITE_CONFIG.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Chat with GilaniAI on WhatsApp"
+                class="text-foreground hover:text-primary underline underline-offset-3 transition-colors"
+              >
+                WhatsApp
+              </a>
+            </li>
+          </ul>
+        </div>
       </div>
 
       <!-- 4 Compact Navigation Groups -->
