@@ -394,6 +394,12 @@ export interface LearningResource {
   resource_type: string;
   academic_year: number | null;
   language: string;
+  publication_status: "draft" | "published" | "archived";
+  access_type: "public" | "restricted";
+  redistribution_allowed: boolean;
+  license_name: string | null;
+  license_url: string | null;
+  source_attribution: string | null;
   file_name: string;
   content_type: string;
   file_size_bytes: number;
