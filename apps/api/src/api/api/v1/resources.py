@@ -148,6 +148,8 @@ def _audit(
 async def list_public_resources(
     curriculum: str | None = Query(default=None, max_length=32),
     subject: str | None = Query(default=None, max_length=64),
+    topic: str | None = Query(default=None, max_length=120),
+    module: str | None = Query(default=None, max_length=120),
     level: str | None = Query(default=None, max_length=32),
     resource_type: str | None = Query(default=None, max_length=32),
     academic_year: int | None = Query(default=None, ge=1900, le=2200),
@@ -161,6 +163,10 @@ async def list_public_resources(
         filters.append(GlobalNote.curriculum == curriculum)
     if subject:
         filters.append(GlobalNote.subject == subject)
+    if topic:
+        filters.append(GlobalNote.topic == topic)
+    if module:
+        filters.append(GlobalNote.module == module)
     if level:
         filters.append(GlobalNote.level == level)
     if resource_type:
@@ -334,6 +340,8 @@ async def upload_resource(
     level: str = Form(default="Grade 1", max_length=32),
     resource_type: str = Form(default="notes"),
     description: str | None = Form(default=None),
+    topic: str | None = Form(default=None, max_length=120),
+    module: str | None = Form(default=None, max_length=120),
     academic_year: int | None = Form(default=None, ge=1900, le=2200),
     language: str = Form(default="en", min_length=2, max_length=12),
     access_type: str = Form(default="public"),
@@ -385,6 +393,8 @@ async def upload_resource(
         level=level.strip() if level else None,
         storage_key=storage_key,
         description=description,
+        topic=topic,
+        module=module,
         resource_type=resource_type,
         publication_status="draft",
         access_type=access_type,
