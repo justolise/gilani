@@ -32,10 +32,13 @@ def test_newsletter_unsubscribe_token_rejects_expired_token(monkeypatch):
     monkeypatch.setattr("api.services.newsletter_service.settings.auth_jwt_secret", "test-secret")
     token = create_unsubscribe_token(uuid.uuid4(), now=1_800_000_000)
 
-    assert verify_unsubscribe_token(
-        token,
-        now=1_800_000_000 + 10 * 365 * 24 * 60 * 60,
-    ) is None
+    assert (
+        verify_unsubscribe_token(
+            token,
+            now=1_800_000_000 + 10 * 365 * 24 * 60 * 60,
+        )
+        is None
+    )
 
 
 def test_newsletter_unsubscribe_token_requires_secret(monkeypatch):
