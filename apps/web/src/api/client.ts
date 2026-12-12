@@ -361,8 +361,10 @@ export interface AdminBroadcastResponse {
   emails_sent: number;
   newsletter_emails_sent: number;
   newsletter_emails_failed: number;
+  newsletter_failure_reasons: Record<string, number>;
   push_sent: number;
   push_failed: number;
+  push_failure_reasons: Record<string, number>;
   in_app_created: number;
 }
 

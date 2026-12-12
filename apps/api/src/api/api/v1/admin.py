@@ -644,7 +644,7 @@ async def broadcast_admin_notification(
     from api.core.config import settings
     from api.email.templates import base_email_template, escape_html
     from api.services.email_service import EmailService
-    from api.services.push_service import send_web_push
+    from api.services.push_service import send_web_push_detailed
 
     # The newsletter list is separate from registered app users and contains
     # only addresses that explicitly opted in through the public signup form.
@@ -719,6 +719,7 @@ async def broadcast_admin_notification(
 
     newsletter_emails_sent = 0
     newsletter_emails_failed = 0
+    newsletter_failure_reasons: dict[str, int] = {}
     if payload.send_newsletter_email:
         for email in newsletter_emails:
             try:
@@ -733,9 +734,16 @@ async def broadcast_admin_notification(
                     newsletter_emails_sent += 1
                 else:
                     newsletter_emails_failed += 1
+                    reason = email_svc.last_error_category or "EMAIL_DELIVERY_FAILED"
+                    newsletter_failure_reasons[reason] = (
+                        newsletter_failure_reasons.get(reason, 0) + 1
+                    )
             except Exception:
                 logger.exception("Newsletter email delivery failed")
                 newsletter_emails_failed += 1
+                newsletter_failure_reasons["UNEXPECTED_EMAIL_ERROR"] = (
+                    newsletter_failure_reasons.get("UNEXPECTED_EMAIL_ERROR", 0) + 1
+                )
 
     # Retain the legacy option for sending email to the selected app-user
     # audience, independently of the opt-in public newsletter list.
@@ -758,6 +766,7 @@ async def broadcast_admin_notification(
 
     push_sent = 0
     push_failed = 0
+    push_failure_reasons: dict[str, int] = {}
     if payload.send_push:
         allowed_hosts = (
             "fcm.googleapis.com",
@@ -779,8 +788,9 @@ async def broadcast_admin_notification(
                 )
             )
             delivered = False
+            push_error = "PUSH_ENDPOINT_NOT_ALLOWED"
             if allowed:
-                delivered = await send_web_push(
+                delivered, push_error = await send_web_push_detailed(
                     subscription,
                     title=payload.title.strip(),
                     body=payload.body.strip(),
@@ -788,8 +798,11 @@ async def broadcast_admin_notification(
                 )
             if delivered:
                 push_sent += 1
+                push_error = None
             else:
                 push_failed += 1
+                reason = push_error or "PUSH_DELIVERY_FAILED"
+                push_failure_reasons[reason] = push_failure_reasons.get(reason, 0) + 1
 
             db.add(
                 NotificationLog(
@@ -797,7 +810,7 @@ async def broadcast_admin_notification(
                     user_id=user.id,
                     channel="push",
                     status="sent" if delivered else "failed",
-                    error_category=None if delivered else "PUSH_DELIVERY_FAILED",
+                    error_category=push_error,
                     created_at=datetime.now(UTC),
                 )
             )
@@ -816,9 +829,11 @@ async def broadcast_admin_notification(
                 "newsletter_recipients": len(newsletter_emails),
                 "newsletter_emails_sent": newsletter_emails_sent,
                 "newsletter_emails_failed": newsletter_emails_failed,
+                "newsletter_failure_reasons": newsletter_failure_reasons,
                 "send_push": payload.send_push,
                 "push_sent": push_sent,
                 "push_failed": push_failed,
+                "push_failure_reasons": push_failure_reasons,
                 "send_in_app": payload.send_in_app,
                 "in_app_created": len(recipients) if payload.send_in_app else 0,
             },
@@ -834,7 +849,9 @@ async def broadcast_admin_notification(
         emails_sent=emails_sent,
         newsletter_emails_sent=newsletter_emails_sent,
         newsletter_emails_failed=newsletter_emails_failed,
+        newsletter_failure_reasons=newsletter_failure_reasons,
         push_sent=push_sent,
         push_failed=push_failed,
+        push_failure_reasons=push_failure_reasons,
         in_app_created=len(recipients) if payload.send_in_app else 0,
     )

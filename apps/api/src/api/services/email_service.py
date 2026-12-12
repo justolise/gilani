@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 class EmailService:
     def __init__(self, session: AsyncSession | None = None) -> None:
         self._session = session
+        self.last_error_category: str | None = None
 
     async def send_email(
         self,
@@ -43,6 +44,7 @@ class EmailService:
         via Resend REST API; otherwise simulates development delivery.
         Logs delivery outcome to communications.notification_logs.
         """
+        self.last_error_category = None
         recipients = [to] if isinstance(to, str) else to
         sender_name = from_name or settings.email_from_name
         sender_address = from_email or settings.email_from_address
@@ -137,6 +139,8 @@ class EmailService:
                     recipients,
                     subject,
                 )
+
+        self.last_error_category = error_cat
 
         # Log delivery outcome in communications.notification_logs
         if self._session is not None:

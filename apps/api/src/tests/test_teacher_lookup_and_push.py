@@ -199,7 +199,10 @@ async def test_push_subscribe_and_unsubscribe():
 
 @pytest.mark.asyncio
 async def test_push_public_key_is_public_and_never_exposes_private_key():
-    with patch("api.api.v1.notifications.settings.vapid_public_key", "public-vapid-key"):
+    with (
+        patch("api.api.v1.notifications.settings.vapid_public_key", "public-vapid-key"),
+        patch("api.api.v1.notifications.settings.vapid_private_key", "private-vapid-key"),
+    ):
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",
@@ -208,3 +211,19 @@ async def test_push_public_key_is_public_and_never_exposes_private_key():
 
     assert response.status_code == 200
     assert response.json() == {"public_key": "public-vapid-key"}
+
+
+@pytest.mark.asyncio
+async def test_push_public_key_reports_missing_runtime_vapid_configuration():
+    with (
+        patch("api.api.v1.notifications.settings.vapid_public_key", ""),
+        patch("api.api.v1.notifications.settings.vapid_private_key", ""),
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/v1/notifications/push/public-key")
+
+    assert response.status_code == 503
+    assert "VAPID_PUBLIC_KEY" in response.json()["error"]["message"]

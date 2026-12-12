@@ -4,7 +4,7 @@ import { Button } from "./ui";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { PushSubscriptionPayload } from "../api/client";
+import { ApiClientError, type PushSubscriptionPayload } from "../api/client";
 
 function decodeVapidKey(value: string): Uint8Array {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
@@ -123,7 +123,9 @@ export const PushNotificationSettings: React.FC = () => {
       setStatusText("This browser is registered to receive push notifications.");
       toast.success("Push notifications enabled for this browser.");
     } catch (error: unknown) {
-      const message = getFriendlyErrorMessage(error, "Could not enable push notifications.");
+      const message = error instanceof ApiClientError && error.status === 503
+        ? "The running GilaniAI API does not have both VAPID keys loaded. Confirm VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are set on the API service, then restart or redeploy that service."
+        : getFriendlyErrorMessage(error, "Could not enable push notifications.");
       setStatusText(message);
       toast.error(message);
     } finally {

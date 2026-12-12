@@ -1,6 +1,7 @@
 ---
 import { FOOTER_COLUMNS } from "../../data/footer";
 import { SITE_CONFIG } from "../../data/site";
+import NewsletterForm from "../forms/NewsletterForm.astro";
 
 const year = new Date().getFullYear();
 ---
@@ -91,6 +92,10 @@ const year = new Date().getFullYear();
           ))
         }
       </div>
+    </div>
+
+    <div class="mt-10 max-w-2xl">
+      <NewsletterForm />
     </div>
 
     <div
