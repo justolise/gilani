@@ -158,7 +158,11 @@ async def list_public_resources(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> ResourceListResponse:
-    filters = list(_public_resource_filter())
+    filters = [
+        *_public_resource_filter(),
+        GlobalNote.file_name.is_not(None),
+        GlobalNote.storage_key.is_not(None),
+    ]
     if curriculum:
         filters.append(GlobalNote.curriculum == curriculum)
     if subject:
