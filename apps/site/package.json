@@ -1,7 +1,7 @@
 {
   "name": "site",
   "type": "module",
-  "version": "4.0.58",
+  "version": "4.0.59",
   "engines": {
     "node": ">=22.23.4"
   },
