@@ -88,6 +88,7 @@ export const API_ENDPOINTS = {
   },
   resources: {
     list: "/v1/resources",
+    restricted: "/v1/resources/restricted",
     get: (id: string) => `/v1/resources/${id}`,
     download: (id: string) => `/v1/resources/${id}/download`,
   },

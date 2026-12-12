@@ -79,6 +79,14 @@ def _public_resource_filter():
     )
 
 
+def _restricted_resource_filter():
+    """Only published restricted resources are visible in the signed-in catalogue."""
+    return (
+        GlobalNote.publication_status == "published",
+        GlobalNote.access_type == "restricted",
+    )
+
+
 def _to_response(resource: GlobalNote) -> ResourceResponse:
     return ResourceResponse.model_validate(resource)
 
@@ -197,6 +205,73 @@ async def list_public_resources(
         .all()
     )
 
+    return ResourceListResponse(
+        items=[_to_response(resource) for resource in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@resources_router.get(
+    "/restricted",
+    response_model=ResourceListResponse,
+    summary="Browse published restricted resources (authenticated)",
+)
+async def list_restricted_resources(
+    curriculum: str | None = Query(default=None, max_length=32),
+    subject: str | None = Query(default=None, max_length=64),
+    topic: str | None = Query(default=None, max_length=120),
+    module: str | None = Query(default=None, max_length=120),
+    level: str | None = Query(default=None, max_length=32),
+    resource_type: str | None = Query(default=None, max_length=32),
+    academic_year: int | None = Query(default=None, ge=1900, le=2200),
+    search: str | None = Query(default=None, min_length=2, max_length=100),
+    limit: int = Query(default=24, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceListResponse:
+    """Return published restricted resources to authenticated learners and staff."""
+    del principal  # Authentication is required; the catalogue is shared across accounts.
+    filters = [
+        *_restricted_resource_filter(),
+        GlobalNote.file_name.is_not(None),
+        GlobalNote.storage_key.is_not(None),
+    ]
+    if curriculum:
+        filters.append(GlobalNote.curriculum == curriculum)
+    if subject:
+        filters.append(GlobalNote.subject == subject)
+    if topic:
+        filters.append(GlobalNote.topic == topic)
+    if module:
+        filters.append(GlobalNote.module == module)
+    if level:
+        filters.append(GlobalNote.level == level)
+    if resource_type:
+        if resource_type not in _RESOURCE_TYPES:
+            raise BadRequestError("Invalid resource_type filter.")
+        filters.append(GlobalNote.resource_type == resource_type)
+    if academic_year:
+        filters.append(GlobalNote.academic_year == academic_year)
+    if search:
+        filters.append(GlobalNote.title.ilike(f"%{search}%"))
+
+    total = (await db.execute(select(func.count(GlobalNote.id)).where(*filters))).scalar() or 0
+    rows = (
+        (
+            await db.execute(
+                _resource_query()
+                .where(*filters)
+                .order_by(GlobalNote.created_at.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return ResourceListResponse(
         items=[_to_response(resource) for resource in rows],
         total=total,
