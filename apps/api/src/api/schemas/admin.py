@@ -151,6 +151,8 @@ class AdminBroadcastResponse(BaseModel):
     emails_sent: int = 0
     newsletter_emails_sent: int = 0
     newsletter_emails_failed: int = 0
+    newsletter_failure_reasons: dict[str, int] = Field(default_factory=dict)
     push_sent: int = 0
     push_failed: int = 0
+    push_failure_reasons: dict[str, int] = Field(default_factory=dict)
     in_app_created: int = 0
