@@ -7,12 +7,19 @@
 
 ## URL Preservation & Boundaries
 
-| Source URL                                               | Target Destination                              | Handling                                   | Notes                                                            |
-| :------------------------------------------------------- | :---------------------------------------------- | :----------------------------------------- | :--------------------------------------------------------------- |
-| `/`                                                      | `https://gilaniai.site/`                        | Preserved                                  | Static Astro homepage                                            |
-| `/about`, `/contact`, `/faq`                             | `https://gilaniai.site/{about,contact,faq}`     | Preserved                                  | Static Astro pages                                               |
-| `/privacy`, `/terms`, `/cookies`                         | `https://gilaniai.site/{privacy,terms,cookies}` | Preserved                                  | Kept at root URLs (not moved under `/legal/`)                    |
-| `/legal/*`                                               | `https://gilaniai.site/legal/*`                 | New canonical routes                       | Acceptable Use, AI Use, Payments, IP, Data Rights, Accessibility |
-| `/login`, `/onboarding`                                  | `https://app.gilaniai.site/login`               | Cross-origin link / 301 at edge on cutover | Authenticated app boundary                                       |
-| `/app/*`, `/teacher/*`, `/admin/*`                       | `https://app.gilaniai.site/*`                   | Authenticated app only                     | Disallowed in `robots.txt` on `gilaniai.site`                    |
-| `/tutor`, `/notes`, `/quizzes`, `/planner`, `/dashboard` | `https://app.gilaniai.site/app/*`               | Handled by `apps/web` redirects            | Do not recreate in `apps/site`                                   |
+| Source URL | Target Destination | Handling | Notes |
+| :--- | :--- | :--- | :--- |
+| `/` | `https://gilaniai.site/` | Preserved | Static Astro homepage |
+| `/about`, `/contact`, `/faq` | `https://gilaniai.site/{about,contact,faq}` | Preserved | Static Astro pages |
+| `/privacy`, `/terms`, `/cookies` | `https://gilaniai.site/{privacy,terms,cookies}` | Preserved | Current public legal pages; keep indexable |
+| `/legal/*` | `https://gilaniai.site/legal/*` | Preserved | Public legal pages |
+| `/login`, `/onboarding` | `https://app.gilaniai.site/login` | Permanent cross-origin redirect | Authentication belongs to the app |
+| `/app/*`, `/teacher/*`, `/admin/*` | Same path on `app.gilaniai.site` | Permanent cross-origin redirect | Authenticated application routes |
+| `/tutor`, `/notes`, `/quizzes`, `/planner`, `/settings`, `/dashboard` | Corresponding `/app/*` route on `app.gilaniai.site` | Permanent cross-origin redirect | Preserve legacy app links without indexing them on the public site |
+
+## Indexing Policy
+
+- Public Astro marketing, legal, resource and blog pages remain indexable.
+- The authenticated app sends `X-Robots-Tag: noindex, nofollow, noarchive` on every response.
+- The app's `robots.txt` allows crawling so search engines can see the noindex response header.
+- Do not add authenticated app URLs to the public sitemap.
