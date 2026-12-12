@@ -383,6 +383,64 @@ export interface StuckPaymentsResponse {
   payments: StuckPaymentItem[];
 }
 
+
+export interface LearningResource {
+  id: string;
+  title: string;
+  description: string | null;
+  curriculum: string;
+  subject: string;
+  level: string | null;
+  resource_type: string;
+  academic_year: number | null;
+  language: string;
+  file_name: string;
+  content_type: string;
+  file_size_bytes: number;
+  created_at: string;
+}
+
+export interface LearningResourceList {
+  items: LearningResource[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ResourceUploadPayload {
+  file: File;
+  title: string;
+  curriculum: string;
+  subject: string;
+  level: string;
+  resource_type: string;
+  description?: string;
+  academic_year?: number;
+  language: string;
+  access_type: "public" | "restricted";
+  license_name?: string;
+  license_url?: string;
+  source_attribution?: string;
+  redistribution_allowed: boolean;
+}
+
+export interface ResourceUpdatePayload {
+  title?: string;
+  description?: string | null;
+  curriculum?: string;
+  subject?: string;
+  level?: string | null;
+  resource_type?: string;
+  academic_year?: number | null;
+  language?: string;
+  access_type?: "public" | "restricted";
+  publication_status?: "draft" | "published" | "archived";
+  license_name?: string | null;
+  license_url?: string | null;
+  source_attribution?: string | null;
+  redistribution_allowed?: boolean;
+}
+
 // ─── Error types ────────────────────────────────────────────────────────────
 
 export interface ApiErrorDetail {
@@ -955,6 +1013,96 @@ export class GilaniApiClient {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  }
+
+  // ── Learning Resources ───────────────────────────────────────────────────
+
+  listResources(params?: {
+    curriculum?: string;
+    subject?: string;
+    level?: string;
+    resource_type?: string;
+    academic_year?: number;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<LearningResourceList> {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return this.request<LearningResourceList>(`${API_ENDPOINTS.resources.list}${suffix}`, {
+      method: "GET",
+    });
+  }
+
+  getResourceDownloadUrl(resourceId: string): Promise<{
+    download_url: string;
+    expires_in_seconds: number;
+  }> {
+    return this.request(API_ENDPOINTS.resources.download(resourceId), { method: "GET" });
+  }
+
+  listAdminResources(params?: { limit?: number; offset?: number }): Promise<LearningResourceList> {
+    const query = new URLSearchParams();
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    if (params?.offset !== undefined) query.set("offset", String(params.offset));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return this.request<LearningResourceList>(
+      `${API_ENDPOINTS.admin.resources}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  async uploadAdminResource(payload: ResourceUploadPayload): Promise<{
+    id: string;
+    title: string;
+    publication_status: string;
+    message: string;
+  }> {
+    const headers = await this.authHeaders();
+    const formData = new FormData();
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        formData.append(key, value instanceof File ? value : String(value));
+      }
+    });
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.admin.resources}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (!response.ok) {
+      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
+      try {
+        const body = (await response.json()) as { error?: ApiErrorDetail };
+        if (body.error) detail = body.error;
+      } catch {
+        // Keep fallback error.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+    return (await response.json()) as {
+      id: string;
+      title: string;
+      publication_status: string;
+      message: string;
+    };
+  }
+
+  updateAdminResource(
+    resourceId: string,
+    payload: ResourceUpdatePayload,
+  ): Promise<LearningResource> {
+    return this.request<LearningResource>(API_ENDPOINTS.admin.resource(resourceId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  archiveAdminResource(resourceId: string): Promise<void> {
+    return this.request<void>(API_ENDPOINTS.admin.resource(resourceId), { method: "DELETE" });
   }
 
   // ── Admin ─────────────────────────────────────────────────────────────────
