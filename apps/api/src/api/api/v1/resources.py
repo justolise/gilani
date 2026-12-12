@@ -1,0 +1,387 @@
+"""Public learning-resource catalogue and administrator resource management."""
+
+from __future__ import annotations
+
+import io
+import uuid
+import zipfile
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.guards import get_current_principal, get_token_verifier, require_admin
+from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
+from api.core.dependencies import get_db
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, UnprocessableEntityError
+from api.core.config import settings
+from api.db.models.audit import AuditLog
+from api.db.models.knowledge import GlobalNote
+from api.schemas.resources import ResourceListResponse, ResourceResponse, ResourceUpdateRequest, ResourceUploadResponse
+
+resources_router = APIRouter(prefix="/resources", tags=["resources"])
+admin_resources_router = APIRouter(
+    prefix="/admin/resources",
+    tags=["admin-resources"],
+    dependencies=[Depends(require_admin)],
+)
+
+_bearer = HTTPBearer(auto_error=False)
+_ALLOWED_EXTENSIONS = {
+    ".pdf": ("application/pdf", b"%PDF-"),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"PK"),
+    ".txt": ("text/plain", None),
+    ".md": ("text/markdown", None),
+}
+_RESOURCE_TYPES = {"notes", "past_paper", "marking_scheme", "revision", "textbook", "worksheet", "other"}
+
+
+async def _optional_principal(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: AsyncSession = Depends(get_db),
+) -> AuthenticatedPrincipal | None:
+    if credentials is None:
+        return None
+    claims = get_token_verifier().verify(credentials.credentials)
+    return await provision_or_resolve_user(db, claims, use_cache=True)
+
+
+def _resource_query():
+    return select(GlobalNote).where(
+        GlobalNote.file_name.is_not(None),
+        GlobalNote.storage_key.is_not(None),
+    )
+
+
+def _public_resource_filter():
+    return (
+        GlobalNote.publication_status == "published",
+        GlobalNote.access_type == "public",
+        GlobalNote.redistribution_allowed.is_(True),
+    )
+
+
+def _to_response(resource: GlobalNote) -> ResourceResponse:
+    return ResourceResponse.model_validate(resource)
+
+
+def _validate_file(filename: str, content_type: str, data: bytes) -> tuple[str, str]:
+    safe_name = PurePosixPath(filename.replace("\\", "/")).name.strip()
+    if not safe_name or len(safe_name) > 255 or any(ord(char) < 32 for char in safe_name):
+        raise UnprocessableEntityError("Invalid file name.")
+    extension = PurePosixPath(safe_name).suffix.lower()
+    expected = _ALLOWED_EXTENSIONS.get(extension)
+    if expected is None or content_type != expected[0]:
+        raise UnprocessableEntityError("Only PDF, DOCX, TXT and Markdown files are accepted.")
+    if not data:
+        raise UnprocessableEntityError("The uploaded file is empty.")
+    if extension == ".pdf" and not data.startswith(b"%PDF-"):
+        raise UnprocessableEntityError("The uploaded file is not a valid PDF.")
+    if extension == ".docx":
+        if not data.startswith(b"PK"):
+            raise UnprocessableEntityError("The uploaded file is not a valid DOCX document.")
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = set(archive.namelist())
+                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+                    raise UnprocessableEntityError("The uploaded file is not a valid DOCX document.")
+        except zipfile.BadZipFile as exc:
+            raise UnprocessableEntityError("The uploaded file is not a valid DOCX document.") from exc
+    if extension in {".txt", ".md"}:
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise UnprocessableEntityError("Text resources must use UTF-8 encoding.") from exc
+        if b"\x00" in data:
+            raise UnprocessableEntityError("Text resources cannot contain binary data.")
+    return safe_name, extension
+
+
+def _audit(
+    *,
+    actor_id: uuid.UUID,
+    action: str,
+    subject_id: uuid.UUID,
+    metadata: dict,
+) -> AuditLog:
+    return AuditLog(
+        id=uuid.uuid4(),
+        actor_id=actor_id,
+        action=action,
+        subject_id=subject_id,
+        request_id=None,
+        metadata_=metadata,
+        created_at=datetime.now(UTC),
+    )
+
+
+@resources_router.get("", response_model=ResourceListResponse, summary="Browse public learning resources")
+async def list_public_resources(
+    curriculum: str | None = Query(default=None, max_length=32),
+    subject: str | None = Query(default=None, max_length=64),
+    level: str | None = Query(default=None, max_length=32),
+    resource_type: str | None = Query(default=None, max_length=32),
+    academic_year: int | None = Query(default=None, ge=1900, le=2200),
+    search: str | None = Query(default=None, min_length=2, max_length=100),
+    limit: int = Query(default=24, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceListResponse:
+    filters = list(_public_resource_filter())
+    if curriculum:
+        filters.append(GlobalNote.curriculum == curriculum)
+    if subject:
+        filters.append(GlobalNote.subject == subject)
+    if level:
+        filters.append(GlobalNote.level == level)
+    if resource_type:
+        if resource_type not in _RESOURCE_TYPES:
+            raise BadRequestError("Invalid resource_type filter.")
+        filters.append(GlobalNote.resource_type == resource_type)
+    if academic_year:
+        filters.append(GlobalNote.academic_year == academic_year)
+    if search:
+        filters.append(GlobalNote.title.ilike(f"%{search}%"))
+
+    total = (await db.execute(select(func.count(GlobalNote.id)).where(*filters))).scalar() or 0
+    rows = (
+        await db.execute(
+            _resource_query()
+            .where(*filters)
+            .order_by(GlobalNote.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+    return ResourceListResponse(
+        items=[_to_response(resource) for resource in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@resources_router.get("/{resource_id}", response_model=ResourceResponse, summary="Get a learning resource")
+async def get_resource(
+    resource_id: uuid.UUID,
+    principal: AuthenticatedPrincipal | None = Depends(_optional_principal),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceResponse:
+    resource = (
+        await db.execute(_resource_query().where(GlobalNote.id == resource_id))
+    ).scalar_one_or_none()
+    if resource is None:
+        raise NotFoundError("Resource not found.")
+    is_admin = principal is not None and "admin" in principal.roles
+    is_public = (
+        resource.publication_status == "published"
+        and resource.access_type == "public"
+        and resource.redistribution_allowed
+    )
+    if not is_admin and not is_public:
+        if principal is None or resource.publication_status != "published":
+            raise NotFoundError("Resource not found.")
+        if resource.access_type != "restricted":
+            raise NotFoundError("Resource not found.")
+    return _to_response(resource)
+
+
+@resources_router.get("/{resource_id}/download", summary="Get a short-lived learning-resource download link")
+async def download_resource(
+    resource_id: uuid.UUID,
+    principal: AuthenticatedPrincipal | None = Depends(_optional_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    resource = (
+        await db.execute(_resource_query().where(GlobalNote.id == resource_id))
+    ).scalar_one_or_none()
+    if resource is None:
+        raise NotFoundError("Resource not found.")
+
+    is_admin = principal is not None and "admin" in principal.roles
+    is_public = (
+        resource.publication_status == "published"
+        and resource.access_type == "public"
+        and resource.redistribution_allowed
+    )
+    if not is_admin and not is_public:
+        if principal is None or resource.publication_status != "published":
+            raise NotFoundError("Resource not found.")
+        if resource.access_type != "restricted":
+            raise NotFoundError("Resource not found.")
+
+    from api.storage.factory import get_storage_adapter
+
+    url = await get_storage_adapter().get_signed_url(
+        key=resource.storage_key,
+        expires_in_seconds=300,
+    )
+    return {"download_url": url, "expires_in_seconds": "300"}
+
+
+@admin_resources_router.get("", response_model=ResourceListResponse, summary="List all uploaded resources")
+async def list_admin_resources(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceListResponse:
+    query = _resource_query()
+    total = (await db.execute(select(func.count(GlobalNote.id)).where(
+        GlobalNote.file_name.is_not(None), GlobalNote.storage_key.is_not(None)
+    ))).scalar() or 0
+    rows = (
+        await db.execute(query.order_by(GlobalNote.created_at.desc()).limit(limit).offset(offset))
+    ).scalars().all()
+    return ResourceListResponse(
+        items=[_to_response(resource) for resource in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@admin_resources_router.post("", response_model=ResourceUploadResponse, status_code=201, summary="Upload a learning resource")
+async def upload_resource(
+    file: UploadFile = File(...),
+    title: str = Form(..., min_length=1, max_length=255),
+    curriculum: str = Form(..., min_length=1, max_length=32),
+    subject: str = Form(..., min_length=1, max_length=64),
+    level: str = Form(default="Grade 1", max_length=32),
+    resource_type: str = Form(default="notes"),
+    description: str | None = Form(default=None),
+    academic_year: int | None = Form(default=None, ge=1900, le=2200),
+    language: str = Form(default="en", min_length=2, max_length=12),
+    access_type: str = Form(default="public"),
+    license_name: str | None = Form(default=None, max_length=120),
+    license_url: str | None = Form(default=None, max_length=1024),
+    source_attribution: str | None = Form(default=None),
+    redistribution_allowed: bool = Form(default=False),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceUploadResponse:
+    if resource_type not in _RESOURCE_TYPES:
+        raise BadRequestError("Invalid resource_type.")
+    if access_type not in {"public", "restricted"}:
+        raise BadRequestError("access_type must be public or restricted.")
+    if redistribution_allowed and (not license_name or not source_attribution):
+        raise BadRequestError("Public redistribution requires a licence and source attribution.")
+    if not redistribution_allowed:
+        access_type = "restricted"
+
+    data = await file.read(settings.note_max_upload_bytes + 1)
+    if len(data) > settings.note_max_upload_bytes:
+        raise UnprocessableEntityError(
+            f"File exceeds the maximum upload size of {settings.note_max_upload_bytes // (1024 * 1024)} MB."
+        )
+    filename, extension = _validate_file(
+        file.filename or "",
+        file.content_type or "application/octet-stream",
+        data,
+    )
+    resource_id = uuid.uuid4()
+    storage_key = f"global-resources/{resource_id}/{uuid.uuid4()}{extension}"
+
+    from api.storage.factory import get_storage_adapter
+
+    storage = get_storage_adapter()
+    await storage.put_object(
+        key=storage_key,
+        data=data,
+        content_type=_ALLOWED_EXTENSIONS[extension][0],
+    )
+    resource = GlobalNote(
+        id=resource_id,
+        title=title.strip(),
+        curriculum=curriculum.strip(),
+        subject=subject.strip(),
+        level=level.strip() if level else None,
+        storage_key=storage_key,
+        description=description,
+        resource_type=resource_type,
+        publication_status="draft",
+        access_type=access_type,
+        file_name=filename,
+        content_type=_ALLOWED_EXTENSIONS[extension][0],
+        file_size_bytes=len(data),
+        academic_year=academic_year,
+        language=language,
+        license_name=license_name,
+        license_url=license_url,
+        source_attribution=source_attribution,
+        redistribution_allowed=redistribution_allowed,
+        uploaded_by=principal.user_id,
+    )
+    db.add(resource)
+    db.add(_audit(
+        actor_id=principal.user_id,
+        action="admin.resource.upload",
+        subject_id=resource_id,
+        metadata={"file_name": filename, "size_bytes": len(data), "resource_type": resource_type},
+    ))
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        await storage.delete_object(key=storage_key)
+        raise
+    return ResourceUploadResponse(
+        id=resource.id,
+        title=resource.title,
+        publication_status=resource.publication_status,
+    )
+
+
+@admin_resources_router.patch("/{resource_id}", response_model=ResourceResponse, summary="Update or publish a resource")
+async def update_resource(
+    resource_id: uuid.UUID,
+    payload: ResourceUpdateRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceResponse:
+    resource = (
+        await db.execute(_resource_query().where(GlobalNote.id == resource_id))
+    ).scalar_one_or_none()
+    if resource is None:
+        raise NotFoundError("Resource not found.")
+
+    updates = payload.model_dump(exclude_unset=True)
+    for key, value in updates.items():
+        setattr(resource, key, value)
+
+    if resource.publication_status == "published" and resource.access_type == "public":
+        if not resource.redistribution_allowed or not resource.license_name or not resource.source_attribution:
+            raise BadRequestError("Publishing a public resource requires verified redistribution rights, licence and attribution.")
+
+    db.add(_audit(
+        actor_id=principal.user_id,
+        action="admin.resource.update",
+        subject_id=resource_id,
+        metadata={"changed_fields": sorted(updates)},
+    ))
+    await db.commit()
+    await db.refresh(resource)
+    return _to_response(resource)
+
+
+@admin_resources_router.delete("/{resource_id}", status_code=204, summary="Archive a learning resource")
+async def archive_resource(
+    resource_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    resource = (
+        await db.execute(_resource_query().where(GlobalNote.id == resource_id))
+    ).scalar_one_or_none()
+    if resource is None:
+        raise NotFoundError("Resource not found.")
+    resource.publication_status = "archived"
+    db.add(_audit(
+        actor_id=principal.user_id,
+        action="admin.resource.archive",
+        subject_id=resource_id,
+        metadata={"file_name": resource.file_name},
+    ))
+    await db.commit()
