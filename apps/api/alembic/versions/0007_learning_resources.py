@@ -21,6 +21,8 @@ SCHEMA = "knowledge"
 
 COLUMNS = (
     sa.Column("description", sa.Text(), nullable=True),
+    sa.Column("topic", sa.String(length=120), nullable=True),
+    sa.Column("module", sa.String(length=120), nullable=True),
     sa.Column("resource_type", sa.String(length=32), nullable=False, server_default="notes"),
     sa.Column("publication_status", sa.String(length=24), nullable=False, server_default="draft"),
     sa.Column("access_type", sa.String(length=24), nullable=False, server_default="restricted"),
