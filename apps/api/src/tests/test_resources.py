@@ -4,17 +4,16 @@ import io
 import zipfile
 
 import pytest
-from starlette.requests import Request
-
 from sqlalchemy import select
+from starlette.requests import Request
 
 from api.api.v1.resources import (
     _enforce_download_limit,
     _restricted_resource_filter,
     _validate_file,
 )
-from api.db.models.knowledge import GlobalNote
 from api.core.errors import RateLimitError, UnprocessableEntityError
+from api.db.models.knowledge import GlobalNote
 from api.schemas.resources import ResourceUpdateRequest
 
 
