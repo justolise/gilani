@@ -82,7 +82,7 @@ def _to_response(resource: GlobalNote) -> ResourceResponse:
 
 
 def _validate_file(filename: str, content_type: str, data: bytes) -> tuple[str, str]:
-    safe_name = PurePosixPath(filename.replace("\\\\", "/")).name.strip()
+    safe_name = PurePosixPath(filename.replace(chr(92), "/")).name.strip()
     if not safe_name or len(safe_name) > 255 or any(ord(char) < 32 for char in safe_name):
         raise UnprocessableEntityError("Invalid file name.")
 
@@ -114,7 +114,7 @@ def _validate_file(filename: str, content_type: str, data: bytes) -> tuple[str, 
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise UnprocessableEntityError("Text resources must use UTF-8 encoding.") from exc
-        if b"\\x00" in data:
+        if bytes([0]) in data:
             raise UnprocessableEntityError("Text resources cannot contain binary data.")
 
     return safe_name, extension
