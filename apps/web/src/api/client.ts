@@ -788,8 +788,8 @@ export class GilaniApiClient {
     destination: string,
     token: string,
     channel: "email" | "sms",
-  ): Promise<{ access_token: string; token_type?: string }> {
-    return this.request<{ access_token: string; token_type?: string }>(
+  ): Promise<{ access_token: string; token_type?: string; is_new_user: boolean }> {
+    return this.request<{ access_token: string; token_type?: string; is_new_user: boolean }>(
       API_ENDPOINTS.auth.verifyOtp,
       {
         method: "POST",

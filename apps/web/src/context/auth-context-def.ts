@@ -20,6 +20,9 @@ export interface AuthContextType {
   user: UserProfile | null;
   loading: boolean;
   token: string | null;
+  isNewUser: boolean;
+  signupMethod: "email" | "sms" | null;
+  clearNewUserFlag: () => void;
   loginWithOtp: (destination: string, type: "email" | "phone") => Promise<void>;
   verifyOtp: (destination: string, otp: string, type: "email" | "phone") => Promise<void>;
   setSessionToken: (accessToken: string) => void;
