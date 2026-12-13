@@ -132,10 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     channel: "email" | "phone",
   ): Promise<void> => {
     const apiChannel = channel === "phone" ? "sms" : "email";
-    const data = (await api.verifyOtp(destination, otp, apiChannel)) as {
-      access_token?: string;
-      is_new_user?: boolean;
-    };
+    const data = await api.verifyOtp(destination, otp, apiChannel);
     if (data?.access_token) {
       setSessionToken(data.access_token);
       setIsNewUser(data.is_new_user === true);
