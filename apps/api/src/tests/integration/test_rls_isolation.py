@@ -60,13 +60,23 @@ async def test_rls_isolates_user_profiles_across_users() -> None:
         try:
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
-                has_runtime_role = (
+                can_set_runtime_role = (
                     await conn.execute(
-                        text("SELECT 1 FROM pg_roles WHERE rolname = 'gilani_runtime'")
+                        text("""
+                            SELECT pg_has_role(
+                                current_user,
+                                'gilani_runtime',
+                                'SET'
+                            )
+                        """)
                     )
-                ).scalar_one_or_none()
-                if has_runtime_role is None:
-                    pytest.skip("gilani_runtime role not provisioned on this PostgreSQL instance.")
+                ).scalar_one()
+
+                if not can_set_runtime_role:
+                    pytest.skip(
+                        "Connected database role cannot SET ROLE gilani_runtime; "
+                        "RLS integration test requires an appropriately configured test role."
+                    )
         except pytest.skip.Exception:
             raise
         except Exception as exc:

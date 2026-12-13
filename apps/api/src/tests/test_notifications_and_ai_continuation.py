@@ -291,6 +291,8 @@ def test_chat_stream_auto_continues_on_max_tokens():
     mock_db.commit = AsyncMock()
 
     mock_pipe = MagicMock()
+    mock_pipe.__aenter__.return_value = mock_pipe
+    mock_pipe.__aexit__.return_value = False
     mock_pipe.incrby = MagicMock()
     mock_pipe.expire = MagicMock()
     mock_pipe.execute = AsyncMock(return_value=[1, True])

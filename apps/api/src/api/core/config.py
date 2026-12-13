@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     auth_jwks_url: str = ""
     auth_jwt_secret: str = ""
 
+    # Dedicated signing secret for newsletter unsubscribe tokens
+    newsletter_unsubscribe_secret: str = ""
+
     # Provider-neutral Object Storage (loaded from .env / environment)
     storage_provider: str = ""
     s3_endpoint_url: str = ""

@@ -88,7 +88,10 @@ class EmailService:
                     except RuntimeError:
                         status_str = "failed"
                         error_cat = "NEWSLETTER_UNSUBSCRIBE_NOT_CONFIGURED"
-                        logger.error("Newsletter email blocked: AUTH_JWT_SECRET is not configured.")
+                        logger.error(
+                            "Newsletter email blocked: "
+                            "NEWSLETTER_UNSUBSCRIBE_SECRET is not configured."
+                        )
 
         if status_str == "sent" and settings.resend_api_key:
             payload: dict[str, object] = {
