@@ -9,7 +9,7 @@ import { getFriendlyErrorMessage } from "../lib/errors";
 import { EDUCATION_LEVELS, inferLevelFromCurriculum } from "../lib/education";
 
 export const OnboardingPage: React.FC = () => {
-  const { user, api, refreshUser, loading } = useAuth();
+  const { user, api, refreshUser, loading, isNewUser, signupMethod, clearNewUserFlag } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -87,6 +87,19 @@ export const OnboardingPage: React.FC = () => {
         guardian_name: is18Plus ? undefined : guardianName.trim(),
         guardian_email: is18Plus ? undefined : guardianEmail.trim(),
       });
+
+      // Count only newly created student accounts after profile completion succeeds.
+      if (isNewUser && role === "student") {
+        const dataLayer = (window as Window & {
+          dataLayer?: Array<Record<string, unknown>>;
+        }).dataLayer;
+        dataLayer?.push({
+          event: "sign_up",
+          method: signupMethod ?? "unknown",
+        });
+      }
+      clearNewUserFlag();
+
       await refreshUser();
       toast.success("Welcome to GilaniAI! Your profile is ready.");
       navigate(role === "teacher" ? "/teacher" : "/app", { replace: true });
