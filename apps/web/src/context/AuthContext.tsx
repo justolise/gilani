@@ -15,6 +15,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isNewUser, setIsNewUser] = useState(false);
+  const [signupMethod, setSignupMethod] = useState<"email" | "sms" | null>(null);
+
+  const clearNewUserFlag = () => {
+    setIsNewUser(false);
+    setSignupMethod(null);
+  };
 
   const api = useMemo(
     () =>
@@ -125,9 +132,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     channel: "email" | "phone",
   ): Promise<void> => {
     const apiChannel = channel === "phone" ? "sms" : "email";
-    const data = await api.verifyOtp(destination, otp, apiChannel);
+    const data = (await api.verifyOtp(destination, otp, apiChannel)) as {
+      access_token?: string;
+      is_new_user?: boolean;
+    };
     if (data?.access_token) {
       setSessionToken(data.access_token);
+      setIsNewUser(data.is_new_user === true);
+      setSignupMethod(data.is_new_user === true ? apiChannel : null);
     }
   };
 
@@ -139,6 +151,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         loading,
         token,
+        isNewUser,
+        signupMethod,
+        clearNewUserFlag,
         loginWithOtp,
         verifyOtp,
         setSessionToken,
