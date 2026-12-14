@@ -6,6 +6,8 @@ const siteRoot = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.join(siteRoot, "dist");
 const blogDir = path.join(siteRoot, "src", "content", "blog");
 const sitemapIndexPath = path.join(distDir, "sitemap-index.xml");
+const vercelConfigPath = path.join(siteRoot, "vercel.json");
+const tagArchivePath = path.join(siteRoot, "src", "pages", "blog", "tag", "[tag].astro");
 const siteOrigin = "https://gilaniai.site";
 
 function getLocs(xml) {
@@ -34,6 +36,20 @@ function isDraft(frontmatter) {
 }
 
 async function main() {
+  const vercelConfig = JSON.parse(await readFile(vercelConfigPath, "utf8"));
+  const loginRedirects = (vercelConfig.redirects ?? []).filter(
+    (redirect) => redirect.destination === "https://app.gilaniai.site/login" && redirect.permanent === true,
+  );
+  const coveredLoginPaths = new Set(loginRedirects.map((redirect) => redirect.source));
+  if (!coveredLoginPaths.has("/login") || !coveredLoginPaths.has("/login/")) {
+    throw new Error("Vercel must permanently redirect both /login and /login/ to https://app.gilaniai.site/login.");
+  }
+
+  const tagArchiveSource = await readFile(tagArchivePath, "utf8");
+  if (!/noindex/.test(tagArchiveSource)) {
+    throw new Error("Dynamic blog tag archives must remain noindex.");
+  }
+
   let indexXml;
   try {
     indexXml = await readFile(sitemapIndexPath, "utf8");
