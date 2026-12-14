@@ -313,6 +313,7 @@ export const TutorPage: React.FC = () => {
 
     let currentAssistantId = initialAssistantId;
     let fullAssistantText = "";
+    let streamHadError = false;
 
     try {
       await api.streamMessage(
@@ -361,6 +362,7 @@ export const TutorPage: React.FC = () => {
             );
           },
           onError: (errMessage) => {
+            streamHadError = true;
             const friendly = getFriendlyErrorMessage(
               new Error(errMessage),
               "GilaniAI could not finish this response. Please try again.",
@@ -379,7 +381,7 @@ export const TutorPage: React.FC = () => {
             );
           },
           onDone: () => {
-            if (!isRetry && fullAssistantText.trim()) {
+            if (!isRetry && !streamHadError && fullAssistantText.trim()) {
               trackFirstTutorMessage(user?.id ?? "anonymous");
             }
             setStreaming(false);
