@@ -2,11 +2,44 @@
 import MarketingLayout from "../layouts/MarketingLayout.astro";
 import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
 import { SITE_CONFIG } from "../data/site";
+
+const faqs = [
+  {
+    question: "Is GilaniAI a CBC-only learning platform?",
+    answer:
+      "No. GilaniAI is a general AI tutor for learners in Kenya across CBC, KCSE, IGCSE, TVET, college, university, and professional studies. You can set your learning context and use your own materials to guide a study session.",
+  },
+  {
+    question: "Can I ask questions about my class notes?",
+    answer:
+      "Yes. Upload supported PDF, DOCX, TXT, or Markdown notes to your private notes area. GilaniAI can use those uploaded materials as context for summaries and tutor responses.",
+  },
+  {
+    question: "Does GilaniAI cover every KICD subject and curriculum design?",
+    answer:
+      "We do not claim complete verified coverage of every KICD subject, grade, or curriculum design. For a focused session, provide the relevant learning material and verify important answers with your teacher or official resources.",
+  },
+  {
+    question: "Can it help me prepare for assessments?",
+    answer:
+      "You can generate topic-based practice quizzes, review explanations, and organise study tasks around your assessment goals. Use these tools alongside the guidance and assessment instructions from your school.",
+  },
+];
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
 ---
 
 <MarketingLayout
-  title="CBC AI Tutor in Kenya | GilaniAI Study Support"
-  description="Explore how GilaniAI supports CBC and CBE learners in Kenya with step-by-step explanations, learning from personal notes, practice quizzes, and study planning."
+  title="CBC & CBE AI Tutor in Kenya | GilaniAI"
+  description="AI study support for CBC and CBE learners in Kenya. Get step-by-step explanations, study from class notes, practise quizzes, and plan learning."
 >
   <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
     <div>
@@ -119,6 +152,12 @@ import { SITE_CONFIG } from "../data/site";
         </div>
       </div>
       <div class="border-t border-border pt-5 space-y-3">
+        <p class="text-sm text-foreground-muted leading-relaxed">
+          Learners preparing through the KCSE pathway can also find focused revision guidance
+          on our <a href="/kcse/" class="font-semibold text-primary underline underline-offset-4 hover:text-primary-hover">KCSE study support</a> page.
+        </p>
+      </div>
+      <div class="border-t border-border pt-5 space-y-3">
         <h3 class="font-serif text-xl font-bold text-foreground">Senior School pathways</h3>
         <p class="text-sm text-foreground-muted leading-relaxed">
           KICD identifies three broad Senior School pathways: STEM (Science, Technology, Engineering
@@ -210,50 +249,19 @@ import { SITE_CONFIG } from "../data/site";
       </div>
     </section>
 
-    <section class="space-y-4">
+    <section class="space-y-5">
       <h2 class="font-serif text-2xl sm:text-3xl font-bold text-foreground">
-        Frequently asked questions
+        Frequently asked questions about CBC and CBE study
       </h2>
       <div class="space-y-3">
-        <details class="rounded-2xl border border-border bg-surface p-5">
-          <summary class="cursor-pointer font-semibold text-sm text-foreground">
-            Is GilaniAI a CBC-only learning platform?
-          </summary>
-          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
-            No. GilaniAI is a general AI tutor for learners in Kenya across CBC, KCSE, IGCSE, TVET,
-            college, university, and professional studies. You can set your learning context and
-            use your own materials to guide a study session.
-          </p>
-        </details>
-        <details class="rounded-2xl border border-border bg-surface p-5">
-          <summary class="cursor-pointer font-semibold text-sm text-foreground">
-            Can I ask questions about my class notes?
-          </summary>
-          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
-            Yes. Upload supported PDF, DOCX, TXT, or Markdown notes to your private notes area.
-            GilaniAI can use those uploaded materials as context for summaries and tutor responses.
-          </p>
-        </details>
-        <details class="rounded-2xl border border-border bg-surface p-5">
-          <summary class="cursor-pointer font-semibold text-sm text-foreground">
-            Does GilaniAI cover every KICD subject and curriculum design?
-          </summary>
-          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
-            We do not claim complete verified coverage of every KICD subject, grade, or curriculum
-            design. For a focused session, provide the relevant learning material and verify
-            important answers with your teacher or official resources.
-          </p>
-        </details>
-        <details class="rounded-2xl border border-border bg-surface p-5">
-          <summary class="cursor-pointer font-semibold text-sm text-foreground">
-            Can it help me prepare for assessments?
-          </summary>
-          <p class="mt-3 text-sm text-foreground-muted leading-relaxed">
-            You can generate topic-based practice quizzes, review explanations, and organise study
-            tasks around your assessment goals. Use these tools alongside the guidance and
-            assessment instructions from your school.
-          </p>
-        </details>
+        {faqs.map((faq) => (
+          <details class="rounded-2xl border border-border bg-surface p-5">
+            <summary class="cursor-pointer font-semibold text-sm text-foreground">
+              {faq.question}
+            </summary>
+            <p class="mt-3 text-sm text-foreground-muted leading-relaxed">{faq.answer}</p>
+          </details>
+        ))}
       </div>
     </section>
 
