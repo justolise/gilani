@@ -9,7 +9,7 @@ const sitemapIndexPath = path.join(distDir, "sitemap-index.xml");
 const siteOrigin = "https://gilaniai.site";
 
 function getLocs(xml) {
-  return [...xml.matchAll(/<loc>\\s*([^<]+?)\\s*<\\/loc>/g)].map((match) =>
+  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((match) =>
     match[1].trim().replaceAll("&amp;", "&"),
   );
 }
@@ -21,7 +21,7 @@ async function getMarkdownFiles(directory) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await getMarkdownFiles(fullPath)));
-    } else if (/\\.mdx?$/.test(entry.name)) {
+    } else if (/\.mdx?$/.test(entry.name)) {
       files.push(fullPath);
     }
   }
@@ -29,7 +29,7 @@ async function getMarkdownFiles(directory) {
 }
 
 function isDraft(frontmatter) {
-  const match = frontmatter.match(/^draft:\\s*(true|false)\\s*(?:#.*)?$/m);
+  const match = frontmatter.match(/^draft:\s*(true|false)\s*(?:#.*)?$/m);
   return match?.[1] === "true";
 }
 
@@ -49,7 +49,7 @@ async function main() {
   const sitemapUrls = [];
   for (const location of sitemapLocations) {
     const sitemapUrl = new URL(location);
-    const relativePath = decodeURIComponent(sitemapUrl.pathname).replace(/^\\//, "");
+    const relativePath = decodeURIComponent(sitemapUrl.pathname).replace(/^\//, "");
     const sitemapPath = path.resolve(distDir, relativePath);
     if (!sitemapPath.startsWith(distDir + path.sep)) {
       throw new Error(`Unexpected sitemap path outside dist/: ${location}`);
@@ -65,12 +65,12 @@ async function main() {
 
   for (const file of markdownFiles) {
     const source = await readFile(file, "utf8");
-    const frontmatterMatch = source.match(/^---\\s*\\r?\\n([\\s\\S]*?)\\r?\\n---/);
+    const frontmatterMatch = source.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/);
     if (!frontmatterMatch) {
       throw new Error(`Blog content is missing valid YAML frontmatter: ${path.relative(blogDir, file)}`);
     }
 
-    const relativeId = path.relative(blogDir, file).replace(/\\.mdx?$/, "").split(path.sep).join("/");
+    const relativeId = path.relative(blogDir, file).replace(/\.mdx?$/, "").split(path.sep).join("/");
     const route = `${siteOrigin}/blog/${relativeId}/`;
     (isDraft(frontmatterMatch[1]) ? draftRoutes : publishedRoutes).push(route);
   }
@@ -78,15 +78,15 @@ async function main() {
   const missingPublished = publishedRoutes.filter((route) => !indexedUrls.has(route));
   const includedDrafts = draftRoutes.filter((route) => indexedUrls.has(route));
   const leakedExcludedRoutes = sitemapUrls.filter((url) =>
-    /\\/blog\\/tag\\/|\\/search(?:\\/|$)|\\/404(?:\\/|$)|\\/newsletter\\/unsubscribe/.test(new URL(url).pathname),
+    /\/blog\/tag\/|\/search(?:\/|$)|\/404(?:\/|$)|\/newsletter\/unsubscribe/.test(new URL(url).pathname),
   );
 
   if (missingPublished.length || includedDrafts.length || leakedExcludedRoutes.length) {
     const problems = [];
-    if (missingPublished.length) problems.push(`Published blog pages missing from sitemap:\\n- ${missingPublished.join("\\n- ")}`);
-    if (includedDrafts.length) problems.push(`Draft blog pages unexpectedly included in sitemap:\\n- ${includedDrafts.join("\\n- ")}`);
-    if (leakedExcludedRoutes.length) problems.push(`Intentionally excluded routes found in sitemap:\\n- ${leakedExcludedRoutes.join("\\n- ")}`);
-    throw new Error(problems.join("\\n\\n"));
+    if (missingPublished.length) problems.push(`Published blog pages missing from sitemap:\n- ${missingPublished.join("\n- ")}`);
+    if (includedDrafts.length) problems.push(`Draft blog pages unexpectedly included in sitemap:\n- ${includedDrafts.join("\n- ")}`);
+    if (leakedExcludedRoutes.length) problems.push(`Intentionally excluded routes found in sitemap:\n- ${leakedExcludedRoutes.join("\n- ")}`);
+    throw new Error(problems.join("\n\n"));
   }
 
   console.log(`Sitemap validation passed: ${publishedRoutes.length} published blog article(s) included; ${draftRoutes.length} draft article(s) excluded; ${sitemapUrls.length} total URL(s) checked.`);
