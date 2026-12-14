@@ -12,6 +12,7 @@ import {
 import { Card, Badge, Button, Input, Modal, Loader } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { trackAnalyticsEvent } from "../lib/analytics";
 import type {
   MpesaInitiateResponse,
   PaymentStatusResponse,
@@ -88,6 +89,21 @@ export const BillingPage: React.FC = () => {
   }, [api]);
 
   const openPaymentModal = (type: "pro" | "topup") => {
+    const selectedPlan = plans.find(
+      (plan) => plan.id.toLowerCase() === type || plan.label.toLowerCase().includes(type),
+    );
+    const checkoutValue =
+      type === "topup" ? Math.max(10, Number(topupAmount) || 100) : selectedPlan?.price_kes;
+    trackAnalyticsEvent("begin_checkout", {
+      currency: "KES",
+      ...(checkoutValue !== undefined ? { value: checkoutValue } : {}),
+      items: [
+        {
+          item_id: type,
+          item_name: type === "pro" ? "GilaniAI Pro subscription" : "GilaniAI token top-up",
+        },
+      ],
+    });
     setSelectedPayType(type);
     setPayError(null);
     setInitiatedPayment(null);
@@ -125,6 +141,33 @@ export const BillingPage: React.FC = () => {
       const statusRes = await api.getPaymentStatus(initiatedPayment.payment_id);
       setPaymentStatus(statusRes);
       if (statusRes.status === "completed" || statusRes.status === "paid") {
+        const purchaseKey = `gilani_purchase_tracked_${statusRes.id}`;
+        let alreadyTracked = false;
+        try {
+          alreadyTracked = localStorage.getItem(purchaseKey) === "1";
+        } catch {
+          // Tracking deduplication is best-effort when browser storage is unavailable.
+        }
+        if (!alreadyTracked) {
+          const tracked = trackAnalyticsEvent("purchase", {
+            transaction_id: statusRes.id,
+            value: statusRes.amount_kes,
+            currency: "KES",
+            items: [
+              {
+                item_id: statusRes.plan_key || initiatedPayment.plan,
+                item_name: statusRes.plan_key || initiatedPayment.plan,
+              },
+            ],
+          });
+          if (tracked) {
+            try {
+              localStorage.setItem(purchaseKey, "1");
+            } catch {
+              // Payment confirmation must not depend on analytics storage.
+            }
+          }
+        }
         toast.success("Payment confirmed!");
         await loadBillingData();
       }
