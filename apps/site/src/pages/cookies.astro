@@ -6,22 +6,26 @@ import { SITE_CONFIG } from "../data/site";
 <LegalLayout
   policyTitle="Cookie & Browser Storage Policy"
   title={`Cookie Policy — ${SITE_CONFIG.name}`}
-  description="How GilaniAI uses browser local storage and essential session technologies."
-  version="1.0"
-  effectiveDate="December 6, 2026"
-  lastUpdated="December 6, 2026"
+  description="How GilaniAI uses essential browser storage and optional analytics with your permission."
+  version="1.1"
+  effectiveDate="December 14, 2026"
+  lastUpdated="December 14, 2026"
   reviewRequired={false}
 >
   <h2>1. Overview</h2>
   <p>
     GilaniAI keeps browser storage minimal. The public marketing site ({SITE_CONFIG.url}) is
-    statically generated and does not set advertising or cross-site tracking cookies.
+    statically generated. Essential storage supports site and account operation, while optional
+    analytics are enabled only after an affirmative choice in the cookie controls. If you are
+    under 18, ask your parent or legal guardian to make the analytics choice.
   </p>
 
   <h2>2. Technologies Actually Used in the Learning App</h2>
   <p>
-    When you sign in to the authenticated application ({SITE_CONFIG.appUrl}), the browser uses{" "}
-    <code>localStorage</code> for essential session continuity and user interface preferences:
+    When you use the authenticated application ({SITE_CONFIG.appUrl}), the browser uses
+    <code>localStorage</code> for essential session continuity, interface preferences, and
+    analytics event deduplication after opt-in. A separate first-party cookie stores your
+    consent choice:
   </p>
   <div class="overflow-x-auto my-4 rounded-xl border border-border">
     <table class="w-full text-left text-xs border-collapse">
@@ -44,6 +48,21 @@ import { SITE_CONFIG } from "../data/site";
           <td class="p-3">Remembers your System / Light / Dark appearance choice.</td>
         </tr>
         <tr>
+          <td class="p-3 font-mono text-foreground">gilani_consent_v1</td>
+          <td class="p-3">Preference</td>
+          <td class="p-3">Stores your necessary-only or analytics choice for up to 180 days and shares it across the GilaniAI site and app.</td>
+        </tr>
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_first_tutor_message_*</td>
+          <td class="p-3">Analytics</td>
+          <td class="p-3">After analytics consent, prevents the first-tutor milestone from being counted repeatedly for the same account in this browser.</td>
+        </tr>
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_purchase_tracked_*</td>
+          <td class="p-3">Analytics</td>
+          <td class="p-3">After analytics consent, prevents a verified payment from being counted more than once in this browser.</td>
+        </tr>
+        <tr>
           <td class="p-3 font-mono text-foreground">gilani_sidebar_collapsed</td>
           <td class="p-3">Preference</td>
           <td class="p-3">Remembers whether the desktop navigation sidebar is collapsed.</td>
@@ -54,10 +73,21 @@ import { SITE_CONFIG } from "../data/site";
 
   <h2>3. Analytics &amp; Third-Party Cookies</h2>
   <p>
-    Optional analytics are currently disabled on the public site and learning app. Google Tag
-    Manager and Vercel Web Analytics are not loaded. They will remain disabled until a clear
-    consent control is implemented and a visitor actively opts in. Essential session and
-    application functionality may still use the browser storage described above.
+    Google Tag Manager is used on the public site and learning app only after you actively
+    accept the optional Analytics category through the cookie banner or Cookie settings control.
+    Vercel Web Analytics is also enabled in the learning app only after that choice. If you reject
+    optional analytics, these analytics scripts are not loaded. You can change or withdraw your
+    choice at any time using Cookie settings. For signed-in users, the preference is also saved
+    to account settings. GilaniAI does not use this consent to enable
+    advertising or personalised advertising storage. Google's advertising storage categories
+    remain denied even when analytics is enabled. Google Analytics may set first-party
+    measurement cookies such as <code>_ga</code> and <code>_ga_*</code> after opt-in.
+  </p>
+  <p>
+    Your choice is stored in a first-party consent cookie named
+    <code>gilani_consent_v1</code> for up to 180 days and is shared between
+    {SITE_CONFIG.url} and {SITE_CONFIG.appUrl}. The cookie records either the necessary-only
+    choice or the optional analytics choice.
   </p>
 
   <h2>4. Managing Browser Storage</h2>

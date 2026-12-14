@@ -7,6 +7,7 @@ import { Button, Input } from "../components/ui";
 import { cn } from "../components/ui/cn";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { EDUCATION_LEVELS, inferLevelFromCurriculum } from "../lib/education";
+import { trackAnalyticsEvent } from "../lib/analytics";
 
 export const OnboardingPage: React.FC = () => {
   const { user, api, refreshUser, loading, isNewUser, signupMethod, clearNewUserFlag } = useAuth();
@@ -88,15 +89,12 @@ export const OnboardingPage: React.FC = () => {
         guardian_email: is18Plus ? undefined : guardianEmail.trim(),
       });
 
+      // Track successful onboarding only after the API confirms profile completion.
+      trackAnalyticsEvent("onboarding_completed", { role });
+
       // Count only newly created student accounts after profile completion succeeds.
       if (isNewUser && role === "student") {
-        const dataLayer = (window as Window & {
-          dataLayer?: Array<Record<string, unknown>>;
-        }).dataLayer;
-        dataLayer?.push({
-          event: "sign_up",
-          method: signupMethod ?? "unknown",
-        });
+        trackAnalyticsEvent("sign_up", { method: signupMethod ?? "unknown" });
       }
       clearNewUserFlag();
 

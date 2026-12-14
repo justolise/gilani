@@ -5,6 +5,7 @@ import { StreamingMarkdown } from "../tutor/StreamingMarkdown";
 import { useToast } from "../../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../../lib/errors";
 import type { QuizAttemptResponse, QuizQuestionItem } from "../../api/client";
+import { trackAnalyticsEvent } from "../../lib/analytics";
 
 export interface QuizTakeViewProps {
   topic: string;
@@ -47,6 +48,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
         }));
       const attempt = await onSubmit(payload);
       setResult(attempt);
+      trackAnalyticsEvent("quiz_completed");
       toast.success("Quiz graded!");
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Could not submit quiz answers right now.");

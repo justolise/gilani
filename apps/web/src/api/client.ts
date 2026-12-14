@@ -55,13 +55,22 @@ export interface PedagogicalSettings {
   code_execution_enabled?: boolean;
 }
 
+export interface ConsentSettings {
+  disclaimer_accepted: boolean;
+  cookie_consent: boolean;
+  cookie_categories: string[];
+  analytics_consent: boolean;
+}
+
 export interface SettingsResponse {
   user_id: string;
   pedagogy: PedagogicalSettings;
+  consent?: ConsentSettings;
 }
 
 export interface SettingsUpdateRequest {
   pedagogy?: Partial<PedagogicalSettings>;
+  consent?: Partial<ConsentSettings>;
 }
 
 // ─── Domain response interfaces (aligned with FastAPI Pydantic schemas) ─────
