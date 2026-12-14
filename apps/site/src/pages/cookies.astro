@@ -6,7 +6,7 @@ import { SITE_CONFIG } from "../data/site";
 <LegalLayout
   policyTitle="Cookie & Browser Storage Policy"
   title={`Cookie Policy — ${SITE_CONFIG.name}`}
-  description="How GilaniAI uses browser local storage and essential session technologies."
+  description="How GilaniAI uses essential browser storage and optional analytics with your permission."
   version="1.1"
   effectiveDate="December 14, 2026"
   lastUpdated="December 14, 2026"
@@ -15,7 +15,9 @@ import { SITE_CONFIG } from "../data/site";
   <h2>1. Overview</h2>
   <p>
     GilaniAI keeps browser storage minimal. The public marketing site ({SITE_CONFIG.url}) is
-    statically generated and does not set advertising or cross-site tracking cookies.
+    statically generated. Essential storage supports site and account operation, while optional
+    analytics are enabled only after an affirmative choice in the cookie controls. If you are
+    under 18, ask your parent or legal guardian to make the analytics choice.
   </p>
 
   <h2>2. Technologies Actually Used in the Learning App</h2>
@@ -42,6 +44,11 @@ import { SITE_CONFIG } from "../data/site";
           <td class="p-3 font-mono text-foreground">gilani_theme</td>
           <td class="p-3">Preference</td>
           <td class="p-3">Remembers your System / Light / Dark appearance choice.</td>
+        </tr>
+        <tr>
+          <td class="p-3 font-mono text-foreground">gilani_consent_v1</td>
+          <td class="p-3">Preference</td>
+          <td class="p-3">Stores your necessary-only or analytics choice for up to 180 days and shares it across the GilaniAI site and app.</td>
         </tr>
         <tr>
           <td class="p-3 font-mono text-foreground">gilani_sidebar_collapsed</td>
