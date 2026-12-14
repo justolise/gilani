@@ -97,11 +97,16 @@ async function main() {
     /\/blog\/tag\/|\/search(?:\/|$)|\/404(?:\/|$)|\/newsletter\/unsubscribe/.test(new URL(url).pathname),
   );
 
-  if (missingPublished.length || includedDrafts.length || leakedExcludedRoutes.length) {
+  const legacyTagRedirects = (vercelConfig.redirects ?? []).filter((redirect) =>
+    redirect.source.startsWith("/blog/tag/"),
+  );
+
+  if (missingPublished.length || includedDrafts.length || leakedExcludedRoutes.length || legacyTagRedirects.length) {
     const problems = [];
     if (missingPublished.length) problems.push(`Published blog pages missing from sitemap:\n- ${missingPublished.join("\n- ")}`);
     if (includedDrafts.length) problems.push(`Draft blog pages unexpectedly included in sitemap:\n- ${includedDrafts.join("\n- ")}`);
     if (leakedExcludedRoutes.length) problems.push(`Intentionally excluded routes found in sitemap:\n- ${leakedExcludedRoutes.join("\n- ")}`);
+    if (legacyTagRedirects.length) problems.push("Legacy blog tag URLs must remain genuine 404s; do not redirect removed archives to unrelated destinations.");
     throw new Error(problems.join("\n\n"));
   }
 
