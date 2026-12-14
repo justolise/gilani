@@ -54,10 +54,17 @@ import { SITE_CONFIG } from "../data/site";
 
   <h2>3. Analytics &amp; Third-Party Cookies</h2>
   <p>
-    Optional analytics are currently disabled on the public site and learning app. Google Tag
-    Manager and Vercel Web Analytics are not loaded. They will remain disabled until a clear
-    consent control is implemented and a visitor actively opts in. Essential session and
-    application functionality may still use the browser storage described above.
+    Google Tag Manager is used for analytics only after you actively accept the optional
+    Analytics category through the cookie banner or Cookie settings control. If you reject
+    optional analytics, the Google Tag Manager script is not loaded. You can change or withdraw
+    your choice at any time using Cookie settings. GilaniAI does not use this consent to enable
+    advertising or personalised advertising cookies.
+  </p>
+  <p>
+    Your choice is stored in a first-party consent cookie named
+    <code>gilani_consent_v1</code> for up to 180 days and is shared between
+    {SITE_CONFIG.url} and {SITE_CONFIG.appUrl}. The cookie records either the necessary-only
+    choice or the optional analytics choice.
   </p>
 
   <h2>4. Managing Browser Storage</h2>
