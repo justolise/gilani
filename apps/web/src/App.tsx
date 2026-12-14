@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -7,6 +7,8 @@ import { AppLayout } from "./components/AppLayout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Loader } from "./components/ui";
+import { CookieConsentManager } from "./components/CookieConsentManager";
+import { getAnalyticsConsent, loadGoogleTagManager } from "./lib/analytics";
 
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
 const AuthCallbackPage = lazy(() =>
@@ -71,6 +73,22 @@ const RouteFallback: React.FC = () => (
     <Loader text="Loading view..." />
   </div>
 );
+
+const AnalyticsWhenConsented: React.FC = () => {
+  const [enabled, setEnabled] = useState(() => getAnalyticsConsent() === true);
+
+  useEffect(() => {
+    const update = (event: Event) => {
+      const detail = (event as CustomEvent<{ analytics: boolean }>).detail;
+      setEnabled(detail?.analytics === true);
+      if (detail?.analytics === true) loadGoogleTagManager();
+    };
+    window.addEventListener("gilani:analytics-consent-changed", update);
+    return () => window.removeEventListener("gilani:analytics-consent-changed", update);
+  }, []);
+
+  return enabled ? <Analytics /> : null;
+};
 
 export const App: React.FC = () => {
   return (
