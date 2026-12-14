@@ -2,8 +2,6 @@ const CONSENT_COOKIE = "gilani_consent_v1";
 const GTM_ID = "GTM-N29S5QWS";
 const CONSENT_MAX_AGE = 60 * 60 * 24 * 180;
 
-type DataLayerEvent = Record<string, unknown>;
-
 declare global {
   interface Window {
     dataLayer?: unknown[];
@@ -48,8 +46,8 @@ export function loadGoogleTagManager(): void {
   if (window.__gilaniGtmLoaded) return;
 
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function (...args: unknown[]) {
-    window.dataLayer?.push({ "gtag.arguments": args });
+  window.gtag = window.gtag || function () {
+    window.dataLayer?.push(arguments);
   };
   window.gtag("consent", "default", {
     analytics_storage: "denied",
