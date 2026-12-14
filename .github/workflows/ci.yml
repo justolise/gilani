@@ -45,6 +45,9 @@ jobs:
         env:
           ASTRO_TELEMETRY_DISABLED: 1
 
+      - name: Validate published blog sitemap
+        run: pnpm --filter site run validate:sitemap
+
       - name: Build — React/Vite web app
         run: pnpm --filter web run build
 
