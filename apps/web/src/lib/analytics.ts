@@ -30,8 +30,8 @@ function writeConsentCookie(analytics: boolean): void {
 function updateGoogleConsent(analytics: boolean): void {
   if (typeof window === "undefined" || !window.__gilaniGtmLoaded) return;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function () {
-    window.dataLayer?.push(arguments);
+  window.gtag = window.gtag || function (...args: unknown[]) {
+    window.dataLayer?.push(args);
   };
   window.gtag("consent", "update", {
     analytics_storage: analytics ? "granted" : "denied",
@@ -49,8 +49,8 @@ export function loadGoogleTagManager(): void {
   }
 
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function () {
-    window.dataLayer?.push(arguments);
+  window.gtag = window.gtag || function (...args: unknown[]) {
+    window.dataLayer?.push(args);
   };
   window.gtag("consent", "default", {
     analytics_storage: "denied",
@@ -90,8 +90,8 @@ export function trackAnalyticsEvent(
   if (getAnalyticsConsent() !== true || typeof window === "undefined") return false;
   loadGoogleTagManager();
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function () {
-    window.dataLayer?.push(arguments);
+  window.gtag = window.gtag || function (...args: unknown[]) {
+    window.dataLayer?.push(args);
   };
   window.gtag("event", event, parameters);
   return true;
