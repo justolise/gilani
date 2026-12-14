@@ -131,6 +131,7 @@ export const QuizzesPage: React.FC = () => {
 
     return (
       <QuizTakeView
+        quizId={activeQuiz.id}
         topic={activeQuiz.topic}
         difficulty={activeQuiz.difficulty}
         questions={activeQuiz.questions || []}
