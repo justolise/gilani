@@ -17,8 +17,6 @@ featured: false
 draft: false
 ---
 
-# How Parents Can Support PP1, PP2 and Early Primary Learning at Home in Kenya
-
 A child does not learn only when sitting at a desk. Everyday conversations, play, household routines, stories and safe opportunities to explore can all help children develop skills they use at school.
 
 For parents and caregivers in Kenya, supporting a young learner does not have to mean buying expensive learning materials or teaching formal lessons every evening. It means taking an interest in what the child is learning, making time for simple activities and staying in touch with the teacher.
