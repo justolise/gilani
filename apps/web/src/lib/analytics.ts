@@ -87,7 +87,10 @@ export function trackAnalyticsEvent(
   if (getAnalyticsConsent() !== true || typeof window === "undefined") return false;
   loadGoogleTagManager();
   window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ event, ...parameters });
+  window.gtag = window.gtag || function () {
+    window.dataLayer?.push(arguments);
+  };
+  window.gtag("event", event, parameters);
   return true;
 }
 
