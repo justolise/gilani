@@ -16,9 +16,13 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     ],
   },
   {
-    heading: "Learn",
+    heading: "Learning Pathways",
     links: [
-      { label: "KCSE Revision", href: "/kcse/" },
+      { label: "CBC & CBE Study Support", href: "/cbc/" },
+      { label: "KCSE Revision Support", href: "/kcse/" },
+      { label: "IGCSE Study Support", href: "/igcse/" },
+      { label: "TVET Study Support", href: "/tvet/" },
+      { label: "University Study Support", href: "/university/" },
       { label: "Education Blog", href: "/blog/" },
       { label: "Study Resources", href: "/resources/" },
       { label: "Search", href: "/search/" },
