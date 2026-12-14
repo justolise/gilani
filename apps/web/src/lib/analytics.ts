@@ -97,13 +97,25 @@ export function trackAnalyticsEvent(
   return true;
 }
 
+const firstTutorMessagesTracked = new Set<string>();
+
 export function trackFirstTutorMessage(userId: string): void {
+  if (getAnalyticsConsent() !== true || firstTutorMessagesTracked.has(userId)) return;
   const key = `gilani_first_tutor_message_${userId}`;
   try {
-    if (localStorage.getItem(key)) return;
+    if (localStorage.getItem(key)) {
+      firstTutorMessagesTracked.add(userId);
+      return;
+    }
+  } catch {
+    // Continue with in-memory deduplication if browser storage is unavailable.
+  }
+
+  if (!trackAnalyticsEvent("first_tutor_message", { method: "chat" })) return;
+  firstTutorMessagesTracked.add(userId);
+  try {
     localStorage.setItem(key, "1");
   } catch {
-    // The event remains best-effort when browser storage is unavailable.
+    // The event has been sent; in-memory deduplication remains active for this session.
   }
-  trackAnalyticsEvent("first_tutor_message", { method: "chat" });
 }
