@@ -1,6 +1,6 @@
 [project]
 name = "api"
-version = "4.0.67"
+version = "4.0.68"
 description = "Backend API for GilaniAI"
 readme = "README.md"
 authors = [
