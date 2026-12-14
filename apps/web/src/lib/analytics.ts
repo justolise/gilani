@@ -21,7 +21,7 @@ export function getAnalyticsConsent(): boolean | null {
 
 function writeConsentCookie(analytics: boolean): void {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  const sharedDomain = window.location.hostname.endsWith("gilaniai.site")
+  const sharedDomain = (window.location.hostname === "gilaniai.site" || window.location.hostname.endsWith(".gilaniai.site"))
     ? "; Domain=.gilaniai.site"
     : "";
   document.cookie = `${CONSENT_COOKIE}=${analytics ? "analytics" : "necessary"}; Max-Age=${CONSENT_MAX_AGE}; Path=/; SameSite=Lax${secure}${sharedDomain}`;
@@ -43,7 +43,10 @@ function updateGoogleConsent(analytics: boolean): void {
 
 export function loadGoogleTagManager(): void {
   if (typeof window === "undefined" || getAnalyticsConsent() !== true) return;
-  if (window.__gilaniGtmLoaded) return;
+  if (window.__gilaniGtmLoaded) {
+    updateGoogleConsent(true);
+    return;
+  }
 
   window.dataLayer = window.dataLayer || [];
   window.gtag = window.gtag || function () {
