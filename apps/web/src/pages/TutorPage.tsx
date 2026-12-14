@@ -381,7 +381,7 @@ export const TutorPage: React.FC = () => {
             );
           },
           onDone: () => {
-            if (!isRetry && !streamHadError && fullAssistantText.trim()) {
+            if (!streamHadError && fullAssistantText.trim()) {
               trackFirstTutorMessage(user?.id ?? "anonymous");
             }
             setStreaming(false);
