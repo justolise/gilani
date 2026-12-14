@@ -43,14 +43,23 @@ export const CookieConsentManager: React.FC = () => {
         }
 
         if (browserConsent !== null) {
-          await api.updateSettings({
-            consent: {
-              disclaimer_accepted: settings.consent?.disclaimer_accepted ?? false,
-              cookie_consent: true,
-              cookie_categories: browserConsent ? ["necessary", "analytics"] : ["necessary"],
-              analytics_consent: browserConsent,
-            },
-          });
+          const categories = browserConsent ? ["necessary", "analytics"] : ["necessary"];
+          const savedCategories = settings.consent?.cookie_categories ?? ["necessary"];
+          const needsSync =
+            settings.consent?.analytics_consent !== browserConsent ||
+            settings.consent?.cookie_consent !== true ||
+            savedCategories.join("|") !== categories.join("|");
+
+          if (needsSync) {
+            await api.updateSettings({
+              consent: {
+                disclaimer_accepted: settings.consent?.disclaimer_accepted ?? false,
+                cookie_consent: true,
+                cookie_categories: categories,
+                analytics_consent: browserConsent,
+              },
+            });
+          }
         }
       } catch {
         // Cookie consent remains stored locally if account settings are unavailable.
