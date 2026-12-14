@@ -6,7 +6,7 @@ type DataLayerEvent = Record<string, unknown>;
 
 declare global {
   interface Window {
-    dataLayer?: DataLayerEvent[];
+    dataLayer?: unknown[];
     __gilaniGtmLoaded?: boolean;
     gtag?: (...args: unknown[]) => void;
   }
@@ -32,8 +32,8 @@ function writeConsentCookie(analytics: boolean): void {
 function updateGoogleConsent(analytics: boolean): void {
   if (typeof window === "undefined" || !window.__gilaniGtmLoaded) return;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = window.gtag || function (...args: unknown[]) {
-    window.dataLayer?.push({ "gtag.arguments": args });
+  window.gtag = window.gtag || function () {
+    window.dataLayer?.push(arguments);
   };
   window.gtag("consent", "update", {
     analytics_storage: analytics ? "granted" : "denied",
