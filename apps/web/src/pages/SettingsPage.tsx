@@ -191,6 +191,25 @@ export const SettingsPage: React.FC = () => {
         </dl>
       </Card>
 
+      {/* Privacy and analytics preferences */}
+      <Card>
+        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+          <Shield className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Privacy & Cookies</h2>
+        </div>
+        <p className="mb-4 text-xs leading-relaxed text-foreground-muted">
+          Essential storage keeps GilaniAI secure and working. Optional analytics are only
+          enabled when you give permission. You can review, change, or withdraw that choice.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => window.dispatchEvent(new Event("gilani:open-cookie-settings"))}
+        >
+          Manage cookie preferences
+        </Button>
+      </Card>
+
       {/* AI Tutor Preferences */}
       <Card>
         <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
