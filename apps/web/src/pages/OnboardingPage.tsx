@@ -90,7 +90,7 @@ export const OnboardingPage: React.FC = () => {
       });
 
       // Track successful onboarding only after the API confirms profile completion.
-      trackAnalyticsEvent("onboarding_completed", { role, curriculum: finalCurriculum });
+      trackAnalyticsEvent("onboarding_completed", { role });
 
       // Count only newly created student accounts after profile completion succeeds.
       if (isNewUser && role === "student") {
