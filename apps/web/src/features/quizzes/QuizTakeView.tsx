@@ -8,7 +8,6 @@ import type { QuizAttemptResponse, QuizQuestionItem } from "../../api/client";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
 export interface QuizTakeViewProps {
-  quizId: string;
   topic: string;
   difficulty: string;
   questions: QuizQuestionItem[];
@@ -19,7 +18,6 @@ export interface QuizTakeViewProps {
 }
 
 export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
-  quizId,
   topic,
   difficulty,
   questions,
@@ -50,13 +48,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
         }));
       const attempt = await onSubmit(payload);
       setResult(attempt);
-      trackAnalyticsEvent("quiz_completed", {
-        quiz_id: quizId,
-        topic,
-        difficulty,
-        score: attempt.score,
-        total_questions: attempt.total,
-      });
+      trackAnalyticsEvent("quiz_completed");
       toast.success("Quiz graded!");
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Could not submit quiz answers right now.");
