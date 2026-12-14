@@ -16,7 +16,16 @@ function getConsent(): boolean | null {
 
 function loadGtm(): void {
   const w = window as ConsentWindow;
-  if (getConsent() !== true || w.__gilaniGtmLoaded) return;
+  if (getConsent() !== true) return;
+  if (w.__gilaniGtmLoaded) {
+    w.gtag?.("consent", "update", {
+      analytics_storage: "granted",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
+    return;
+  }
   w.dataLayer = w.dataLayer || [];
   w.gtag = w.gtag || function () {
     w.dataLayer?.push(arguments);
@@ -43,7 +52,7 @@ function loadGtm(): void {
 
 function saveConsent(analytics: boolean): void {
   const secure = location.protocol === "https:" ? "; Secure" : "";
-  const domain = location.hostname.endsWith("gilaniai.site") ? "; Domain=.gilaniai.site" : "";
+  const domain = (location.hostname === "gilaniai.site" || location.hostname.endsWith(".gilaniai.site")) ? "; Domain=.gilaniai.site" : "";
   document.cookie = `${CONSENT_COOKIE}=${analytics ? "analytics" : "necessary"}; Max-Age=${MAX_AGE}; Path=/; SameSite=Lax${secure}${domain}`;
   if (analytics) loadGtm();
   else {
