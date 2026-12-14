@@ -3,7 +3,7 @@ const GTM_ID = "GTM-N29S5QWS";
 const MAX_AGE = 60 * 60 * 24 * 180;
 
 type ConsentWindow = Window & {
-  dataLayer?: Record<string, unknown>[];
+  dataLayer?: unknown[];
   __gilaniGtmLoaded?: boolean;
   gtag?: (...args: unknown[]) => void;
 };
@@ -18,8 +18,8 @@ function loadGtm(): void {
   const w = window as ConsentWindow;
   if (getConsent() !== true || w.__gilaniGtmLoaded) return;
   w.dataLayer = w.dataLayer || [];
-  w.gtag = w.gtag || function (...args: unknown[]) {
-    w.dataLayer?.push({ "gtag.arguments": args });
+  w.gtag = w.gtag || function () {
+    w.dataLayer?.push(arguments);
   };
   w.gtag("consent", "default", {
     analytics_storage: "denied",
