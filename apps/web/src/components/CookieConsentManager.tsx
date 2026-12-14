@@ -107,7 +107,7 @@ export const CookieConsentManager: React.FC = () => {
           <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
             GilaniAI uses essential storage to keep the app working. With your permission, we
             also use analytics to understand how the service is used and improve it. You can
-            change this choice later in Settings.
+            change this choice later in Settings. If you are under 18, ask your parent or legal guardian to make this choice.
           </p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button
