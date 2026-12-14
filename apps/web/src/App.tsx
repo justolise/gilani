@@ -186,7 +186,9 @@ export const App: React.FC = () => {
                   <Route path="*" element={<Navigate to="/app" replace />} />
                 </Routes>
               </Suspense>
+              <CookieConsentManager />
             </AuthProvider>
+            <AnalyticsWhenConsented />
           </BrowserRouter>
         </ToastProvider>
       </ThemeProvider>
