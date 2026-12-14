@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const siteRoot = path.dirname(fileURLToPath(import.meta.url));
+const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(siteRoot, "dist");
 const blogDir = path.join(siteRoot, "src", "content", "blog");
 const sitemapIndexPath = path.join(distDir, "sitemap-index.xml");
