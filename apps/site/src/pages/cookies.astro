@@ -22,8 +22,10 @@ import { SITE_CONFIG } from "../data/site";
 
   <h2>2. Technologies Actually Used in the Learning App</h2>
   <p>
-    When you sign in to the authenticated application ({SITE_CONFIG.appUrl}), the browser uses{" "}
-    <code>localStorage</code> for essential session continuity and user interface preferences:
+    When you use the authenticated application ({SITE_CONFIG.appUrl}), the browser uses
+    <code>localStorage</code> for essential session continuity, interface preferences, and
+    analytics event deduplication after opt-in. A separate first-party cookie stores your
+    consent choice:
   </p>
   <div class="overflow-x-auto my-4 rounded-xl border border-border">
     <table class="w-full text-left text-xs border-collapse">
@@ -75,8 +77,11 @@ import { SITE_CONFIG } from "../data/site";
     accept the optional Analytics category through the cookie banner or Cookie settings control.
     Vercel Web Analytics is also enabled in the learning app only after that choice. If you reject
     optional analytics, these analytics scripts are not loaded. You can change or withdraw your
-    choice at any time using Cookie settings. GilaniAI does not use this consent to enable
-    advertising or personalised advertising cookies.
+    choice at any time using Cookie settings. For signed-in users, the preference is also saved
+    to account settings. GilaniAI does not use this consent to enable
+    advertising or personalised advertising storage. Google's advertising storage categories
+    remain denied even when analytics is enabled. Google Analytics may set first-party
+    measurement cookies such as <code>_ga</code> and <code>_ga_*</code> after opt-in.
   </p>
   <p>
     Your choice is stored in a first-party consent cookie named
