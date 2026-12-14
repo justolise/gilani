@@ -34,6 +34,7 @@ import {
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { ThreadResponse } from "../api/client";
+import { trackFirstTutorMessage } from "../lib/analytics";
 
 type StreamPhase =
   null | { kind: "thinking" } | { kind: "tool"; label: string } | { kind: "writing" };
@@ -48,7 +49,7 @@ export const TutorPage: React.FC = () => {
   const { threadId: paramThreadId } = useParams<{ threadId?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { api } = useAuth();
+  const { api, user } = useAuth();
   const toast = useToast();
 
   const requestedThreadId = paramThreadId || searchParams.get("thread");
@@ -378,6 +379,9 @@ export const TutorPage: React.FC = () => {
             );
           },
           onDone: () => {
+            if (!isRetry && fullAssistantText.trim()) {
+              trackFirstTutorMessage(user?.id ?? "anonymous");
+            }
             setStreaming(false);
             setStreamPhase(null);
           },
