@@ -10,8 +10,6 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.db.models.learning import RevisionSchedule
-
 
 INTERVAL_STEPS_DAYS = (1, 3, 7, 14, 30)
 
@@ -38,6 +36,7 @@ class RevisionService:
         self, user_id: uuid.UUID, evaluated_answers: list[dict[str, Any]]
     ) -> None:
         """Update each topic's schedule using server-evaluated answers only."""
+        from api.db.models.learning import RevisionSchedule
         topic_results: dict[str, dict[str, int | str]] = {}
         for answer in evaluated_answers:
             if not isinstance(answer, dict):
@@ -85,6 +84,7 @@ class RevisionService:
             await self._session.execute(statement)
 
     async def get_schedule(self, user_id: uuid.UUID, *, limit: int = 20) -> dict[str, Any]:
+        from api.db.models.learning import RevisionSchedule
         now = datetime.now(UTC)
         due_count = await self._session.scalar(
             select(func.count())
