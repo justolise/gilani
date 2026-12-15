@@ -189,7 +189,7 @@ export const QuizzesPage: React.FC = () => {
                 placeholder="Enter topic (e.g. 'Quadratic Equations' or 'Organic Chemistry')..."
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                disabled={generating}
+                disabled={generating || aiRateLimited}
               />
             </div>
             <Button type="submit" disabled={generating || aiRateLimited || !topic.trim()}>
