@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Any
 
 import pytest
@@ -30,7 +29,7 @@ class SharedFakeRedis:
         async with self.lock:
             if script == _ACQUIRE_SCRIPT:
                 state_key, probe_key = keys
-                now_ms, recovery_ms, token, lease_ms = map(str, argv)
+                now_ms, recovery_ms, token, _lease_ms = map(str, argv)
                 record = self.hashes.setdefault(state_key, {})
                 state = record.get("state", "CLOSED")
                 failures = int(record.get("failures", "0"))
