@@ -179,7 +179,8 @@ class QuizService:
             q = question_map.get(qid)
             correct_idx = q.get("correct_index", 0) if q else 0
             is_correct = selected_idx == correct_idx
-            # Topic attribution must come from the stored quiz question, not the client.\n            q_topic = q.get("topic") if q else "General"
+            # Topic attribution must come from the stored quiz question, not the client.
+            q_topic = q.get("topic") if q else "General"
 
             if not is_correct and q_topic:
                 weak_topics.append(str(q_topic))
