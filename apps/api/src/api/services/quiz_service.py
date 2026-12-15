@@ -298,7 +298,6 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
             return validated
         except Exception as exc:
             logger.warning(
-                "Failed to parse AI quiz response as JSON: %s
-Raw: %s", exc, raw_text[:200]
+                "Failed to parse AI quiz response as JSON: %s\nRaw: %s", exc, raw_text[:200]
             )
             return []
