@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Archive, Download, FileText, LoaderCircle, RefreshCw, Upload } from "lucide-react";
 import type { LearningResource, ResourceUploadPayload } from "../api/client";
 import { useAuth } from "../context/useAuth";
+import { getFriendlyErrorMessage } from "../lib/errors";
 
 const types = ["notes", "past_paper", "marking_scheme", "revision", "textbook", "worksheet", "other"];
 const field = "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground";
@@ -43,7 +44,7 @@ export const AdminResourcesPage: React.FC = () => {
       setItems(result.items);
       setTotal(result.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load resources.");
+      setError(getFriendlyErrorMessage(err, "Could not load resources."));
     } finally {
       setLoading(false);
     }
@@ -59,7 +60,7 @@ export const AdminResourcesPage: React.FC = () => {
         }
       })
       .catch(err => {
-        if (active) setError(err instanceof Error ? err.message : "Could not load resources.");
+        if (active) setError(getFriendlyErrorMessage(err, "Could not load resources."));
       })
       .finally(() => {
         if (active) setLoading(false);
