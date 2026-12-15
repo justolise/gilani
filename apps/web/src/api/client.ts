@@ -979,6 +979,7 @@ export class GilaniApiClient {
     phone: string;
     plan: "pro" | "topup";
     amount?: number;
+    idempotency_key: string;
   }): Promise<MpesaInitiateResponse> {
     return this.request<MpesaInitiateResponse>(API_ENDPOINTS.payments.mpesaInitiate, {
       method: "POST",
