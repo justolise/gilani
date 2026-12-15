@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from typing import Any
-from uuid import UUID
 
 
 def build_quiz_progress(rows: list[tuple[Any, str]]) -> dict[str, Any]:
