@@ -11,6 +11,7 @@ import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +45,7 @@ _MSG = MessageResponse(
     role="assistant",
     content="Here is your answer.",
     status="complete",
+    feedback_rating=5,
     created_at=_NOW,
 )
 
@@ -192,6 +194,22 @@ class TestMessagesAndFeedback:
         body = resp.json()
         assert body["total"] == 1
         assert body["messages"][0]["role"] == "assistant"
+        assert body["messages"][0]["feedback_rating"] == 5
+
+    @pytest.mark.asyncio
+    async def test_list_messages_hydrates_feedback_for_current_user(self):
+        from api.services.learning_service import LearningService
+
+        service = LearningService(MagicMock(spec=AsyncSession))
+        service._repo.get_thread = AsyncMock(return_value=MagicMock())
+        service._repo.list_messages = AsyncMock(return_value=[_MSG])
+        service._repo.list_feedback_ratings = AsyncMock(return_value={MSG_ID: 5})
+        service._repo.count_messages = AsyncMock(return_value=1)
+
+        result = await service.list_messages(_PRINCIPAL, THREAD_ID)
+
+        assert result.messages[0].feedback_rating == 5
+        service._repo.list_feedback_ratings.assert_awaited_once_with(USER_ID, [MSG_ID])
 
     def test_submit_feedback_201(self):
         feedback = FeedbackResponse(
@@ -249,6 +267,57 @@ class TestMessagesAndFeedback:
 
 
 # ---------------------------------------------------------------------------
+# Teacher lookup eligibility
+# ---------------------------------------------------------------------------
+
+
+class TestTeacherLookup:
+    def test_lookup_rejects_unverified_teacher(self):
+        from types import SimpleNamespace
+
+        client = _make_client()
+        user = SimpleNamespace(
+            id=USER_ID,
+            email="teacher@gilaniai.com",
+            status="active",
+            email_verified_at=None,
+        )
+        with patch("api.api.v1.teacher_escalations.IdentityRepository") as repo_cls:
+            repo = repo_cls.return_value
+            repo.get_user_by_email = AsyncMock(return_value=user)
+            repo.get_active_roles = AsyncMock(return_value=["teacher"])
+            resp = client.get(
+                "/v1/teacher/lookup?email=teacher%40gilaniai.com",
+                headers={"Authorization": "Bearer tok"},
+            )
+        assert resp.status_code == 404
+        assert "active, verified teacher" in resp.json()["error"]["message"]
+
+    def test_lookup_accepts_active_verified_teacher(self):
+        from types import SimpleNamespace
+
+        client = _make_client()
+        user = SimpleNamespace(
+            id=USER_ID,
+            email="teacher@gilaniai.com",
+            status="active",
+            email_verified_at=_NOW,
+        )
+        profile = SimpleNamespace(display_name="Teacher One")
+        with patch("api.api.v1.teacher_escalations.IdentityRepository") as repo_cls:
+            repo = repo_cls.return_value
+            repo.get_user_by_email = AsyncMock(return_value=user)
+            repo.get_active_roles = AsyncMock(return_value=["teacher"])
+            repo.get_profile = AsyncMock(return_value=profile)
+            resp = client.get(
+                "/v1/teacher/lookup?email=teacher%40gilaniai.com",
+                headers={"Authorization": "Bearer tok"},
+            )
+        assert resp.status_code == 200
+        assert resp.json()["display_name"] == "Teacher One"
+
+
+# ---------------------------------------------------------------------------
 # SSE Chat stream endpoint
 # ---------------------------------------------------------------------------
 
@@ -291,6 +360,7 @@ class TestChatStream:
         assert "text/event-stream" in resp.headers["content-type"]
         body = resp.text
         assert "text-delta" in body
+        assert '"type": "activity"' in body
         assert "[DONE]" in body
 
     def test_send_message_thread_not_found_returns_sse_error(self):
