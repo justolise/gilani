@@ -63,15 +63,15 @@ return 1
 """
 
 _FAILURE_SCRIPT = """
-local failures = redis.call('HINCRBY', KEYS[1], 'failures', 1)
 local state = redis.call('HGET', KEYS[1], 'state') or 'CLOSED'
 local threshold = tonumber(ARGV[1])
 local now_ms = ARGV[2]
 local token = ARGV[3]
 
 if token ~= '' and token ~= 'closed' and redis.call('GET', KEYS[2]) ~= token then
-    return failures
+    return 0
 end
+local failures = redis.call('HINCRBY', KEYS[1], 'failures', 1)
 if state == 'HALF_OPEN' or failures >= threshold then
     redis.call('HSET', KEYS[1], 'state', 'OPEN', 'opened_at', now_ms)
 end
@@ -152,7 +152,7 @@ class DistributedCircuitBreaker:
                 exc,
             )
             self._local.acquire_permission()
-            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else None
+            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else "local"
 
     async def record_success(self, probe_token: str | None = None) -> None:
         if self._redis is None or probe_token in {"local-probe", "local"}:
