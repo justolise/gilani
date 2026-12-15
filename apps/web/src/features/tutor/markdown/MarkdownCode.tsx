@@ -76,6 +76,22 @@ export const MarkdownPre: React.FC<{
       : String(child?.props?.children ?? "").replace(/\n$/, "");
 
 
+  if (langs.includes("math-render-fallback")) {
+    return (
+      <div
+        role="note"
+        className="my-3 rounded-xl border border-border bg-surface-muted/55 px-4 py-3"
+      >
+        <p className="mb-2 text-xs text-muted-foreground">
+          This expression could not be formatted as mathematics. The original source is preserved below.
+        </p>
+        <pre className="overflow-x-auto whitespace-pre-wrap text-sm">
+          <code>{code}</code>
+        </pre>
+      </div>
+    );
+  }
+
   const validation = validateEducationalBlock(rawLang, code);
   if (!validation.valid) {
     return (

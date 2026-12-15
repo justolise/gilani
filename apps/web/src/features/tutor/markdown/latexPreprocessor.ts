@@ -245,6 +245,63 @@ export function repairMatrix(math: string): string {
   );
 }
 
+
+/**
+ * Repairs AI-generated table math when the array wrapper is incomplete.
+ *
+ * KaTeX requires \hline and column separators (&) to be inside an array.
+ * Some generated accounting tables include the closing \end{array} but omit
+ * the opening \begin{array}{...}. We infer the column count conservatively
+ * and leave unrelated or ambiguous environments untouched.
+ */
+export function repairIncompleteLatexArray(math: string): string | null {
+  if (!math.includes("\\hline") || !math.includes("&")) return null;
+
+  const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
+  const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
+
+  // Never guess how to repair nested, duplicated, or otherwise unbalanced arrays.
+  if (beginCount > 1 || endCount > 1) return null;
+  if (beginCount === 1 && endCount === 1) return null;
+
+  // Do not rewrite content belonging to another LaTeX environment.
+  if (/\\(?:begin|end)\s*\{(?!array\})[^}]+\}/.test(math)) return null;
+
+  const rows = math.split(/\\\\/g);
+  let columnCount = 0;
+
+  for (const row of rows) {
+    const content = row
+      .replace(/\\begin\s*\{array\}(?:\s*\{[^}]*\})?/g, "")
+      .replace(/\\end\s*\{array\}/g, "")
+      .replace(/\\hline/g, "")
+      .trim();
+    if (!content) continue;
+
+    let braceDepth = 0;
+    let separators = 0;
+    for (const character of content) {
+      if (character === "{") braceDepth += 1;
+      else if (character === "}") braceDepth = Math.max(0, braceDepth - 1);
+      else if (character === "&" && braceDepth === 0) separators += 1;
+    }
+
+    const spans = [...content.matchAll(/\\multicolumn\s*\{(\d+)\}/g)]
+      .reduce((total, match) => total + Math.max(0, Number(match[1]) - 1), 0);
+    columnCount = Math.max(columnCount, separators + 1 + spans);
+  }
+
+  // A table needs at least two columns; cap inference to avoid pathological output.
+  if (columnCount < 2 || columnCount > 16) return null;
+
+  const body = math.trim();
+  const opening = beginCount === 0
+    ? "\\begin{array}{l" + "r".repeat(columnCount - 1) + "}\n"
+    : "";
+  const closing = endCount === 0 ? "\n\\end{array}" : "";
+
+  return opening + body + closing;
+}
 /**
  * Preprocesses raw AI markdown for LaTeX, mhchem, callouts, and math formats.
  */
