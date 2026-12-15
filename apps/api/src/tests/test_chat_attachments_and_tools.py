@@ -108,7 +108,12 @@ class TestGeminiToolSteps:
                 part = SimpleNamespace(function_call=fc, thought=False)
                 chunk = SimpleNamespace(
                     text="",
-                    usage_metadata=SimpleNamespace(total_token_count=12),
+                    usage_metadata=SimpleNamespace(
+                        prompt_token_count=10,
+                        cached_content_token_count=6,
+                        candidates_token_count=2,
+                        total_token_count=12,
+                    ),
                     candidates=[SimpleNamespace(content=SimpleNamespace(parts=[part]))],
                 )
 
@@ -124,7 +129,12 @@ class TestGeminiToolSteps:
             )
             chunk = SimpleNamespace(
                 text="The sum is 5.",
-                usage_metadata=SimpleNamespace(total_token_count=20),
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=16,
+                    cached_content_token_count=0,
+                    candidates_token_count=4,
+                    total_token_count=20,
+                ),
                 candidates=[SimpleNamespace(content=SimpleNamespace(parts=[text_part]))],
             )
 
@@ -177,6 +187,12 @@ class TestGeminiToolSteps:
         assert text_chunks[0].step == 2
         assert chunks[-1].is_final is True
         assert chunks[-1].total_tokens == 32
+        assert chunks[-1].usage == {
+            "prompt_token_count": 26,
+            "cached_content_token_count": 6,
+            "candidates_token_count": 6,
+            "total_token_count": 32,
+        }
 
 
 class TestChatSseAttachmentsAndTools:

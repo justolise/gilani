@@ -28,7 +28,7 @@ def _get_study_planner_service(
     redis_client: Redis | None = Depends(get_redis),
 ) -> StudyPlannerService:
     cache = CacheService(redis_client) if redis_client else None
-    return StudyPlannerService(db, cache)
+    return StudyPlannerService(db, cache, redis_client)
 
 
 @router.get("", response_model=StudyPlanListResponse)

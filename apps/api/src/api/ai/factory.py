@@ -10,16 +10,19 @@ To add a new provider:
 
 from __future__ import annotations
 
+from redis.asyncio import Redis
+
 from api.ai.base import LLMProvider
 from api.core.config import settings
 
 
-def get_llm_provider() -> LLMProvider:
+def get_llm_provider(redis_client: Redis | None = None) -> LLMProvider:
     """
     Return the configured LLM provider adapter.
 
-    If LLM_PROVIDER is 'fallback' (or by default when fallback keys are configured),
-    assembles the resilient chain: Gemini -> Groq -> Anthropic -> OpenAI.
+    The request-scoped Redis connection is passed to every resilient provider so
+    workers coordinate circuit state through the same shared Redis deployment.
+    Non-request callers may omit it and use the local fallback breaker.
     """
     from api.ai.providers.anthropic import AnthropicProvider
     from api.ai.providers.fallback import FallbackChainProvider
@@ -32,17 +35,17 @@ def get_llm_provider() -> LLMProvider:
 
     if provider == "groq" and settings.groq_api_key:
         inner = GroqProvider(api_key=settings.groq_api_key, default_model=settings.groq_model)
-        return ResilientLLMProvider(inner, name="groq")
+        return ResilientLLMProvider(inner, name="groq", redis_client=redis_client)
 
     if provider == "anthropic" and settings.anthropic_api_key:
         inner = AnthropicProvider(
             api_key=settings.anthropic_api_key, default_model=settings.anthropic_model
         )
-        return ResilientLLMProvider(inner, name="anthropic")
+        return ResilientLLMProvider(inner, name="anthropic", redis_client=redis_client)
 
     if provider == "openai" and settings.openai_api_key:
         inner = OpenAIProvider(api_key=settings.openai_api_key, default_model=settings.openai_model)
-        return ResilientLLMProvider(inner, name="openai")
+        return ResilientLLMProvider(inner, name="openai", redis_client=redis_client)
 
     if provider == "fallback":
         chain: list[tuple[str, LLMProvider]] = []
@@ -55,6 +58,7 @@ def get_llm_provider() -> LLMProvider:
                             api_key=settings.gemini_api_key, default_model=settings.gemini_model
                         ),
                         name="gemini",
+                        redis_client=redis_client,
                     ),
                 )
             )
@@ -67,6 +71,7 @@ def get_llm_provider() -> LLMProvider:
                             api_key=settings.groq_api_key, default_model=settings.groq_model
                         ),
                         name="groq",
+                        redis_client=redis_client,
                     ),
                 )
             )
@@ -80,6 +85,7 @@ def get_llm_provider() -> LLMProvider:
                             default_model=settings.anthropic_model,
                         ),
                         name="anthropic",
+                        redis_client=redis_client,
                     ),
                 )
             )
@@ -92,12 +98,12 @@ def get_llm_provider() -> LLMProvider:
                             api_key=settings.openai_api_key, default_model=settings.openai_model
                         ),
                         name="openai",
+                        redis_client=redis_client,
                     ),
                 )
             )
 
         if not chain:
-            # Fallback to gemini even if key is empty (will raise helpful error or use in tests)
             chain.append(
                 (
                     "gemini",
@@ -107,15 +113,15 @@ def get_llm_provider() -> LLMProvider:
                             default_model=settings.gemini_model,
                         ),
                         name="gemini",
+                        redis_client=redis_client,
                     ),
                 )
             )
 
         return FallbackChainProvider(chain)
 
-    # Default to Gemini (or resilient single provider)
     inner = GeminiProvider(
         api_key=settings.gemini_api_key,
         default_model=settings.gemini_model,
     )
-    return ResilientLLMProvider(inner, name="gemini")
+    return ResilientLLMProvider(inner, name="gemini", redis_client=redis_client)

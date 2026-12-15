@@ -8,6 +8,7 @@ import uuid
 from datetime import date
 from typing import Any
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
@@ -28,12 +29,18 @@ logger = logging.getLogger(__name__)
 class StudyPlannerService:
     """Business logic for generating and managing personalized study plans."""
 
-    def __init__(self, session: AsyncSession, cache: CacheService | None = None) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        cache: CacheService | None = None,
+        redis_client: Redis | None = None,
+    ) -> None:
         self._s = session
         self._plan_repo = StudyPlanRepository(session)
         self._quiz_repo = QuizRepository(session)
         self._identity_repo = IdentityRepository(session)
         self._cache = cache
+        self._redis = redis_client
 
     async def list_plans(
         self, user_id: uuid.UUID, *, limit: int = 50, offset: int = 0
@@ -99,7 +106,7 @@ class StudyPlannerService:
             weak_topics=", ".join(weak_topics) if weak_topics else "None detected yet",
         )
 
-        provider = get_llm_provider()
+        provider = get_llm_provider(redis_client=self._redis)
         messages = [ChatMessage(role="user", content=prompt)]
 
         collected_text = ""

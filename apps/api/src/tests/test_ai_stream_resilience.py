@@ -8,6 +8,7 @@ import pytest
 from api.ai.base import ChatMessage, LLMProvider, StreamChunk
 from api.ai.resilient_provider import ResilientLLMProvider
 from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError, CircuitState
+from api.core.config import settings
 from api.core.errors import BadRequestError, RateLimitError
 
 
@@ -50,12 +51,14 @@ class ImmediateFailureProvider(LLMProvider):
 
 
 @pytest.mark.asyncio
-async def test_partial_chunks_do_not_reset_consecutive_stream_failures() -> None:
+async def test_partial_chunks_do_not_reset_consecutive_stream_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ai_circuit_breaker_failures", 2)
     provider = ResilientLLMProvider(
         ChunkThenFailProvider(RuntimeError("upstream disconnected")),
-        "test",
+        "stream-resilience-partial",
     )
-    provider._breaker = CircuitBreaker("ai:test", failure_threshold=2, recovery_timeout=30)
 
     for _ in range(2):
         stream = provider.stream([ChatMessage(role="user", content="Hi")], model="test")
@@ -67,21 +70,22 @@ async def test_partial_chunks_do_not_reset_consecutive_stream_failures() -> None
 
 
 @pytest.mark.asyncio
-async def test_provider_rate_limit_counts_but_client_validation_does_not() -> None:
+async def test_provider_rate_limit_counts_but_client_validation_does_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ai_circuit_breaker_failures", 1)
     rate_limited = ResilientLLMProvider(
         ImmediateFailureProvider(RateLimitError("Gemini quota exceeded")),
-        "rate-limited",
+        "stream-resilience-rate-limited",
     )
-    rate_limited._breaker = CircuitBreaker("ai:rate-limited", failure_threshold=1)
     with pytest.raises(RateLimitError):
         _ = [chunk async for chunk in rate_limited.stream([], model="test")]
     assert rate_limited._breaker.state == CircuitState.OPEN
 
     invalid_request = ResilientLLMProvider(
         ImmediateFailureProvider(BadRequestError("Invalid request")),
-        "invalid-request",
+        "stream-resilience-invalid-request",
     )
-    invalid_request._breaker = CircuitBreaker("ai:invalid-request", failure_threshold=1)
     with pytest.raises(BadRequestError):
         _ = [chunk async for chunk in invalid_request.stream([], model="test")]
     assert invalid_request._breaker.state == CircuitState.CLOSED
