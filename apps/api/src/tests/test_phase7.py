@@ -67,7 +67,7 @@ def _setup_test_client(
     if payment_service_override:
         app.dependency_overrides[get_payment_service] = lambda: payment_service_override
 
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, raise_server_exceptions=False, client=("127.0.0.1", 12345))
 
 
 # ==============================================================================
