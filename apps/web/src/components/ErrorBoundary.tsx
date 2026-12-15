@@ -6,6 +6,7 @@ interface ErrorBoundaryProps {
   children: React.ReactNode;
   inline?: boolean;
   sectionName?: string;
+  fallbackContent?: React.ReactNode;
 }
 
 interface ErrorBoundaryState {
@@ -40,8 +41,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               </span>
             </div>
             <p className="text-xs text-foreground-muted">
-              Other parts of the workspace are unaffected. You can retry loading this section.
+              Other parts of the workspace are unaffected. The original content is preserved below.
             </p>
+            {this.props.fallbackContent && (
+              <div className="max-h-80 overflow-auto rounded-lg border border-border bg-surface p-3">
+                {this.props.fallbackContent}
+              </div>
+            )}
             <div>
               <Button
                 variant="outline"

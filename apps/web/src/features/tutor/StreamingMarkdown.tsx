@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import katex from "katex";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -37,6 +38,31 @@ const KATEX_OPTIONS = {
   },
 };
 
+type MathHastNode = { type?: string; tagName?: string; properties?: { className?: unknown; [key: string]: unknown }; children?: MathHastNode[]; value?: string; };
+
+function rehypeValidateMath() {
+  return (tree: MathHastNode) => {
+    const getText = (node: MathHastNode): string => node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(getText).join("");
+    const visit = (node: MathHastNode) => {
+      const classes = node.properties?.className;
+      const isMathNode = node.type === "element" && Array.isArray(classes) && (classes.includes("math-display") || classes.includes("math-inline"));
+      if (isMathNode) {
+        const source = getText(node);
+        const displayMode = classes.includes("math-display");
+        try { katex.renderToString(source, { ...KATEX_OPTIONS, throwOnError: true, displayMode }); }
+        catch {
+          node.tagName = "code";
+          node.properties = { className: ["math-render-fallback"], title: "This equation could not be formatted" };
+          node.children = [{ type: "text", value: source }];
+          return;
+        }
+      }
+      for (const child of node.children ?? []) visit(child);
+    };
+    visit(tree);
+  };
+}
+
 function remarkDisableIndentedCode(this: { data: () => Record<string, unknown> }) {
   const data = this.data();
   const ext = (data.micromarkExtensions as unknown[] | undefined) || [];
@@ -54,6 +80,7 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
 
     const rehypePlugins = useMemo(
       () => [
+        rehypeValidateMath,
         [
           rehypeKatex,
           {

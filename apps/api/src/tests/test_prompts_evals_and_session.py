@@ -40,6 +40,12 @@ class TestAIPrompts:
         assert "TEACH LIKE THE BEST HUMAN TUTOR" in STATIC_SYSTEM_PROMPT
         assert SYSTEM_PROMPT == STATIC_SYSTEM_PROMPT
 
+    def test_tutor_prompt_requires_valid_katex_environments(self):
+        assert "KaTeX Integrity (MANDATORY)" in STATIC_SYSTEM_PROMPT
+        assert r"\hline" in STATIC_SYSTEM_PROMPT
+        assert "ordinary Markdown tables" in STATIC_SYSTEM_PROMPT
+        assert "explicit multiplication" in STATIC_SYSTEM_PROMPT
+
     def test_curriculum_rules_present(self):
         assert "KCSE" in CURRICULUM_RULES
         assert "CBC" in CURRICULUM_RULES
@@ -146,6 +152,57 @@ class TestGoldenSetEvaluator:
         result = evaluator.evaluate_case(case, valid_response)
         assert result.passed is True
         assert result.latex_valid is True
+
+    def test_evaluator_rejects_hline_outside_array(self):
+        valid, reason = GoldenSetEvaluator.validate_latex_syntax(
+            r"\text{Adjusted Cash Book} \hline"
+        )
+        assert valid is False
+        assert r"\hline is only valid inside an array environment" in reason
+
+    def test_evaluator_accepts_hline_inside_complete_array(self):
+        valid, reason = GoldenSetEvaluator.validate_latex_syntax(
+            r"\begin{array}{lr}\hline A & B \\ \hline\end{array}"
+        )
+        assert valid is True
+        assert reason == ""
+
+    def test_evaluator_rejects_misnested_environments(self):
+        valid, reason = GoldenSetEvaluator.validate_latex_syntax(
+            r"\begin{array}{lr}\begin{matrix}a&b\end{array}\end{matrix}"
+        )
+        assert valid is False
+        assert "Mismatched environments" in reason
+
+    def test_evaluator_extracts_display_math_before_inline_math(self):
+        evaluator = GoldenSetEvaluator()
+        case = next(c for c in GOLDEN_DATASET if c.id == "stem-calc-integration-parts-012")
+        response = (
+            "Worked result:\n"
+            "$$\\begin{array}{lr}a & b \\\\ c & d\\end{array}$$ "
+            "This is the final result."
+        )
+        result = evaluator.evaluate_case(case, response)
+        assert result.latex_valid is True
+
+    def test_evaluator_rejects_invalid_structured_visual_blocks(self):
+        evaluator = GoldenSetEvaluator()
+        valid, reason = evaluator.validate_visual_blocks(
+            '```fbd\n{"forces": [{"label": "Weight", "mag": "heavy", "angle": 90}]}\n```'
+        )
+        assert valid is False
+        assert "numeric magnitude and angle" in reason
+
+    def test_evaluator_accepts_valid_structured_visual_blocks(self):
+        evaluator = GoldenSetEvaluator()
+        response = (
+            '```fbd\n{"forces": [{"label": "Weight", "mag": 10, "angle": 270}]}\n```'
+            "\n"
+            '```circuit\n{"components": [{"type": "resistor", "label": "R1"}]}\n```'
+        )
+        valid, reason = evaluator.validate_visual_blocks(response)
+        assert valid is True
+        assert reason == ""
 
     def test_evaluator_catches_invalid_latex_syntax(self):
         evaluator = GoldenSetEvaluator()
