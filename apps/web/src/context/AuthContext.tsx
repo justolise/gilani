@@ -36,11 +36,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const refreshRateLimit = useCallback(async (): Promise<void> => {
-    if (!token) {
-      setRateLimitStatus(null);
-      setAiRateLimited(false);
-      return;
-    }
+    if (!token) return;
     try {
       const status = await api.getRateLimitStatus();
       setRateLimitStatus(status);
