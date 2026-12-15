@@ -131,7 +131,11 @@ class MpesaClient:
         transaction completion before settlement.
         """
         if not self.consumer_key or not self.consumer_secret:
-            if self.env == "production" or getattr(settings, "environment", "").lower() == "production":
+            is_production = (
+                self.env == "production"
+                or getattr(settings, "environment", "").lower() == "production"
+            )
+            if is_production:
                 raise ServiceUnavailableError("M-Pesa Daraja credentials are not configured.")
             return {"ResultCode": "0", "mocked": True}
 
