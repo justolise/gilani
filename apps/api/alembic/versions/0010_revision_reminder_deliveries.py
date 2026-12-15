@@ -62,9 +62,7 @@ def upgrade() -> None:
         schema="communications",
     )
 
-    op.execute(
-        "ALTER TABLE communications.revision_reminder_deliveries ENABLE ROW LEVEL SECURITY"
-    )
+    op.execute("ALTER TABLE communications.revision_reminder_deliveries ENABLE ROW LEVEL SECURITY")
     op.execute(
         """
         CREATE POLICY revision_reminder_deliveries_owner_policy
