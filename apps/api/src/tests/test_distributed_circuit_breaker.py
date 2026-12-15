@@ -3,9 +3,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, cast
 
-from redis.asyncio import Redis
-
 import pytest
+from redis.asyncio import Redis
 
 from api.core.circuit_breaker import CircuitBreakerOpenError
 from api.core.distributed_circuit_breaker import (
