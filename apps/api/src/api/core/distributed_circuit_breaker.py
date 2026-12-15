@@ -13,8 +13,7 @@ import uuid
 
 from redis.asyncio import Redis
 
-from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError
-from api.core.circuit_breaker import CircuitState
+from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError, CircuitState
 
 logger = logging.getLogger(__name__)
 
