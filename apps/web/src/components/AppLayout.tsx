@@ -351,7 +351,7 @@ export const AppLayout: React.FC = () => {
 
         {/* ─── Mobile Bottom Navigation ───────────────────────────────── */}
         <nav className="md:hidden shrink-0 border-t border-border bg-surface flex items-center justify-around py-2 px-1 z-30 select-none">
-          {activeLinks.slice(0, 4).map((link) => {
+          {activeLinks.slice(0, 3).map((link) => {
             const Icon = link.icon;
             const isActive = isRouteActive(link.to);
 
@@ -385,7 +385,8 @@ export const AppLayout: React.FC = () => {
       <Drawer
         isOpen={mobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
-        title="Gilani"
+        title="Workspace menu"
+        description={"Your " + primaryRole + " tools and account"}
         position="left"
       >
         <div className="space-y-4">
@@ -399,30 +400,39 @@ export const AppLayout: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            {activeLinks.map((link) => {
-              const Icon = link.icon;
-              const isActive = isRouteActive(link.to);
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{link.label}</span>
-                  {link.label === "Notifications" && unreadNotificationCount > 0 && (
-                    <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
-                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+            {sections.map((section) => (
+              <section key={section} className="space-y-1">
+                <h3 className="px-3 pt-2 text-[10px] font-semibold uppercase tracking-wider text-foreground-muted">
+                  {section}
+                </h3>
+                {activeLinks.filter((link) => link.section === section).map((link) => {
+                  const Icon = link.icon;
+                  const isActive = isRouteActive(link.to);
+                  return (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      onClick={() => setMobileDrawerOpen(false)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors",
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{link.label}</span>
+                      {link.label === "Notifications" && unreadNotificationCount > 0 && (
+                        <span className="ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+                          {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </section>
+            ))}
           </div>
 
           <div className="border-t border-border pt-3 space-y-2">
@@ -435,7 +445,10 @@ export const AppLayout: React.FC = () => {
             </button>
 
             <button
-              onClick={() => signOut()}
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                void signOut();
+              }}
               className="w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-danger hover:bg-danger/10"
             >
               <LogOut className="h-4 w-4" />
