@@ -120,6 +120,19 @@ class LearningRepository:
         )
         return list((await self._s.execute(stmt)).scalars().all())
 
+    async def list_feedback_ratings(
+        self, user_id: uuid.UUID, message_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, int]:
+        """Return only the authenticated user's feedback for the supplied messages."""
+        if not message_ids:
+            return {}
+        stmt = select(MessageFeedback.message_id, MessageFeedback.rating).where(
+            MessageFeedback.user_id == user_id,
+            MessageFeedback.message_id.in_(message_ids),
+        )
+        rows = (await self._s.execute(stmt)).all()
+        return {message_id: rating for message_id, rating in rows}
+
     async def count_messages(self, thread_id: uuid.UUID) -> int:
         from sqlalchemy import func
 
