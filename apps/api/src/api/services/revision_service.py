@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.db.models.learning import RevisionSchedule
 
 
-
 INTERVAL_STEPS_DAYS = (1, 3, 7, 14, 30)
 
 
