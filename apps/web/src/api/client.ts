@@ -517,7 +517,7 @@ export type SseActivityChunk = {
   type: "activity";
   activityId: string;
   label: string;
-  status: "active" | "completed" | "error";
+  status: "waiting" | "active" | "completed" | "error";
 };
 export type SseErrorChunk = { type: "error"; error: string };
 export type SseChunk =
@@ -539,7 +539,7 @@ export interface StreamCallbacks {
   onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
   onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
   onToolStatus?: (status: { toolName: string; status: string; message: string }) => void;
-  onActivity?: (activity: { activityId: string; label: string; status: "active" | "completed" | "error" }) => void;
+  onActivity?: (activity: { activityId: string; label: string; status: "waiting" | "active" | "completed" | "error" }) => void;
   onStepFinish?: (step: number, finishReason?: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
