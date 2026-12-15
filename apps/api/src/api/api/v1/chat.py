@@ -150,6 +150,7 @@ async def _stream_chat(
     thread_id: uuid.UUID,
     payload: SendMessageRequest,
     db: AsyncSession,
+    redis: Redis | None = None,
 ) -> AsyncIterator[str]:
     """
     Core streaming generator. Yields SSE-formatted strings.
@@ -288,7 +289,7 @@ async def _stream_chat(
     from api.ai.tools.tutor_tools import build_tutor_tools
     from api.core.bulkhead import chat_bulkhead
 
-    provider = get_llm_provider()
+    provider = get_llm_provider(redis_client=redis)
     tutor_tools = build_tutor_tools(user_id=principal.user_id, knowledge_svc=knowledge_svc)
     full_text = ""
     total_tokens = 0
@@ -539,6 +540,7 @@ async def send_message(
             thread_id=thread_id,
             payload=payload,
             db=db,
+            redis=redis,
         ):
             yield chunk
 
