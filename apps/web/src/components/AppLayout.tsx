@@ -44,10 +44,9 @@ export const AppLayout: React.FC = () => {
 
   // Mobile drawer state tracked with last known path
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileDrawerPath, setMobileDrawerPath] = useState(location.pathname);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
-  useEffect(() => {
-    setMobileDrawerOpen(false);
-  }, [location.pathname]);
+  const isMobileDrawerOpen = mobileDrawerOpen && mobileDrawerPath === location.pathname;
 
   useEffect(() => {
     let active = true;
@@ -286,7 +285,10 @@ export const AppLayout: React.FC = () => {
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-4 md:px-6">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setMobileDrawerOpen(true)}
+              onClick={() => {
+                setMobileDrawerPath(location.pathname);
+                setMobileDrawerOpen(true);
+              }}
               className="md:hidden rounded-lg p-1.5 text-foreground-muted hover:bg-surface-muted hover:text-foreground"
               aria-label="Open menu"
             >
@@ -380,7 +382,7 @@ export const AppLayout: React.FC = () => {
 
       {/* ─── Mobile Contextual Drawer ("More") ────────────────────────── */}
       <Drawer
-        isOpen={mobileDrawerOpen}
+        isOpen={isMobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
         title="Workspace menu"
         description={"Your " + primaryRole + " tools and account"}
