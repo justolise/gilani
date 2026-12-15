@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
+
+from redis.asyncio import Redis
 
 import pytest
 
@@ -93,11 +95,12 @@ class SharedFakeRedis:
 @pytest.mark.asyncio
 async def test_two_breaker_instances_share_half_open_probe_lock() -> None:
     redis = SharedFakeRedis()
+    redis_client = cast(Redis, redis)
     first = DistributedCircuitBreaker(
-        "ai:gemini", redis, failure_threshold=1, recovery_timeout=0
+        "ai:gemini", redis_client, failure_threshold=1, recovery_timeout=0
     )
     second = DistributedCircuitBreaker(
-        "ai:gemini", redis, failure_threshold=1, recovery_timeout=0
+        "ai:gemini", redis_client, failure_threshold=1, recovery_timeout=0
     )
 
     assert await first.acquire_permission() == "closed"
@@ -136,8 +139,9 @@ async def test_probe_lock_is_released_when_stream_is_cancelled() -> None:
 @pytest.mark.asyncio
 async def test_old_closed_request_cannot_close_a_circuit_opened_by_another_worker() -> None:
     redis = SharedFakeRedis()
-    first = DistributedCircuitBreaker("ai:gemini", redis, failure_threshold=1)
-    second = DistributedCircuitBreaker("ai:gemini", redis, failure_threshold=1)
+    redis_client = cast(Redis, redis)
+    first = DistributedCircuitBreaker("ai:gemini", redis_client, failure_threshold=1)
+    second = DistributedCircuitBreaker("ai:gemini", redis_client, failure_threshold=1)
 
     old_request_token = await first.acquire_permission()
     assert old_request_token == "closed"
