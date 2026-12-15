@@ -11,15 +11,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-INTERVAL_STEPS_DAYS = (1, 3, 7, 14, 30)
-
-
 def next_review_interval(repetitions: int, accuracy: float) -> tuple[int, int]:
     """Return the next interval and successful-review count.
 
     A result below 70% resets the topic to a one-day interval. Successful
     reviews advance through 1, 3, 7, 14 and 30 days.
     """
+    interval_steps_days = (1, 3, 7, 14, 30)
     if accuracy < 70:
         return 1, 0
     next_repetition = max(0, repetitions) + 1
