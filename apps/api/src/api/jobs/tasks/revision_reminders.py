@@ -64,7 +64,10 @@ async def dispatch_due_revision_reminders(_ctx: dict[str, object]) -> dict[str, 
                     ~exists(
                         select(RevisionReminderDelivery.id).where(
                             RevisionReminderDelivery.schedule_id == RevisionSchedule.id,
-                            RevisionReminderDelivery.scheduled_for == RevisionSchedule.next_review_at,
+                            (
+                                RevisionReminderDelivery.scheduled_for
+                                == RevisionSchedule.next_review_at
+                            ),
                         )
                     ),
                 )
