@@ -54,7 +54,7 @@ class MpesaInitiateResponse(BaseModel):
     """Response returned upon successful STK push initiation."""
 
     payment_id: uuid.UUID
-    checkout_request_id: str
+    checkout_request_id: str | None
     customer_message: str
     amount_kes: int
     plan: str
