@@ -59,7 +59,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       ignore = true;
     };
-  }, [api, token, applyRateLimitStatus]);
+  }, [api, token, aiRateLimited, applyRateLimitStatus]);
 
   useEffect(() => {
     if (!aiRateLimited || !rateLimitStatus) return;
