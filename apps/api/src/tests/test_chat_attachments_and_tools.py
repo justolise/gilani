@@ -117,10 +117,15 @@ class TestGeminiToolSteps:
 
                 return _gen1()
 
+            text_part = SimpleNamespace(
+                text="The sum is 5.",
+                thought=False,
+                function_call=None,
+            )
             chunk = SimpleNamespace(
                 text="The sum is 5.",
                 usage_metadata=SimpleNamespace(total_token_count=20),
-                candidates=[SimpleNamespace(content=SimpleNamespace(parts=[]))],
+                candidates=[SimpleNamespace(content=SimpleNamespace(parts=[text_part]))],
             )
 
             async def _gen2():

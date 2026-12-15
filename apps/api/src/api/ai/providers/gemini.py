@@ -21,9 +21,54 @@ from api.core.errors import RateLimitError
 
 
 class _GeminiRateLimitError(RateLimitError):
-    """Raised when Gemini returns a 429 quota error."""
+    """Raised when Gemini returns an upstream quota or rate-limit error."""
 
-    pass
+
+def _extract_candidate_parts(
+    chunk: Any,
+    step: int,
+    pending_call_count: int,
+) -> tuple[str, list[Any], list[tuple[str, str, dict[str, Any]]], str | None]:
+    """Read text and tool calls from response parts without using chunk.text.
+
+    The SDK's chunk.text convenience accessor warns when a response contains
+    function-call parts. Reading each Part directly avoids that warning and
+    preserves the complete model turn for the next tool round-trip.
+    """
+    text_deltas: list[str] = []
+    model_parts: list[Any] = []
+    pending_calls: list[tuple[str, str, dict[str, Any]]] = []
+    finish_reason: str | None = None
+
+    candidates = getattr(chunk, "candidates", None) or []
+    if not candidates:
+        return "", model_parts, pending_calls, finish_reason
+
+    candidate = candidates[0]
+    raw_finish_reason = getattr(candidate, "finish_reason", None)
+    if raw_finish_reason is not None:
+        finish_reason = str(getattr(raw_finish_reason, "value", raw_finish_reason)).lower()
+
+    content = getattr(candidate, "content", None)
+    raw_parts = getattr(content, "parts", None) or []
+    for part in raw_parts:
+        # Keep every part, in order, for the model's tool-call continuation.
+        model_parts.append(part)
+
+        part_text = getattr(part, "text", None)
+        if part_text and not getattr(part, "thought", False):
+            text_deltas.append(part_text)
+
+        function_call = getattr(part, "function_call", None)
+        if function_call is not None:
+            call_id = (
+                getattr(function_call, "id", None)
+                or f"call_{step}_{pending_call_count + len(pending_calls) + 1}"
+            )
+            call_args = dict(getattr(function_call, "args", None) or {})
+            pending_calls.append((call_id, getattr(function_call, "name", None) or "", call_args))
+
+    return "".join(text_deltas), model_parts, pending_calls, finish_reason
 
 
 class GeminiProvider(LLMProvider):
@@ -122,34 +167,23 @@ class GeminiProvider(LLMProvider):
                     config=config,
                 )
                 async for chunk in stream_resp:
-                    delta = chunk.text or ""
+                    delta, chunk_parts, chunk_calls, finish_reason = _extract_candidate_parts(
+                        chunk,
+                        step,
+                        len(pending_calls),
+                    )
+                    model_parts.extend(chunk_parts)
+                    pending_calls.extend(chunk_calls)
+
                     usage_meta = getattr(chunk, "usage_metadata", None)
                     chunk_tokens = getattr(usage_meta, "total_token_count", 0) or 0
                     if chunk_tokens:
                         step_tokens = chunk_tokens
 
-                    candidates = getattr(chunk, "candidates", None) or []
-                    if candidates:
-                        raw_fr = getattr(candidates[0], "finish_reason", None)
-                        if raw_fr is not None:
-                            fr_str = str(getattr(raw_fr, "value", raw_fr)).lower()
-                            if "max_tokens" in fr_str or "length" in fr_str:
-                                step_finish_reason = "max_tokens"
-                    if candidates and getattr(candidates[0], "content", None):
-                        raw_parts = getattr(candidates[0].content, "parts", None) or []
-                        for part in raw_parts:
-                            if getattr(part, "function_call", None) is not None:
-                                model_parts.append(part)
-                                fc = part.function_call
-                                call_id = (
-                                    getattr(fc, "id", None)
-                                    or f"call_{step}_{len(pending_calls) + 1}"
-                                )
-                                fc_args = dict(getattr(fc, "args", None) or {})
-                                assert fc is not None
-                                pending_calls.append((call_id, fc.name or "", fc_args))
-                            elif getattr(part, "thought", False):
-                                model_parts.append(part)
+                    if finish_reason is not None and (
+                        "max_tokens" in finish_reason or "length" in finish_reason
+                    ):
+                        step_finish_reason = "max_tokens"
 
                     if delta:
                         yield StreamChunk(

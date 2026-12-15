@@ -1,13 +1,12 @@
 """
-Production-grade Circuit Breaker for GilaniAI Beta external dependencies.
+In-process circuit breaker for GilaniAI external dependencies.
 
 Features:
-  - Three distinct states: CLOSED, OPEN, HALF_OPEN
-  - State transitions based on consecutive failure threshold and recovery timeout
-  - Independent instances per dependency (e.g. "gemini:gemini-2.5-flash", "storage:s3")
-  - Transparent fail-fast behavior with DependencyUnavailableError
-  - Does NOT count business logic/validation rejections (4xx) as provider failures
-  - Supports hybrid state: Redis-backed distributed state with in-memory fallback
+  - CLOSED, OPEN, and HALF_OPEN states.
+  - Consecutive failure threshold and recovery timeout.
+  - One half-open probe at a time per process.
+  - Client-side validation/auth/business errors do not count as dependency failures.
+  - State is process-local; use a shared store if cross-worker coordination is required.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
-from api.core.errors import AppError
+from api.core.errors import AppError, RateLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -47,12 +46,12 @@ class CircuitBreakerOpenError(AppError):
 
 class CircuitBreaker:
     """
-    Guards external dependencies against cascading outages.
+    Guards an external dependency against cascading outages.
 
     Args:
-        name: Unique identifier for the dependency/model (e.g., 'ai:gemini', 'storage:s3').
-        failure_threshold: Consecutive failures required to trip the breaker OPEN.
-        recovery_timeout: Seconds to remain OPEN before transitioning to HALF_OPEN.
+        name: Unique identifier for the dependency (e.g. 'ai:gemini', 'storage:s3').
+        failure_threshold: Consecutive dependency failures required to open the breaker.
+        recovery_timeout: Seconds to remain OPEN before allowing one HALF_OPEN probe.
     """
 
     def __init__(
@@ -66,8 +65,9 @@ class CircuitBreaker:
         self.recovery_timeout = recovery_timeout
 
         self._state: CircuitState = CircuitState.CLOSED
-        self._consecutive_failures: int = 0
-        self._last_state_change: float = time.monotonic()
+        self._consecutive_failures = 0
+        self._last_state_change = time.monotonic()
+        self._half_open_probe_in_flight = False
 
     @property
     def state(self) -> CircuitState:
@@ -82,17 +82,55 @@ class CircuitBreaker:
                 self._last_state_change = now
         return self._state
 
+    @property
+    def recovery_time_remaining(self) -> float:
+        if self._state != CircuitState.OPEN:
+            return 0.0
+        elapsed = time.monotonic() - self._last_state_change
+        return max(0.0, self.recovery_timeout - elapsed)
+
+    @staticmethod
+    def should_count_failure(exc: Exception) -> bool:
+        """Return whether an exception indicates an external dependency failure.
+
+        Provider-originated rate limits count as dependency failures even though
+        they use HTTP 429. Other 4xx AppErrors represent caller/business errors.
+        """
+        if isinstance(exc, RateLimitError):
+            return True
+        if isinstance(exc, AppError) and exc.status_code < 500:
+            return False
+        return True
+
+    def acquire_permission(self) -> None:
+        """Fail fast when OPEN and allow only one concurrent HALF_OPEN probe."""
+        current_state = self.state
+        if current_state == CircuitState.OPEN:
+            raise CircuitBreakerOpenError(self.name, self.recovery_time_remaining)
+        if current_state == CircuitState.HALF_OPEN:
+            if self._half_open_probe_in_flight:
+                raise CircuitBreakerOpenError(self.name, 0.0)
+            # This assignment happens before the caller's first await, making it
+            # an atomic single-probe gate within this process's event loop.
+            self._half_open_probe_in_flight = True
+
+    def release_probe(self) -> None:
+        """Release a half-open probe when the request is cancelled or ignored."""
+        self._half_open_probe_in_flight = False
+
     def record_success(self) -> None:
-        """Mark a successful execution, resetting counters."""
+        """Mark a fully completed execution as successful, resetting counters."""
         if self._state in (CircuitState.HALF_OPEN, CircuitState.OPEN):
             logger.info("Circuit breaker [%s] fully recovered -> CLOSED", self.name)
         self._state = CircuitState.CLOSED
         self._consecutive_failures = 0
+        self._half_open_probe_in_flight = False
         self._last_state_change = time.monotonic()
 
     def record_failure(self, exc: Exception) -> None:
         """Record an external dependency failure."""
         self._consecutive_failures += 1
+        self._half_open_probe_in_flight = False
         now = time.monotonic()
 
         logger.warning(
@@ -117,23 +155,17 @@ class CircuitBreaker:
 
     async def call(self, func: Callable[..., Awaitable[T]], *args: Any, **kwargs: Any) -> T:
         """Execute the awaitable protected by the circuit breaker."""
-        current_state = self.state
-
-        if current_state == CircuitState.OPEN:
-            elapsed = time.monotonic() - self._last_state_change
-            remaining = max(0.0, self.recovery_timeout - elapsed)
-            raise CircuitBreakerOpenError(self.name, remaining)
+        self.acquire_permission()
 
         try:
             result = await func(*args, **kwargs)
             self.record_success()
             return result
-        except AppError as app_exc:
-            # 4xx client errors, validation errors, and auth failures do not count against provider health  # noqa: E501
-            if app_exc.status_code < 500:
-                raise
-            self.record_failure(app_exc)
-            raise
         except Exception as exc:
-            self.record_failure(exc)
+            if self.should_count_failure(exc):
+                self.record_failure(exc)
+            else:
+                self.release_probe()
             raise
+        finally:
+            self.release_probe()
