@@ -331,6 +331,7 @@ def test_mpesa_callback_rejects_disallowed_ip(monkeypatch):
 def test_mpesa_callback_allows_allowlisted_ip_and_valid_token(monkeypatch):
     monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "super-secret")
     monkeypatch.setattr("api.api.v1.payments.settings.mpesa_allowed_ips", "196.201.214.200")
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_trusted_proxy_ips", "127.0.0.1")
     mock_service = MagicMock(spec=PaymentService)
     mock_service.process_callback = AsyncMock(
         return_value={"ResultCode": 0, "ResultDesc": "Success"}
