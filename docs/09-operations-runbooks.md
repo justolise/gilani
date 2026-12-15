@@ -57,14 +57,15 @@ Rollback:
 
 ## 4. M-Pesa reconciliation
 
-1. Find payment by checkout request ID.
-2. Query Safaricom transaction status for production.
-3. Compare amount, phone, plan/top-up type and receipt.
-4. Inspect payment state, plan activation and wallet ledger.
-5. If provider confirms payment but app did not credit, run an idempotent reconciliation operation.
-6. If app credited but provider status is uncertain, freeze duplicate processing and escalate.
-7. Record actor, evidence and correction in audit log.
-8. Send receipt only after financial state is confirmed.
+1. Find the payment by payment ID or the user's idempotency key; use the checkout request ID when one was returned.
+2. If a checkout request ID exists, query Safaricom transaction status for production.
+3. If the payment is `initiation_unknown` and has no checkout ID, inspect Daraja/provider records and application logs; do not create a new STK request until the original attempt is resolved.
+4. Compare amount, persisted payer phone, plan/top-up type and receipt.
+5. Inspect payment state, the unique fulfilment marker, plan activation and wallet ledger.
+6. If provider confirms payment but the app did not credit, run an idempotent reconciliation operation.
+7. If the app credited but provider status is uncertain, freeze duplicate processing and escalate.
+8. Record actor, evidence and correction in the audit log.
+9. Send a receipt only after financial state is confirmed.
 
 ## 5. AI provider outage
 

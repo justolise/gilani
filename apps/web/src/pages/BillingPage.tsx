@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
+import { ApiClientError } from "../api/client";
 import {
   CreditCard,
   Smartphone,
@@ -40,6 +41,7 @@ export const BillingPage: React.FC = () => {
   const [initiatedPayment, setInitiatedPayment] = useState<MpesaInitiateResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusResponse | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
 
   const loadBillingData = async () => {
     setError(null);
@@ -89,6 +91,20 @@ export const BillingPage: React.FC = () => {
   }, [api]);
 
   const openPaymentModal = (type: "pro" | "topup") => {
+    const hasUnresolvedPayment =
+      initiatedPayment &&
+      paymentStatus?.status !== "completed" &&
+      paymentStatus?.status !== "failed";
+    if (initiating || hasUnresolvedPayment) {
+      setPayModalOpen(true);
+      toast.info(
+        initiating
+          ? "Your M-Pesa request is still being submitted."
+          : "Check your existing M-Pesa payment before starting another one.",
+      );
+      return;
+    }
+
     const selectedPlan = plans.find(
       (plan) => plan.id.toLowerCase() === type || plan.label.toLowerCase().includes(type),
     );
@@ -105,6 +121,7 @@ export const BillingPage: React.FC = () => {
       ],
     });
     setSelectedPayType(type);
+    setIdempotencyKey((current) => current || crypto.randomUUID());
     setPayError(null);
     setInitiatedPayment(null);
     setPaymentStatus(null);
@@ -120,11 +137,17 @@ export const BillingPage: React.FC = () => {
       const res = await api.initiateMpesaPayment({
         phone: phone.trim(),
         plan: selectedPayType,
+        idempotency_key: idempotencyKey,
         amount: selectedPayType === "topup" ? Math.max(10, Number(topupAmount) || 100) : undefined,
       });
       setInitiatedPayment(res);
       toast.info("M-Pesa prompt sent to your phone.");
     } catch (err: unknown) {
+      // A definite client error means Daraja did not accept this checkout.
+      // Keep the key for ambiguous/server/network failures to prevent duplicates.
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500 && err.status !== 409) {
+        setIdempotencyKey(crypto.randomUUID());
+      }
       const msg = getFriendlyErrorMessage(err, "Could not start M-Pesa payment right now.");
       setPayError(msg);
       toast.error(msg);

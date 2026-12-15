@@ -19,6 +19,10 @@ class MpesaInitiateRequest(BaseModel):
         ...,
         description="Kenyan phone number (07xx, 01xx, +2547xx, 2547xx)",
     )
+    idempotency_key: uuid.UUID = Field(
+        ...,
+        description="Client-generated UUID reused for retries of this exact checkout attempt.",
+    )
     plan: Literal["pro", "topup"] = Field(
         ...,
         description="Plan key or 'topup' for pay-as-you-go tokens",
@@ -50,7 +54,7 @@ class MpesaInitiateResponse(BaseModel):
     """Response returned upon successful STK push initiation."""
 
     payment_id: uuid.UUID
-    checkout_request_id: str
+    checkout_request_id: str | None
     customer_message: str
     amount_kes: int
     plan: str

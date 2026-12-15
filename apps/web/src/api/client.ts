@@ -188,7 +188,7 @@ export interface PlanDetailsResponse {
 
 export interface MpesaInitiateResponse {
   payment_id: string;
-  checkout_request_id: string;
+  checkout_request_id: string | null;
   customer_message: string;
   amount_kes: number;
   plan: string;
@@ -979,6 +979,7 @@ export class GilaniApiClient {
     phone: string;
     plan: "pro" | "topup";
     amount?: number;
+    idempotency_key: string;
   }): Promise<MpesaInitiateResponse> {
     return this.request<MpesaInitiateResponse>(API_ENDPOINTS.payments.mpesaInitiate, {
       method: "POST",

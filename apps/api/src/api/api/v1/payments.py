@@ -56,31 +56,33 @@ async def initiate_mpesa_payment(
     return await service.initiate_payment(user_id=principal.user_id, req=req)
 
 
-DEFAULT_SAFARICOM_CALLBACK_IPS: tuple[str, ...] = (
-    "196.201.214.200",
-    "196.201.214.206",
-    "196.201.213.114",
-    "196.201.214.207",
-    "196.201.214.208",
-    "196.201.213.44",
-    "196.201.212.127",
-    "196.201.212.138",
-    "196.201.212.129",
-    "196.201.212.136",
-    "196.201.212.74",
-    "196.201.212.69",
-)
+def _extract_client_ip(request: Request, trusted_proxy_entries: list[str]) -> str | None:
+    """
+    Resolve the client address without trusting arbitrary X-Forwarded-For input.
 
+    Forwarded addresses are considered only when the immediate TCP peer is
+    explicitly configured as a trusted proxy. Walk the chain from right to
+    left so a client-supplied leftmost value cannot override the proxy's hop.
+    """
+    peer_ip = request.client.host if request.client and request.client.host else None
+    if not peer_ip:
+        return None
+    if not trusted_proxy_entries or not _is_ip_allowed(peer_ip, trusted_proxy_entries):
+        return peer_ip
 
-def _extract_client_ip(request: Request) -> str | None:
     forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        candidate = forwarded.split(",")[0].strip()
-        if candidate:
-            return candidate
-    if request.client and request.client.host:
-        return request.client.host
-    return None
+    if not forwarded:
+        return peer_ip
+
+    try:
+        chain = [str(ipaddress.ip_address(value.strip())) for value in forwarded.split(",")]
+    except ValueError:
+        return peer_ip
+
+    chain.append(peer_ip)
+    while len(chain) > 1 and _is_ip_allowed(chain[-1], trusted_proxy_entries):
+        chain.pop()
+    return chain[-1]
 
 
 def _is_ip_allowed(client_ip: str | None, allowed_entries: list[str]) -> bool:
@@ -118,25 +120,22 @@ async def mpesa_callback(
     allowed_ips_raw = getattr(settings, "mpesa_allowed_ips", "")
     env = getattr(settings, "environment", "development").lower()
 
-    if expected_secret:
-        if not token or not hmac.compare_digest(token, expected_secret):
-            raise ForbiddenError("Invalid callback token.")
+    if env == "production" and not expected_secret:
+        raise ForbiddenError("M-Pesa callback authentication is not configured.")
+    if expected_secret and (not token or not hmac.compare_digest(token, expected_secret)):
+        raise ForbiddenError("Invalid callback token.")
 
-    if allowed_ips_raw:
-        allowed_list = [ip.strip() for ip in allowed_ips_raw.split(",") if ip.strip()]
-    elif env == "production":
-        allowed_list = list(DEFAULT_SAFARICOM_CALLBACK_IPS)
-    else:
-        allowed_list = []
+    # IP filtering is opt-in because hosted platforms may terminate the
+    # connection at a reverse proxy. Never guess proxy ranges or trust XFF.
+    allowed_list = [ip.strip() for ip in allowed_ips_raw.split(",") if ip.strip()]
+
+    trusted_proxies_raw = getattr(settings, "mpesa_trusted_proxy_ips", "")
+    trusted_proxy_list = [ip.strip() for ip in trusted_proxies_raw.split(",") if ip.strip()]
 
     if allowed_list:
-        client_ip = _extract_client_ip(request)
+        client_ip = _extract_client_ip(request, trusted_proxy_list)
         if not _is_ip_allowed(client_ip, allowed_list):
             raise ForbiddenError("Callback source IP not allowlisted.")
-
-    if env == "production" and not expected_secret and not allowed_ips_raw:
-        # In production, default Safaricom IP allowlist was already enforced above.
-        pass
 
     return await service.process_callback(payload)
 

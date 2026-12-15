@@ -1,0 +1,330 @@
+"""Regression tests for M-Pesa payment integrity and callback trust boundaries."""
+
+from __future__ import annotations
+
+import uuid
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import AsyncMock
+
+import pytest
+from starlette.requests import Request
+
+from api.api.v1.payments import _extract_client_ip
+from api.core.config import settings
+from api.core.errors import BadRequestError, ConflictError, ServiceUnavailableError
+from api.schemas.commerce import MpesaCallbackPayload, MpesaInitiateRequest
+from api.services.payment_service import PaymentService
+
+
+class FakeSession:
+    def __init__(self) -> None:
+        self.commit = AsyncMock()
+        self.rollback = AsyncMock()
+
+
+class FakeMpesa:
+    consumer_key = ""
+    consumer_secret = ""
+
+    def __init__(self, session: FakeSession) -> None:
+        self.session = session
+        self.calls = 0
+
+    async def initiate_stk_push(self, **_: object) -> dict[str, str]:
+        self.calls += 1
+        # The intent must be durable before an external payment request is sent.
+        assert self.session.commit.await_count == 1
+        return {
+            "ResponseCode": "0",
+            "CheckoutRequestID": "ws_CO_test_123",
+            "CustomerMessage": "STK prompt sent",
+        }
+
+
+class FakeRepository:
+    def __init__(self) -> None:
+        self.payment: SimpleNamespace | None = None
+        self.fulfilment_calls = 0
+        self.created: list[dict[str, object]] = []
+
+    async def get_payment_by_idempotency_key(self, key: str):
+        if self.payment and self.payment.idempotency_key == key:
+            return self.payment
+        return None
+
+    async def create_payment_intent(self, **kwargs: Any):
+        self.created.append(kwargs)
+        self.payment = SimpleNamespace(
+            id=kwargs["payment_id"],
+            user_id=kwargs["user_id"],
+            idempotency_key=kwargs["idempotency_key"],
+            phone_number=kwargs.get("phone_number"),
+            amount_kes=kwargs["amount_kes"],
+            plan_key=kwargs["plan_key"],
+            checkout_request_id=kwargs.get("checkout_request_id"),
+            status=kwargs.get("status", "pending"),
+            provider_receipt=None,
+        )
+        return self.payment
+
+    async def get_payment_by_checkout_id(self, checkout_id: str):
+        if self.payment and self.payment.checkout_request_id == checkout_id:
+            return self.payment
+        return None
+
+    async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
+        self.fulfilment_calls += 1
+        return True
+
+    async def activate_subscription(self, **_: object):
+        return None
+
+    async def add_outbox_event(self, **_: object):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_intent_is_committed_before_stk_and_retry_does_not_send_second_prompt():
+    user_id = uuid.uuid4()
+    request_key = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    mpesa = FakeMpesa(session)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+    request = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="pro",
+        idempotency_key=request_key,
+    )
+
+    first = await service.initiate_payment(user_id, request)
+    second = await service.initiate_payment(user_id, request)
+
+    assert first.payment_id == second.payment_id
+    assert first.checkout_request_id == second.checkout_request_id
+    assert mpesa.calls == 1
+    assert len(repository.created) == 1
+    assert repository.payment is not None
+    assert repository.payment.status == "pending"
+
+
+class UncertainMpesa:
+    consumer_key = ""
+    consumer_secret = ""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def initiate_stk_push(self, **_: object) -> dict[str, str]:
+        self.calls += 1
+        raise TimeoutError("Daraja request timed out")
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_stk_timeout_is_not_retried_and_can_be_status_checked():
+    user_id = uuid.uuid4()
+    request_key = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    mpesa = UncertainMpesa()
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+    request = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="pro",
+        idempotency_key=request_key,
+    )
+
+    with pytest.raises(ServiceUnavailableError, match="not retried"):
+        await service.initiate_payment(user_id, request)
+
+    retry = await service.initiate_payment(user_id, request)
+
+    assert mpesa.calls == 1
+    assert retry.checkout_request_id is None
+    assert repository.payment is not None
+    assert retry.payment_id == repository.payment.id
+    assert repository.payment.status == "initiation_unknown"
+
+
+@pytest.mark.asyncio
+async def test_reusing_idempotency_key_for_different_amount_is_rejected():
+    user_id = uuid.uuid4()
+    request_key = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    mpesa = FakeMpesa(session)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+
+    original = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="topup",
+        amount=100,
+        idempotency_key=request_key,
+    )
+    await service.initiate_payment(user_id, original)
+
+    changed = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="topup",
+        amount=200,
+        idempotency_key=request_key,
+    )
+    with pytest.raises(ConflictError, match="already used for a different payment"):
+        await service.initiate_payment(user_id, changed)
+
+    assert mpesa.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_callback_amount_mismatch_never_claims_fulfilment():
+    user_id = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        idempotency_key="test-key",
+        amount_kes=500,
+        plan_key="pro",
+        checkout_request_id="ws_CO_test_123",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(cast(Any, session), commerce_repo=cast(Any, repository))
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_test_123",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 1},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                    ]
+                },
+            }
+        }
+    )
+
+    with pytest.raises(BadRequestError, match="amount does not match"):
+        await service.process_callback(payload)
+
+    assert repository.fulfilment_calls == 0
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_production_callback_cannot_settle_without_daraja_credentials(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        idempotency_key="test-key",
+        amount_kes=500,
+        plan_key="pro",
+        phone_number=None,
+        checkout_request_id="ws_CO_test_123",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, FakeMpesa(session)),
+        commerce_repo=cast(Any, repository),
+    )
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_test_123",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 500},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                    ]
+                },
+            }
+        }
+    )
+
+    with pytest.raises(ServiceUnavailableError, match="required to verify production callbacks"):
+        await service.process_callback(payload)
+
+    assert repository.fulfilment_calls == 0
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_callback_phone_mismatch_never_claims_fulfilment():
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        idempotency_key="test-key",
+        amount_kes=500,
+        plan_key="pro",
+        phone_number="254712345678",
+        checkout_request_id="ws_CO_test_123",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(cast(Any, session), commerce_repo=cast(Any, repository))
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_test_123",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 500},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                        {"Name": "PhoneNumber", "Value": 254700000000},
+                    ]
+                },
+            }
+        }
+    )
+
+    with pytest.raises(BadRequestError, match="phone number does not match"):
+        await service.process_callback(payload)
+
+    assert repository.fulfilment_calls == 0
+    session.commit.assert_not_awaited()
+
+
+def _request(peer: str, forwarded: str) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/payments/mpesa/callback",
+            "headers": [(b"x-forwarded-for", forwarded.encode())],
+            "client": (peer, 12345),
+            "server": ("testserver", 80),
+            "scheme": "https",
+            "query_string": b"",
+        }
+    )
+
+
+def test_untrusted_peer_cannot_spoof_forwarded_client_ip():
+    request = _request("198.51.100.20", "196.201.214.200")
+    assert _extract_client_ip(request, []) == "198.51.100.20"
+
+
+def test_forwarded_chain_is_used_only_behind_configured_trusted_proxy():
+    request = _request("10.0.0.5", "203.0.113.25, 10.0.0.4")
+    assert _extract_client_ip(request, ["10.0.0.0/8"]) == "203.0.113.25"

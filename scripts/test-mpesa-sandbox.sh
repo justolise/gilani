@@ -84,11 +84,12 @@ if [ "$MODE" = "1" ]; then
   echo ""
   read -rp "Paste your Supabase session Bearer token: " SESSION_TOKEN
 
+  IDEMPOTENCY_KEY=$(python3 -c 'import uuid; print(uuid.uuid4())')
   info "Calling ${APP_URL}/api/mpesa/initiate ..."
   INITIATE_RESPONSE=$(curl -s -X POST "${APP_URL}/api/mpesa/initiate" \
     -H "Authorization: Bearer ${SESSION_TOKEN}" \
     -H "Content-Type: application/json" \
-    -d "{\"phone\": \"${TEST_PHONE}\", \"plan\": \"${TEST_PLAN}\", \"amount\": ${TEST_AMOUNT}}")
+    -d "{\"phone\": \"${TEST_PHONE}\", \"plan\": \"${TEST_PLAN}\", \"amount\": ${TEST_AMOUNT}, \"idempotency_key\": \"${IDEMPOTENCY_KEY}\"}")
 
   echo "Response: $INITIATE_RESPONSE"
 

@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db.models.commerce import (
@@ -43,20 +44,27 @@ class CommerceRepository:
         idempotency_key: str,
         amount_kes: int,
         plan_key: str,
+        phone_number: str | None = None,
         checkout_request_id: str | None = None,
+        status: str = "pending",
     ) -> Payment:
         payment = Payment(
             id=payment_id,
             user_id=user_id,
             idempotency_key=idempotency_key,
+            phone_number=phone_number,
             amount_kes=amount_kes,
             plan_key=plan_key,
             checkout_request_id=checkout_request_id,
-            status="pending",
+            status=status,
         )
         self._session.add(payment)
         await self._session.flush()
         return payment
+
+    async def get_payment_by_idempotency_key(self, idempotency_key: str) -> Payment | None:
+        stmt = select(Payment).where(Payment.idempotency_key == idempotency_key)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_payment_by_id(self, payment_id: uuid.UUID) -> Payment | None:
         stmt = select(Payment).where(Payment.id == payment_id)
@@ -136,19 +144,20 @@ class CommerceRepository:
         """
         Idempotent fulfilment marker. Returns True if recorded, False if already fulfilled.
         """
-        stmt = select(PaymentFulfilment).where(PaymentFulfilment.payment_id == payment_id)
-        existing = (await self._session.execute(stmt)).scalar_one_or_none()
-        if existing is not None:
-            return False
-
-        fulfilment = PaymentFulfilment(
-            id=uuid.uuid4(),
-            payment_id=payment_id,
-            fulfilled_at=datetime.now(UTC),
+        # One atomic INSERT ... ON CONFLICT prevents concurrent callbacks from
+        # both passing a read-before-write check and fulfilling the same payment.
+        stmt = (
+            insert(PaymentFulfilment)
+            .values(
+                id=uuid.uuid4(),
+                payment_id=payment_id,
+                fulfilled_at=datetime.now(UTC),
+            )
+            .on_conflict_do_nothing(constraint="uq_payment_fulfilments_payment_id")
+            .returning(PaymentFulfilment.id)
         )
-        self._session.add(fulfilment)
-        await self._session.flush()
-        return True
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none() is not None
 
     async def add_outbox_event(self, event_type: str, payload: dict[str, Any]) -> OutboxEvent:
         event = OutboxEvent(
