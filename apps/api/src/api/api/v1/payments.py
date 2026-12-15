@@ -84,6 +84,7 @@ def _extract_client_ip(request: Request, trusted_proxy_entries: list[str]) -> st
         chain.pop()
     return chain[-1]
 
+
 def _is_ip_allowed(client_ip: str | None, allowed_entries: list[str]) -> bool:
     if not client_ip:
         return False
