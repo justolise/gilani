@@ -1,60 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import type { Board } from "jsxgraph";
+import { compileMathExpression } from "./safeMathExpression";
 import katex from "katex";
-
-/* ── Safe Math Expression Compiler (no arbitrary eval) ───────────────────── */
-const FUNC_MAP: Record<string, string> = {
-  sin: "Math.sin",
-  cos: "Math.cos",
-  tan: "Math.tan",
-  asin: "Math.asin",
-  acos: "Math.acos",
-  atan: "Math.atan",
-  sinh: "Math.sinh",
-  cosh: "Math.cosh",
-  tanh: "Math.tanh",
-  sqrt: "Math.sqrt",
-  abs: "Math.abs",
-  exp: "Math.exp",
-  ln: "Math.log",
-  log: "Math.log10",
-  log10: "Math.log10",
-  log2: "Math.log2",
-  floor: "Math.floor",
-  ceil: "Math.ceil",
-  round: "Math.round",
-  min: "Math.min",
-  max: "Math.max",
-  pow: "Math.pow",
-  sign: "Math.sign",
-};
-const CONST_MAP: Record<string, string> = { pi: "Math.PI", e: "Math.E" };
-
-function compileMathExpr(expr: string): ((x: number) => number) | null {
-  if (!expr || expr.length > 200) return null;
-  let safe = expr.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (id) => {
-    const lower = id.toLowerCase();
-    if (lower === "x") return "x";
-    if (CONST_MAP[lower]) return CONST_MAP[lower];
-    if (FUNC_MAP[lower]) return FUNC_MAP[lower];
-    return "\0INVALID\0";
-  });
-  if (safe.includes("\0INVALID\0")) return null;
-  safe = safe.replace(/\^/g, "**");
-  if (!/^[0-9+\-*/%.,()\sA-Za-z_]*$/.test(safe)) return null;
-  const stripped = safe.replace(/Math\.[a-zA-Z0-9]+/g, "").replace(/\bx\b/g, "");
-  if (/[A-Za-z_]/.test(stripped)) return null;
-  try {
-    const fn = new Function(
-      "x",
-      `"use strict"; const r = (${safe}); return (typeof r === "number" && isFinite(r)) ? r : NaN;`,
-    );
-    fn(1);
-    return fn as (x: number) => number;
-  } catch {
-    return null;
-  }
-}
 
 function niceStep(range: number): number {
   if (!isFinite(range) || range <= 0) return 1;
@@ -68,16 +15,24 @@ function niceStep(range: number): number {
 const PALETTE = ["#c2410c", "#2563eb", "#059669", "#7c3aed", "#db2777", "#d97706"];
 
 const InlineKatex: React.FC<{ math: string }> = ({ math }) => {
-  const html = useMemo(
-    () =>
-      katex.renderToString(math, {
-        throwOnError: false,
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(math, {
+        throwOnError: true,
         strict: false,
+        trust: false,
         displayMode: false,
-      }),
-    [math],
+      });
+    } catch {
+      return null;
+    }
+  }, [math]);
+
+  return html ? (
+    <span dangerouslySetInnerHTML={{ __html: html }} />
+  ) : (
+    <code className="font-mono text-xs">{math}</code>
   );
-  return <span dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
 /* ── Function Plot Renderer ──────────────────────────────────────────────── */
@@ -133,7 +88,7 @@ export const FunctionGraphBlock: React.FC<{ code: string }> = ({ code }) => {
       fns.map((f, idx) => ({
         ...f,
         color: f.color || PALETTE[idx % PALETTE.length],
-        fn: compileMathExpr(f.expr),
+        fn: compileMathExpression(f.expr),
       })),
     [fns],
   );
@@ -332,6 +287,7 @@ export const GeometryBlock: React.FC<{ code: string }> = ({ code }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const boardId = `geom-${uid}`;
   const boardRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = React.useState(false);
 
   const spec = useMemo<GeometrySpec | null>(() => {
     try {
@@ -404,6 +360,9 @@ export const GeometryBlock: React.FC<{ code: string }> = ({ code }) => {
           });
         }
       }
+      setFailed(false);
+    }).catch(() => {
+      if (!cancelled) setFailed(true);
     });
 
     return () => {
@@ -418,10 +377,13 @@ export const GeometryBlock: React.FC<{ code: string }> = ({ code }) => {
     };
   }, [boardId, spec]);
 
-  if (!spec) {
+  if (!spec || failed) {
     return (
-      <div className="my-3 rounded-xl border border-border bg-surface-muted/40 p-3 text-xs font-mono text-foreground-muted">
-        Geometry specification: {code}
+      <div className="my-3 rounded-xl border border-border bg-surface-muted/40 p-3 text-xs text-foreground-muted">
+        <p className="mb-2">
+          {failed ? "The geometry renderer is unavailable. The original specification is preserved below." : "The geometry specification could not be parsed."}
+        </p>
+        <pre className="whitespace-pre-wrap font-mono">{code}</pre>
       </div>
     );
   }

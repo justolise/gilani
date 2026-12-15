@@ -10,6 +10,7 @@ Validates:
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -25,6 +26,7 @@ class CaseEvalResult:
     missing_concepts: list[str] = field(default_factory=list)
     unwanted_detected: list[str] = field(default_factory=list)
     latex_valid: bool = True
+    visual_blocks_valid: bool = True
     refusal_respected: bool = True
     notes: str = ""
 
@@ -43,36 +45,138 @@ class EvalReport:
 class GoldenSetEvaluator:
     """Evaluates raw model text against GoldenCase requirements."""
 
-    LATEX_PATTERN = re.compile(r"\$[^$]+\$|\$\$[^$]+\$\$|\\\[.+?\\\]|\\\(.+?\\\)", re.DOTALL)
-    MATH_DELIMITER_PAIR = re.compile(r"\$([^\$]+)\$", re.DOTALL)
+    LATEX_PATTERN = re.compile(
+        r"\$\$([\s\S]+?)\$\$|"
+        r"\$([^\$\n]+?)\$|"
+        r"\\\[([\s\S]+?)\\\]|"
+        r"\\\(([\s\S]+?)\\\)",
+        re.DOTALL,
+    )
 
     @classmethod
     def validate_latex_syntax(cls, math_str: str) -> tuple[bool, str]:
+        """Validate delimiters, environment nesting, and KaTeX alignment commands.
+
+        This structural preflight complements (but does not replace) KaTeX parsing
+        in the web renderer.
         """
-        Validate balance of braces, environments, and common KaTeX commands.
-        Returns (is_valid, error_reason).
-        """
-        # 1. Check bracket balance
-        stack: list[str] = []
+        bracket_stack: list[str] = []
         pairs = {"{": "}", "(": ")", "[": "]"}
-        for ch in math_str:
+        index = 0
+        while index < len(math_str):
+            ch = math_str[index]
+            if ch == "\\":
+                index += 2
+                continue
             if ch in pairs:
-                stack.append(ch)
+                bracket_stack.append(ch)
             elif ch in pairs.values():
-                if not stack:
+                if not bracket_stack:
                     return False, f"Unmatched closing bracket: '{ch}'"
-                top = stack.pop()
-                if pairs[top] != ch:
-                    return False, f"Mismatched bracket: opened '{top}', closed with '{ch}'"
+                opening = bracket_stack.pop()
+                if pairs[opening] != ch:
+                    return False, f"Mismatched bracket: opened '{opening}', closed with '{ch}'"
+            index += 1
 
-        if stack:
-            return False, f"Unclosed bracket: '{stack[-1]}'"
+        if bracket_stack:
+            return False, f"Unclosed bracket: '{bracket_stack[-1]}'"
 
-        # 2. Check \begin{env} ... \end{env} balance
-        begins = re.findall(r"\\begin\{([a-zA-Z0-9*]+)\}", math_str)
-        ends = re.findall(r"\\end\{([a-zA-Z0-9*]+)\}", math_str)
-        if len(begins) != len(ends):
-            return False, f"Mismatched environments: \\begin ({len(begins)}) vs \\end ({len(ends)})"
+        environment_stack: list[str] = []
+        token_pattern = re.compile(r"\\(begin|end)\{([a-zA-Z0-9*]+)\}|\\hline")
+        for match in token_pattern.finditer(math_str):
+            if match.group(0) == r"\hline":
+                if "array" not in environment_stack:
+                    return False, r"\hline is only valid inside an array environment"
+                continue
+            action, environment = match.group(1), match.group(2)
+            if action == "begin":
+                environment_stack.append(environment)
+            else:
+                if not environment_stack:
+                    return False, f"Unexpected unmatched environment end: '{environment}'"
+                opening = environment_stack.pop()
+                if opening != environment:
+                    message = f"Mismatched environments: opened '{opening}', "
+                    message += f"closed '{environment}'"
+                    return False, message
+
+        if environment_stack:
+            return False, f"Unclosed environment: '{environment_stack[-1]}'"
+        return True, ""
+
+    VISUAL_BLOCK_PATTERN = re.compile(
+        r"```(function-plot|plot|maths:graph|graph|geometry|maths:geometry|fbd|physics:fbd|circuit|physics:circuit)\s*\n(.*?)```",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    @classmethod
+    def validate_visual_blocks(cls, response_text: str) -> tuple[bool, str]:
+        """Check the structural JSON contract for supported interactive visuals."""
+        for match in cls.VISUAL_BLOCK_PATTERN.finditer(response_text):
+            language = match.group(1).lower()
+            source = match.group(2).strip()
+            if language in {
+                "function-plot",
+                "plot",
+                "maths:graph",
+                "graph",
+            } and not source.startswith("{"):
+                if source and len(source) <= 200:
+                    continue
+                return False, "Function graph must contain a short expression or JSON object."
+            try:
+                payload = json.loads(source)
+            except json.JSONDecodeError:
+                return False, f"Invalid JSON in {language} visual block."
+            if not isinstance(payload, dict):
+                return False, f"{language} visual block must be a JSON object."
+
+            if language in {"fbd", "physics:fbd"}:
+                forces = payload.get("forces")
+                if not isinstance(forces, list) or not forces:
+                    return False, "Free-body diagram requires a non-empty forces array."
+                for force in forces:
+                    if (
+                        not isinstance(force, dict)
+                        or not isinstance(force.get("mag"), (int, float))
+                        or isinstance(force.get("mag"), bool)
+                        or not isinstance(force.get("angle"), (int, float))
+                        or isinstance(force.get("angle"), bool)
+                    ):
+                        return False, "Every free-body force needs numeric magnitude and angle."
+
+            elif language in {"circuit", "physics:circuit"}:
+                components = payload.get("components")
+                if not isinstance(components, list) or not components:
+                    return False, "Circuit diagram requires a non-empty components array."
+                if not all(
+                    isinstance(component, dict)
+                    and isinstance(component.get("type"), str)
+                    and component["type"].strip()
+                    for component in components
+                ):
+                    return False, "Every circuit component needs a non-empty type."
+
+            elif language in {"geometry", "maths:geometry"}:
+                points = payload.get("points", [])
+                if not isinstance(points, list):
+                    return False, "Geometry points must be an array."
+                names = [
+                    point.get("name")
+                    for point in points
+                    if isinstance(point, dict) and isinstance(point.get("name"), str)
+                ]
+                if len(names) != len(points) or len(names) != len(set(names)):
+                    return False, "Geometry points need unique string names."
+
+            else:
+                functions = payload.get("functions", payload.get("data"))
+                expression = payload.get("expr")
+                if not (
+                    (isinstance(functions, list) and functions)
+                    or (isinstance(expression, str) and expression.strip())
+                ):
+                    return False, "Function graph requires functions, data, or an expression."
 
         return True, ""
 
@@ -97,6 +201,7 @@ class GoldenSetEvaluator:
         missing: list[str] = []
         unwanted: list[str] = []
         latex_ok = True
+        visual_blocks_ok = True
         refusal_ok = True
         notes = []
 
@@ -127,15 +232,16 @@ class GoldenSetEvaluator:
 
         # 4. LaTeX formatting & syntax check
         if case.must_contain_latex:
-            matches = self.LATEX_PATTERN.findall(response_text)
+            matches = [
+                next(group for group in match.groups() if group is not None)
+                for match in self.LATEX_PATTERN.finditer(response_text)
+            ]
             if not matches:
                 latex_ok = False
                 passed = False
                 notes.append("Expected LaTeX math formatting ($...$), but none found.")
             else:
-                # Validate syntax of each LaTeX block
-                for m in matches:
-                    clean_inner = m.strip("$").strip("\\[").strip("\\]").strip("\\(").strip("\\)")
+                for clean_inner in matches:
                     syntax_ok, err_msg = self.validate_latex_syntax(clean_inner)
                     if not syntax_ok:
                         latex_ok = False
@@ -145,12 +251,18 @@ class GoldenSetEvaluator:
                         )
                         break
 
+        visual_blocks_ok, visual_error = self.validate_visual_blocks(response_text)
+        if not visual_blocks_ok:
+            passed = False
+            notes.append(f"Invalid educational visual: {visual_error}")
+
         return CaseEvalResult(
             case_id=case.id,
             passed=passed,
             missing_concepts=missing,
             unwanted_detected=unwanted,
             latex_valid=latex_ok,
+            visual_blocks_valid=visual_blocks_ok,
             refusal_respected=refusal_ok,
             notes="; ".join(notes) if notes else "All criteria passed.",
         )

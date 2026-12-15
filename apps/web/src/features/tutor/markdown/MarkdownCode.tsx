@@ -14,6 +14,7 @@ import {
   StructuredMathOrChemCard,
 } from "./EducationalBlocks";
 import { sanitizeMermaidLabels } from "./latexPreprocessor";
+import { validateEducationalBlock } from "./educationalBlockValidation";
 
 const LazyHighlighter = lazy(async () => {
   const [{ Prism }, { oneDark }] = await Promise.all([
@@ -74,6 +75,21 @@ export const MarkdownPre: React.FC<{
       ? child.props.children.replace(/\n$/, "")
       : String(child?.props?.children ?? "").replace(/\n$/, "");
 
+
+  const validation = validateEducationalBlock(rawLang, code);
+  if (!validation.valid) {
+    return (
+      <div className="my-3 rounded-xl border border-border bg-surface-muted/55 px-4 py-3">
+        <p className="mb-2 text-xs text-muted-foreground">
+          This visual could not be rendered safely: {validation.reason} The original content is preserved below.
+        </p>
+        <pre className="overflow-x-auto whitespace-pre-wrap text-xs">
+          <code>{code}</code>
+        </pre>
+      </div>
+    );
+  }
+
   const isMermaid = langs.includes("mermaid") || MERMAID_PATTERN.test(code);
   if (isMermaid) {
     const clean = sanitizeMermaidLabels(
@@ -85,7 +101,7 @@ export const MarkdownPre: React.FC<{
         .replace(/\$\\leftrightarrow\$/g, "<-->"),
     );
     return (
-      <ErrorBoundary inline sectionName="Diagram">
+      <ErrorBoundary inline sectionName="Diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <MermaidDiagram code={clean} isStreaming={isStreaming} />
       </ErrorBoundary>
     );
@@ -93,7 +109,7 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["smiles", "smi", "molecule", "chemistry:molecule"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Molecular structure">
+      <ErrorBoundary inline sectionName="Molecular structure" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <SmilesDiagram smiles={code} isStreaming={isStreaming} />
       </ErrorBoundary>
     );
@@ -109,7 +125,7 @@ export const MarkdownPre: React.FC<{
       ? code
       : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
     return (
-      <ErrorBoundary inline sectionName="Function graph">
+      <ErrorBoundary inline sectionName="Function graph" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <FunctionGraphBlock code={cleanGraphCode} />
       </ErrorBoundary>
     );
@@ -117,7 +133,7 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["geometry", "maths:geometry"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Geometric diagram">
+      <ErrorBoundary inline sectionName="Geometric diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <GeometryBlock code={code} />
       </ErrorBoundary>
     );
@@ -125,7 +141,7 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["fbd", "physics:fbd"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Free body diagram">
+      <ErrorBoundary inline sectionName="Free body diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <FreeBodyDiagramBlock code={code} />
       </ErrorBoundary>
     );
@@ -133,7 +149,7 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["circuit", "physics:circuit"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Circuit diagram">
+      <ErrorBoundary inline sectionName="Circuit diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <CircuitDiagramBlock code={code} />
       </ErrorBoundary>
     );
@@ -141,18 +157,38 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["svg", "diagram"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="SVG illustration">
+      <ErrorBoundary inline sectionName="SVG illustration" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
         <SafeSvgDiagram code={code} />
       </ErrorBoundary>
     );
   }
 
   if (langs.some((l) => ["math", "latex", "tex"].includes(l))) {
-    const html = katex.renderToString(code, {
-      throwOnError: false,
-      strict: false,
-      displayMode: true,
-    });
+    let html: string | null = null;
+    try {
+      html = katex.renderToString(code, {
+        throwOnError: true,
+        strict: false,
+        trust: false,
+        displayMode: true,
+      });
+    } catch {
+      // Keep the original source visible when KaTeX cannot parse the expression.
+    }
+
+    if (html === null) {
+      return (
+        <div className="my-3 rounded-xl border border-border bg-surface-muted/55 px-4 py-3">
+          <p className="mb-2 text-xs text-muted-foreground">
+            This equation could not be formatted. The original expression is shown below.
+          </p>
+          <pre className="overflow-x-auto whitespace-pre-wrap text-sm">
+            <code>{code}</code>
+          </pre>
+        </div>
+      );
+    }
+
     return (
       <div
         className="my-3 overflow-x-auto rounded-xl border border-border bg-surface-muted/55 px-4 py-3"
