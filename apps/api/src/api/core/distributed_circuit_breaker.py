@@ -5,6 +5,7 @@ falls back to the existing process-local breaker so an infrastructure cache outa
 does not automatically take the AI service offline. Rate limiting remains separately
 fail-closed in production.
 """
+
 from __future__ import annotations
 
 import logging
