@@ -148,7 +148,6 @@ async def test_old_closed_request_cannot_close_a_circuit_opened_by_another_worke
         await second.acquire_permission()
 
 
-
 class UnavailableRedis:
     async def eval(self, script: str, numkeys: int, *args: Any) -> Any:
         raise ConnectionError("Redis is unavailable")
