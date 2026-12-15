@@ -2,31 +2,38 @@
 Resilient LLM Provider proxy.
 
 Wraps any LLMProvider implementation with:
-  - An independent in-process circuit breaker per provider
+  - Redis-shared circuit breaker state across API workers
   - Bounded request timeouts
   - Fail-fast degraded behavior
 """
-
 from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
+from redis.asyncio import Redis
+
 from api.ai.base import ChatMessage, LLMProvider, StreamChunk
-from api.core.circuit_breaker import CircuitBreaker
 from api.core.config import settings
+from api.core.distributed_circuit_breaker import DistributedCircuitBreaker
 from api.core.timeouts import with_timeout
 
 
 class ResilientLLMProvider(LLMProvider):
-    """Decorator around an LLMProvider enforcing timeouts and circuit breaking."""
+    """Decorator around an LLMProvider enforcing timeouts and distributed circuit breaking."""
 
-    def __init__(self, inner: LLMProvider, name: str) -> None:
+    def __init__(
+        self,
+        inner: LLMProvider,
+        name: str,
+        redis_client: Redis | None = None,
+    ) -> None:
         self._inner = inner
         self._name = name
-        self._breaker = CircuitBreaker(
+        self._breaker = DistributedCircuitBreaker(
             name=f"ai:{name}",
+            redis_client=redis_client,
             failure_threshold=settings.ai_circuit_breaker_failures,
             recovery_timeout=settings.ai_circuit_breaker_recovery_seconds,
         )
@@ -43,7 +50,7 @@ class ResilientLLMProvider(LLMProvider):
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """Stream a complete provider response through breaker and timeout guards."""
-        self._breaker.acquire_permission()
+        probe_token = await self._breaker.acquire_permission()
 
         try:
             stream_gen = self._inner.stream(
@@ -70,17 +77,16 @@ class ResilientLLMProvider(LLMProvider):
                     break
                 yield chunk
 
-            # A chunk only proves that streaming started. Count success after the
-            # provider generator completes normally, not after each partial delta.
-            self._breaker.record_success()
+            # Count success only after the provider generator completes normally.
+            await self._breaker.record_success(probe_token)
         except asyncio.CancelledError:
-            self._breaker.release_probe()
+            await self._breaker.release_probe(probe_token)
             raise
         except Exception as exc:
             if self._breaker.should_count_failure(exc):
-                self._breaker.record_failure(exc)
+                await self._breaker.record_failure(exc, probe_token)
             else:
-                self._breaker.release_probe()
+                await self._breaker.release_probe(probe_token)
             raise
         finally:
-            self._breaker.release_probe()
+            await self._breaker.release_probe(probe_token)
