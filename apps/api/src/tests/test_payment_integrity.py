@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from starlette.requests import Request
 
-from api.core.errors import BadRequestError
+from api.core.errors import BadRequestError, ConflictError
 from api.schemas.commerce import MpesaCallbackPayload, MpesaInitiateRequest
 from api.services.payment_service import PaymentService
 from api.api.v1.payments import _extract_client_ip
@@ -51,7 +52,7 @@ class FakeRepository:
             return self.payment
         return None
 
-    async def create_payment_intent(self, **kwargs: object):
+    async def create_payment_intent(self, **kwargs: Any):
         self.created.append(kwargs)
         self.payment = SimpleNamespace(
             id=kwargs["payment_id"],
@@ -88,7 +89,9 @@ async def test_intent_is_committed_before_stk_and_retry_does_not_send_second_pro
     session = FakeSession()
     repository = FakeRepository()
     mpesa = FakeMpesa(session)
-    service = PaymentService(session, mpesa_client=mpesa, commerce_repo=repository)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
     request = MpesaInitiateRequest(
         phone="0712345678",
         plan="pro",
@@ -129,7 +132,7 @@ async def test_reusing_idempotency_key_for_different_amount_is_rejected():
         amount=200,
         idempotency_key=request_key,
     )
-    with pytest.raises(Exception, match="already used for a different payment"):
+    with pytest.raises(ConflictError, match="already used for a different payment"):
         await service.initiate_payment(user_id, changed)
 
     assert mpesa.calls == 1
@@ -150,7 +153,7 @@ async def test_callback_amount_mismatch_never_claims_fulfilment():
         status="pending",
         provider_receipt=None,
     )
-    service = PaymentService(session, commerce_repo=repository)
+    service = PaymentService(cast(Any, session), commerce_repo=cast(Any, repository))
     payload = MpesaCallbackPayload(
         Body={
             "stkCallback": {
