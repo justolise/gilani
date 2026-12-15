@@ -229,7 +229,9 @@ class RevisionSchedule(TimestampMixin, Base):
     )
     topic: Mapped[str] = mapped_column(String(200), nullable=False)
     topic_key: Mapped[str] = mapped_column(String(200), nullable=False)
-    interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    interval_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
     repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     last_accuracy: Mapped[float] = mapped_column(nullable=False, default=0)
     last_reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
