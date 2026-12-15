@@ -332,10 +332,10 @@ class PaymentService:
             return {"ResultCode": 0, "ResultDesc": "Already processed"}
 
         try:
-            successful_result = int(result_code) == 0
-        except (TypeError, ValueError):
-            successful_result = False
-        if not successful_result:
+            result_code_value = int(result_code)
+        except (TypeError, ValueError) as exc:
+            raise BadRequestError("Invalid M-Pesa callback ResultCode.") from exc
+        if result_code_value != 0:
             payment.status = "failed"
             await self._db.commit()
             logger.warning(
