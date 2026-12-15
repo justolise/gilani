@@ -33,9 +33,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
-    columns = {
-        column["name"]
-        for column in inspector.get_columns("payments", schema="commerce")
-    }
+    columns = {column["name"] for column in inspector.get_columns("payments", schema="commerce")}
     if "phone_number" in columns:
         op.drop_column("payments", "phone_number", schema="commerce")
