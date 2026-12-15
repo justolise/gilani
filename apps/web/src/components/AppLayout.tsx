@@ -371,7 +371,10 @@ export const AppLayout: React.FC = () => {
             );
           })}
           <button
-            onClick={() => setMobileDrawerOpen(true)}
+            onClick={() => {
+              setMobileDrawerPath(location.pathname);
+              setMobileDrawerOpen(true);
+            }}
             className="flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium text-foreground-muted hover:text-foreground"
           >
             <Menu className="h-5 w-5" />
