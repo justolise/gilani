@@ -11,9 +11,15 @@ import {
   AlertCircle,
   Target,
   TrendingUp,
+  Repeat,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import type { QuizProgressResponse, RateLimitStatusResponse, StudyPlanResponse } from "../api/client";
+import type {
+  QuizProgressResponse,
+  RateLimitStatusResponse,
+  StudyPlanResponse,
+  RevisionScheduleResponse,
+} from "../api/client";
 import { Card, Button, Badge, Loader } from "../components/ui";
 
 export const StudentDashboard: React.FC = () => {
@@ -24,6 +30,7 @@ export const StudentDashboard: React.FC = () => {
   const [activePlan, setActivePlan] = useState<StudyPlanResponse | null>(null);
   const [quizCount, setQuizCount] = useState(0);
   const [quizProgress, setQuizProgress] = useState<QuizProgressResponse | null>(null);
+  const [revisionSchedule, setRevisionSchedule] = useState<RevisionScheduleResponse | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +39,13 @@ export const StudentDashboard: React.FC = () => {
     let ignore = false;
     async function loadData() {
       try {
-        const [threadsRes, plansRes, quizzesRes, quotaRes, progressRes] = await Promise.allSettled([
+        const [threadsRes, plansRes, quizzesRes, quotaRes, progressRes, revisionRes] = await Promise.allSettled([
           api.listThreads(),
           api.listStudyPlans(5, 0),
           api.listQuizzes(5, 0),
           api.getRateLimitStatus(),
           api.getQuizProgress(),
+          api.getRevisionSchedule(),
         ]);
         if (ignore) return;
 
@@ -57,6 +65,7 @@ export const StudentDashboard: React.FC = () => {
         }
         if (quotaRes.status === "fulfilled" && quotaRes.value) setRateLimit(quotaRes.value);
         if (progressRes.status === "fulfilled" && progressRes.value) setQuizProgress(progressRes.value);
+        if (revisionRes.status === "fulfilled" && revisionRes.value) setRevisionSchedule(revisionRes.value);
 
         if (threadsRes.status === "rejected" && plansRes.status === "rejected" && quizzesRes.status === "rejected") {
           setError("Unable to load your learning overview right now.");
@@ -143,6 +152,15 @@ export const StudentDashboard: React.FC = () => {
           })}
         </div>
       </section>
+
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="flex items-center gap-2"><Repeat className="h-4 w-4 text-primary" /><div><h2 className="text-sm font-semibold text-foreground">Revision schedule</h2><p className="text-xs text-foreground-muted">Topics are scheduled from your quiz results.</p></div></div>
+          <Badge variant={revisionSchedule?.due_count ? "warning" : "success"}>{revisionSchedule?.due_count ?? 0} due</Badge>
+        </div>
+        {revisionSchedule?.items.length ? <div className="space-y-2">{revisionSchedule.items.slice(0, 5).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-semibold text-foreground">{item.topic}</p><p className="text-[11px] text-foreground-muted">{item.last_accuracy}% last accuracy · {item.interval_days}-day interval</p></div><span className={item.is_due ? "shrink-0 text-[11px] font-semibold text-warning" : "shrink-0 text-[11px] text-foreground-muted"}>{item.is_due ? "Due now" : new Date(item.next_review_at).toLocaleDateString()}</span></div>)}</div> : <p className="text-xs text-foreground-muted">Complete a practice quiz to start building your revision schedule.</p>}
+        <Link to="/app/quizzes" className="inline-flex text-xs font-semibold text-primary hover:underline">Practise a scheduled topic</Link>
+      </Card>
 
       <Card className="space-y-4">
         <div className="flex items-center justify-between gap-3 border-b border-border pb-3">

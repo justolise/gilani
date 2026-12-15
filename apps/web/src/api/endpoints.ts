@@ -56,6 +56,7 @@ export const API_ENDPOINTS = {
     submitAttempt: (id: string) => `/v1/quizzes/${id}/attempts`,
     delete: (id: string) => `/v1/quizzes/${id}`,
   },
+  revision: { schedule: "/v1/revision" },
   studyPlans: {
     list: "/v1/study-plans",
     generate: "/v1/study-plans",
