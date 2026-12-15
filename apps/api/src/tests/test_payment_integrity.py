@@ -11,7 +11,7 @@ import pytest
 from starlette.requests import Request
 
 from api.api.v1.payments import _extract_client_ip
-from api.core.errors import BadRequestError, ConflictError
+from api.core.errors import BadRequestError, ConflictError, ServiceUnavailableError
 from api.schemas.commerce import MpesaCallbackPayload, MpesaInitiateRequest
 from api.services.payment_service import PaymentService
 
@@ -107,6 +107,45 @@ async def test_intent_is_committed_before_stk_and_retry_does_not_send_second_pro
     assert len(repository.created) == 1
     assert repository.payment is not None
     assert repository.payment.status == "pending"
+
+
+class UncertainMpesa:
+    consumer_key = ""
+    consumer_secret = ""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def initiate_stk_push(self, **_: object) -> dict[str, str]:
+        self.calls += 1
+        raise TimeoutError("Daraja request timed out")
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_stk_timeout_is_not_retried_and_can_be_status_checked():
+    user_id = uuid.uuid4()
+    request_key = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    mpesa = UncertainMpesa()
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+    request = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="pro",
+        idempotency_key=request_key,
+    )
+
+    with pytest.raises(ServiceUnavailableError, match="not retried"):
+        await service.initiate_payment(user_id, request)
+
+    retry = await service.initiate_payment(user_id, request)
+
+    assert mpesa.calls == 1
+    assert retry.checkout_request_id is None
+    assert retry.payment_id == repository.payment.id
+    assert repository.payment.status == "initiation_unknown"
 
 
 @pytest.mark.asyncio
