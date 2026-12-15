@@ -35,6 +35,7 @@ class RevisionService:
     ) -> None:
         """Update each topic's schedule using server-evaluated answers only."""
         from api.db.models.learning import RevisionSchedule
+
         topic_results: dict[str, dict[str, int | str]] = {}
         for answer in evaluated_answers:
             if not isinstance(answer, dict):
@@ -43,9 +44,7 @@ class RevisionService:
             if not topic:
                 continue
             key = topic.casefold()
-            stats = topic_results.setdefault(
-                key, {"topic": topic, "answered": 0, "correct": 0}
-            )
+            stats = topic_results.setdefault(key, {"topic": topic, "answered": 0, "correct": 0})
             stats["answered"] = int(stats["answered"]) + 1
             stats["correct"] = int(stats["correct"]) + int(answer.get("correct") is True)
 
@@ -83,6 +82,7 @@ class RevisionService:
 
     async def get_schedule(self, user_id: uuid.UUID, *, limit: int = 20) -> dict[str, Any]:
         from api.db.models.learning import RevisionSchedule
+
         now = datetime.now(UTC)
         due_count = await self._session.scalar(
             select(func.count())
@@ -93,13 +93,17 @@ class RevisionService:
             )
         )
         rows = (
-            await self._session.execute(
-                select(RevisionSchedule)
-                .where(RevisionSchedule.user_id == user_id)
-                .order_by(RevisionSchedule.next_review_at.asc())
-                .limit(limit)
+            (
+                await self._session.execute(
+                    select(RevisionSchedule)
+                    .where(RevisionSchedule.user_id == user_id)
+                    .order_by(RevisionSchedule.next_review_at.asc())
+                    .limit(limit)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return {
             "due_count": int(due_count or 0),
             "items": [

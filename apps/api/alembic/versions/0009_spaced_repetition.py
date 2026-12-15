@@ -74,7 +74,5 @@ def downgrade() -> None:
     op.execute(
         "DROP POLICY IF EXISTS revision_schedules_owner_policy ON learning.revision_schedules"
     )
-    op.drop_index(
-        "ix_revision_schedules_due", table_name="revision_schedules", schema="learning"
-    )
+    op.drop_index("ix_revision_schedules_due", table_name="revision_schedules", schema="learning")
     op.drop_table("revision_schedules", schema="learning")
