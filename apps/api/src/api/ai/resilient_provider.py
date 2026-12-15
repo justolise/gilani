@@ -6,6 +6,7 @@ Wraps any LLMProvider implementation with:
   - Bounded request timeouts
   - Fail-fast degraded behavior
 """
+
 from __future__ import annotations
 
 import asyncio
