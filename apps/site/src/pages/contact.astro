@@ -208,7 +208,7 @@ import { SITE_CONFIG } from "../data/site";
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(body?.error?.message || "Could not send your message. Please try again.");
+          throw new Error("Could not send your message. Please try again.");
         }
         showFeedback(
           body?.message || "Thank you for reaching out. We will get back to you shortly.",
@@ -217,9 +217,7 @@ import { SITE_CONFIG } from "../data/site";
         form.reset();
       } catch (err) {
         showFeedback(
-          err instanceof Error
-            ? err.message
-            : "Could not send your message right now. Please try again.",
+          "Could not send your message right now. Please try again.",
           true,
         );
       } finally {

@@ -62,6 +62,7 @@ class MessageResponse(BaseModel):
     content: str
     parts: list[Any] = Field(default_factory=list)
     status: str | None = "complete"
+    feedback_rating: int | None = Field(default=None, ge=1, le=5)
     created_at: datetime | None = None
 
     @field_validator("parts", mode="before")

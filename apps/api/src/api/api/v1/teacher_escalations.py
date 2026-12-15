@@ -40,12 +40,12 @@ async def lookup_teacher(
     """
     identity_repo = IdentityRepository(db)
     user = await identity_repo.get_user_by_email(email)
-    if not user:
-        raise NotFoundError("No teacher found with that email address.")
+    if not user or user.status != "active" or user.email_verified_at is None:
+        raise NotFoundError("No active, verified teacher found for that email address.")
 
     roles = await identity_repo.get_active_roles(user.id)
     if not ("teacher" in roles or "admin" in roles):
-        raise NotFoundError("No teacher found with that email address.")
+        raise NotFoundError("No active, verified teacher found for that email address.")
 
     profile = await identity_repo.get_profile(user.id)
     display_name = (profile.display_name if profile and profile.display_name else None) or (

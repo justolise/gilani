@@ -478,7 +478,8 @@ export class ApiClientError extends Error {
   readonly requestId?: string;
 
   constructor(status: number, detail: ApiErrorDetail) {
-    super(detail.message);
+    // Never expose backend-provided messages through Error.message.
+    super("The request could not be completed.");
     this.name = "ApiClientError";
     this.status = status;
     this.code = detail.code;
@@ -512,6 +513,12 @@ export type SseToolStatusChunk = {
   status: string;
   message: string;
 };
+export type SseActivityChunk = {
+  type: "activity";
+  activityId: string;
+  label: string;
+  status: "waiting" | "active" | "completed" | "error";
+};
 export type SseErrorChunk = { type: "error"; error: string };
 export type SseChunk =
   | SseDeltaChunk
@@ -521,6 +528,7 @@ export type SseChunk =
   | SseToolCallChunk
   | SseToolResultChunk
   | SseToolStatusChunk
+  | SseActivityChunk
   | SseErrorChunk;
 
 export interface StreamCallbacks {
@@ -531,6 +539,7 @@ export interface StreamCallbacks {
   onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
   onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
   onToolStatus?: (status: { toolName: string; status: string; message: string }) => void;
+  onActivity?: (activity: { activityId: string; label: string; status: "waiting" | "active" | "completed" | "error" }) => void;
   onStepFinish?: (step: number, finishReason?: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
@@ -1012,10 +1021,20 @@ export class GilaniApiClient {
 
   // ── Teacher ───────────────────────────────────────────────────────────────
 
-  lookupTeacher(email: string): Promise<TeacherLookupResponse> {
-    return this.request<TeacherLookupResponse>(API_ENDPOINTS.teacher.lookup(email), {
-      method: "GET",
-    });
+  async lookupTeacher(email: string): Promise<TeacherLookupResponse> {
+    try {
+      return await this.request<TeacherLookupResponse>(API_ENDPOINTS.teacher.lookup(email), {
+        method: "GET",
+      });
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 404) {
+        throw new ApiClientError(404, {
+          code: "TEACHER_NOT_FOUND",
+          message: "No active, verified teacher was found for that email.",
+        });
+      }
+      throw error;
+    }
   }
 
   listTeacherEscalations(params?: {
@@ -1361,6 +1380,12 @@ export class GilaniApiClient {
               status: chunk.status,
               message: chunk.message,
             });
+          } else if (chunk.type === "activity") {
+            callbacks.onActivity?.({
+              activityId: chunk.activityId,
+              label: chunk.label,
+              status: chunk.status,
+            });
           } else if (chunk.type === "step-finish") {
             callbacks.onStepFinish?.(chunk.step, chunk.finishReason);
           } else if (chunk.type === "message-annotations") {
@@ -1374,6 +1399,11 @@ export class GilaniApiClient {
           // Malformed SSE line — skip.
         }
       }
+    }
+    if (!signal?.aborted) {
+      callbacks.onError?.(
+        "The connection ended before the tutor finished responding. Please try again.",
+      );
     }
     callbacks.onDone?.();
   }

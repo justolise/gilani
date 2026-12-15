@@ -579,6 +579,8 @@ export interface components {
        * @default complete
        */
       status: string;
+      /** Learner's saved feedback rating for this message, when present. */
+      feedback_rating?: number | null;
       /** Created At */
       created_at?: string | null;
     };

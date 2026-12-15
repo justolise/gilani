@@ -170,7 +170,7 @@ import { SITE_CONFIG } from "../data/site";
               const signed = await result.json();
               window.location.assign(signed.download_url);
             } catch (error) {
-              status.textContent = error instanceof Error ? error.message : "Download failed.";
+              status.textContent = "Download failed. Please try again.";
               download.disabled = false;
               download.textContent = "Download";
             }
@@ -180,7 +180,7 @@ import { SITE_CONFIG } from "../data/site";
           results.append(card);
         }
       } catch (error) {
-        status.textContent = error instanceof Error ? error.message : "Unable to load resources.";
+        status.textContent = "Unable to load learning resources right now. Please try again.";
         previous.disabled = true;
         next.disabled = true;
       }

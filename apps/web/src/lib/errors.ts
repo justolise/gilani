@@ -12,6 +12,12 @@ const TECHNICAL_PATTERNS = [
   /\bload failed\b/i,
   /\bsupabase\b/i,
   /\bvalidation error\b/i,
+  /\bpostgres(ql)?\b/i,
+  /\b(redis|uvicorn|fastapi| sqlalchemy)\b/i,
+  /\b(stack trace|internal server|gateway|connection string)\b/i,
+  /(?:\/home\/|\/app\/|\.py:\d+|\.tsx?:\d+)/i,
+  /\b(syntaxerror|typeerror|unexpected token|cannot read properties)\b/i,
+  /\b(undefined|null reference|invalid json)\b/i,
 ];
 
 /**
@@ -23,34 +29,39 @@ export function getFriendlyErrorMessage(
   fallback = "Something went wrong. Please try again.",
 ): string {
   if (err instanceof ApiClientError) {
-    if (err.status === 401) {
-      return "Your session has expired. Please sign in again.";
+    if (err.code === "TEACHER_NOT_FOUND") {
+      return "We couldn't find an active, verified teacher with that email. Check the address or leave it blank to use the teacher queue.";
     }
-    if (err.status === 403) {
-      return "You do not have permission to perform this action.";
+    switch (err.status) {
+      case 0:
+      case 408:
+        return "The connection is taking too long. Please check your connection and try again.";
+      case 400:
+      case 422:
+        return "Please check the information you entered and try again.";
+      case 401:
+        return "Your session has expired. Please sign in again.";
+      case 403:
+        return "You don't have permission to perform this action.";
+      case 404:
+        return "We couldn't find what you're looking for.";
+      case 409:
+        return "This action conflicts with the current state. Refresh and try again.";
+      case 413:
+        return "That file is too large. Please choose a smaller file.";
+      case 429:
+        return "You've made too many requests. Please wait a moment and try again.";
+      default:
+        if (err.status >= 500) {
+          return "We're temporarily unable to process your request. Please try again shortly.";
+        }
+        return fallback;
     }
-    if (err.status === 404) {
-      return "The requested item could not be found.";
-    }
-    if (err.status === 413) {
-      return "That file is too large. Please choose a smaller file.";
-    }
-    if (err.status === 429) {
-      return "You have reached your limit or sent too many requests. Please wait a moment and try again.";
-    }
-    if (err.status >= 500) {
-      return "Our servers are temporarily busy. Please try again in a moment.";
-    }
-    const msg = (err.message || "").trim();
-    if (!msg || msg.length > 180 || TECHNICAL_PATTERNS.some((re) => re.test(msg))) {
-      return fallback;
-    }
-    return msg;
   }
 
   if (err instanceof Error) {
     const msg = (err.message || "").trim();
-    if (/failed to fetch|networkerror|load failed|network request failed|timeout/i.test(msg)) {
+    if (/failed to fetch|networkerror|load failed|network request failed|timeout|fetch failed/i.test(msg)) {
       return "Unable to reach GilaniAI right now. Please check your connection and try again.";
     }
     if (!msg || msg.length > 180 || TECHNICAL_PATTERNS.some((re) => re.test(msg))) {
