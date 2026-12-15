@@ -152,9 +152,17 @@ class LearningService:
         if thread is None:
             raise NotFoundError(f"Thread {thread_id} not found.")
         messages = await self._repo.list_messages(thread_id, limit=limit, offset=offset)
+        feedback_ratings = await self._repo.list_feedback_ratings(
+            principal.user_id, [message.id for message in messages]
+        )
         total = await self._repo.count_messages(thread_id)
         return MessageListResponse(
-            messages=[MessageResponse.model_validate(m) for m in messages],
+            messages=[
+                MessageResponse.model_validate(message).model_copy(
+                    update={"feedback_rating": feedback_ratings.get(message.id)}
+                )
+                for message in messages
+            ],
             total=total,
         )
 
