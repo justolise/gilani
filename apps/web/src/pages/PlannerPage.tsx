@@ -175,7 +175,7 @@ export const PlannerPage: React.FC = () => {
               type="date"
               value={examDate}
               onChange={(e) => setExamDate(e.target.value)}
-              disabled={generating}
+              disabled={generating || aiRateLimited}
             />
             <Input
               label="Daily Study Hours"
