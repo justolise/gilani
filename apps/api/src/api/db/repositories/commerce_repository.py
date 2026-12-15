@@ -45,6 +45,7 @@ class CommerceRepository:
         amount_kes: int,
         plan_key: str,
         checkout_request_id: str | None = None,
+        status: str = "pending",
     ) -> Payment:
         payment = Payment(
             id=payment_id,
@@ -53,7 +54,7 @@ class CommerceRepository:
             amount_kes=amount_kes,
             plan_key=plan_key,
             checkout_request_id=checkout_request_id,
-            status="pending",
+            status=status,
         )
         self._session.add(payment)
         await self._session.flush()
