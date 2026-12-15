@@ -47,9 +47,7 @@ def _extract_candidate_parts(
     candidate = candidates[0]
     raw_finish_reason = getattr(candidate, "finish_reason", None)
     if raw_finish_reason is not None:
-        finish_reason = str(
-            getattr(raw_finish_reason, "value", raw_finish_reason)
-        ).lower()
+        finish_reason = str(getattr(raw_finish_reason, "value", raw_finish_reason)).lower()
 
     content = getattr(candidate, "content", None)
     raw_parts = getattr(content, "parts", None) or []
@@ -68,9 +66,7 @@ def _extract_candidate_parts(
                 or f"call_{step}_{pending_call_count + len(pending_calls) + 1}"
             )
             call_args = dict(getattr(function_call, "args", None) or {})
-            pending_calls.append(
-                (call_id, getattr(function_call, "name", None) or "", call_args)
-            )
+            pending_calls.append((call_id, getattr(function_call, "name", None) or "", call_args))
 
     return "".join(text_deltas), model_parts, pending_calls, finish_reason
 
