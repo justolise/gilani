@@ -89,7 +89,7 @@ if [ "$MODE" = "1" ]; then
   INITIATE_RESPONSE=$(curl -s -X POST "${APP_URL}/api/mpesa/initiate" \
     -H "Authorization: Bearer ${SESSION_TOKEN}" \
     -H "Content-Type: application/json" \
-    -d "{\"phone\": \"${TEST_PHONE}\", \"plan\": \"${TEST_PLAN}\", \"amount\": ${TEST_AMOUNT}}")
+    -d "{\"phone\": \"${TEST_PHONE}\", \"plan\": \"${TEST_PLAN}\", \"amount\": ${TEST_AMOUNT}, \"idempotency_key\": \"${IDEMPOTENCY_KEY}\"}")
 
   echo "Response: $INITIATE_RESPONSE"
 
