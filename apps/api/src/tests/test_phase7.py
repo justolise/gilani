@@ -361,6 +361,7 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
         user_id=STUDENT_ID,
         plan_key="pro",
         amount_kes=500,
+        phone_number=None,
         status="pending",
     )
     mock_repo.get_payment_by_checkout_id = AsyncMock(return_value=payment)
