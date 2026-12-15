@@ -40,7 +40,7 @@ type StreamPhase =
 type TutorActivityStep = {
   id: string;
   label: string;
-  status: "active" | "completed" | "error";
+  status: "waiting" | "active" | "completed" | "error";
 };
 
 const TOOL_STATUS_LABELS: Record<string, string> = {
@@ -862,6 +862,8 @@ export const TutorPage: React.FC = () => {
                     <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                   ) : step.status === "error" ? (
                     <AlertCircle className="size-3.5 shrink-0 text-warning" />
+                  ) : step.status === "waiting" ? (
+                    <span className="size-3.5 shrink-0 rounded-full border border-foreground-muted/40" />
                   ) : (
                     <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
                   )}
