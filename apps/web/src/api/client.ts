@@ -1342,6 +1342,7 @@ export class GilaniApiClient {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let receivedDone = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -1354,6 +1355,7 @@ export class GilaniApiClient {
         if (!line.startsWith("data: ")) continue;
         const raw = line.slice(6).trim();
         if (raw === "[DONE]") {
+          receivedDone = true;
           callbacks.onDone?.();
           return;
         }
@@ -1399,6 +1401,11 @@ export class GilaniApiClient {
           // Malformed SSE line — skip.
         }
       }
+    }
+    if (!receivedDone && !signal?.aborted) {
+      callbacks.onError?.(
+        "The connection ended before the tutor finished responding. Please try again.",
+      );
     }
     callbacks.onDone?.();
   }
