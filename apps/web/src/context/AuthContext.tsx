@@ -35,32 +35,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [token],
   );
 
-  const refreshRateLimit = useCallback(async (): Promise<void> => {
-    if (!token) return;
-    try {
-      const status = await api.getRateLimitStatus();
-      setRateLimitStatus(status);
-      setAiRateLimited(
-        status.daily_messages_remaining <= 0 ||
-          status.daily_quizzes_remaining <= 0 ||
-          status.daily_planners_remaining <= 0 ||
-          status.daily_notes_remaining <= 0,
-      );
-    } catch {
-      // Keep the lock in place if quota status cannot be verified after a 429.
-    }
-  }, [api, token]);
+  const applyRateLimitStatus = (status: RateLimitStatusResponse) => {
+    setRateLimitStatus(status);
+    setAiRateLimited(
+      status.daily_messages_remaining <= 0 ||
+        status.daily_quizzes_remaining <= 0 ||
+        status.daily_planners_remaining <= 0 ||
+        status.daily_notes_remaining <= 0,
+    );
+  };
 
   useEffect(() => {
-    void refreshRateLimit();
-  }, [refreshRateLimit]);
+    if (!token) return;
+    let ignore = false;
+    void api
+      .getRateLimitStatus()
+      .then((status) => {
+        if (!ignore) applyRateLimitStatus(status);
+      })
+      .catch(() => {
+        // Keep the current lock state if quota status cannot be loaded.
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [api, token]);
 
   useEffect(() => {
     if (!aiRateLimited || !rateLimitStatus) return;
     const resetDelay = Math.max(1, rateLimitStatus.resets_in_seconds) * 1000 + 1000;
-    const timeout = window.setTimeout(() => void refreshRateLimit(), resetDelay);
+    const timeout = window.setTimeout(() => {
+      void api
+        .getRateLimitStatus()
+        .then(applyRateLimitStatus)
+        .catch(() => {
+          // Keep actions disabled until the quota can be verified.
+        });
+    }, resetDelay);
     return () => window.clearTimeout(timeout);
-  }, [aiRateLimited, rateLimitStatus, refreshRateLimit]);
+  }, [aiRateLimited, rateLimitStatus, api]);
 
   const clearSession = () => {
     setToken(null);
@@ -192,7 +205,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         api,
         rateLimitStatus,
         aiRateLimited,
-        refreshRateLimit,
       }}
     >
       {children}
