@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,12 @@ async def dispatch_due_revision_reminders(_ctx: dict[str, object]) -> dict[str, 
                 .where(
                     RevisionSchedule.next_review_at <= now,
                     User.status == "active",
+                    ~exists(
+                        select(RevisionReminderDelivery.id).where(
+                            RevisionReminderDelivery.schedule_id == RevisionSchedule.id,
+                            RevisionReminderDelivery.scheduled_for == RevisionSchedule.next_review_at,
+                        )
+                    ),
                 )
                 .order_by(RevisionSchedule.next_review_at.asc())
                 .limit(BATCH_SIZE)
