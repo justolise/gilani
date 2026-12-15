@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -42,7 +43,12 @@ async def test_teacher_lookup_success():
     teacher_id = uuid.uuid4()
     teacher_email = "mrs.kamau@gilaniai.site"
 
-    mock_user = User(id=teacher_id, email=teacher_email, status="active")
+    mock_user = User(
+        id=teacher_id,
+        email=teacher_email,
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
     mock_profile = UserProfile(user_id=teacher_id, display_name="Mrs. Kamau")
 
     mock_db = AsyncMock()
@@ -70,7 +76,12 @@ async def test_teacher_lookup_handles_missing_display_name():
     student = _make_student()
     teacher_id = uuid.uuid4()
     teacher_email = "onungae5@gmail.com"
-    mock_user = User(id=teacher_id, email=teacher_email, status="active")
+    mock_user = User(
+        id=teacher_id,
+        email=teacher_email,
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
     mock_profile = UserProfile(user_id=teacher_id, display_name=None)
 
     mock_db = AsyncMock()
