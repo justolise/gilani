@@ -11,6 +11,8 @@ import logging
 import re
 
 from api.ai.base import ChatMessage
+from redis.asyncio import Redis
+
 from api.ai.factory import get_llm_provider
 
 logger = logging.getLogger(__name__)
@@ -60,7 +62,11 @@ def clean_generated_title(raw_title: str) -> str:
     return title.strip()[:MAX_TITLE_LENGTH]
 
 
-async def generate_thread_title(prompt: str, model: str = "gemini-2.5-flash") -> str:
+async def generate_thread_title(
+    prompt: str,
+    model: str = "gemini-2.5-flash",
+    redis_client: Redis | None = None,
+) -> str:
     """
     Generate an AI-assisted 3-5 word topic title for the conversation.
     Falls back gracefully to text extraction if generation encounters any errors.
@@ -70,7 +76,7 @@ async def generate_thread_title(prompt: str, model: str = "gemini-2.5-flash") ->
         return FALLBACK_DEFAULT_TITLE
 
     try:
-        provider = get_llm_provider()
+        provider = get_llm_provider(redis_client=redis_client)
         messages = [
             ChatMessage(
                 role="user",
