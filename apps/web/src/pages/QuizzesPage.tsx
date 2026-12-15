@@ -152,7 +152,10 @@ export const QuizzesPage: React.FC = () => {
       </div>
 
       {aiRateLimited && (
-        <div role="alert" className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground">
+        <div
+          role="alert"
+          className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
+        >
           You have reached your daily AI usage limit. Your quota resets at the next daily reset.
         </div>
       )}
