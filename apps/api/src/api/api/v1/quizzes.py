@@ -29,7 +29,7 @@ def _get_quiz_service(
     redis_client: Redis | None = Depends(get_redis),
 ) -> QuizService:
     cache = CacheService(redis_client) if redis_client else None
-    return QuizService(db, cache)
+    return QuizService(db, cache, redis_client)
 
 
 @router.get("", response_model=QuizListResponse)
