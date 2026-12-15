@@ -38,6 +38,11 @@ import { trackFirstTutorMessage } from "../lib/analytics";
 
 type StreamPhase =
   null | { kind: "thinking" } | { kind: "tool"; label: string } | { kind: "writing" };
+type TutorActivityStep = {
+  id: string;
+  label: string;
+  status: "active" | "completed" | "error";
+};
 
 const TOOL_STATUS_LABELS: Record<string, string> = {
   searchCurriculumNotes: "Checking your curriculum notes…",
@@ -69,6 +74,7 @@ export const TutorPage: React.FC = () => {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [streamPhase, setStreamPhase] = useState<StreamPhase>(null);
+  const [activitySteps, setActivitySteps] = useState<TutorActivityStep[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   // Panels
@@ -198,6 +204,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              feedback: m.feedback_rating === 5 ? "up" : m.feedback_rating === 1 ? "down" : null,
             })),
           );
         } else {
@@ -238,6 +245,7 @@ export const TutorPage: React.FC = () => {
         id: m.id,
         role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
         content: m.content,
+        feedback: m.feedback_rating === 5 ? "up" : m.feedback_rating === 1 ? "down" : null,
       }));
       setMessages((prev) => [...older, ...prev]);
       setMessageOffset(nextOffset);
@@ -310,6 +318,7 @@ export const TutorPage: React.FC = () => {
     abortRef.current = controller;
     setStreaming(true);
     setStreamPhase({ kind: "thinking" });
+    setActivitySteps([]);
 
     let currentAssistantId = initialAssistantId;
     let fullAssistantText = "";
@@ -327,16 +336,39 @@ export const TutorPage: React.FC = () => {
           onStepStart: () => {
             setStreamPhase((prev) => (prev?.kind === "writing" ? prev : { kind: "thinking" }));
           },
-          onToolCall: ({ toolName }) => {
-            setStreamPhase({
-              kind: "tool",
-              label: TOOL_STATUS_LABELS[toolName] || "Verifying information…",
+          onActivity: ({ activityId, label, status }) => {
+            setActivitySteps((prev) => {
+              const existing = prev.find((step) => step.id === activityId);
+              const next = { id: activityId, label, status };
+              return existing
+                ? prev.map((step) => (step.id === activityId ? next : step))
+                : [...prev, next];
             });
           },
-          onToolResult: () => {
+          onToolCall: ({ toolCallId, toolName }) => {
+            const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
+            setStreamPhase({ kind: "tool", label });
+            setActivitySteps((prev) => [
+              ...prev,
+              { id: `tool-${toolCallId}`, label, status: "active" },
+            ]);
+          },
+          onToolResult: ({ toolCallId }) => {
+            setActivitySteps((prev) =>
+              prev.map((step) =>
+                step.id === `tool-${toolCallId}` ? { ...step, status: "completed" } : step,
+              ),
+            );
             setStreamPhase({ kind: "thinking" });
           },
-          onToolStatus: ({ message }) => {
+          onToolStatus: ({ toolCallId, status, message }) => {
+            if (status === "unavailable") {
+              setActivitySteps((prev) =>
+                prev.map((step) =>
+                  step.id === `tool-${toolCallId}` ? { ...step, status: "error" } : step,
+                ),
+              );
+            }
             toast.warning(message);
           },
           onChunk: (delta) => {
@@ -812,20 +844,26 @@ export const TutorPage: React.FC = () => {
               });
             })()
           )}
-          {streaming && streamPhase && streamPhase.kind !== "writing" && (
-            <div className="flex items-center gap-2.5 px-3 py-2 text-xs text-foreground-muted rounded-xl bg-surface-muted/60 border border-border w-fit">
-              {streamPhase.kind === "tool" ? (
-                <>
-                  <Wrench className="size-3.5 text-primary animate-pulse" />
-                  <Loader2 className="size-3.5 text-primary animate-spin" />
-                  <span>{streamPhase.label}</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="size-3.5 text-primary animate-pulse" />
-                  <span>Thinking…</span>
-                </>
-              )}
+          {streaming && activitySteps.length > 0 && (
+            <div
+              aria-label="Tutor activity"
+              aria-live="polite"
+              className="w-fit max-w-full rounded-xl border border-border bg-surface-muted/60 px-3.5 py-3 space-y-2.5"
+            >
+              {activitySteps.map((step) => (
+                <div key={step.id} className="flex items-center gap-2.5 text-xs">
+                  {step.status === "completed" ? (
+                    <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                  ) : step.status === "error" ? (
+                    <AlertCircle className="size-3.5 shrink-0 text-warning" />
+                  ) : (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                  )}
+                  <span className={step.status === "active" ? "activity-shimmer font-medium" : "text-foreground-muted"}>
+                    {step.label}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
           <div ref={messagesEndRef} />
