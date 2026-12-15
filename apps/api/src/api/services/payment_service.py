@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -246,6 +247,7 @@ class PaymentService:
                 idempotency_key=idempotency_key,
                 amount_kes=amount_kes,
                 plan_key=req.plan,
+                phone_number=req.phone,
                 status="initiating",
             )
             # This commit is deliberately before the external side effect.
@@ -386,6 +388,10 @@ class PaymentService:
             (item.get("Value") for item in metadata if item.get("Name") == "MpesaReceiptNumber"),
             None,
         )
+        callback_phone = next(
+            (item.get("Value") for item in metadata if item.get("Name") == "PhoneNumber"),
+            None,
+        )
         try:
             received_amount = Decimal(str(callback_amount))
         except (InvalidOperation, TypeError, ValueError):
@@ -400,6 +406,14 @@ class PaymentService:
             raise BadRequestError("M-Pesa callback amount does not match the payment.")
         if not receipt_no:
             raise BadRequestError("M-Pesa success callback is missing its receipt number.")
+        if payment.phone_number:
+            if callback_phone is None:
+                raise BadRequestError("M-Pesa success callback is missing its phone number.")
+            normalized_callback_phone = re.sub(r"\\D", "", str(callback_phone))
+            if normalized_callback_phone.startswith("0"):
+                normalized_callback_phone = f"254{normalized_callback_phone[1:]}"
+            if normalized_callback_phone != payment.phone_number:
+                raise BadRequestError("M-Pesa callback phone number does not match the payment.")
 
         # Never claim fulfilment before provider verification. A failed query
         # must remain safely retryable by a later callback/reconciliation run.
