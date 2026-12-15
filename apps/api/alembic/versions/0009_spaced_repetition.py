@@ -29,8 +29,12 @@ def upgrade() -> None:
         sa.Column("last_accuracy", sa.Float(), nullable=False),
         sa.Column("last_reviewed_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("next_review_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.ForeignKeyConstraint(["user_id"], ["identity.users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name="pk_revision_schedules"),
         sa.UniqueConstraint("user_id", "topic_key", name="uq_revision_schedules_user_topic"),
