@@ -56,22 +56,6 @@ async def initiate_mpesa_payment(
     return await service.initiate_payment(user_id=principal.user_id, req=req)
 
 
-DEFAULT_SAFARICOM_CALLBACK_IPS: tuple[str, ...] = (
-    "196.201.214.200",
-    "196.201.214.206",
-    "196.201.213.114",
-    "196.201.214.207",
-    "196.201.214.208",
-    "196.201.213.44",
-    "196.201.212.127",
-    "196.201.212.138",
-    "196.201.212.129",
-    "196.201.212.136",
-    "196.201.212.74",
-    "196.201.212.69",
-)
-
-
 def _extract_client_ip(request: Request, trusted_proxy_entries: list[str]) -> str | None:
     """
     Resolve the client address without trusting arbitrary X-Forwarded-For input.
@@ -140,12 +124,9 @@ async def mpesa_callback(
     if expected_secret and (not token or not hmac.compare_digest(token, expected_secret)):
         raise ForbiddenError("Invalid callback token.")
 
-    if allowed_ips_raw:
-        allowed_list = [ip.strip() for ip in allowed_ips_raw.split(",") if ip.strip()]
-    elif env == "production":
-        allowed_list = list(DEFAULT_SAFARICOM_CALLBACK_IPS)
-    else:
-        allowed_list = []
+    # IP filtering is opt-in because hosted platforms may terminate the
+    # connection at a reverse proxy. Never guess proxy ranges or trust XFF.
+    allowed_list = [ip.strip() for ip in allowed_ips_raw.split(",") if ip.strip()]
 
     trusted_proxies_raw = getattr(settings, "mpesa_trusted_proxy_ips", "")
     trusted_proxy_list = [ip.strip() for ip in trusted_proxies_raw.split(",") if ip.strip()]
