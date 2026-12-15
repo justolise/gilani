@@ -21,7 +21,8 @@ import type { NoteResponse } from "../api/client";
 export const NotesPage: React.FC = () => {
   const { noteId } = useParams<{ noteId?: string }>();
   const navigate = useNavigate();
-  const { api, aiRateLimited } = useAuth();
+  const { api, isQuotaExhausted } = useAuth();
+  const notesQuotaReached = isQuotaExhausted("notes");
   const toast = useToast();
 
   const [notes, setNotes] = useState<NoteResponse[]>([]);
@@ -82,7 +83,7 @@ export const NotesPage: React.FC = () => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || aiRateLimited) return;
+    if (!file || notesQuotaReached) return;
 
     if (file.size > 10 * 1024 * 1024) {
       const msg = "File exceeds the 10 MB upload limit.";
@@ -124,7 +125,7 @@ export const NotesPage: React.FC = () => {
   };
 
   const handleRetry = async (id: string) => {
-    if (aiRateLimited) return;
+    if (notesQuotaReached) return;
     setRetryingId(id);
     setError(null);
     try {
@@ -207,7 +208,7 @@ export const NotesPage: React.FC = () => {
                 variant="secondary"
                 size="sm"
                 onClick={() => handleRetry(selectedNote.id)}
-                disabled={retryingId === selectedNote.id || aiRateLimited}
+                disabled={retryingId === selectedNote.id || notesQuotaReached}
               >
                 <RefreshCw
                   className={`size-3.5 ${retryingId === selectedNote.id ? "animate-spin" : ""}`}
@@ -278,12 +279,12 @@ export const NotesPage: React.FC = () => {
         </Button>
       </div>
 
-      {aiRateLimited && (
+      {notesQuotaReached && (
         <div
           role="alert"
           className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
         >
-          You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+          You have used all your note-processing requests for today. Your notes quota resets at midnight EAT.
         </div>
       )}
 
@@ -313,7 +314,7 @@ export const NotesPage: React.FC = () => {
           <input
             type="file"
             onChange={handleFileUpload}
-            disabled={uploading || aiRateLimited}
+            disabled={uploading || notesQuotaReached}
             className="hidden"
             accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
           />
@@ -388,7 +389,7 @@ export const NotesPage: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => handleRetry(note.id)}
-                      disabled={retryingId === note.id || aiRateLimited}
+                      disabled={retryingId === note.id || notesQuotaReached}
                       aria-label={`Retry processing ${note.title}`}
                     >
                       <RefreshCw

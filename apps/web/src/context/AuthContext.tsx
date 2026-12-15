@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { GilaniApiClient, type RateLimitStatusResponse } from "../api/client";
+import { GilaniApiClient, type RateLimitAction, type RateLimitStatusResponse } from "../api/client";
 import { AuthContext, type UserProfile } from "./auth-context-def";
 import { ENV } from "../config/env";
 
@@ -18,7 +18,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isNewUser, setIsNewUser] = useState(false);
   const [signupMethod, setSignupMethod] = useState<"email" | "sms" | null>(null);
   const [rateLimitStatus, setRateLimitStatus] = useState<RateLimitStatusResponse | null>(null);
-  const [aiRateLimited, setAiRateLimited] = useState(false);
+  const [rateLimitedActions, setRateLimitedActions] = useState<Record<RateLimitAction, boolean>>({ messages: false, quizzes: false, planners: false, notes: false });
+  const handleRateLimit = useCallback((action: RateLimitAction) => {
+    setRateLimitedActions((previous) => ({ ...previous, [action]: true }));
+  }, []);
+  const aiRateLimited = Object.values(rateLimitedActions).some(Boolean);
 
   const clearNewUserFlag = () => {
     setIsNewUser(false);
@@ -30,20 +34,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       new GilaniApiClient({
         baseUrl: ENV.API_BASE_URL,
         getAccessToken: () => token,
-        onRateLimit: () => setAiRateLimited(true),
+        onRateLimit: handleRateLimit,
       }),
-    [token],
+    [token, handleRateLimit],
   );
 
   const applyRateLimitStatus = useCallback((status: RateLimitStatusResponse) => {
     setRateLimitStatus(status);
-    setAiRateLimited(
-      status.daily_messages_remaining <= 0 ||
-        status.daily_quizzes_remaining <= 0 ||
-        status.daily_planners_remaining <= 0 ||
-        status.daily_notes_remaining <= 0,
-    );
+    setRateLimitedActions({
+      messages: status.daily_messages_remaining <= 0,
+      quizzes: status.daily_quizzes_remaining <= 0,
+      planners: status.daily_planners_remaining <= 0,
+      notes: status.daily_notes_remaining <= 0,
+    });
   }, []);
+
+  const isQuotaExhausted = useCallback(
+    (action: RateLimitAction): boolean => rateLimitedActions[action],
+    [rateLimitedActions],
+  );
 
   useEffect(() => {
     if (!token) return;
@@ -79,7 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(null);
     setUser(null);
     setRateLimitStatus(null);
-    setAiRateLimited(false);
+    setRateLimitedActions({ messages: false, quizzes: false, planners: false, notes: false });
     try {
       localStorage.removeItem(TOKEN_KEY);
     } catch {
@@ -205,6 +214,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         api,
         rateLimitStatus,
         aiRateLimited,
+        isQuotaExhausted,
       }}
     >
       {children}
