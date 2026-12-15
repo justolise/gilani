@@ -20,7 +20,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import BadRequestError, NotFoundError
+from api.core.errors import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.commerce import (
     MpesaCallbackPayload,
@@ -179,13 +179,11 @@ class PaymentService:
         req: MpesaInitiateRequest,
     ) -> MpesaInitiateResponse:
         """
-        Initiates a payment for plan upgrade or wallet top-up:
-        - Validates server-side pricing
-        - Atomically creates pending Payment intent with idempotency key
-        - Triggers STK push via M-Pesa client
-        - Saves Safaricom checkout_request_id
+        Create and commit a payment intent before calling Daraja.
+
+        The client idempotency key is scoped to the authenticated user. A retry
+        returns the existing payment and never sends a second STK Push.
         """
-        # Determine authoritative price
         if req.plan == "pro":
             amount_kes = PLAN_PRICES["pro"]
         elif req.plan == "topup":
@@ -195,34 +193,105 @@ class PaymentService:
         else:
             raise BadRequestError(f"Unsupported plan key: {req.plan}")
 
+        idempotency_key = f"{user_id}:{req.idempotency_key}"
+        existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
+        if existing is not None:
+            if existing.amount_kes != amount_kes or existing.plan_key != req.plan:
+                raise ConflictError(
+                    "This idempotency key was already used for a different payment."
+                )
+            if not existing.checkout_request_id:
+                raise ConflictError(
+                    "This payment attempt is already being processed. "
+                    "Do not start another payment; contact support if it remains pending."
+                )
+            return MpesaInitiateResponse(
+                payment_id=existing.id,
+                checkout_request_id=existing.checkout_request_id,
+                customer_message="This payment request was already submitted. "
+                "Complete the M-Pesa prompt or check its status.",
+                amount_kes=existing.amount_kes,
+                plan=existing.plan_key or req.plan,
+            )
+
         payment_id = uuid.uuid4()
-        idempotency_key = f"stk_{user_id}_{payment_id}"
+        try:
+            payment = await self._repo.create_payment_intent(
+                payment_id=payment_id,
+                user_id=user_id,
+                idempotency_key=idempotency_key,
+                amount_kes=amount_kes,
+                plan_key=req.plan,
+                status="initiating",
+            )
+            # This commit is deliberately before the external side effect.
+            await self._db.commit()
+        except Exception:
+            await self._db.rollback()
+            # A concurrent request may have won the unique idempotency-key race.
+            existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
+            if existing is not None:
+                if existing.amount_kes != amount_kes or existing.plan_key != req.plan:
+                    raise ConflictError(
+                        "This idempotency key was already used for a different payment."
+                    )
+                if existing.checkout_request_id:
+                    return MpesaInitiateResponse(
+                        payment_id=existing.id,
+                        checkout_request_id=existing.checkout_request_id,
+                        customer_message="This payment request was already submitted.",
+                        amount_kes=existing.amount_kes,
+                        plan=existing.plan_key or req.plan,
+                    )
+                raise ConflictError(
+                    "This payment attempt is already being processed. "
+                    "Do not submit another payment."
+                )
+            raise
 
-        # Trigger STK Push
-        stk_result = await self._mpesa.initiate_stk_push(
-            phone=req.phone,
-            amount=amount_kes,
-            account_reference="GilaniAI",
-            transaction_desc=f"Gilani {req.plan.upper()}",
-        )
-        checkout_id = stk_result.get("CheckoutRequestID") or f"chk_{uuid.uuid4().hex}"
+        try:
+            stk_result = await self._mpesa.initiate_stk_push(
+                phone=req.phone,
+                amount=amount_kes,
+                account_reference=f"Gilani-{str(payment_id)[:8]}",
+                transaction_desc=f"Gilani {req.plan.upper()}",
+            )
+        except Exception as exc:
+            # A timeout is ambiguous: Safaricom may have accepted the request.
+            # Keep the durable intent and block automatic re-submission.
+            payment.status = "initiation_unknown"
+            await self._db.commit()
+            logger.exception("M-Pesa initiation outcome is unknown for payment %s", payment_id)
+            raise ServiceUnavailableError(
+                "M-Pesa could not confirm the request. The payment was not retried "
+                "to avoid charging you twice. Contact support before trying again."
+            ) from exc
 
-        # Persist pending payment in DB
-        payment = await self._repo.create_payment_intent(
-            payment_id=payment_id,
-            user_id=user_id,
-            idempotency_key=idempotency_key,
-            amount_kes=amount_kes,
-            plan_key=req.plan,
-            checkout_request_id=checkout_id,
-        )
+        if str(stk_result.get("ResponseCode")) != "0":
+            payment.status = "failed"
+            await self._db.commit()
+            logger.warning("Daraja rejected payment initiation: %s", stk_result)
+            raise BadRequestError(
+                stk_result.get("ResponseDescription", "Safaricom rejected the STK Push request.")
+            )
+
+        checkout_id = stk_result.get("CheckoutRequestID")
+        if not checkout_id:
+            payment.status = "initiation_unknown"
+            await self._db.commit()
+            raise ServiceUnavailableError(
+                "Safaricom accepted the request but returned no checkout reference. "
+                "Do not retry this payment; contact support."
+            )
+
+        payment.checkout_request_id = checkout_id
+        payment.status = "pending"
         await self._db.commit()
 
         customer_msg = stk_result.get(
             "CustomerMessage",
             f"An STK push has been sent to {req.phone}. Enter your M-Pesa PIN to complete.",
         )
-
         return MpesaInitiateResponse(
             payment_id=payment.id,
             checkout_request_id=checkout_id,
@@ -233,12 +302,11 @@ class PaymentService:
 
     async def process_callback(self, payload: MpesaCallbackPayload) -> dict[str, Any]:
         """
-        Atomically processes an M-Pesa callback:
-        - Exactly-once processing with database locks and fulfilment marker
-        - Unpacks ResultCode (0 = Success)
-        - Upgrades subscription or adds wallet tokens
-        - Appends immutable wallet ledger entry
-        - Writes outbox notification event
+        Process a Daraja callback in one database transaction.
+
+        Validate the amount and independently query Daraja before claiming the
+        unique fulfilment marker. The marker, payment state, wallet/subscription
+        update and outbox event are committed atomically.
         """
         stk_callback = payload.Body.get("stkCallback", {})
         checkout_id = stk_callback.get("CheckoutRequestID")
@@ -251,78 +319,96 @@ class PaymentService:
         payment = await self._repo.get_payment_by_checkout_id(checkout_id)
         if not payment:
             logger.warning("Payment with checkout_id %s not found in DB.", checkout_id)
+            # The intent is committed before the STK request is sent, so an
+            # unknown checkout reference is not allowed to mutate any account.
             return {"ResultCode": 0, "ResultDesc": "Accepted"}
 
-        # Idempotency check: if already fulfilled, return success immediately
+        if payment.status == "completed":
+            return {"ResultCode": 0, "ResultDesc": "Already processed"}
+
+        if int(result_code) != 0:
+            payment.status = "failed"
+            await self._db.commit()
+            logger.warning(
+                "M-Pesa payment %s failed with code %s: %s",
+                payment.id,
+                result_code,
+                result_desc,
+            )
+            return {"ResultCode": 0, "ResultDesc": "Payment failed"}
+
+        metadata = stk_callback.get("CallbackMetadata", {}).get("Item", [])
+        callback_amount = next(
+            (item.get("Value") for item in metadata if item.get("Name") == "Amount"),
+            None,
+        )
+        receipt_no = next(
+            (item.get("Value") for item in metadata if item.get("Name") == "MpesaReceiptNumber"),
+            None,
+        )
+        if callback_amount is None or int(callback_amount) != payment.amount_kes:
+            logger.error(
+                "M-Pesa amount mismatch for payment %s (expected=%s, received=%s)",
+                payment.id,
+                payment.amount_kes,
+                callback_amount,
+            )
+            raise BadRequestError("M-Pesa callback amount does not match the payment.")
+        if not receipt_no:
+            raise BadRequestError("M-Pesa success callback is missing its receipt number.")
+
+        # Never claim fulfilment before provider verification. A failed query
+        # must remain safely retryable by a later callback/reconciliation run.
+        if self._mpesa.consumer_key and self._mpesa.consumer_secret:
+            try:
+                verify_resp = await self._mpesa.query_stk_status(
+                    checkout_request_id=checkout_id
+                )
+            except Exception as exc:
+                logger.exception("Daraja verification failed for checkout %s", checkout_id)
+                raise ServiceUnavailableError(
+                    "Unable to verify the M-Pesa transaction. Please retry later."
+                ) from exc
+            if str(verify_resp.get("ResultCode")) != "0":
+                logger.warning(
+                    "Daraja STK status verification did not confirm %s: %s",
+                    checkout_id,
+                    verify_resp,
+                )
+                raise ServiceUnavailableError(
+                    "M-Pesa has not independently confirmed this transaction yet."
+                )
+
         can_fulfill = await self._repo.record_fulfilment(payment.id)
         if not can_fulfill:
             logger.info("Payment %s already fulfilled, skipping duplicate.", payment.id)
             return {"ResultCode": 0, "ResultDesc": "Already processed"}
 
-        if result_code == 0:
-            # Independent Daraja status verification when Daraja credentials are configured
-            if self._mpesa.consumer_key and self._mpesa.consumer_secret:
-                try:
-                    verify_resp = await self._mpesa.query_stk_status(
-                        checkout_request_id=checkout_id
-                    )
-                    if str(verify_resp.get("ResultCode")) != "0":
-                        logger.warning(
-                            "Daraja STK status verification failed for %s: %s",
-                            checkout_id,
-                            verify_resp,
-                        )
-                        payment.status = "failed"
-                        await self._db.commit()
-                        return {"ResultCode": 0, "ResultDesc": "Verification failed"}
-                except Exception as exc:
-                    logger.error(
-                        "Daraja STK status verification error for %s: %s",
-                        checkout_id,
-                        exc,
-                    )
-                    raise BadRequestError("Unable to verify M-Pesa transaction status.") from exc
+        payment.status = "completed"
+        payment.provider_receipt = str(receipt_no)
 
-            # Payment successful
-            payment.status = "completed"
-
-            # Extract receipt number if present
-            receipt_no = None
-            metadata = stk_callback.get("CallbackMetadata", {}).get("Item", [])
-            for item in metadata:
-                if item.get("Name") == "MpesaReceiptNumber":
-                    receipt_no = str(item.get("Value"))
-                    break
-            payment.provider_receipt = receipt_no
-
-            # Fulfil business outcome
-            if payment.plan_key == "pro":
-                expires_at = datetime.now(UTC) + timedelta(days=30)
-                await self._repo.activate_subscription(
-                    user_id=payment.user_id,
-                    payment_id=payment.id,
-                    plan_key="pro",
-                    expires_at=expires_at,
-                )
-                await self._repo.add_outbox_event(
-                    event_type="subscription.activated",
-                    payload={"user_id": str(payment.user_id), "plan": "pro"},
-                )
-            elif payment.plan_key == "topup":
-                tokens_to_credit = payment.amount_kes * TOPUP_TOKENS_PER_KES
-                await self._repo.credit_wallet_tokens(
-                    user_id=payment.user_id,
-                    payment_id=payment.id,
-                    tokens_to_add=tokens_to_credit,
-                )
-                await self._repo.add_outbox_event(
-                    event_type="wallet.tokens_credited",
-                    payload={"user_id": str(payment.user_id), "tokens": tokens_to_credit},
-                )
-        else:
-            payment.status = "failed"
-            logger.warning(
-                "M-Pesa payment %s failed with code %d: %s", payment.id, result_code, result_desc
+        if payment.plan_key == "pro":
+            expires_at = datetime.now(UTC) + timedelta(days=30)
+            await self._repo.activate_subscription(
+                user_id=payment.user_id,
+                payment_id=payment.id,
+                plan_key="pro",
+                expires_at=expires_at,
+            )
+            await self._repo.add_outbox_event(
+                event_type="subscription.activated",
+                payload={"user_id": str(payment.user_id), "plan": "pro"},
+            )
+        elif payment.plan_key == "topup":
+            tokens_to_credit = payment.amount_kes * TOPUP_TOKENS_PER_KES
+            await self._repo.credit_wallet_tokens(
+                user_id=payment.user_id,
+                payment_id=payment.id,
+                tokens_to_add=tokens_to_credit,
+            )
+            await self._repo.add_outbox_event(
+                event_type="wallet.tokens_credited",
+                payload={"user_id": str(payment.user_id), "tokens": tokens_to_credit},
             )
 
         await self._db.commit()
