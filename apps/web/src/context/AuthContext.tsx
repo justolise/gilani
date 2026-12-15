@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useMemo } from "react";
-import { GilaniApiClient } from "../api/client";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
+import { GilaniApiClient, type RateLimitStatusResponse } from "../api/client";
 import { AuthContext, type UserProfile } from "./auth-context-def";
 import { ENV } from "../config/env";
 
@@ -17,6 +17,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [isNewUser, setIsNewUser] = useState(false);
   const [signupMethod, setSignupMethod] = useState<"email" | "sms" | null>(null);
+  const [rateLimitStatus, setRateLimitStatus] = useState<RateLimitStatusResponse | null>(null);
+  const [aiRateLimited, setAiRateLimited] = useState(false);
 
   const clearNewUserFlag = () => {
     setIsNewUser(false);
@@ -28,13 +30,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       new GilaniApiClient({
         baseUrl: ENV.API_BASE_URL,
         getAccessToken: () => token,
+        onRateLimit: () => setAiRateLimited(true),
       }),
     [token],
   );
 
+  const refreshRateLimit = useCallback(async (): Promise<void> => {
+    if (!token) {
+      setRateLimitStatus(null);
+      setAiRateLimited(false);
+      return;
+    }
+    try {
+      const status = await api.getRateLimitStatus();
+      setRateLimitStatus(status);
+      setAiRateLimited(
+        status.daily_messages_remaining <= 0 ||
+          status.daily_quizzes_remaining <= 0 ||
+          status.daily_planners_remaining <= 0 ||
+          status.daily_notes_remaining <= 0,
+      );
+    } catch {
+      // Keep the lock in place if quota status cannot be verified after a 429.
+    }
+  }, [api, token]);
+
+  useEffect(() => {
+    void refreshRateLimit();
+  }, [refreshRateLimit]);
+
+  useEffect(() => {
+    if (!aiRateLimited || !rateLimitStatus) return;
+    const resetDelay = Math.max(1, rateLimitStatus.resets_in_seconds) * 1000 + 1000;
+    const timeout = window.setTimeout(() => void refreshRateLimit(), resetDelay);
+    return () => window.clearTimeout(timeout);
+  }, [aiRateLimited, rateLimitStatus, refreshRateLimit]);
+
   const clearSession = () => {
     setToken(null);
     setUser(null);
+    setRateLimitStatus(null);
+    setAiRateLimited(false);
     try {
       localStorage.removeItem(TOKEN_KEY);
     } catch {
@@ -158,6 +194,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signOut,
         logout: signOut,
         api,
+        rateLimitStatus,
+        aiRateLimited,
+        refreshRateLimit,
       }}
     >
       {children}
