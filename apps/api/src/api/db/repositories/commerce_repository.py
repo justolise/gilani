@@ -44,6 +44,7 @@ class CommerceRepository:
         idempotency_key: str,
         amount_kes: int,
         plan_key: str,
+        phone_number: str | None = None,
         checkout_request_id: str | None = None,
         status: str = "pending",
     ) -> Payment:
@@ -51,6 +52,7 @@ class CommerceRepository:
             id=payment_id,
             user_id=user_id,
             idempotency_key=idempotency_key,
+            phone_number=phone_number,
             amount_kes=amount_kes,
             plan_key=plan_key,
             checkout_request_id=checkout_request_id,
