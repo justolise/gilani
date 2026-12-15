@@ -405,9 +405,7 @@ class PaymentService:
         # must remain safely retryable by a later callback/reconciliation run.
         if self._mpesa.consumer_key and self._mpesa.consumer_secret:
             try:
-                verify_resp = await self._mpesa.query_stk_status(
-                    checkout_request_id=checkout_id
-                )
+                verify_resp = await self._mpesa.query_stk_status(checkout_request_id=checkout_id)
             except Exception as exc:
                 logger.exception("Daraja verification failed for checkout %s", checkout_id)
                 raise ServiceUnavailableError(
