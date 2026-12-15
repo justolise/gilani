@@ -45,12 +45,9 @@ export const AppLayout: React.FC = () => {
   // Mobile drawer state tracked with last known path
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
-  const [lastPath, setLastPath] = useState(location.pathname);
-
-  if (location.pathname !== lastPath) {
-    setLastPath(location.pathname);
+  useEffect(() => {
     setMobileDrawerOpen(false);
-  }
+  }, [location.pathname]);
 
   useEffect(() => {
     let active = true;
