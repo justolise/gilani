@@ -220,6 +220,46 @@ async def test_callback_amount_mismatch_never_claims_fulfilment():
     session.commit.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_callback_phone_mismatch_never_claims_fulfilment():
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        idempotency_key="test-key",
+        amount_kes=500,
+        plan_key="pro",
+        phone_number="254712345678",
+        checkout_request_id="ws_CO_test_123",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(cast(Any, session), commerce_repo=cast(Any, repository))
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_test_123",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 500},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                        {"Name": "PhoneNumber", "Value": 254700000000},
+                    ]
+                },
+            }
+        }
+    )
+
+    with pytest.raises(BadRequestError, match="phone number does not match"):
+        await service.process_callback(payload)
+
+    assert repository.fulfilment_calls == 0
+    session.commit.assert_not_awaited()
+
+
 def _request(peer: str, forwarded: str) -> Request:
     return Request(
         {
