@@ -35,6 +35,7 @@ interface MessageBubbleProps {
   isStreaming?: boolean;
   isLastAssistant?: boolean;
   disabledActions?: boolean;
+  disabledAiActions?: boolean;
   onFeedback?: (messageId: string, vote: "up" | "down") => void;
   onRetry?: () => void;
   onEscalate?: () => void;
@@ -72,6 +73,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   isStreaming = false,
   isLastAssistant = false,
   disabledActions = false,
+  disabledAiActions = false,
   onFeedback,
   onRetry,
   onEscalate,
@@ -203,7 +205,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 <button
                   type="button"
                   onClick={handleStartEdit}
-                  disabled={disabledActions}
+                  disabled={disabledActions || disabledAiActions}
                   aria-label="Edit message"
                   title="Edit message"
                   className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
@@ -298,7 +300,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <button
               type="button"
               onClick={onRetry}
-              disabled={disabledActions}
+              disabled={disabledActions || disabledAiActions}
               aria-label="Retry response"
               title="Regenerate response"
               className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"

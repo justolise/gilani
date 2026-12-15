@@ -18,7 +18,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isNewUser, setIsNewUser] = useState(false);
   const [signupMethod, setSignupMethod] = useState<"email" | "sms" | null>(null);
   const [rateLimitStatus, setRateLimitStatus] = useState<RateLimitStatusResponse | null>(null);
-  const [rateLimitedActions, setRateLimitedActions] = useState<Record<RateLimitAction, boolean>>({ messages: false, quizzes: false, planners: false, notes: false });
+  const [rateLimitedActions, setRateLimitedActions] = useState<Record<RateLimitAction, boolean>>({
+    messages: false,
+    quizzes: false,
+    planners: false,
+    notes: false,
+  });
   const handleRateLimit = useCallback((action: RateLimitAction) => {
     setRateLimitedActions((previous) => ({ ...previous, [action]: true }));
   }, []);

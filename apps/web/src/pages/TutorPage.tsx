@@ -891,7 +891,8 @@ export const TutorPage: React.FC = () => {
                     message={m}
                     isStreaming={isLatestAssistant}
                     isLastAssistant={idx === lastAssistantIdx}
-                    disabledActions={streaming || messagesQuotaReached}
+                    disabledActions={streaming}
+                    disabledAiActions={messagesQuotaReached}
                     onFeedback={handleFeedback}
                     onRetry={handleRetryLast}
                     onEscalate={openEscalateModal}
