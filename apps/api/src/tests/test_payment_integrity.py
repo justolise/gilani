@@ -5,15 +5,15 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from starlette.requests import Request
 
+from api.api.v1.payments import _extract_client_ip
 from api.core.errors import BadRequestError, ConflictError
 from api.schemas.commerce import MpesaCallbackPayload, MpesaInitiateRequest
 from api.services.payment_service import PaymentService
-from api.api.v1.payments import _extract_client_ip
 
 
 class FakeSession:
@@ -116,7 +116,9 @@ async def test_reusing_idempotency_key_for_different_amount_is_rejected():
     session = FakeSession()
     repository = FakeRepository()
     mpesa = FakeMpesa(session)
-    service = PaymentService(session, mpesa_client=mpesa, commerce_repo=repository)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
 
     original = MpesaInitiateRequest(
         phone="0712345678",
