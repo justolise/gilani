@@ -6,14 +6,9 @@ from typing import Any, cast
 import pytest
 from redis.asyncio import Redis
 
+from api.core import distributed_circuit_breaker
 from api.core.circuit_breaker import CircuitBreakerOpenError
-from api.core.distributed_circuit_breaker import (
-    DistributedCircuitBreaker,
-    _ACQUIRE_SCRIPT,
-    _FAILURE_SCRIPT,
-    _RELEASE_SCRIPT,
-    _SUCCESS_SCRIPT,
-)
+from api.core.distributed_circuit_breaker import DistributedCircuitBreaker
 
 
 class SharedFakeRedis:
@@ -28,7 +23,7 @@ class SharedFakeRedis:
         keys = args[:numkeys]
         argv = args[numkeys:]
         async with self.lock:
-            if script == _ACQUIRE_SCRIPT:
+            if script == distributed_circuit_breaker._ACQUIRE_SCRIPT:
                 state_key, probe_key = keys
                 now_ms, recovery_ms, token, _lease_ms = map(str, argv)
                 record = self.hashes.setdefault(state_key, {})
@@ -47,7 +42,7 @@ class SharedFakeRedis:
                     self.values[probe_key] = token
                 return [1, state.encode(), failures, 0]
 
-            if script == _FAILURE_SCRIPT:
+            if script == distributed_circuit_breaker._FAILURE_SCRIPT:
                 state_key, probe_key = keys
                 threshold, now_ms, token = map(str, argv)
                 record = self.hashes.setdefault(state_key, {})
@@ -62,7 +57,7 @@ class SharedFakeRedis:
                     del self.values[probe_key]
                 return failures
 
-            if script == _SUCCESS_SCRIPT:
+            if script == distributed_circuit_breaker._SUCCESS_SCRIPT:
                 state_key, probe_key = keys
                 (token,) = argv
                 if (
@@ -80,7 +75,7 @@ class SharedFakeRedis:
                 record.pop("opened_at", None)
                 return 1
 
-            if script == _RELEASE_SCRIPT:
+            if script == distributed_circuit_breaker._RELEASE_SCRIPT:
                 (probe_key,) = keys
                 (token,) = argv
                 if token and self.values.get(probe_key) == token:
