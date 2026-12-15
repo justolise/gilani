@@ -35,7 +35,7 @@ def retry_delay_minutes(attempts: int) -> int:
     return min(5 * (2 ** max(attempts - 1, 0)), 360)
 
 
-async def dispatch_due_revision_reminders(_ctx: dict[str, object]) -> dict[str, int]:
+async def dispatch_due_revision_reminders(ctx: dict[str, object]) -> dict[str, int]:
     """Create one inbox reminder per due schedule and retry optional Web Push.
 
     The unique (schedule_id, scheduled_for) constraint makes inbox creation
