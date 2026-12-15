@@ -21,8 +21,8 @@ def next_review_interval(repetitions: int, accuracy: float) -> tuple[int, int]:
     if accuracy < 70:
         return 1, 0
     next_repetition = max(0, repetitions) + 1
-    interval_index = min(next_repetition - 1, len(INTERVAL_STEPS_DAYS) - 1)
-    interval = INTERVAL_STEPS_DAYS[interval_index]
+    interval_index = min(next_repetition - 1, len(interval_steps_days) - 1)
+    interval = interval_steps_days[interval_index]
     return interval, next_repetition
 
 
