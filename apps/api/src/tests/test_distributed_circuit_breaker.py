@@ -119,11 +119,12 @@ async def test_two_breaker_instances_share_half_open_probe_lock() -> None:
 @pytest.mark.asyncio
 async def test_probe_lock_is_released_when_stream_is_cancelled() -> None:
     redis = SharedFakeRedis()
+    redis_client = cast(Redis, redis)
     first = DistributedCircuitBreaker(
-        "ai:gemini", redis, failure_threshold=1, recovery_timeout=0
+        "ai:gemini", redis_client, failure_threshold=1, recovery_timeout=0
     )
     second = DistributedCircuitBreaker(
-        "ai:gemini", redis, failure_threshold=1, recovery_timeout=0
+        "ai:gemini", redis_client, failure_threshold=1, recovery_timeout=0
     )
 
     await first.acquire_permission()
