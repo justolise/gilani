@@ -9,9 +9,11 @@ import {
   Sparkles,
   Clock,
   AlertCircle,
+  Target,
+  TrendingUp,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import type { RateLimitStatusResponse, StudyPlanResponse } from "../api/client";
+import type { QuizProgressResponse, RateLimitStatusResponse, StudyPlanResponse } from "../api/client";
 import { Card, Button, Badge, Loader } from "../components/ui";
 
 export const StudentDashboard: React.FC = () => {
@@ -21,6 +23,7 @@ export const StudentDashboard: React.FC = () => {
   >([]);
   const [activePlan, setActivePlan] = useState<StudyPlanResponse | null>(null);
   const [quizCount, setQuizCount] = useState(0);
+  const [quizProgress, setQuizProgress] = useState<QuizProgressResponse | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,11 +32,12 @@ export const StudentDashboard: React.FC = () => {
     let ignore = false;
     async function loadData() {
       try {
-        const [threadsRes, plansRes, quizzesRes, quotaRes] = await Promise.allSettled([
+        const [threadsRes, plansRes, quizzesRes, quotaRes, progressRes] = await Promise.allSettled([
           api.listThreads(),
           api.listStudyPlans(5, 0),
           api.listQuizzes(5, 0),
           api.getRateLimitStatus(),
+          api.getQuizProgress(),
         ]);
         if (ignore) return;
 
@@ -52,6 +56,7 @@ export const StudentDashboard: React.FC = () => {
           setQuizCount(quizzesRes.value.total || quizzesRes.value.quizzes?.length || 0);
         }
         if (quotaRes.status === "fulfilled" && quotaRes.value) setRateLimit(quotaRes.value);
+        if (progressRes.status === "fulfilled" && progressRes.value) setQuizProgress(progressRes.value);
 
         if (threadsRes.status === "rejected" && plansRes.status === "rejected" && quizzesRes.status === "rejected") {
           setError("Unable to load your learning overview right now.");
@@ -138,6 +143,72 @@ export const StudentDashboard: React.FC = () => {
           })}
         </div>
       </section>
+
+      <Card className="space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-primary" />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Learning progress</h2>
+              <p className="text-xs text-foreground-muted">Based on your 500 most recent quiz attempts.</p>
+            </div>
+          </div>
+          <Link to="/app/quizzes" className="text-xs font-medium text-primary hover:underline">Practise more</Link>
+        </div>
+        {loading ? (
+          <div className="py-4"><Loader size="sm" text="Calculating your progress..." /></div>
+        ) : !quizProgress || quizProgress.attempts_count === 0 ? (
+          <div className="py-3 text-center">
+            <p className="text-sm font-medium text-foreground">Your progress starts with practice.</p>
+            <p className="mt-1 text-xs text-foreground-muted">Complete a quiz to see your scores and topics to revise.</p>
+            <Link to="/app/quizzes" className="mt-2 inline-flex text-xs font-semibold text-primary hover:underline">Create your first quiz</Link>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-surface-muted p-3">
+                <p className="text-[11px] text-foreground-muted">Average score</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{quizProgress.average_score ?? 0}%</p>
+              </div>
+              <div className="rounded-xl bg-surface-muted p-3">
+                <p className="text-[11px] text-foreground-muted">Latest score</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{quizProgress.latest_score ?? 0}%</p>
+              </div>
+              <div className="rounded-xl bg-surface-muted p-3">
+                <p className="text-[11px] text-foreground-muted">Quiz attempts</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{quizProgress.attempts_count}</p>
+              </div>
+              <div className="rounded-xl bg-surface-muted p-3">
+                <p className="text-[11px] text-foreground-muted">Questions answered</p>
+                <p className="mt-1 text-xl font-bold text-foreground">{quizProgress.questions_answered}</p>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-primary" />
+                <h3 className="text-xs font-semibold text-foreground">Topics to review</h3>
+              </div>
+              {quizProgress.topic_performance.filter((topic) => topic.needs_review).length ? (
+                <div className="space-y-3">
+                  {quizProgress.topic_performance.filter((topic) => topic.needs_review).slice(0, 5).map((topic) => (
+                    <div key={topic.topic} className="space-y-1">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="font-medium text-foreground">{topic.topic}</span>
+                        <span className="text-foreground-muted">{topic.accuracy}% accuracy · {topic.questions_answered} questions</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                        <div className="h-full rounded-full bg-warning" style={{ width: `${topic.accuracy}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-foreground-muted">No repeated difficulty detected yet. Keep practising to build a clearer picture.</p>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
 
       <Card className="space-y-3">
         <div className="flex items-center justify-between border-b border-border pb-3">

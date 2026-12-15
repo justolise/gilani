@@ -15,6 +15,7 @@ from api.schemas.learning import (
     QuizAttemptResponse,
     QuizFormOptionsResponse,
     QuizListResponse,
+    QuizProgressResponse,
     QuizResponse,
     SubmitQuizAttemptRequest,
 )
@@ -41,9 +42,18 @@ async def list_quizzes(
 ) -> QuizListResponse:
     quizzes, total = await service.list_quizzes(user_id, limit=limit, offset=offset)
     return QuizListResponse(
-        quizzes=[QuizResponse.model_validate(q) for q in quizzes],
+        quizzes=[QuizResponse.model_validate(quiz) for quiz in quizzes],
         total=total,
     )
+
+
+@router.get("/progress", response_model=QuizProgressResponse)
+async def get_quiz_progress(
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    service: QuizService = Depends(_get_quiz_service),
+) -> QuizProgressResponse:
+    """Return a private, answer-safe learning summary for the authenticated learner."""
+    return QuizProgressResponse.model_validate(await service.get_progress_summary(user_id))
 
 
 @router.post("", response_model=QuizResponse, status_code=status.HTTP_201_CREATED)
@@ -121,6 +131,6 @@ async def submit_quiz_attempt(
     attempt, _ = await service.submit_attempt(
         quiz_id=quiz_id,
         user_id=user_id,
-        answers=[a.model_dump() for a in body.answers],
+        answers=[answer.model_dump() for answer in body.answers],
     )
     return QuizAttemptResponse.model_validate(attempt)

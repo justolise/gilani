@@ -117,6 +117,32 @@ export interface QuizAttemptResponse {
   created_at?: string | null;
 }
 
+export interface QuizTopicProgress {
+  topic: string;
+  questions_answered: number;
+  correct_answers: number;
+  accuracy: number;
+  needs_review: boolean;
+}
+
+export interface QuizRecentAttempt {
+  quiz_id: string;
+  topic: string;
+  score: number;
+  total: number;
+  created_at?: string | null;
+}
+
+export interface QuizProgressResponse {
+  attempts_count: number;
+  average_score: number | null;
+  latest_score: number | null;
+  questions_answered: number;
+  correct_answers: number;
+  topic_performance: QuizTopicProgress[];
+  recent_attempts: QuizRecentAttempt[];
+}
+
 export interface StudyPlanItem {
   id: string;
   scheduled_date: string;
@@ -849,6 +875,10 @@ export class GilaniApiClient {
       `${API_ENDPOINTS.quizzes.list}?limit=${limit}&offset=${offset}`,
       { method: "GET" },
     );
+  }
+
+  getQuizProgress(): Promise<QuizProgressResponse> {
+    return this.request<QuizProgressResponse>(API_ENDPOINTS.quizzes.progress, { method: "GET" });
   }
 
   generateQuiz(payload: {
