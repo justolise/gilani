@@ -10,9 +10,9 @@ from __future__ import annotations
 import logging
 import re
 
-from api.ai.base import ChatMessage
 from redis.asyncio import Redis
 
+from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
 
 logger = logging.getLogger(__name__)
