@@ -558,6 +558,7 @@ function resolveBaseUrl(explicitBaseUrl?: string): string {
 export interface ApiClientOptions {
   baseUrl?: string;
   getAccessToken: () => Promise<string | null> | string | null;
+  onRateLimit?: () => void;
 }
 
 // ─── GilaniApiClient ─────────────────────────────────────────────────────────
@@ -565,10 +566,12 @@ export interface ApiClientOptions {
 export class GilaniApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => Promise<string | null> | string | null;
+  private readonly onRateLimit?: () => void;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = resolveBaseUrl(options.baseUrl);
     this.getAccessToken = options.getAccessToken;
+    this.onRateLimit = options.onRateLimit;
   }
 
   private async authHeaders(): Promise<Headers> {
@@ -585,6 +588,9 @@ export class GilaniApiClient {
     }
     const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
     if (!response.ok) {
+      if (response.status === 429 && path !== API_ENDPOINTS.rateLimits.status) {
+        this.onRateLimit?.();
+      }
       let detail: ApiErrorDetail = {
         code: "HTTP_ERROR",
         message: `Request failed with status ${response.status}`,
@@ -725,6 +731,7 @@ export class GilaniApiClient {
     });
 
     if (!response.ok) {
+      if (response.status === 429) this.onRateLimit?.();
       let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
       try {
         const body = (await response.json()) as { error?: ApiErrorDetail };
@@ -1327,6 +1334,7 @@ export class GilaniApiClient {
       signal,
     });
 
+    if (response.status === 429) this.onRateLimit?.();
     if (!response.ok || !response.body) {
       const friendly =
         response.status === 401

@@ -53,7 +53,7 @@ export const TutorPage: React.FC = () => {
   const { threadId: paramThreadId } = useParams<{ threadId?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { api, user } = useAuth();
+  const { api, user, aiRateLimited } = useAuth();
   const toast = useToast();
 
   const requestedThreadId = paramThreadId || searchParams.get("thread");
@@ -490,7 +490,13 @@ export const TutorPage: React.FC = () => {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!input.trim() && !attachment) || !threadId || streaming || uploadingAttachment) return;
+    if (
+      aiRateLimited ||
+      (!input.trim() && !attachment) ||
+      !threadId ||
+      streaming ||
+      uploadingAttachment
+    ) return;
 
     const currentAttachment = attachment ?? undefined;
     const currentAttachmentUrl = attachment?.url ?? null;
@@ -515,7 +521,7 @@ export const TutorPage: React.FC = () => {
   };
 
   const handleRetryLast = async () => {
-    if (!threadId || streaming) return;
+    if (aiRateLimited || !threadId || streaming) return;
     const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
     if (lastUserIdx === -1) return;
     const actualUserIdx = messages.length - 1 - lastUserIdx;
@@ -529,7 +535,7 @@ export const TutorPage: React.FC = () => {
   };
 
   const handleEditUserMessage = async (messageId: string, newContent: string) => {
-    if (!threadId || streaming) return;
+    if (aiRateLimited || !threadId || streaming) return;
     const idx = messages.findIndex((m) => m.id === messageId);
     if (idx === -1) return;
 
@@ -924,6 +930,14 @@ export const TutorPage: React.FC = () => {
             </div>
           )}
 
+          {aiRateLimited && (
+            <div
+              role="alert"
+              className="mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground"
+            >
+              You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+            </div>
+          )}
           <form
             onSubmit={handleSendMessage}
             className="rounded-2xl border border-border bg-surface shadow-sm transition-all focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20"
@@ -969,14 +983,15 @@ export const TutorPage: React.FC = () => {
                     (input.trim() || attachment) &&
                     threadId &&
                     !streaming &&
-                    !uploadingAttachment
+                    !uploadingAttachment &&
+                    !aiRateLimited
                   ) {
                     e.currentTarget.form?.requestSubmit();
                     e.currentTarget.style.height = "auto";
                   }
                 }
               }}
-              disabled={streaming || !threadId}
+              disabled={streaming || !threadId || aiRateLimited}
               className="w-full max-h-44 resize-none overflow-y-auto bg-transparent px-4 pt-3.5 pb-1.5 text-sm text-foreground placeholder:text-foreground-muted outline-none disabled:opacity-50"
             />
             <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
@@ -1029,7 +1044,7 @@ export const TutorPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAttachMenuOpen((prev) => !prev)}
-                    disabled={streaming || !threadId || uploadingAttachment}
+                    disabled={streaming || !threadId || uploadingAttachment || aiRateLimited}
                     aria-label="Attach document, photo, or camera"
                     aria-expanded={attachMenuOpen}
                     title="Attach document, photo, or camera"
@@ -1060,7 +1075,9 @@ export const TutorPage: React.FC = () => {
               ) : (
                 <button
                   type="submit"
-                  disabled={(!input.trim() && !attachment) || !threadId || uploadingAttachment}
+                  disabled={
+                    aiRateLimited || (!input.trim() && !attachment) || !threadId || uploadingAttachment
+                  }
                   aria-label="Send message"
                   title="Send message"
                   className="inline-flex size-8 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"

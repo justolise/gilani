@@ -11,7 +11,7 @@ import type { QuizFormOptionsResponse, QuizResponse } from "../api/client";
 export const QuizzesPage: React.FC = () => {
   const { quizId } = useParams<{ quizId?: string }>();
   const navigate = useNavigate();
-  const { api } = useAuth();
+  const { api, aiRateLimited } = useAuth();
   const toast = useToast();
 
   const [quizzes, setQuizzes] = useState<QuizResponse[]>([]);
@@ -68,7 +68,7 @@ export const QuizzesPage: React.FC = () => {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topic.trim()) return;
+    if (!topic.trim() || aiRateLimited) return;
 
     setGenerating(true);
     setError(null);
@@ -151,6 +151,15 @@ export const QuizzesPage: React.FC = () => {
         </p>
       </div>
 
+      {aiRateLimited && (
+        <div
+          role="alert"
+          className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
+        >
+          You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -183,10 +192,10 @@ export const QuizzesPage: React.FC = () => {
                 placeholder="Enter topic (e.g. 'Quadratic Equations' or 'Organic Chemistry')..."
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                disabled={generating}
+                disabled={generating || aiRateLimited}
               />
             </div>
-            <Button type="submit" disabled={generating || !topic.trim()}>
+            <Button type="submit" disabled={generating || aiRateLimited || !topic.trim()}>
               <Plus className="size-4" />
               <span>{generating ? "Generating Quiz..." : "Generate Quiz"}</span>
             </Button>
@@ -199,7 +208,7 @@ export const QuizzesPage: React.FC = () => {
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value)}
-                  disabled={generating}
+                  disabled={generating || aiRateLimited}
                   className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
                 >
                   {(options?.difficulties || ["easy", "medium", "hard", "mixed"]).map((d) => (
@@ -226,7 +235,7 @@ export const QuizzesPage: React.FC = () => {
                       ),
                     )
                   }
-                  disabled={generating}
+                  disabled={generating || aiRateLimited}
                   className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
                 />
               </div>

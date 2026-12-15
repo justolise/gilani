@@ -21,7 +21,7 @@ import type { NoteResponse } from "../api/client";
 export const NotesPage: React.FC = () => {
   const { noteId } = useParams<{ noteId?: string }>();
   const navigate = useNavigate();
-  const { api } = useAuth();
+  const { api, aiRateLimited } = useAuth();
   const toast = useToast();
 
   const [notes, setNotes] = useState<NoteResponse[]>([]);
@@ -81,8 +81,8 @@ export const NotesPage: React.FC = () => {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
     e.target.value = "";
+    if (!file || aiRateLimited) return;
 
     if (file.size > 10 * 1024 * 1024) {
       const msg = "File exceeds the 10 MB upload limit.";
@@ -124,6 +124,7 @@ export const NotesPage: React.FC = () => {
   };
 
   const handleRetry = async (id: string) => {
+    if (aiRateLimited) return;
     setRetryingId(id);
     setError(null);
     try {
@@ -206,7 +207,7 @@ export const NotesPage: React.FC = () => {
                 variant="secondary"
                 size="sm"
                 onClick={() => handleRetry(selectedNote.id)}
-                disabled={retryingId === selectedNote.id}
+                disabled={retryingId === selectedNote.id || aiRateLimited}
               >
                 <RefreshCw
                   className={`size-3.5 ${retryingId === selectedNote.id ? "animate-spin" : ""}`}
@@ -277,6 +278,15 @@ export const NotesPage: React.FC = () => {
         </Button>
       </div>
 
+      {aiRateLimited && (
+        <div
+          role="alert"
+          className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
+        >
+          You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -303,7 +313,7 @@ export const NotesPage: React.FC = () => {
           <input
             type="file"
             onChange={handleFileUpload}
-            disabled={uploading}
+            disabled={uploading || aiRateLimited}
             className="hidden"
             accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
           />
@@ -378,7 +388,7 @@ export const NotesPage: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => handleRetry(note.id)}
-                      disabled={retryingId === note.id}
+                      disabled={retryingId === note.id || aiRateLimited}
                       aria-label={`Retry processing ${note.title}`}
                     >
                       <RefreshCw
