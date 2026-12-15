@@ -8,7 +8,7 @@ import pytest
 from api.ai.base import ChatMessage, LLMProvider, StreamChunk
 from api.ai.resilient_provider import ResilientLLMProvider
 from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError, CircuitState
-from api.core.distributed_circuit_breaker import DistributedCircuitBreaker
+from api.core.config import settings
 from api.core.errors import BadRequestError, RateLimitError
 
 
@@ -51,13 +51,13 @@ class ImmediateFailureProvider(LLMProvider):
 
 
 @pytest.mark.asyncio
-async def test_partial_chunks_do_not_reset_consecutive_stream_failures() -> None:
+async def test_partial_chunks_do_not_reset_consecutive_stream_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ai_circuit_breaker_failures", 2)
     provider = ResilientLLMProvider(
         ChunkThenFailProvider(RuntimeError("upstream disconnected")),
-        "test",
-    )
-    provider._breaker = DistributedCircuitBreaker(
-        "ai:test", redis_client=None, failure_threshold=2, recovery_timeout=30
+        "stream-resilience-partial",
     )
 
     for _ in range(2):
@@ -70,13 +70,13 @@ async def test_partial_chunks_do_not_reset_consecutive_stream_failures() -> None
 
 
 @pytest.mark.asyncio
-async def test_provider_rate_limit_counts_but_client_validation_does_not() -> None:
+async def test_provider_rate_limit_counts_but_client_validation_does_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ai_circuit_breaker_failures", 1)
     rate_limited = ResilientLLMProvider(
         ImmediateFailureProvider(RateLimitError("Gemini quota exceeded")),
-        "rate-limited",
-    )
-    rate_limited._breaker = DistributedCircuitBreaker(
-        "ai:rate-limited", redis_client=None, failure_threshold=1
+        "stream-resilience-rate-limited",
     )
     with pytest.raises(RateLimitError):
         _ = [chunk async for chunk in rate_limited.stream([], model="test")]
@@ -84,10 +84,7 @@ async def test_provider_rate_limit_counts_but_client_validation_does_not() -> No
 
     invalid_request = ResilientLLMProvider(
         ImmediateFailureProvider(BadRequestError("Invalid request")),
-        "invalid-request",
-    )
-    invalid_request._breaker = DistributedCircuitBreaker(
-        "ai:invalid-request", redis_client=None, failure_threshold=1
+        "stream-resilience-invalid-request",
     )
     with pytest.raises(BadRequestError):
         _ = [chunk async for chunk in invalid_request.stream([], model="test")]
