@@ -143,6 +143,22 @@ export interface QuizProgressResponse {
   recent_attempts: QuizRecentAttempt[];
 }
 
+export interface RevisionScheduleItem {
+  id: string;
+  topic: string;
+  interval_days: number;
+  repetitions: number;
+  last_accuracy: number;
+  last_reviewed_at: string;
+  next_review_at: string;
+  is_due: boolean;
+}
+
+export interface RevisionScheduleResponse {
+  due_count: number;
+  items: RevisionScheduleItem[];
+}
+
 export interface StudyPlanItem {
   id: string;
   scheduled_date: string;
@@ -911,6 +927,10 @@ export class GilaniApiClient {
 
   deleteQuiz(quizId: string): Promise<void> {
     return this.request<void>(API_ENDPOINTS.quizzes.delete(quizId), { method: "DELETE" });
+  }
+
+  getRevisionSchedule(): Promise<RevisionScheduleResponse> {
+    return this.request<RevisionScheduleResponse>(API_ENDPOINTS.revision.schedule, { method: "GET" });
   }
 
   // ── Study Plans ───────────────────────────────────────────────────────────

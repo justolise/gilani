@@ -22,6 +22,7 @@ from api.db.repositories.quiz_repository import QuizRepository
 from api.db.repositories.vector_repository import VectorRepository
 from api.schemas.ai_contracts import QuizGenerationSchema
 from api.services.learning_progress import build_quiz_progress
+from api.services.revision_service import RevisionService
 
 logger = logging.getLogger(__name__)
 QUIZ_PROMPT_VERSION = "quiz-v1"
@@ -40,6 +41,7 @@ class QuizService:
         self._quiz_repo = QuizRepository(session)
         self._identity_repo = IdentityRepository(session)
         self._vector_repo = VectorRepository(session)
+        self._revision_service = RevisionService(session)
         self._cache = cache
         self._redis = redis_client
 
@@ -210,6 +212,7 @@ class QuizService:
             score=score,
             total=total,
         )
+        await self._revision_service.record_attempt(user_id, evaluated)
         await self._s.commit()
         return attempt, unique_weak
 

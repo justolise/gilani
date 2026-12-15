@@ -210,3 +210,26 @@ class Escalation(TimestampMixin, Base):
     )
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RevisionSchedule(TimestampMixin, Base):
+    """Per-learner spaced-repetition state for a curriculum topic."""
+
+    __tablename__ = "revision_schedules"
+    __table_args__ = (
+        Index("uq_revision_schedules_user_topic", "user_id", "topic_key", unique=True),
+        Index("ix_revision_schedules_due", "user_id", "next_review_at"),
+        {"schema": "learning"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="CASCADE"), nullable=False
+    )
+    topic: Mapped[str] = mapped_column(String(200), nullable=False)
+    topic_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    repetitions: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_accuracy: Mapped[float] = mapped_column(nullable=False, default=0)
+    last_reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

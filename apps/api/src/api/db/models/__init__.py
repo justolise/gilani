@@ -34,6 +34,7 @@ from api.db.models.learning import (
     MessageFeedback,
     Quiz,
     QuizAttempt,
+    RevisionSchedule,
     StudyPlan,
     StudyPlanItem,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "Permission",
     "Quiz",
     "QuizAttempt",
+    "RevisionSchedule",
     "Role",
     "RolePermission",
     "StudyPlan",
