@@ -90,6 +90,16 @@ export const BillingPage: React.FC = () => {
   }, [api]);
 
   const openPaymentModal = (type: "pro" | "topup") => {
+    const hasUnresolvedPayment =
+      initiatedPayment &&
+      paymentStatus?.status !== "completed" &&
+      paymentStatus?.status !== "failed";
+    if (hasUnresolvedPayment) {
+      setPayModalOpen(true);
+      toast.info("Check your existing M-Pesa payment before starting another one.");
+      return;
+    }
+
     const selectedPlan = plans.find(
       (plan) => plan.id.toLowerCase() === type || plan.label.toLowerCase().includes(type),
     );
@@ -106,7 +116,7 @@ export const BillingPage: React.FC = () => {
       ],
     });
     setSelectedPayType(type);
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey((current) => current || crypto.randomUUID());
     setPayError(null);
     setInitiatedPayment(null);
     setPaymentStatus(null);
