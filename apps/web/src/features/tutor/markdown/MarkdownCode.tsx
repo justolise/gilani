@@ -55,6 +55,24 @@ const LazyHighlighter = lazy(async () => {
 const MERMAID_PATTERN =
   /^\s*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|journey|quadrantChart|timeline|xychart-beta|block-beta|mindmap)\b/;
 
+/**
+ * Extract source text from ReactMarkdown's code child without stringifying
+ * nested React elements (which produces the literal "[object Object]").
+ */
+function extractCodeText(node: React.ReactNode): string {
+  return React.Children.toArray(node).map((child) => {
+    if (typeof child === "string" || typeof child === "number") {
+      return String(child);
+    }
+    if (!React.isValidElement(child)) return "";
+
+    if (child.type === "br") return "\n";
+
+    const element = child as React.ReactElement<{ children?: React.ReactNode }>;
+    return extractCodeText(element.props.children);
+  }).join("");
+}
+
 export const MarkdownPre: React.FC<{
   children?: React.ReactNode;
   isStreaming?: boolean;
@@ -70,10 +88,7 @@ export const MarkdownPre: React.FC<{
   }>;
   const rawLang = (child?.props?.className || "").replace("language-", "").toLowerCase().trim();
   const langs = rawLang.split(/\s+/).filter(Boolean);
-  const code =
-    typeof child?.props?.children === "string"
-      ? child.props.children.replace(/\n$/, "")
-      : String(child?.props?.children ?? "").replace(/\n$/, "");
+  const code = extractCodeText(child?.props?.children).replace(/\n$/, "");
 
 
   if (langs.includes("math-render-fallback")) {
