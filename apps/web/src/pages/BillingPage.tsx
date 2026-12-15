@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
+import { ApiClientError } from "../api/client";
 import {
   CreditCard,
   Smartphone,
@@ -138,6 +139,11 @@ export const BillingPage: React.FC = () => {
       setInitiatedPayment(res);
       toast.info("M-Pesa prompt sent to your phone.");
     } catch (err: unknown) {
+      // A definite client error means Daraja did not accept this checkout.
+      // Keep the key for ambiguous/server/network failures to prevent duplicates.
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500 && err.status !== 409) {
+        setIdempotencyKey(crypto.randomUUID());
+      }
       const msg = getFriendlyErrorMessage(err, "Could not start M-Pesa payment right now.");
       setPayError(msg);
       toast.error(msg);
