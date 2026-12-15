@@ -157,16 +157,22 @@ class UnavailableRedis:
 @pytest.mark.asyncio
 async def test_redis_outage_uses_local_breaker_fallback() -> None:
     redis_client = cast(Redis, UnavailableRedis())
-    breaker = DistributedCircuitBreaker(
-        "ai:gemini",
+    first = DistributedCircuitBreaker(
+        "ai:gemini:redis-outage-test",
+        redis_client,
+        failure_threshold=1,
+        recovery_timeout=60,
+    )
+    second = DistributedCircuitBreaker(
+        "ai:gemini:redis-outage-test",
         redis_client,
         failure_threshold=1,
         recovery_timeout=60,
     )
 
-    permit = await breaker.acquire_permission()
+    permit = await first.acquire_permission()
     assert permit == "local"
-    await breaker.record_failure(RuntimeError("provider unavailable"), permit)
+    await first.record_failure(RuntimeError("provider unavailable"), permit)
 
     with pytest.raises(CircuitBreakerOpenError):
-        await breaker.acquire_permission()
+        await second.acquire_permission()
