@@ -64,7 +64,10 @@ class SharedFakeRedis:
             if script == _SUCCESS_SCRIPT:
                 state_key, probe_key = keys
                 (token,) = argv
-                if token == "closed" and self.hashes.get(state_key, {}).get("state", "CLOSED") != "CLOSED":
+                if (
+                    token == "closed"
+                    and self.hashes.get(state_key, {}).get("state", "CLOSED") != "CLOSED"
+                ):
                     return 0
                 if token and token != "closed" and self.values.get(probe_key) != token:
                     return 0
@@ -128,3 +131,19 @@ async def test_probe_lock_is_released_when_stream_is_cancelled() -> None:
     await first.release_probe(probe_token)
     next_probe = await second.acquire_permission()
     assert next_probe is not None
+
+
+@pytest.mark.asyncio
+async def test_old_closed_request_cannot_close_a_circuit_opened_by_another_worker() -> None:
+    redis = SharedFakeRedis()
+    first = DistributedCircuitBreaker("ai:gemini", redis, failure_threshold=1)
+    second = DistributedCircuitBreaker("ai:gemini", redis, failure_threshold=1)
+
+    old_request_token = await first.acquire_permission()
+    assert old_request_token == "closed"
+    await second.acquire_permission()
+    await second.record_failure(RuntimeError("provider unavailable"))
+
+    await first.record_success(old_request_token)
+    with pytest.raises(CircuitBreakerOpenError):
+        await second.acquire_permission()
