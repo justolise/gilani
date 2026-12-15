@@ -188,6 +188,8 @@ async def _stream_chat(
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
     yield _sse_activity("study-context", "Preparing your study context", "active")
+    yield _sse_activity("grounding", "Checking relevant learning resources", "waiting")
+    yield _sse_activity("response", "Generating your explanation", "waiting")
     from api.ai.tools.grounding import run_pre_stream_grounding
 
     identity_repo = IdentityRepository(db)
@@ -295,7 +297,7 @@ async def _stream_chat(
     continuation_count = 0
     seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
-    yield _sse_activity("response", "Preparing your explanation", "active")
+    yield _sse_activity("response", "Generating your explanation", "active")
     try:
         async with chat_bulkhead.acquire():
             async for chunk in provider.stream(
@@ -427,7 +429,7 @@ async def _stream_chat(
                 )
                 active_step = None
     except Exception as exc:
-        yield _sse_activity("response", "Preparing your explanation", "error")
+        yield _sse_activity("response", "Generating your explanation", "error")
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
             yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
@@ -436,7 +438,7 @@ async def _stream_chat(
         yield _sse_done()
         return
 
-    yield _sse_activity("response", "Preparing your explanation", "completed")
+    yield _sse_activity("response", "Generating your explanation", "completed")
 
     # 6. Persist assistant message + AuditLog (post-stream, best-effort)
     safe_response = (
