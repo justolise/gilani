@@ -188,7 +188,7 @@ export interface PlanDetailsResponse {
 
 export interface MpesaInitiateResponse {
   payment_id: string;
-  checkout_request_id: string;
+  checkout_request_id: string | null;
   customer_message: string;
   amount_kes: number;
   plan: string;
