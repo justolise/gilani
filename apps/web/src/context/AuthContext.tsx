@@ -35,7 +35,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [token],
   );
 
-  const applyRateLimitStatus = (status: RateLimitStatusResponse) => {
+  const applyRateLimitStatus = useCallback((status: RateLimitStatusResponse) => {
     setRateLimitStatus(status);
     setAiRateLimited(
       status.daily_messages_remaining <= 0 ||
@@ -43,7 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         status.daily_planners_remaining <= 0 ||
         status.daily_notes_remaining <= 0,
     );
-  };
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -59,7 +59,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       ignore = true;
     };
-  }, [api, token]);
+  }, [api, token, applyRateLimitStatus]);
 
   useEffect(() => {
     if (!aiRateLimited || !rateLimitStatus) return;
@@ -73,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
     }, resetDelay);
     return () => window.clearTimeout(timeout);
-  }, [aiRateLimited, rateLimitStatus, api]);
+  }, [aiRateLimited, rateLimitStatus, api, applyRateLimitStatus]);
 
   const clearSession = () => {
     setToken(null);
