@@ -45,12 +45,26 @@ const isLinkActive = (href: string) => {
       <a href="/" aria-current={currentPath === "/" ? "page" : undefined} class="flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted">Home</a>
       <details class="group rounded-xl border border-border bg-background">
         <summary class="flex cursor-pointer list-none items-center justify-between px-3 py-3 text-sm font-semibold text-foreground">
-          Explore GilaniAI <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+          Learning tools <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
         </summary>
         <div class="grid gap-1 px-2 pb-2">
-          <a href="/features/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">All learning features</a>
+          <a href="/features/#ai-tutor" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">AI Tutor</a>
+          <a href="/features/#conversations" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Conversations & history</a>
+          <a href="/features/#notes" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Notes & document learning</a>
+          <a href="/features/#quizzes" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Practice quizzes</a>
+          <a href="/features/#planner" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Study planner</a>
+          <a href="/features/#teacher-review" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Teacher review</a>
+          <a href="/features/#account" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Learning & account tools</a>
+          <a href="/features/" class="rounded-lg px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-muted">All features</a>
+        </div>
+      </details>
+      <details class="group rounded-xl border border-border bg-background">
+        <summary class="flex cursor-pointer list-none items-center justify-between px-3 py-3 text-sm font-semibold text-foreground">
+          About GilaniAI <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="grid gap-1 px-2 pb-2">
           <a href="/how-it-works/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">How it works</a>
-          <a href="/about/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">About GilaniAI</a>
+          <a href="/about/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">About us</a>
         </div>
       </details>
       <details class="group rounded-xl border border-border bg-background">
