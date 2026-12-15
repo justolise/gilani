@@ -19,9 +19,7 @@ export const API_ENDPOINTS = {
     logout: "/v1/auth/logout",
     googleOAuth: "/v1/auth/google",
   },
-  identity: {
-    me: "/v1/me",
-  },
+  identity: { me: "/v1/me" },
   threads: {
     list: "/v1/threads",
     create: "/v1/threads",
@@ -52,6 +50,7 @@ export const API_ENDPOINTS = {
   quizzes: {
     options: "/v1/quizzes/options",
     list: "/v1/quizzes",
+    progress: "/v1/quizzes/progress",
     generate: "/v1/quizzes",
     get: (id: string) => `/v1/quizzes/${id}`,
     submitAttempt: (id: string) => `/v1/quizzes/${id}/attempts`,
@@ -83,9 +82,7 @@ export const API_ENDPOINTS = {
     plans: "/v1/payments/plans",
     status: (id: string) => `/v1/payments/${id}`,
   },
-  rateLimits: {
-    status: "/v1/rate-limits/status",
-  },
+  rateLimits: { status: "/v1/rate-limits/status" },
   resources: {
     list: "/v1/resources",
     restricted: "/v1/resources/restricted",
@@ -125,9 +122,7 @@ export const API_ENDPOINTS = {
     digest: "/v1/notifications/digest",
     sendEmail: "/v1/notifications/email",
   },
-  search: {
-    query: "/v1/search",
-  },
+  search: { query: "/v1/search" },
   settings: {
     get: "/v1/settings",
     update: "/v1/settings",

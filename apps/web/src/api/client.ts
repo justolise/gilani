@@ -117,6 +117,32 @@ export interface QuizAttemptResponse {
   created_at?: string | null;
 }
 
+export interface QuizTopicProgress {
+  topic: string;
+  questions_answered: number;
+  correct_answers: number;
+  accuracy: number;
+  needs_review: boolean;
+}
+
+export interface QuizRecentAttempt {
+  quiz_id: string;
+  topic: string;
+  score: number;
+  total: number;
+  created_at?: string | null;
+}
+
+export interface QuizProgressResponse {
+  attempts_count: number;
+  average_score: number | null;
+  latest_score: number | null;
+  questions_answered: number;
+  correct_answers: number;
+  topic_performance: QuizTopicProgress[];
+  recent_attempts: QuizRecentAttempt[];
+}
+
 export interface StudyPlanItem {
   id: string;
   scheduled_date: string;
@@ -204,6 +230,8 @@ export interface PaymentStatusResponse {
   created_at: string;
   updated_at: string;
 }
+
+export type RateLimitAction = "messages" | "quizzes" | "planners" | "notes";
 
 export interface RateLimitStatusResponse {
   plan: string;
@@ -558,7 +586,7 @@ function resolveBaseUrl(explicitBaseUrl?: string): string {
 export interface ApiClientOptions {
   baseUrl?: string;
   getAccessToken: () => Promise<string | null> | string | null;
-  onRateLimit?: () => void;
+  onRateLimit?: (action: RateLimitAction) => void;
 }
 
 // ─── GilaniApiClient ─────────────────────────────────────────────────────────
@@ -566,7 +594,7 @@ export interface ApiClientOptions {
 export class GilaniApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => Promise<string | null> | string | null;
-  private readonly onRateLimit?: () => void;
+  private readonly onRateLimit?: (action: RateLimitAction) => void;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = resolveBaseUrl(options.baseUrl);
@@ -581,16 +609,14 @@ export class GilaniApiClient {
     return headers;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, rateLimitAction?: RateLimitAction): Promise<T> {
     const headers = await this.authHeaders();
     if (init.body !== undefined && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
     const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
     if (!response.ok) {
-      if (response.status === 429 && path !== API_ENDPOINTS.rateLimits.status) {
-        this.onRateLimit?.();
-      }
+      if (response.status === 429 && rateLimitAction) this.onRateLimit?.(rateLimitAction);
       let detail: ApiErrorDetail = {
         code: "HTTP_ERROR",
         message: `Request failed with status ${response.status}`,
@@ -731,7 +757,7 @@ export class GilaniApiClient {
     });
 
     if (!response.ok) {
-      if (response.status === 429) this.onRateLimit?.();
+
       let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
       try {
         const body = (await response.json()) as { error?: ApiErrorDetail };
@@ -761,6 +787,7 @@ export class GilaniApiClient {
     });
 
     if (!response.ok) {
+      if (response.status === 429) this.onRateLimit?.("notes");
       let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
       try {
         const body = (await response.json()) as { error?: ApiErrorDetail };
@@ -797,7 +824,7 @@ export class GilaniApiClient {
   }
 
   retryNote(noteId: string): Promise<NoteResponse> {
-    return this.request<NoteResponse>(API_ENDPOINTS.notes.retry(noteId), { method: "POST" });
+    return this.request<NoteResponse>(API_ENDPOINTS.notes.retry(noteId), { method: "POST" }, "notes");
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -851,6 +878,10 @@ export class GilaniApiClient {
     );
   }
 
+  getQuizProgress(): Promise<QuizProgressResponse> {
+    return this.request<QuizProgressResponse>(API_ENDPOINTS.quizzes.progress, { method: "GET" });
+  }
+
   generateQuiz(payload: {
     topic: string;
     difficulty?: string;
@@ -859,7 +890,7 @@ export class GilaniApiClient {
     return this.request<QuizResponse>(API_ENDPOINTS.quizzes.generate, {
       method: "POST",
       body: JSON.stringify(payload),
-    });
+    }, "quizzes");
   }
 
   getQuiz(quizId: string): Promise<QuizResponse> {
@@ -900,7 +931,7 @@ export class GilaniApiClient {
     return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.generate, {
       method: "POST",
       body: JSON.stringify(payload),
-    });
+    }, "planners");
   }
 
   getStudyPlan(planId: string): Promise<StudyPlanResponse> {
@@ -1335,7 +1366,7 @@ export class GilaniApiClient {
       signal,
     });
 
-    if (response.status === 429) this.onRateLimit?.();
+    if (response.status === 429) this.onRateLimit?.("messages");
     if (!response.ok || !response.body) {
       const friendly =
         response.status === 401

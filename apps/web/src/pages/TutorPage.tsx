@@ -53,7 +53,8 @@ export const TutorPage: React.FC = () => {
   const { threadId: paramThreadId } = useParams<{ threadId?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { api, user, aiRateLimited } = useAuth();
+  const { api, user, isQuotaExhausted } = useAuth();
+  const messagesQuotaReached = isQuotaExhausted("messages");
   const toast = useToast();
 
   const requestedThreadId = paramThreadId || searchParams.get("thread");
@@ -491,7 +492,7 @@ export const TutorPage: React.FC = () => {
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
-      aiRateLimited ||
+      messagesQuotaReached ||
       (!input.trim() && !attachment) ||
       !threadId ||
       streaming ||
@@ -521,7 +522,7 @@ export const TutorPage: React.FC = () => {
   };
 
   const handleRetryLast = async () => {
-    if (aiRateLimited || !threadId || streaming) return;
+    if (messagesQuotaReached || !threadId || streaming) return;
     const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
     if (lastUserIdx === -1) return;
     const actualUserIdx = messages.length - 1 - lastUserIdx;
@@ -535,7 +536,7 @@ export const TutorPage: React.FC = () => {
   };
 
   const handleEditUserMessage = async (messageId: string, newContent: string) => {
-    if (aiRateLimited || !threadId || streaming) return;
+    if (messagesQuotaReached || !threadId || streaming) return;
     const idx = messages.findIndex((m) => m.id === messageId);
     if (idx === -1) return;
 
@@ -891,6 +892,7 @@ export const TutorPage: React.FC = () => {
                     isStreaming={isLatestAssistant}
                     isLastAssistant={idx === lastAssistantIdx}
                     disabledActions={streaming}
+                    disabledAiActions={messagesQuotaReached}
                     onFeedback={handleFeedback}
                     onRetry={handleRetryLast}
                     onEscalate={openEscalateModal}
@@ -957,12 +959,12 @@ export const TutorPage: React.FC = () => {
             </div>
           )}
 
-          {aiRateLimited && (
+          {messagesQuotaReached && (
             <div
               role="alert"
               className="mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground"
             >
-              You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+              You have used all your tutor messages for today. Your message quota resets at midnight EAT.
             </div>
           )}
           <form
@@ -1011,14 +1013,14 @@ export const TutorPage: React.FC = () => {
                     threadId &&
                     !streaming &&
                     !uploadingAttachment &&
-                    !aiRateLimited
+                    !messagesQuotaReached
                   ) {
                     e.currentTarget.form?.requestSubmit();
                     e.currentTarget.style.height = "auto";
                   }
                 }
               }}
-              disabled={streaming || !threadId || aiRateLimited}
+              disabled={streaming || !threadId || messagesQuotaReached}
               className="w-full max-h-44 resize-none overflow-y-auto bg-transparent px-4 pt-3.5 pb-1.5 text-sm text-foreground placeholder:text-foreground-muted outline-none disabled:opacity-50"
             />
             <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
@@ -1071,7 +1073,7 @@ export const TutorPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAttachMenuOpen((prev) => !prev)}
-                    disabled={streaming || !threadId || uploadingAttachment || aiRateLimited}
+                    disabled={streaming || !threadId || uploadingAttachment || messagesQuotaReached}
                     aria-label="Attach document, photo, or camera"
                     aria-expanded={attachMenuOpen}
                     title="Attach document, photo, or camera"
@@ -1103,7 +1105,7 @@ export const TutorPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={
-                    aiRateLimited || (!input.trim() && !attachment) || !threadId || uploadingAttachment
+                    messagesQuotaReached || (!input.trim() && !attachment) || !threadId || uploadingAttachment
                   }
                   aria-label="Send message"
                   title="Send message"

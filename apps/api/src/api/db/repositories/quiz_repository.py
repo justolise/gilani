@@ -70,8 +70,8 @@ class QuizRepository:
         # Delete attempts first
         attempts_stmt = select(QuizAttempt).where(QuizAttempt.quiz_id == quiz_id)
         attempts = (await self._s.execute(attempts_stmt)).scalars().all()
-        for a in attempts:
-            await self._s.delete(a)
+        for attempt in attempts:
+            await self._s.delete(attempt)
         await self._s.delete(quiz)
         await self._s.flush()
         return True
@@ -99,6 +99,20 @@ class QuizRepository:
         await self._s.flush()
         return attempt
 
+    async def list_recent_attempts_with_topics(
+        self, user_id: uuid.UUID, *, limit: int = 500
+    ) -> list[tuple[QuizAttempt, str]]:
+        """Return a bounded, newest-first slice of the learner's own attempts."""
+        stmt = (
+            select(QuizAttempt, Quiz.topic)
+            .join(Quiz, Quiz.id == QuizAttempt.quiz_id)
+            .where(QuizAttempt.user_id == user_id, Quiz.user_id == user_id)
+            .order_by(QuizAttempt.created_at.desc())
+            .limit(limit)
+        )
+        rows = (await self._s.execute(stmt)).all()
+        return [(attempt, topic) for attempt, topic in rows]
+
     async def get_recent_weak_topics(self, user_id: uuid.UUID, limit: int = 10) -> list[str]:
         stmt = (
             select(QuizAttempt)
@@ -108,13 +122,13 @@ class QuizRepository:
         )
         attempts = (await self._s.execute(stmt)).scalars().all()
         weak_topics: list[str] = []
-        for att in attempts:
-            if isinstance(att.answers, dict) and "weak_topics" in att.answers:
-                wt = att.answers.get("weak_topics")
-                if isinstance(wt, list):
-                    weak_topics.extend(str(t) for t in wt if t)
-            elif isinstance(att.answers, list):
-                for item in att.answers:
+        for attempt in attempts:
+            if isinstance(attempt.answers, dict) and "weak_topics" in attempt.answers:
+                weak = attempt.answers.get("weak_topics")
+                if isinstance(weak, list):
+                    weak_topics.extend(str(topic) for topic in weak if topic)
+            elif isinstance(attempt.answers, list):
+                for item in attempt.answers:
                     if isinstance(item, dict) and not item.get("correct") and item.get("topic"):
                         weak_topics.append(str(item["topic"]))
         return list(dict.fromkeys(weak_topics))[:15]

@@ -21,13 +21,14 @@ from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
 from api.db.repositories.vector_repository import VectorRepository
 from api.schemas.ai_contracts import QuizGenerationSchema
+from api.services.learning_progress import build_quiz_progress
 
 logger = logging.getLogger(__name__)
 QUIZ_PROMPT_VERSION = "quiz-v1"
 
 
 class QuizService:
-    """Business logic for Quiz generation, scoring, and history."""
+    """Business logic for Quiz generation, scoring, history, and progress."""
 
     def __init__(
         self,
@@ -46,6 +47,10 @@ class QuizService:
         self, user_id: uuid.UUID, *, limit: int = 50, offset: int = 0
     ) -> tuple[list[Quiz], int]:
         return await self._quiz_repo.list_quizzes(user_id, limit=limit, offset=offset)
+
+    async def get_progress_summary(self, user_id: uuid.UUID) -> dict[str, Any]:
+        rows = await self._quiz_repo.list_recent_attempts_with_topics(user_id, limit=500)
+        return build_quiz_progress(rows)
 
     async def get_quiz(self, quiz_id: uuid.UUID, user_id: uuid.UUID) -> Quiz:
         quiz = await self._quiz_repo.get_quiz(quiz_id, user_id)
@@ -67,8 +72,6 @@ class QuizService:
         difficulty: str = "mixed",
         question_count: int = 5,
     ) -> Quiz:
-        # Curriculum and prompt/model versions are part of the cache key so a
-        # changed student profile or prompt cannot reuse stale generated questions.
         profile = await self._identity_repo.get_profile(user_id)
         curriculum = profile.curriculum if (profile and profile.curriculum) else "general"
         cache_key = (
@@ -84,7 +87,6 @@ class QuizService:
                 if cached_quiz:
                     return cached_quiz
 
-        # Optional RAG context from notes
         rag_context = ""
         try:
             if settings.gemini_api_key:
@@ -191,7 +193,7 @@ class QuizService:
             )
 
         total = len(evaluated)
-        correct_count = sum(1 for e in evaluated if e["correct"])
+        correct_count = sum(1 for item in evaluated if item["correct"])
         score = round((correct_count / max(1, total)) * 100)
         unique_weak = list(dict.fromkeys(weak_topics))
 
@@ -257,19 +259,18 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
         clean_text = clean_text.strip()
 
         try:
-            # First try parsing via strict Pydantic model contract
             parsed_contract = QuizGenerationSchema.model_validate_json(clean_text)
             return [
                 {
                     "id": str(uuid.uuid4()),
-                    "question": q.question,
-                    "options": q.options,
-                    "correct_index": q.correct_index,
-                    "explanation": q.explanation,
-                    "difficulty": q.difficulty,
-                    "topic": q.topic or default_topic,
+                    "question": question.question,
+                    "options": question.options,
+                    "correct_index": question.correct_index,
+                    "explanation": question.explanation,
+                    "difficulty": question.difficulty,
+                    "topic": question.topic or default_topic,
                 }
-                for q in parsed_contract.questions
+                for question in parsed_contract.questions
             ]
         except Exception:
             pass
@@ -287,7 +288,7 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
                     {
                         "id": str(uuid.uuid4()),
                         "question": str(item.get("question", "")),
-                        "options": [str(o) for o in item.get("options", [])],
+                        "options": [str(option) for option in item.get("options", [])],
                         "correct_index": int(item.get("correct_index", 0)),
                         "explanation": str(item.get("explanation", "")),
                         "difficulty": str(item.get("difficulty", "medium")),

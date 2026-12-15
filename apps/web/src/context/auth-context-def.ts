@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { GilaniApiClient, RateLimitStatusResponse } from "../api/client";
+import type { GilaniApiClient, RateLimitAction, RateLimitStatusResponse } from "../api/client";
 
 export interface UserProfile {
   id: string;
@@ -34,6 +34,7 @@ export interface AuthContextType {
   api: GilaniApiClient;
   rateLimitStatus: RateLimitStatusResponse | null;
   aiRateLimited: boolean;
+  isQuotaExhausted: (action: RateLimitAction) => boolean;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

@@ -11,8 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-# ─────────────────────────── Threads ───────────────────────────────────────
-
 
 class ThreadResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -48,9 +46,6 @@ class GenerateTitleRequest(BaseModel):
 class GenerateTitleResponse(BaseModel):
     thread_id: uuid.UUID
     title: str
-
-
-# ─────────────────────────── Messages ──────────────────────────────────────
 
 
 class MessageResponse(BaseModel):
@@ -93,9 +88,6 @@ class MessageListResponse(BaseModel):
     total: int
 
 
-# ─────────────────────────── Chat Send ─────────────────────────────────────
-
-
 class ChatMessageInput(BaseModel):
     role: str = Field(pattern=r"^(user|assistant|system|tool)$")
     content: str = Field(max_length=50_000)
@@ -106,9 +98,6 @@ class SendMessageRequest(BaseModel):
     model: str | None = Field(default=None, max_length=80)
     is_retry: bool = False
     attachment_url: str | None = Field(default=None, max_length=1000)
-
-
-# ─────────────────────────── Feedback ──────────────────────────────────────
 
 
 class FeedbackRequest(BaseModel):
@@ -126,9 +115,6 @@ class FeedbackResponse(BaseModel):
     created_at: datetime | None = None
 
 
-# ─────────────────────────── Escalations ───────────────────────────────────
-
-
 class EscalationRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
     reviewer_id: uuid.UUID | None = None
@@ -144,9 +130,6 @@ class EscalationResponse(BaseModel):
     reviewer_id: uuid.UUID | None = None
     created_at: datetime | None = None
     already_open: bool = False
-
-
-# ─────────────────────────── Quizzes ───────────────────────────────────────
 
 
 class QuizQuestionItem(BaseModel):
@@ -203,15 +186,38 @@ class QuizAttemptResponse(BaseModel):
     created_at: datetime | None = None
 
 
+class QuizTopicProgressResponse(BaseModel):
+    topic: str
+    questions_answered: int
+    correct_answers: int
+    accuracy: float
+    needs_review: bool
+
+
+class QuizRecentAttemptResponse(BaseModel):
+    quiz_id: uuid.UUID
+    topic: str
+    score: int
+    total: int
+    created_at: datetime | None = None
+
+
+class QuizProgressResponse(BaseModel):
+    attempts_count: int
+    average_score: float | None = None
+    latest_score: int | None = None
+    questions_answered: int
+    correct_answers: int
+    topic_performance: list[QuizTopicProgressResponse]
+    recent_attempts: list[QuizRecentAttemptResponse]
+
+
 class QuizFormOptionsResponse(BaseModel):
     plan: str
     max_questions: int
     difficulties: list[str]
     quizzes_used_today: int
     quizzes_max_today: int
-
-
-# ─────────────────────────── Study Plans ───────────────────────────────────
 
 
 class StudyPlanItemSchema(BaseModel):
@@ -248,9 +254,6 @@ class StudyPlanListResponse(BaseModel):
 
 class ToggleStudyPlanItemRequest(BaseModel):
     completed: bool | None = None
-
-
-# ─────────────────────────── Teacher Escalation Review ──────────────────────
 
 
 class ReviewEscalationRequest(BaseModel):
