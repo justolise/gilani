@@ -1,21 +1,23 @@
 import { ApiClientError } from "../api/client";
 
 const TECHNICAL_PATTERNS = [
-  /\\bhttp\\s*\\d{3}\\b/i,
-  /\\btraceback\\b/i,
-  /\\bsql(alchemy)?\\b/i,
-  /\\bpsycopg\\b/i,
-  /\\bpydantic\\b/i,
-  /\\bexception\\b/i,
-  /\\bfailed to fetch\\b/i,
-  /\\bnetworkerror\\b/i,
-  /\\bload failed\\b/i,
-  /\\bsupabase\\b/i,
-  /\\bvalidation error\\b/i,
-  /\\bpostgres(ql)?\\b/i,
-  /\\b(redis|uvicorn|fastapi| sqlalchemy)\\b/i,
-  /\\b(stack trace|internal server|gateway|connection string)\\b/i,
-  /(?:\\/home\\/|\\/app\\/|\\.py:\\d+|\\.tsx?:\\d+)/i,
+  /\bhttp\s*\d{3}\b/i,
+  /\btraceback\b/i,
+  /\bsql(alchemy)?\b/i,
+  /\bpsycopg\b/i,
+  /\bpydantic\b/i,
+  /\bexception\b/i,
+  /\bfailed to fetch\b/i,
+  /\bnetworkerror\b/i,
+  /\bload failed\b/i,
+  /\bsupabase\b/i,
+  /\bvalidation error\b/i,
+  /\bpostgres(ql)?\b/i,
+  /\b(redis|uvicorn|fastapi| sqlalchemy)\b/i,
+  /\b(stack trace|internal server|gateway|connection string)\b/i,
+  /(?:\/home\/|\/app\/|\.py:\d+|\.tsx?:\d+)/i,
+  /\\b(syntaxerror|typeerror|unexpected token|cannot read properties)\\b/i,
+  /\\b(undefined|null reference|invalid json)\\b/i,
 ];
 
 /**
