@@ -48,9 +48,7 @@ import { SITE_CONFIG } from "../../data/site";
           feedback.textContent = result?.message || "You have been unsubscribed successfully.";
         })
         .catch((error) => {
-          feedback.textContent = error instanceof Error
-            ? error.message
-            : "We could not process your request. Please contact support@gilaniai.site.";
+          feedback.textContent = "We could not process your request. Please try again or contact support@gilaniai.site.";
         });
     })();
   </script>
