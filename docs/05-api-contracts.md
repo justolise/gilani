@@ -84,6 +84,16 @@ Require idempotency keys for operations that may be retried and create financial
 - outbox delivery;
 - potentially chat turn creation.
 
+For M-Pesa specifically:
+
+- `POST /v1/payments/mpesa/initiate` requires a client-generated UUID `idempotency_key`.
+- The client must reuse that key when retrying the same checkout attempt; a changed amount or plan must use a new key only after the previous attempt is known to have failed.
+- Persist the payment intent, amount, plan and normalized payer phone before sending the STK Push.
+- If the Daraja request times out or its outcome is ambiguous, retain the intent as `initiation_unknown`; never automatically send another STK Push for that key.
+- A retry for an unresolved key returns the existing payment ID so the client can check its status without initiating another charge.
+- Fulfil only after the callback amount, payer phone and receipt are validated and Daraja independently confirms the checkout.
+- Claim fulfilment with one atomic database insert protected by the unique payment ID constraint; commit the marker and financial side effects in the same transaction.
+
 Use unique constraints as the final protection. Application pre-checks alone do not prevent races.
 
 ## 6. Health checks
