@@ -8,7 +8,7 @@ import { getFriendlyErrorMessage } from "../lib/errors";
 import type { StudyPlanResponse } from "../api/client";
 
 export const PlannerPage: React.FC = () => {
-  const { api } = useAuth();
+  const { api, aiRateLimited } = useAuth();
   const toast = useToast();
   const [plans, setPlans] = useState<StudyPlanResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +61,7 @@ export const PlannerPage: React.FC = () => {
 
   const handleGeneratePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!goal.trim()) return;
+    if (!goal.trim() || aiRateLimited) return;
 
     setGenerating(true);
     setError(null);
@@ -144,6 +144,12 @@ export const PlannerPage: React.FC = () => {
         </div>
       )}
 
+      {aiRateLimited && (
+        <div role="alert" className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground">
+          You have reached your daily AI usage limit. Your quota resets at the next daily reset.
+        </div>
+      )}
+
       {/* Plan Generator Form */}
       <Card>
         <form onSubmit={handleGeneratePlan} className="space-y-4">
@@ -155,14 +161,14 @@ export const PlannerPage: React.FC = () => {
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
               placeholder="e.g. KCSE Term 3 Mock Revision"
-              disabled={generating}
+              disabled={generating || aiRateLimited}
             />
             <Input
               label="Subjects (comma-separated)"
               value={subjectsInput}
               onChange={(e) => setSubjectsInput(e.target.value)}
               placeholder="Mathematics, Chemistry, Physics"
-              disabled={generating}
+              disabled={generating || aiRateLimited}
             />
             <Input
               label="Target Exam Date (optional)"
@@ -183,7 +189,7 @@ export const PlannerPage: React.FC = () => {
             />
           </div>
           <div className="flex justify-end">
-            <Button type="submit" disabled={generating || !goal.trim()}>
+            <Button type="submit" disabled={generating || aiRateLimited || !goal.trim()}>
               <Plus className="size-4" />
               <span>{generating ? "Generating Schedule..." : "Generate Study Plan"}</span>
             </Button>
