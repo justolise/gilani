@@ -9,125 +9,80 @@ const isLinkActive = (href: string) => {
 };
 ---
 
-<header
-  class="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur-md"
->
+<header class="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur-md">
   <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
     <a href="/" class="flex items-center gap-2.5 shrink-0">
-      <img
-        src="/icons/icon-192.png"
-        alt={SITE_CONFIG.name}
-        width="36"
-        height="36"
-        class="h-9 w-9 rounded-xl shadow-xs"
-      />
-      <span class="font-serif text-lg font-bold tracking-tight text-foreground">
-        {SITE_CONFIG.name}
-      </span>
+      <img src="/icons/icon-192.png" alt={SITE_CONFIG.name} width="36" height="36" class="h-9 w-9 rounded-xl shadow-xs" />
+      <span class="font-serif text-lg font-bold tracking-tight text-foreground">{SITE_CONFIG.name}</span>
     </a>
 
     <nav aria-label="Primary navigation" class="hidden lg:flex items-center gap-1">
-      {
-        MAIN_NAV_LINKS.map((link) => {
-          const active = isLinkActive(link.href);
-          return (
-            <a
-              href={link.href}
-              aria-current={active ? "page" : undefined}
-              class:list={[
-                "rounded-lg px-3 py-2 text-xs font-medium transition-colors",
-                active
-                  ? "bg-surface-muted text-foreground font-semibold"
-                  : "text-foreground-muted hover:bg-surface-muted/70 hover:text-foreground",
-              ]}
-            >
-              {link.label}
-            </a>
-          );
-        })
-      }
+      {MAIN_NAV_LINKS.map((link) => {
+        const active = isLinkActive(link.href);
+        return (
+          <a href={link.href} aria-current={active ? "page" : undefined} class:list={[
+            "rounded-lg px-3 py-2 text-xs font-medium transition-colors",
+            active ? "bg-surface-muted text-foreground font-semibold" : "text-foreground-muted hover:bg-surface-muted/70 hover:text-foreground",
+          ]}>{link.label}</a>
+        );
+      })}
     </nav>
 
     <div class="hidden lg:flex items-center gap-2.5 shrink-0">
-      <a
-        href={HEADER_ACTIONS.signIn.href}
-        class="rounded-xl px-3.5 py-2 text-xs font-semibold text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors"
-      >
-        {HEADER_ACTIONS.signIn.label}
-      </a>
-      <a
-        href={HEADER_ACTIONS.getStarted.href}
-        class="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover transition-colors shadow-xs"
-      >
-        {HEADER_ACTIONS.getStarted.label}
-      </a>
+      <a href={HEADER_ACTIONS.signIn.href} class="rounded-xl px-3.5 py-2 text-xs font-semibold text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors">{HEADER_ACTIONS.signIn.label}</a>
+      <a href={HEADER_ACTIONS.getStarted.href} class="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover transition-colors shadow-xs">{HEADER_ACTIONS.getStarted.label}</a>
     </div>
 
-    <button
-      id="mobile-menu-toggle"
-      type="button"
-      aria-label="Open navigation menu"
-      aria-expanded="false"
-      aria-controls="mobile-nav-drawer"
-      class="lg:hidden inline-flex items-center justify-center rounded-xl border border-border bg-surface p-2 text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
-    >
-      <svg
-        class="h-5 w-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <line x1="3" y1="6" x2="21" y2="6" />
-        <line x1="3" y1="12" x2="21" y2="12" />
-        <line x1="3" y1="18" x2="21" y2="18" />
+    <button id="mobile-menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobile-nav-drawer" class="lg:hidden inline-flex items-center justify-center rounded-xl border border-border bg-surface p-2 text-foreground hover:bg-surface-muted transition-colors cursor-pointer">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
       </svg>
     </button>
   </div>
 
-  <!-- Mobile Navigation Panel -->
-  <div
-    id="mobile-nav-drawer"
-    hidden
-    class="lg:hidden border-t border-border bg-surface px-4 py-4 space-y-3 shadow-lg"
-  >
-    <nav aria-label="Mobile navigation" class="flex flex-col space-y-1">
-      {
-        MAIN_NAV_LINKS.map((link) => {
-          const active = isLinkActive(link.href);
-          return (
-            <a
-              href={link.href}
-              aria-current={active ? "page" : undefined}
-              class:list={[
-                "rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                active
-                  ? "bg-primary/10 text-primary font-semibold"
-                  : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
-              ]}
-            >
-              {link.label}
-            </a>
-          );
-        })
-      }
+  <div id="mobile-nav-drawer" hidden class="lg:hidden border-t border-border bg-surface px-4 py-4 space-y-4 shadow-lg">
+    <nav aria-label="Mobile navigation" class="space-y-2">
+      <a href="/" aria-current={currentPath === "/" ? "page" : undefined} class="flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted">Home</a>
+      <details class="group rounded-xl border border-border bg-background">
+        <summary class="flex cursor-pointer list-none items-center justify-between px-3 py-3 text-sm font-semibold text-foreground">
+          Explore GilaniAI <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="grid gap-1 px-2 pb-2">
+          <a href="/features/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">All learning features</a>
+          <a href="/how-it-works/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">How it works</a>
+          <a href="/about/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">About GilaniAI</a>
+        </div>
+      </details>
+      <details class="group rounded-xl border border-border bg-background">
+        <summary class="flex cursor-pointer list-none items-center justify-between px-3 py-3 text-sm font-semibold text-foreground">
+          Learning pathways <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="grid gap-1 px-2 pb-2">
+          <a href="/students/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">For students</a>
+          <a href="/educators/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">For educators</a>
+          <a href="/cbc/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">CBC</a>
+          <a href="/kcse/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">KCSE</a>
+          <a href="/igcse/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">IGCSE</a>
+          <a href="/tvet/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">TVET</a>
+          <a href="/university/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">University</a>
+        </div>
+      </details>
+      <details class="group rounded-xl border border-border bg-background">
+        <summary class="flex cursor-pointer list-none items-center justify-between px-3 py-3 text-sm font-semibold text-foreground">
+          Resources & plans <span class="text-foreground-muted transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="grid gap-1 px-2 pb-2">
+          <a href="/resources/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Study resources</a>
+          <a href="/blog/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Education blog</a>
+          <a href="/pricing/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Pricing</a>
+          <a href="/faq/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">FAQs</a>
+          <a href="/contact/" class="rounded-lg px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted hover:text-foreground">Contact</a>
+        </div>
+      </details>
     </nav>
-    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-border">
-      <a
-        href={HEADER_ACTIONS.signIn.href}
-        class="flex items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors"
-      >
-        {HEADER_ACTIONS.signIn.label}
-      </a>
-      <a
-        href={HEADER_ACTIONS.getStarted.href}
-        class="flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors"
-      >
-        {HEADER_ACTIONS.getStarted.label}
-      </a>
+    <div class="grid grid-cols-2 gap-2.5 border-t border-border pt-3">
+      <a href={HEADER_ACTIONS.signIn.href} class="flex items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-surface-muted transition-colors">{HEADER_ACTIONS.signIn.label}</a>
+      <a href={HEADER_ACTIONS.getStarted.href} class="flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover transition-colors">{HEADER_ACTIONS.getStarted.label}</a>
     </div>
   </div>
 </header>
@@ -142,18 +97,20 @@ const isLinkActive = (href: string) => {
       drawer.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
-    };
-
-    toggle.addEventListener("click", () => {
-      const isOpen = !drawer.hidden;
-      setOpen(!isOpen);
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !drawer.hidden) {
-        setOpen(false);
+      if (open) {
+        const firstLink = drawer.querySelector("a");
+        firstLink?.focus();
+      } else {
         toggle.focus();
       }
+    };
+
+    toggle.addEventListener("click", () => setOpen(drawer.hidden));
+    drawer.addEventListener("click", (event) => {
+      if (event.target.closest("a")) setOpen(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !drawer.hidden) setOpen(false);
     });
   })();
 </script>
