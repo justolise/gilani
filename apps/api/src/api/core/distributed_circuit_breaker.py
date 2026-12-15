@@ -16,6 +16,7 @@ from redis.asyncio import Redis
 from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError, CircuitState
 
 logger = logging.getLogger(__name__)
+_LOCAL_BREAKERS: dict[str, CircuitBreaker] = {}
 
 _ACQUIRE_SCRIPT = """
 local state = redis.call('HGET', KEYS[1], 'state') or 'CLOSED'
@@ -107,7 +108,12 @@ class DistributedCircuitBreaker:
         self.probe_lease_seconds = probe_lease_seconds
         self._state_key = f"gilani:ai:circuit:{name}"
         self._probe_key = f"{self._state_key}:probe"
-        self._local = CircuitBreaker(name, failure_threshold, recovery_timeout)
+        # Provider wrappers are created per request, so keep the fallback breaker
+        # in a process-level registry rather than resetting it for every request.
+        self._local = _LOCAL_BREAKERS.setdefault(
+            name,
+            CircuitBreaker(name, failure_threshold, recovery_timeout),
+        )
 
     @property
     def state(self) -> CircuitState:
