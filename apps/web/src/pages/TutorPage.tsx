@@ -931,7 +931,10 @@ export const TutorPage: React.FC = () => {
           )}
 
           {aiRateLimited && (
-            <div role="alert" className="mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
+            <div
+              role="alert"
+              className="mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground"
+            >
               You have reached your daily AI usage limit. Your quota resets at the next daily reset.
             </div>
           )}
@@ -1072,7 +1075,9 @@ export const TutorPage: React.FC = () => {
               ) : (
                 <button
                   type="submit"
-                  disabled={aiRateLimited || (!input.trim() && !attachment) || !threadId || uploadingAttachment}
+                  disabled={
+                    aiRateLimited || (!input.trim() && !attachment) || !threadId || uploadingAttachment
+                  }
                   aria-label="Send message"
                   title="Send message"
                   className="inline-flex size-8 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
