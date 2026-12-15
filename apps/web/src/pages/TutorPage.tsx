@@ -575,18 +575,45 @@ export const TutorPage: React.FC = () => {
     try {
       let targetUuid = messageId;
       if (targetUuid.startsWith("assistant-")) {
+        const localAssistant = messages.find((m) => m.id === messageId);
+        const localContent = localAssistant?.content.trim();
         const serverMsgs = await api.listMessages(threadId);
-        const lastServerAssistant = [...(serverMsgs?.messages ?? [])]
+        const persistedAssistant = [...(serverMsgs?.messages ?? [])]
           .reverse()
-          .find((m) => m.role === "assistant");
-        if (lastServerAssistant) {
-          targetUuid = lastServerAssistant.id;
-          setMessages((prev) =>
-            prev.map((m) => (m.id === messageId ? { ...m, id: targetUuid } : m)),
+          .find(
+            (m) =>
+              m.role === "assistant" &&
+              Boolean(localContent) &&
+              m.content.trim() === localContent,
           );
+
+        // A streamed assistant message can appear in the UI before it is
+        // persisted. Never submit a temporary client-side ID to the UUID API.
+        if (!persistedAssistant) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === messageId ? { ...m, feedback: previous } : m)),
+          );
+          toast.info("This response is still being saved. Please try again in a moment.");
+          return;
         }
+        targetUuid = persistedAssistant.id;
       }
 
+      if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          targetUuid,
+        )
+      ) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, feedback: previous } : m)),
+        );
+        toast.error("Could not identify the saved response. Please refresh the conversation and try again.");
+        return;
+      }
+
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, id: targetUuid } : m)),
+      );
       await api.submitFeedback(threadId, targetUuid, {
         rating: vote === "up" ? 5 : 1,
       });
