@@ -58,6 +58,7 @@ class FakeRepository:
             id=kwargs["payment_id"],
             user_id=kwargs["user_id"],
             idempotency_key=kwargs["idempotency_key"],
+            phone_number=kwargs.get("phone_number"),
             amount_kes=kwargs["amount_kes"],
             plan_key=kwargs["plan_key"],
             checkout_request_id=kwargs.get("checkout_request_id"),
