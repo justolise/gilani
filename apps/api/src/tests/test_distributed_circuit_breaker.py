@@ -146,3 +146,27 @@ async def test_old_closed_request_cannot_close_a_circuit_opened_by_another_worke
     await first.record_success(old_request_token)
     with pytest.raises(CircuitBreakerOpenError):
         await second.acquire_permission()
+
+
+
+class UnavailableRedis:
+    async def eval(self, script: str, numkeys: int, *args: Any) -> Any:
+        raise ConnectionError("Redis is unavailable")
+
+
+@pytest.mark.asyncio
+async def test_redis_outage_uses_local_breaker_fallback() -> None:
+    redis_client = cast(Redis, UnavailableRedis())
+    breaker = DistributedCircuitBreaker(
+        "ai:gemini",
+        redis_client,
+        failure_threshold=1,
+        recovery_timeout=60,
+    )
+
+    permit = await breaker.acquire_permission()
+    assert permit == "local"
+    await breaker.record_failure(RuntimeError("provider unavailable"), permit)
+
+    with pytest.raises(CircuitBreakerOpenError):
+        await breaker.acquire_permission()
