@@ -78,6 +78,10 @@ services:
         sync: false
       - key: MPESA_CALLBACK_SECRET
         sync: false
+      - key: MPESA_ALLOWED_IPS
+        sync: false
+      - key: MPESA_TRUSTED_PROXY_IPS
+        sync: false
 
   - type: worker
     name: gilani-worker
