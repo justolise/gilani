@@ -23,6 +23,7 @@ from api.db.repositories.vector_repository import VectorRepository
 from api.schemas.ai_contracts import QuizGenerationSchema
 
 logger = logging.getLogger(__name__)
+QUIZ_PROMPT_VERSION = "quiz-v1"
 
 
 class QuizService:
@@ -66,8 +67,14 @@ class QuizService:
         difficulty: str = "mixed",
         question_count: int = 5,
     ) -> Quiz:
-        # Check cache if available
-        cache_key = f"quiz:{user_id}:{topic.lower().strip()}:{difficulty}:{question_count}"
+        # Curriculum and prompt/model versions are part of the cache key so a
+        # changed student profile or prompt cannot reuse stale generated questions.
+        profile = await self._identity_repo.get_profile(user_id)
+        curriculum = profile.curriculum if (profile and profile.curriculum) else "general"
+        cache_key = (
+            f"quiz:{QUIZ_PROMPT_VERSION}:{user_id}:{curriculum.lower().strip()}:"
+            f"{settings.gemini_model}:{topic.lower().strip()}:{difficulty}:{question_count}"
+        )
         if self._cache:
             cached_data = await self._cache.get_json(cache_key)
             if cached_data and isinstance(cached_data, dict) and "quiz_id" in cached_data:
@@ -76,10 +83,6 @@ class QuizService:
                 )
                 if cached_quiz:
                     return cached_quiz
-
-        # Fetch student curriculum profile
-        profile = await self._identity_repo.get_profile(user_id)
-        curriculum = profile.curriculum if (profile and profile.curriculum) else "general"
 
         # Optional RAG context from notes
         rag_context = ""
