@@ -261,7 +261,11 @@ class PaymentService:
             # A concurrent request may have won the unique idempotency-key race.
             existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
             if existing is not None:
-                if existing.amount_kes != amount_kes or existing.plan_key != req.plan:
+                if (
+                    existing.amount_kes != amount_kes
+                    or existing.plan_key != req.plan
+                    or existing.phone_number != req.phone
+                ):
                     raise ConflictError(
                         "This idempotency key was already used for a different payment."
                     ) from exc
