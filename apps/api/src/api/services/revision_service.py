@@ -11,6 +11,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
+def is_review_due(next_review_at: datetime | None, now: datetime) -> bool:
+    return next_review_at is None or next_review_at <= now
+
+
 def next_review_interval(repetitions: int, accuracy: float) -> tuple[int, int]:
     """Return the next interval and successful-review count.
 
@@ -60,6 +64,8 @@ class RevisionService:
                     RevisionSchedule.topic_key == key,
                 )
             )
+            if existing and not is_review_due(existing.next_review_at, now):
+                continue
             interval, repetitions = next_review_interval(
                 existing.repetitions if existing else 0, accuracy
             )

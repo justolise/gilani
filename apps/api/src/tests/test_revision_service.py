@@ -1,4 +1,13 @@
-from api.services.revision_service import next_review_interval
+from datetime import UTC, datetime, timedelta
+
+from api.services.revision_service import is_review_due, next_review_interval
+
+
+def test_revision_is_due_only_at_or_after_its_scheduled_time() -> None:
+    now = datetime.now(UTC)
+    assert is_review_due(now, now) is True
+    assert is_review_due(now - timedelta(seconds=1), now) is True
+    assert is_review_due(now + timedelta(seconds=1), now) is False
 
 
 def test_failed_review_resets_topic_to_one_day() -> None:
