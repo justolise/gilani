@@ -423,9 +423,21 @@ class PaymentService:
             if normalized_callback_phone != payment.phone_number:
                 raise BadRequestError("M-Pesa callback phone number does not match the payment.")
 
+        # Production callbacks must never fulfil a payment without live
+        # Daraja credentials and an independent status query.
+        has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
+        is_production = (
+            getattr(settings, "environment", "").lower() == "production"
+            or getattr(self._mpesa, "env", "") == "production"
+        )
+        if is_production and not has_daraja_credentials:
+            raise ServiceUnavailableError(
+                "M-Pesa Daraja credentials are required to verify production callbacks."
+            )
+
         # Never claim fulfilment before provider verification. A failed query
         # must remain safely retryable by a later callback/reconciliation run.
-        if self._mpesa.consumer_key and self._mpesa.consumer_secret:
+        if has_daraja_credentials:
             try:
                 verify_resp = await self._mpesa.query_stk_status(checkout_request_id=checkout_id)
             except Exception as exc:
