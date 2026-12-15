@@ -117,7 +117,7 @@ export const AdminResourcesPage: React.FC = () => {
       setRedistributable(false);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
+      setError(getFriendlyErrorMessage(err, "Upload failed."));
     } finally {
       setUploading(false);
     }
@@ -131,7 +131,7 @@ export const AdminResourcesPage: React.FC = () => {
       setSuccess(`“${item.title}” is published for signed-in learners.`);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not publish this resource.");
+      setError(getFriendlyErrorMessage(err, "Could not publish this resource."));
     } finally {
       setBusy(null);
     }
@@ -162,7 +162,7 @@ export const AdminResourcesPage: React.FC = () => {
       setSuccess(`“${nextTitle.trim()}” updated.`);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update this resource.");
+      setError(getFriendlyErrorMessage(err, "Could not update this resource."));
     } finally {
       setBusy(null);
     }
@@ -177,7 +177,7 @@ export const AdminResourcesPage: React.FC = () => {
       setSuccess(`“${item.title}” archived.`);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not archive this resource.");
+      setError(getFriendlyErrorMessage(err, "Could not archive this resource."));
     } finally {
       setBusy(null);
     }
@@ -190,7 +190,7 @@ export const AdminResourcesPage: React.FC = () => {
       const result = await api.getResourceDownloadUrl(item.id);
       window.open(result.download_url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not prepare download.");
+      setError(getFriendlyErrorMessage(err, "Could not prepare download."));
     } finally {
       setBusy(null);
     }
