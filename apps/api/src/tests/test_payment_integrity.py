@@ -11,6 +11,7 @@ import pytest
 from starlette.requests import Request
 
 from api.api.v1.payments import _extract_client_ip
+from api.core.config import settings
 from api.core.errors import BadRequestError, ConflictError, ServiceUnavailableError
 from api.schemas.commerce import MpesaCallbackPayload, MpesaInitiateRequest
 from api.services.payment_service import PaymentService
@@ -214,6 +215,50 @@ async def test_callback_amount_mismatch_never_claims_fulfilment():
     )
 
     with pytest.raises(BadRequestError, match="amount does not match"):
+        await service.process_callback(payload)
+
+    assert repository.fulfilment_calls == 0
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_production_callback_cannot_settle_without_daraja_credentials(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        idempotency_key="test-key",
+        amount_kes=500,
+        plan_key="pro",
+        phone_number=None,
+        checkout_request_id="ws_CO_test_123",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, FakeMpesa(session)),
+        commerce_repo=cast(Any, repository),
+    )
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_test_123",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 500},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                    ]
+                },
+            }
+        }
+    )
+
+    with pytest.raises(ServiceUnavailableError, match="required to verify production callbacks"):
         await service.process_callback(payload)
 
     assert repository.fulfilment_calls == 0
