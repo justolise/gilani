@@ -11,7 +11,7 @@ import type { QuizFormOptionsResponse, QuizResponse } from "../api/client";
 export const QuizzesPage: React.FC = () => {
   const { quizId } = useParams<{ quizId?: string }>();
   const navigate = useNavigate();
-  const { api, aiRateLimited, rateLimitStatus } = useAuth();
+  const { api, aiRateLimited } = useAuth();
   const toast = useToast();
 
   const [quizzes, setQuizzes] = useState<QuizResponse[]>([]);
