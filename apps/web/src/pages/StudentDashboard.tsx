@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Sparkles,
   Clock,
-  CheckCircle2,
   AlertCircle,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
@@ -21,7 +20,7 @@ export const StudentDashboard: React.FC = () => {
     { id: string; title: string; subject?: string | null; updated_at?: string | null }[]
   >([]);
   const [activePlan, setActivePlan] = useState<StudyPlanResponse | null>(null);
-  const [quizCount, setQuizCount] = useState<number>(0);
+  const [quizCount, setQuizCount] = useState(0);
   const [rateLimit, setRateLimit] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,37 +35,25 @@ export const StudentDashboard: React.FC = () => {
           api.listQuizzes(5, 0),
           api.getRateLimitStatus(),
         ]);
-
         if (ignore) return;
 
         if (threadsRes.status === "fulfilled" && threadsRes.value) {
-          setRecentThreads(
-            (threadsRes.value.threads || []).slice(0, 3).map((t) => ({
-              id: t.id,
-              title: t.title || "Study Session",
-              subject: t.subject,
-              updated_at: t.updated_at,
-            })),
-          );
+          setRecentThreads((threadsRes.value.threads || []).slice(0, 2).map((thread) => ({
+            id: thread.id,
+            title: thread.title || "Study Session",
+            subject: thread.subject,
+            updated_at: thread.updated_at,
+          })));
         }
-
         if (plansRes.status === "fulfilled" && plansRes.value?.plans?.length) {
           setActivePlan(plansRes.value.plans[0]);
         }
-
         if (quizzesRes.status === "fulfilled" && quizzesRes.value) {
           setQuizCount(quizzesRes.value.total || quizzesRes.value.quizzes?.length || 0);
         }
+        if (quotaRes.status === "fulfilled" && quotaRes.value) setRateLimit(quotaRes.value);
 
-        if (quotaRes.status === "fulfilled" && quotaRes.value) {
-          setRateLimit(quotaRes.value);
-        }
-
-        if (
-          threadsRes.status === "rejected" &&
-          plansRes.status === "rejected" &&
-          quizzesRes.status === "rejected"
-        ) {
+        if (threadsRes.status === "rejected" && plansRes.status === "rejected" && quizzesRes.status === "rejected") {
           setError("Unable to load your learning overview right now.");
         }
       } catch {
@@ -75,216 +62,112 @@ export const StudentDashboard: React.FC = () => {
         if (!ignore) setLoading(false);
       }
     }
-    loadData();
-    return () => {
-      ignore = true;
-    };
+    void loadData();
+    return () => { ignore = true; };
   }, [api]);
 
-  const nextTask = activePlan?.items?.find((item) => !item.completed) ?? null;
   const completedTasks = activePlan?.items?.filter((item) => item.completed).length ?? 0;
   const totalTasks = activePlan?.items?.length ?? 0;
 
+  const tools = [
+    { title: "My Notes", description: "Study from your own documents.", to: "/app/notes", icon: FileText },
+    { title: "Quizzes", description: quizCount ? `${quizCount} saved quizzes` : "Practise and check your understanding.", to: "/app/quizzes", icon: BookOpen },
+    { title: "Study Planner", description: totalTasks ? `${completedTasks} of ${totalTasks} tasks completed` : "Organise your revision.", to: "/app/planner", icon: Calendar },
+  ];
+
   return (
-    <div className="max-w-5xl mx-auto space-y-8">
-      {/* ─── A. Welcome & Learning Context ─────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
+    <div className="mx-auto max-w-5xl space-y-5 sm:space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-foreground tracking-tight">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             Welcome back{user?.display_name ? `, ${user.display_name}` : ""}
           </h1>
-          <p className="text-xs sm:text-sm text-foreground-muted mt-1">
-            Personalized AI Study Workspace
-          </p>
+          <p className="mt-1 text-sm text-foreground-muted">What would you like to work on today?</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2">
           {user?.curriculum && <Badge variant="info">{user.curriculum}</Badge>}
           {user?.grade_level && <Badge variant="neutral">{user.grade_level}</Badge>}
-          {rateLimit && (
-            <Badge variant="success">
-              {rateLimit.daily_messages_remaining}/{rateLimit.daily_messages_limit} messages left
-              today
-            </Badge>
-          )}
+          {rateLimit && <Badge variant="success">{rateLimit.daily_messages_remaining}/{rateLimit.daily_messages_limit} messages left today</Badge>}
         </div>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-xs text-danger"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-xs text-danger">
+          <AlertCircle className="h-4 w-4 shrink-0" /><span>{error}</span>
         </div>
       )}
 
-      {/* ─── C. Prominent AI Tutor Entry ───────────────────────────── */}
-      <div className="rounded-3xl bg-surface border border-primary/25 p-6 sm:p-8 shadow-xs">
-        <div className="max-w-xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Curriculum Tutor</span>
+      <section className="rounded-2xl border border-primary/25 bg-surface p-5 sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-xl space-y-2">
+            <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <Sparkles className="h-3.5 w-3.5" /> AI Curriculum Tutor
+            </span>
+            <h2 className="font-serif text-xl sm:text-2xl font-bold leading-snug text-foreground">Learn something new today.</h2>
+            <p className="text-sm leading-relaxed text-foreground-muted">Ask a question and get a clear, step-by-step explanation shaped around your learning context.</p>
           </div>
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-foreground leading-snug">
-            Ready to tackle difficult concepts or review past questions?
-          </h2>
-          <p className="text-xs sm:text-sm text-foreground-muted leading-relaxed">
-            Ask any question across Mathematics, Sciences, Languages, or Humanities. Step-by-step
-            Socratic explanations with mathematical notation and diagrams.
-          </p>
-          <div className="pt-2 flex flex-wrap gap-3">
-            <Link to="/app/chat">
-              <Button variant="primary" size="lg" className="flex items-center gap-2 font-semibold">
-                <span>Start Learning Session</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Link to="/app/notes">
-              <Button variant="outline" size="lg">
-                Upload Study Notes
-              </Button>
-            </Link>
-          </div>
+          <Link to="/app/chat" className="shrink-0">
+            <Button variant="primary" size="lg" className="flex w-full items-center justify-center gap-2 font-semibold sm:w-auto">
+              Start learning <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
         </div>
-      </div>
+      </section>
 
-      {/* ─── B & D. Learning Overview & Continue Studying ──────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Continue Studying Card */}
-        <Card className="md:col-span-2 space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-primary" />
-              <h3 className="text-sm font-semibold text-foreground">Continue Studying</h3>
-            </div>
-            <Link to="/app/chat" className="text-xs text-primary hover:underline font-medium">
-              Open Tutor
-            </Link>
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Your study tools</h2>
+            <p className="text-xs text-foreground-muted">Open a tool when you need it.</p>
           </div>
+          {totalTasks > 0 && <span className="text-xs text-foreground-muted">{completedTasks}/{totalTasks} planner tasks done</span>}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {tools.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <Link key={tool.to} to={tool.to} className="group rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/40">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
+                  <ArrowRight className="h-4 w-4 text-foreground-muted transition-transform group-hover:translate-x-0.5" />
+                </div>
+                <h3 className="mt-3 text-sm font-semibold text-foreground">{tool.title}</h3>
+                <p className="mt-1 text-xs text-foreground-muted">{tool.description}</p>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
 
-          {loading ? (
-            <div className="py-8">
-              <Loader size="sm" text="Loading your recent sessions..." />
-            </div>
-          ) : recentThreads.length > 0 ? (
-            <div className="space-y-2">
-              {recentThreads.map((thread) => (
-                <Link
-                  key={thread.id}
-                  to={`/app/chat/${thread.id}`}
-                  className="flex items-center justify-between p-3 rounded-xl bg-surface-muted/50 hover:bg-surface-muted transition-colors border border-border/60 group"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <MessageSquare className="w-4 h-4 text-foreground-muted group-hover:text-primary transition-colors shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-foreground truncate">{thread.title}</p>
-                      {thread.subject && (
-                        <p className="text-[11px] text-foreground-muted truncate">
-                          {thread.subject}
-                        </p>
-                      )}
-                    </div>
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between border-b border-border pb-3">
+          <div className="flex items-center gap-2"><Clock className="h-4 w-4 text-primary" /><h2 className="text-sm font-semibold text-foreground">Continue studying</h2></div>
+          <Link to="/app/chat" className="text-xs font-medium text-primary hover:underline">All sessions</Link>
+        </div>
+        {loading ? (
+          <div className="py-5"><Loader size="sm" text="Loading recent sessions..." /></div>
+        ) : recentThreads.length ? (
+          <div className="divide-y divide-border">
+            {recentThreads.map((thread) => (
+              <Link key={thread.id} to={`/app/chat/${thread.id}`} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 group">
+                <div className="flex min-w-0 items-center gap-3">
+                  <MessageSquare className="h-4 w-4 shrink-0 text-foreground-muted group-hover:text-primary" />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">{thread.title}</p>
+                    {thread.subject && <p className="truncate text-[11px] text-foreground-muted">{thread.subject}</p>}
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-foreground-muted group-hover:text-foreground shrink-0 ml-2" />
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="py-6 text-center space-y-2">
-              <p className="text-xs text-foreground-muted">
-                No previous tutoring sessions yet. Start a conversation to build your history.
-              </p>
-              <Link to="/app/chat" className="inline-block">
-                <Button variant="outline" size="sm">
-                  Start your first session
-                </Button>
-              </Link>
-            </div>
-          )}
-        </Card>
-
-        {/* Study Tools & Real Activity Overview */}
-        <div className="space-y-4">
-          <Card className="space-y-3">
-            <h3 className="text-xs font-semibold text-foreground-muted uppercase tracking-wider">
-              Study Tools
-            </h3>
-            <div className="space-y-1.5">
-              <Link
-                to="/app/notes"
-                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-surface-muted transition-colors text-xs font-medium text-foreground"
-              >
-                <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-primary" />
-                  <span>My Notes</span>
                 </div>
-                <ArrowRight className="w-3.5 h-3.5 text-foreground-muted" />
+                <ArrowRight className="h-4 w-4 shrink-0 text-foreground-muted" />
               </Link>
-
-              <Link
-                to="/app/quizzes"
-                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-surface-muted transition-colors text-xs font-medium text-foreground"
-              >
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 text-primary" />
-                  <span>Quizzes{quizCount > 0 ? ` (${quizCount})` : ""}</span>
-                </div>
-                <ArrowRight className="w-3.5 h-3.5 text-foreground-muted" />
-              </Link>
-
-              <Link
-                to="/app/planner"
-                className="flex items-center justify-between p-2.5 rounded-xl hover:bg-surface-muted transition-colors text-xs font-medium text-foreground"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  <span>
-                    Study Planner
-                    {totalTasks > 0 ? ` (${completedTasks}/${totalTasks})` : ""}
-                  </span>
-                </div>
-                <ArrowRight className="w-3.5 h-3.5 text-foreground-muted" />
-              </Link>
-            </div>
-          </Card>
-
-          {/* E. Next Action from Real Data */}
-          <Card className="bg-surface-muted/40 space-y-2 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-              <CheckCircle2 className="w-4 h-4 text-success" />
-              <span>{nextTask ? "Next Planned Study Task" : "Suggested Next Step"}</span>
-            </div>
-            {nextTask ? (
-              <>
-                <p className="text-xs text-foreground font-medium">
-                  {nextTask.subject}: {nextTask.topic}
-                </p>
-                <p className="text-[11px] text-foreground-muted">
-                  Scheduled for {nextTask.scheduled_date} • {nextTask.duration_minutes} mins
-                </p>
-                <Link to="/app/planner" className="inline-block pt-1">
-                  <span className="text-xs font-semibold text-primary hover:underline">
-                    View study planner &rarr;
-                  </span>
-                </Link>
-              </>
-            ) : (
-              <>
-                <p className="text-xs text-foreground-muted">
-                  Generate a personalized revision plan or practice quiz to organize your upcoming
-                  study goals.
-                </p>
-                <Link to="/app/planner" className="inline-block pt-1">
-                  <span className="text-xs font-semibold text-primary hover:underline">
-                    Create a study plan &rarr;
-                  </span>
-                </Link>
-              </>
-            )}
-          </Card>
-        </div>
-      </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-4 text-center">
+            <p className="text-xs text-foreground-muted">Your recent tutoring sessions will appear here.</p>
+            <Link to="/app/chat" className="mt-2 inline-flex text-xs font-semibold text-primary hover:underline">Start your first session</Link>
+          </div>
+        )}
+      </Card>
     </div>
   );
 };
