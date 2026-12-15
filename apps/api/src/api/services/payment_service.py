@@ -409,7 +409,7 @@ class PaymentService:
         if payment.phone_number:
             if callback_phone is None:
                 raise BadRequestError("M-Pesa success callback is missing its phone number.")
-            normalized_callback_phone = re.sub(r"\\D", "", str(callback_phone))
+            normalized_callback_phone = re.sub(r"\D", "", str(callback_phone))
             if normalized_callback_phone.startswith("0"):
                 normalized_callback_phone = f"254{normalized_callback_phone[1:]}"
             if normalized_callback_phone != payment.phone_number:
