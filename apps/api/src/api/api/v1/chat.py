@@ -133,6 +133,13 @@ def _sse_error(message: str) -> str:
     return _sse_data({"type": "error", "error": message})
 
 
+def _sse_activity(activity_id: str, label: str, status: str) -> str:
+    """Emit a safe, user-facing activity state for the tutor timeline."""
+    return _sse_data(
+        {"type": "activity", "activityId": activity_id, "label": label, "status": status}
+    )
+
+
 def _sse_done() -> str:
     return "data: [DONE]\n\n"
 
@@ -180,6 +187,7 @@ async def _stream_chat(
         await db.commit()
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
+    yield _sse_activity("study-context", "Preparing your study context", "active")
     from api.ai.tools.grounding import run_pre_stream_grounding
 
     identity_repo = IdentityRepository(db)
@@ -189,6 +197,8 @@ async def _stream_chat(
     profile = await identity_repo.get_profile(principal.user_id)
     rag_ctx = await knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
     student_name = profile.display_name if profile else None
+    yield _sse_activity("study-context", "Preparing your study context", "completed")
+    yield _sse_activity("grounding", "Checking relevant learning resources", "active")
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
     grounding = await run_pre_stream_grounding(
@@ -198,6 +208,7 @@ async def _stream_chat(
         rag_context=rag_ctx.formatted,
     )
     grounded_context = grounding.formatted_context()
+    yield _sse_activity("grounding", "Checking relevant learning resources", "completed")
 
     # If web search grounding produced verified sources, emit SSE message-annotations
     if grounding.sources:
@@ -284,6 +295,7 @@ async def _stream_chat(
     continuation_count = 0
     seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
+    yield _sse_activity("response", "Preparing your explanation", "active")
     try:
         async with chat_bulkhead.acquire():
             async for chunk in provider.stream(
@@ -415,6 +427,7 @@ async def _stream_chat(
                 )
                 active_step = None
     except Exception as exc:
+        yield _sse_activity("response", "Preparing your explanation", "error")
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
             yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
@@ -422,6 +435,8 @@ async def _stream_chat(
             yield _sse_error("GilaniAI couldn't generate a response right now. Please try again.")
         yield _sse_done()
         return
+
+    yield _sse_activity("response", "Preparing your explanation", "completed")
 
     # 6. Persist assistant message + AuditLog (post-stream, best-effort)
     safe_response = (
