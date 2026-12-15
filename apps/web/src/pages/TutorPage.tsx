@@ -368,10 +368,12 @@ export const TutorPage: React.FC = () => {
               { id: `tool-${toolCallId}`, label, status: "active" },
             ]);
           },
-          onToolResult: ({ toolCallId }) => {
+          onToolResult: ({ toolCallId, ok }) => {
             setActivitySteps((prev) =>
               prev.map((step) =>
-                step.id === `tool-${toolCallId}` ? { ...step, status: "completed" } : step,
+                step.id === `tool-${toolCallId}`
+                  ? { ...step, status: ok === false ? "error" : "completed" }
+                  : step,
               ),
             );
             setStreamPhase({ kind: "thinking" });
