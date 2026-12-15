@@ -144,6 +144,7 @@ async def test_ambiguous_stk_timeout_is_not_retried_and_can_be_status_checked():
 
     assert mpesa.calls == 1
     assert retry.checkout_request_id is None
+    assert repository.payment is not None
     assert retry.payment_id == repository.payment.id
     assert repository.payment.status == "initiation_unknown"
 
