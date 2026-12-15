@@ -313,7 +313,7 @@ class PaymentService:
         unique fulfilment marker. The marker, payment state, wallet/subscription
         update and outbox event are committed atomically.
         """
-        stk_callback = payload.Body.get("stkCallback", {})
+        stk_callback = payload.Body.get("stkCallback") or {}
         checkout_id = stk_callback.get("CheckoutRequestID")
         result_code = stk_callback.get("ResultCode", -1)
         result_desc = stk_callback.get("ResultDesc", "Unknown")
@@ -331,7 +331,11 @@ class PaymentService:
         if payment.status == "completed":
             return {"ResultCode": 0, "ResultDesc": "Already processed"}
 
-        if int(result_code) != 0:
+        try:
+            successful_result = int(result_code) == 0
+        except (TypeError, ValueError):
+            successful_result = False
+        if not successful_result:
             payment.status = "failed"
             await self._db.commit()
             logger.warning(
@@ -342,7 +346,8 @@ class PaymentService:
             )
             return {"ResultCode": 0, "ResultDesc": "Payment failed"}
 
-        metadata = stk_callback.get("CallbackMetadata", {}).get("Item", [])
+        callback_metadata = stk_callback.get("CallbackMetadata") or {}
+        metadata = callback_metadata.get("Item", [])
         callback_amount = next(
             (item.get("Value") for item in metadata if item.get("Name") == "Amount"),
             None,
