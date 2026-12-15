@@ -10,7 +10,7 @@ import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CalloutCard } from "./markdown/CalloutCards";
 import { extractCalloutFromBlockquote, groupPracticeCallouts } from "./markdown/calloutUtils";
 import { MarkdownPre } from "./markdown/MarkdownCode";
-import { preprocessLatex } from "./markdown/latexPreprocessor";
+import { preprocessLatex, repairIncompleteLatexArray } from "./markdown/latexPreprocessor";
 import { healStreamingMarkdown } from "./markdown/streamingAutoHealer";
 
 interface StreamingMarkdownProps {
@@ -49,11 +49,28 @@ function rehypeValidateMath() {
       if (isMathNode) {
         const source = getText(node);
         const displayMode = classes.includes("math-display");
-        try { katex.renderToString(source, { ...KATEX_OPTIONS, throwOnError: true, displayMode }); }
-        catch {
-          node.tagName = "code";
-          node.properties = { className: ["math-render-fallback"], title: "This equation could not be formatted" };
-          node.children = [{ type: "text", value: source }];
+        const repairedSource = repairIncompleteLatexArray(source);
+        const candidate = repairedSource ?? source;
+        try {
+          katex.renderToString(candidate, {
+            ...KATEX_OPTIONS,
+            throwOnError: true,
+            displayMode,
+          });
+          if (repairedSource) {
+            node.children = [{ type: "text", value: repairedSource }];
+          }
+        } catch {
+          // Render an intentional, readable source fallback instead of leaking
+          // the internal "math-render-fallback" marker as a code-language label.
+          node.tagName = "pre";
+          node.properties = {};
+          node.children = [{
+            type: "element",
+            tagName: "code",
+            properties: { className: ["math-render-fallback"] },
+            children: [{ type: "text", value: source }],
+          }];
           return;
         }
       }
