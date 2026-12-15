@@ -20,6 +20,7 @@ class Payment(TimestampMixin, Base):
         index=True,
     )
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    phone_number: Mapped[str | None] = mapped_column(String(16), nullable=True)
     checkout_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
     amount_kes: Mapped[int] = mapped_column(Integer, nullable=False)
     plan_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
