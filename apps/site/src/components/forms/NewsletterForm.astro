@@ -94,13 +94,13 @@ import { SITE_CONFIG } from "../../data/site";
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(body?.error?.message || "Could not subscribe right now.");
+          throw new Error("Could not subscribe right now. Please try again.");
         }
         showMsg(body?.message || "Successfully subscribed to the newsletter.", false);
         form.reset();
       } catch (err) {
         showMsg(
-          err instanceof Error ? err.message : "Could not subscribe right now. Please try again.",
+          "Could not subscribe right now. Please try again.",
           true,
         );
       } finally {
