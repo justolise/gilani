@@ -204,7 +204,11 @@ export const TutorPage: React.FC = () => {
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
               feedback:
-                m.feedback_rating === 5 ? ("up" as const) : m.feedback_rating === 1 ? ("down" as const) : null,
+                m.feedback_rating === 5
+                  ? ("up" as const)
+                  : m.feedback_rating === 1
+                    ? ("down" as const)
+                    : null,
             })),
           );
         } else {
@@ -215,7 +219,11 @@ export const TutorPage: React.FC = () => {
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
               feedback:
-                m.feedback_rating === 5 ? ("up" as const) : m.feedback_rating === 1 ? ("down" as const) : null,
+                m.feedback_rating === 5
+                  ? ("up" as const)
+                  : m.feedback_rating === 1
+                    ? ("down" as const)
+                    : null,
             })),
           );
         }
@@ -248,7 +256,11 @@ export const TutorPage: React.FC = () => {
         role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
         content: m.content,
         feedback:
-                m.feedback_rating === 5 ? ("up" as const) : m.feedback_rating === 1 ? ("down" as const) : null,
+                m.feedback_rating === 5
+                  ? ("up" as const)
+                  : m.feedback_rating === 1
+                    ? ("down" as const)
+                    : null,
       }));
       setMessages((prev) => [...older, ...prev]);
       setMessageOffset(nextOffset);
