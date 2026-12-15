@@ -50,6 +50,8 @@ class SharedFakeRedis:
                 state_key, probe_key = keys
                 threshold, now_ms, token = map(str, argv)
                 record = self.hashes.setdefault(state_key, {})
+                if token and token != "closed" and self.values.get(probe_key) != token:
+                    return 0
                 failures = int(record.get("failures", "0")) + 1
                 record["failures"] = str(failures)
                 if record.get("state", "CLOSED") == "HALF_OPEN" or failures >= int(threshold):
@@ -62,7 +64,11 @@ class SharedFakeRedis:
             if script == _SUCCESS_SCRIPT:
                 state_key, probe_key = keys
                 (token,) = argv
-                if token and self.values.get(probe_key) == token:
+                if token == "closed" and self.hashes.get(state_key, {}).get("state", "CLOSED") != "CLOSED":
+                    return 0
+                if token and token != "closed" and self.values.get(probe_key) != token:
+                    return 0
+                if token and token != "closed":
                     del self.values[probe_key]
                 record = self.hashes.setdefault(state_key, {})
                 record["state"] = "CLOSED"
@@ -91,7 +97,7 @@ async def test_two_breaker_instances_share_half_open_probe_lock() -> None:
         "ai:gemini", redis, failure_threshold=1, recovery_timeout=0
     )
 
-    assert await first.acquire_permission() is None
+    assert await first.acquire_permission() == "closed"
     await first.record_failure(RuntimeError("provider unavailable"))
 
     probe_token = await first.acquire_permission()
@@ -101,7 +107,7 @@ async def test_two_breaker_instances_share_half_open_probe_lock() -> None:
         await second.acquire_permission()
 
     await first.record_success(probe_token)
-    assert await second.acquire_permission() is None
+    assert await second.acquire_permission() == "closed"
 
 
 @pytest.mark.asyncio
