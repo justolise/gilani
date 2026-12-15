@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    UniqueConstraint,
     Integer,
     String,
     Text,
@@ -217,7 +218,7 @@ class RevisionSchedule(TimestampMixin, Base):
 
     __tablename__ = "revision_schedules"
     __table_args__ = (
-        Index("uq_revision_schedules_user_topic", "user_id", "topic_key", unique=True),
+        UniqueConstraint("user_id", "topic_key", name="uq_revision_schedules_user_topic"),
         Index("ix_revision_schedules_due", "user_id", "next_review_at"),
         {"schema": "learning"},
     )
