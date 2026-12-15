@@ -33,7 +33,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
-from api.ai.prompt_builder import SYSTEM_PROMPT, build_chat_messages, sanitize_user_input
+from api.ai.prompt_builder import (
+    PROMPT_VERSION,
+    SYSTEM_PROMPT,
+    build_chat_messages,
+    sanitize_user_input,
+)
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
@@ -293,6 +298,7 @@ async def _stream_chat(
     tutor_tools = build_tutor_tools(user_id=principal.user_id, knowledge_svc=knowledge_svc)
     full_text = ""
     total_tokens = 0
+    usage_metrics: dict[str, int] = {}
     active_step: int | None = None
     final_finish_reason = "stop"
     continuation_count = 0
@@ -377,6 +383,8 @@ async def _stream_chat(
                     active_step = None
                 if chunk.is_final:
                     total_tokens = chunk.total_tokens
+                    for metric, value in chunk.usage.items():
+                        usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                     final_finish_reason = chunk.finish_reason or "stop"
                     if final_finish_reason != "max_tokens" and active_step is not None:
                         yield _sse_data(
@@ -418,6 +426,8 @@ async def _stream_chat(
                         yield _sse_text_delta(cont_chunk.text)
                     if cont_chunk.is_final:
                         total_tokens += cont_chunk.total_tokens
+                        for metric, value in cont_chunk.usage.items():
+                            usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                         final_finish_reason = cont_chunk.finish_reason or "stop"
 
             if active_step is not None:
@@ -445,13 +455,23 @@ async def _stream_chat(
     safe_response = (
         full_text.strip() or "Sorry, I couldn't generate a response right now. Please try again."
     )
+    prompt_tokens = usage_metrics.get("prompt_token_count", 0)
+    cached_tokens = usage_metrics.get("cached_content_token_count", 0)
+    cache_hit_ratio = cached_tokens / prompt_tokens if prompt_tokens else 0.0
+    usage_record = {
+        "total_tokens": total_tokens,
+        "model": model,
+        "provider": settings.llm_provider,
+        "prompt_version": PROMPT_VERSION,
+        **usage_metrics,
+    }
     try:
         msg = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
             role="assistant",
             content=safe_response,
-            usage={"total_tokens": total_tokens, "model": model},
+            usage=usage_record,
         )
         db.add(
             AuditLog(
@@ -464,6 +484,10 @@ async def _stream_chat(
                     "thread_id": str(thread_id),
                     "model": model,
                     "total_tokens": total_tokens,
+                    "provider": settings.llm_provider,
+                    "prompt_version": PROMPT_VERSION,
+                    **usage_metrics,
+                    "cached_token_ratio": round(cache_hit_ratio, 4),
                     "response_length": len(safe_response),
                     "finish_reason": final_finish_reason,
                     "continuation_count": continuation_count,
