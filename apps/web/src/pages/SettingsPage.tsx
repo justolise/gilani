@@ -29,6 +29,9 @@ export const SettingsPage: React.FC = () => {
   const [tutorStyle, setTutorStyle] = useState("socratic");
   const [tutorDepth, setTutorDepth] = useState("standard");
   const [savingTutor, setSavingTutor] = useState(false);
+  const [revisionRemindersEnabled, setRevisionRemindersEnabled] = useState(true);
+  const [customPreferences, setCustomPreferences] = useState<Record<string, unknown>>({});
+  const [savingRevisionReminders, setSavingRevisionReminders] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deletionStep, setDeletionStep] = useState<"idle" | "confirm" | "otp">("idle");
   const [otp, setOtp] = useState("");
@@ -45,6 +48,9 @@ export const SettingsPage: React.FC = () => {
           setTutorTone(res.pedagogy.tutor_tone || "encouraging");
           setTutorStyle(res.pedagogy.tutor_style || "socratic");
           setTutorDepth(res.pedagogy.tutor_depth || "standard");
+          const preferences = res.custom_preferences ?? {};
+          setCustomPreferences(preferences);
+          setRevisionRemindersEnabled(preferences.revisionReminders !== false);
         }
       } catch {
         // Keep defaults if settings endpoint fails
@@ -55,6 +61,25 @@ export const SettingsPage: React.FC = () => {
       ignore = true;
     };
   }, [api]);
+
+  const handleRevisionRemindersChange = async (enabled: boolean) => {
+    const previous = revisionRemindersEnabled;
+    const nextPreferences = { ...customPreferences, revisionReminders: enabled };
+    setRevisionRemindersEnabled(enabled);
+    setSavingRevisionReminders(true);
+    try {
+      const updated = await api.updateSettings({ custom_preferences: nextPreferences });
+      const savedPreferences = updated.custom_preferences ?? nextPreferences;
+      setCustomPreferences(savedPreferences);
+      setRevisionRemindersEnabled(savedPreferences.revisionReminders !== false);
+      toast.success(enabled ? "Revision reminders enabled." : "Revision reminders disabled.");
+    } catch (error: unknown) {
+      setRevisionRemindersEnabled(previous);
+      toast.error(getFriendlyErrorMessage(error, "Could not update revision reminders."));
+    } finally {
+      setSavingRevisionReminders(false);
+    }
+  };
 
   const handleSaveTutorSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,6 +334,22 @@ export const SettingsPage: React.FC = () => {
         <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
           <Bell className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
+        </div>
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-foreground">Revision reminders</p>
+            <p className="mt-1 text-xs text-foreground-muted">
+              Get an in-app reminder when a topic is due. Browser push is sent only when enabled below.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            aria-label="Enable revision reminders"
+            checked={revisionRemindersEnabled}
+            disabled={savingRevisionReminders}
+            onChange={(event) => void handleRevisionRemindersChange(event.target.checked)}
+            className="mt-1 size-4 shrink-0 accent-primary"
+          />
         </div>
         <PushNotificationSettings />
       </Card>
