@@ -18,6 +18,7 @@ from api.api.v1.payments import get_payment_service
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db, get_redis
+from api.core.errors import ServiceUnavailableError
 from api.main import app
 from api.schemas.commerce import (
     MpesaInitiateResponse,
@@ -179,7 +180,11 @@ def test_initiate_mpesa_payment_pro_plan():
     try:
         resp = client.post(
             "/v1/payments/mpesa/initiate",
-            json={"phone": "0712345678", "plan": "pro"},
+            json={
+                "phone": "0712345678",
+                "plan": "pro",
+                "idempotency_key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            },
         )
         assert resp.status_code == 200
         data = resp.json()
@@ -196,7 +201,11 @@ def test_initiate_mpesa_payment_validates_phone():
     try:
         resp = client.post(
             "/v1/payments/mpesa/initiate",
-            json={"phone": "invalid_phone", "plan": "pro"},
+            json={
+                "phone": "invalid_phone",
+                "plan": "pro",
+                "idempotency_key": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            },
         )
         assert resp.status_code == 422  # Pydantic validation rejection
     finally:
@@ -301,6 +310,7 @@ def test_mpesa_callback_rejects_missing_token_when_secret_set(monkeypatch):
 def test_mpesa_callback_rejects_disallowed_ip(monkeypatch):
     monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "super-secret")
     monkeypatch.setattr("api.api.v1.payments.settings.mpesa_allowed_ips", "196.201.214.200")
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_trusted_proxy_ips", "127.0.0.1")
     mock_service = MagicMock(spec=PaymentService)
     mock_service.process_callback = AsyncMock(
         return_value={"ResultCode": 0, "ResultDesc": "Success"}
@@ -363,9 +373,22 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
 
     svc = PaymentService(db=mock_db, mpesa_client=mock_mpesa, commerce_repo=mock_repo)
     payload = MpesaCallbackPayload(
-        Body={"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0, "ResultDesc": "OK"}}
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_1",
+                "ResultCode": 0,
+                "ResultDesc": "OK",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 500},
+                        {"Name": "MpesaReceiptNumber", "Value": "QWE123"},
+                    ]
+                },
+            }
+        }
     )
-    result = await svc.process_callback(payload)
-    assert result["ResultDesc"] == "Verification failed"
-    assert payment.status == "failed"
+    with pytest.raises(ServiceUnavailableError, match="not independently confirmed"):
+        await svc.process_callback(payload)
+    assert payment.status == "pending"
+    mock_repo.record_fulfilment.assert_not_awaited()
     mock_repo.activate_subscription.assert_not_awaited()
