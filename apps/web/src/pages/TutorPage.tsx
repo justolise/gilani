@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   MessageSquare,
   Loader2,
-  Wrench,
   Paperclip,
   X,
   Image as ImageIcon,
@@ -214,6 +213,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              feedback: m.feedback_rating === 5 ? "up" : m.feedback_rating === 1 ? "down" : null,
             })),
           );
         }
@@ -361,13 +361,19 @@ export const TutorPage: React.FC = () => {
             );
             setStreamPhase({ kind: "thinking" });
           },
-          onToolStatus: ({ toolCallId, status, message }) => {
+          onToolStatus: ({ toolName, status, message }) => {
             if (status === "unavailable") {
-              setActivitySteps((prev) =>
-                prev.map((step) =>
-                  step.id === `tool-${toolCallId}` ? { ...step, status: "error" } : step,
-                ),
-              );
+              const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
+              setActivitySteps((prev) => {
+                let updated = false;
+                return [...prev].reverse().map((step) => {
+                  if (!updated && step.label === label && step.status === "active") {
+                    updated = true;
+                    return { ...step, status: "error" as const };
+                  }
+                  return step;
+                }).reverse();
+              });
             }
             toast.warning(message);
           },
