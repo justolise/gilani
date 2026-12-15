@@ -85,9 +85,13 @@ class RevisionReminderDelivery(TimestampMixin, Base):
     push_status: Mapped[str] = mapped_column(
         String(24), nullable=False, default="skipped", server_default="skipped"
     )
-    push_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    push_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    push_delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    push_delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     error_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
