@@ -8,6 +8,7 @@ import pytest
 from api.ai.base import ChatMessage, LLMProvider, StreamChunk
 from api.ai.resilient_provider import ResilientLLMProvider
 from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError, CircuitState
+from api.core.distributed_circuit_breaker import DistributedCircuitBreaker
 from api.core.errors import BadRequestError, RateLimitError
 
 
@@ -55,7 +56,9 @@ async def test_partial_chunks_do_not_reset_consecutive_stream_failures() -> None
         ChunkThenFailProvider(RuntimeError("upstream disconnected")),
         "test",
     )
-    provider._breaker = CircuitBreaker("ai:test", failure_threshold=2, recovery_timeout=30)
+    provider._breaker = DistributedCircuitBreaker(
+        "ai:test", redis_client=None, failure_threshold=2, recovery_timeout=30
+    )
 
     for _ in range(2):
         stream = provider.stream([ChatMessage(role="user", content="Hi")], model="test")
@@ -72,7 +75,9 @@ async def test_provider_rate_limit_counts_but_client_validation_does_not() -> No
         ImmediateFailureProvider(RateLimitError("Gemini quota exceeded")),
         "rate-limited",
     )
-    rate_limited._breaker = CircuitBreaker("ai:rate-limited", failure_threshold=1)
+    rate_limited._breaker = DistributedCircuitBreaker(
+        "ai:rate-limited", redis_client=None, failure_threshold=1
+    )
     with pytest.raises(RateLimitError):
         _ = [chunk async for chunk in rate_limited.stream([], model="test")]
     assert rate_limited._breaker.state == CircuitState.OPEN
@@ -81,7 +86,9 @@ async def test_provider_rate_limit_counts_but_client_validation_does_not() -> No
         ImmediateFailureProvider(BadRequestError("Invalid request")),
         "invalid-request",
     )
-    invalid_request._breaker = CircuitBreaker("ai:invalid-request", failure_threshold=1)
+    invalid_request._breaker = DistributedCircuitBreaker(
+        "ai:invalid-request", redis_client=None, failure_threshold=1
+    )
     with pytest.raises(BadRequestError):
         _ = [chunk async for chunk in invalid_request.stream([], model="test")]
     assert invalid_request._breaker.state == CircuitState.CLOSED
