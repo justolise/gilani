@@ -34,7 +34,6 @@ export interface AuthContextType {
   api: GilaniApiClient;
   rateLimitStatus: RateLimitStatusResponse | null;
   aiRateLimited: boolean;
-  refreshRateLimit: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
