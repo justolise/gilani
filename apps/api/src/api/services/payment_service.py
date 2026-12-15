@@ -14,6 +14,7 @@ import base64
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -65,6 +66,8 @@ class MpesaClient:
         In sandbox or mock mode (when credentials not set), returns simulated checkout.
         """
         if not self.consumer_key or not self.consumer_secret:
+            if self.env == "production" or getattr(settings, "environment", "").lower() == "production":
+                raise ServiceUnavailableError("M-Pesa Daraja credentials are not configured.")
             logger.info("Daraja credentials not configured; using sandbox simulation.")
             mock_checkout_id = (
                 f"ws_CO_{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -124,6 +127,8 @@ class MpesaClient:
         transaction completion before settlement.
         """
         if not self.consumer_key or not self.consumer_secret:
+            if self.env == "production" or getattr(settings, "environment", "").lower() == "production":
+                raise ServiceUnavailableError("M-Pesa Daraja credentials are not configured.")
             return {"ResultCode": "0", "mocked": True}
 
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -346,7 +351,11 @@ class PaymentService:
             (item.get("Value") for item in metadata if item.get("Name") == "MpesaReceiptNumber"),
             None,
         )
-        if callback_amount is None or int(callback_amount) != payment.amount_kes:
+        try:
+            received_amount = Decimal(str(callback_amount))
+        except (InvalidOperation, TypeError, ValueError):
+            received_amount = Decimal("-1")
+        if not received_amount.is_finite() or received_amount != Decimal(payment.amount_kes):
             logger.error(
                 "M-Pesa amount mismatch for payment %s (expected=%s, received=%s)",
                 payment.id,
