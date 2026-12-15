@@ -14,6 +14,7 @@ from api.db.models.communications import (
     NewsletterSubscriber,
     Notification,
     NotificationLog,
+    RevisionReminderDelivery,
 )
 from api.db.models.identity import (
     Permission,
@@ -61,6 +62,7 @@ __all__ = [
     "Permission",
     "Quiz",
     "QuizAttempt",
+    "RevisionReminderDelivery",
     "RevisionSchedule",
     "Role",
     "RolePermission",

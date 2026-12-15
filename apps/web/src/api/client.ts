@@ -66,11 +66,13 @@ export interface SettingsResponse {
   user_id: string;
   pedagogy: PedagogicalSettings;
   consent?: ConsentSettings;
+  custom_preferences?: Record<string, unknown>;
 }
 
 export interface SettingsUpdateRequest {
   pedagogy?: Partial<PedagogicalSettings>;
   consent?: Partial<ConsentSettings>;
+  custom_preferences?: Record<string, unknown>;
 }
 
 // ─── Domain response interfaces (aligned with FastAPI Pydantic schemas) ─────

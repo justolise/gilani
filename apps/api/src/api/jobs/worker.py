@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import logging
 
+from arq import cron
 from arq.connections import RedisSettings
 
 from api.core.config import settings
 from api.jobs.tasks.document_ingest import ingest_document
+from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 
 
 async def on_startup(ctx: dict[str, object]) -> None:
@@ -30,7 +32,14 @@ class WorkerSettings:
     """Arq WorkerSettings consumed by the arq CLI and by run_worker()."""
 
     redis_settings = RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
-    functions = [ingest_document]
+    functions = [ingest_document, dispatch_due_revision_reminders]
+    cron_jobs = [
+        cron(
+            dispatch_due_revision_reminders,
+            minute={0, 15, 30, 45},
+            unique=True,
+        )
+    ]
     on_startup = on_startup
     on_shutdown = on_shutdown
 
