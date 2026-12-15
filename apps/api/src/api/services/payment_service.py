@@ -66,7 +66,11 @@ class MpesaClient:
         In sandbox or mock mode (when credentials not set), returns simulated checkout.
         """
         if not self.consumer_key or not self.consumer_secret:
-            if self.env == "production" or getattr(settings, "environment", "").lower() == "production":
+            is_production = (
+                self.env == "production"
+                or getattr(settings, "environment", "").lower() == "production"
+            )
+            if is_production:
                 raise ServiceUnavailableError("M-Pesa Daraja credentials are not configured.")
             logger.info("Daraja credentials not configured; using sandbox simulation.")
             mock_checkout_id = (
@@ -231,7 +235,7 @@ class PaymentService:
             )
             # This commit is deliberately before the external side effect.
             await self._db.commit()
-        except Exception:
+        except Exception as exc:
             await self._db.rollback()
             # A concurrent request may have won the unique idempotency-key race.
             existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
@@ -239,7 +243,7 @@ class PaymentService:
                 if existing.amount_kes != amount_kes or existing.plan_key != req.plan:
                     raise ConflictError(
                         "This idempotency key was already used for a different payment."
-                    )
+                    ) from exc
                 if existing.checkout_request_id:
                     return MpesaInitiateResponse(
                         payment_id=existing.id,
@@ -251,7 +255,7 @@ class PaymentService:
                 raise ConflictError(
                     "This payment attempt is already being processed. "
                     "Do not submit another payment."
-                )
+                ) from exc
             raise
 
         try:
