@@ -210,9 +210,20 @@ class PaymentService:
                     "This idempotency key was already used for a different payment."
                 )
             if not existing.checkout_request_id:
-                raise ConflictError(
-                    "This payment attempt is already being processed. "
-                    "Do not start another payment; contact support if it remains pending."
+                if existing.status in {"initiating", "initiation_unknown"}:
+                    return MpesaInitiateResponse(
+                        payment_id=existing.id,
+                        checkout_request_id=None,
+                        customer_message=(
+                            "This payment request is still being reconciled. "
+                            "Do not start another payment; check its status or contact support."
+                        ),
+                        amount_kes=existing.amount_kes,
+                        plan=existing.plan_key or req.plan,
+                    )
+                raise BadRequestError(
+                    "The previous payment attempt was not accepted. "
+                    "A new checkout attempt can now be started."
                 )
             return MpesaInitiateResponse(
                 payment_id=existing.id,
@@ -252,9 +263,20 @@ class PaymentService:
                         amount_kes=existing.amount_kes,
                         plan=existing.plan_key or req.plan,
                     )
-                raise ConflictError(
-                    "This payment attempt is already being processed. "
-                    "Do not submit another payment."
+                if existing.status in {"initiating", "initiation_unknown"}:
+                    return MpesaInitiateResponse(
+                        payment_id=existing.id,
+                        checkout_request_id=None,
+                        customer_message=(
+                            "This payment request is still being reconciled. "
+                            "Do not start another payment; check its status or contact support."
+                        ),
+                        amount_kes=existing.amount_kes,
+                        plan=existing.plan_key or req.plan,
+                    )
+                raise BadRequestError(
+                    "The previous payment attempt was not accepted. "
+                    "A new checkout attempt can now be started."
                 ) from exc
             raise
 
