@@ -490,7 +490,13 @@ export const TutorPage: React.FC = () => {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (aiRateLimited || (!input.trim() && !attachment) || !threadId || streaming || uploadingAttachment) return;
+    if (
+      aiRateLimited ||
+      (!input.trim() && !attachment) ||
+      !threadId ||
+      streaming ||
+      uploadingAttachment
+    ) return;
 
     const currentAttachment = attachment ?? undefined;
     const currentAttachmentUrl = attachment?.url ?? null;
