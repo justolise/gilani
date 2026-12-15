@@ -16,8 +16,8 @@ const TECHNICAL_PATTERNS = [
   /\b(redis|uvicorn|fastapi| sqlalchemy)\b/i,
   /\b(stack trace|internal server|gateway|connection string)\b/i,
   /(?:\/home\/|\/app\/|\.py:\d+|\.tsx?:\d+)/i,
-  /\\b(syntaxerror|typeerror|unexpected token|cannot read properties)\\b/i,
-  /\\b(undefined|null reference|invalid json)\\b/i,
+  /\b(syntaxerror|typeerror|unexpected token|cannot read properties)\b/i,
+  /\b(undefined|null reference|invalid json)\b/i,
 ];
 
 /**
