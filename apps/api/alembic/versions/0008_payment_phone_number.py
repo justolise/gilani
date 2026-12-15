@@ -19,10 +19,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
-    columns = {
-        column["name"]
-        for column in inspector.get_columns("payments", schema="commerce")
-    }
+    columns = {column["name"] for column in inspector.get_columns("payments", schema="commerce")}
     if "phone_number" not in columns:
         # Nullable to preserve existing payment history; all new API-created
         # payment intents populate this value.
