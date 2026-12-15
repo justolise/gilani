@@ -510,7 +510,7 @@ async def _stream_chat(
             try:
                 from api.ai.title_generator import generate_thread_title
 
-                new_title = await generate_thread_title(last_user_text, model=model)
+                new_title = await generate_thread_title(last_user_text, model=model, redis_client=redis)
                 if new_title and new_title != thread.title:
                     await repo.update_thread_title(thread_id, principal.user_id, new_title)
                     await db.commit()
