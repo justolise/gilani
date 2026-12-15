@@ -10,12 +10,11 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from typing import Any
 
 from redis.asyncio import Redis
 
 from api.core.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError
-from api.core.errors import AppError
+from api.core.circuit_breaker import CircuitState
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +99,11 @@ class DistributedCircuitBreaker:
         self._probe_key = f"{self._state_key}:probe"
         self._local = CircuitBreaker(name, failure_threshold, recovery_timeout)
 
+    @property
+    def state(self) -> CircuitState:
+        """Expose local fallback state for diagnostics and unit tests."""
+        return self._local.state
+
     @staticmethod
     def should_count_failure(exc: Exception) -> bool:
         return CircuitBreaker.should_count_failure(exc)
@@ -108,7 +112,7 @@ class DistributedCircuitBreaker:
         """Acquire a request permit; return a lease token for a half-open probe."""
         if self._redis is None:
             self._local.acquire_permission()
-            return "local-probe" if self._local.state.value == "HALF_OPEN" else None
+            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else None
 
         token = uuid.uuid4().hex
         try:
@@ -126,7 +130,8 @@ class DistributedCircuitBreaker:
             if not allowed:
                 remaining_ms = max(0, int(result[3]))
                 raise CircuitBreakerOpenError(self.name, remaining_ms / 1000)
-            return token if str(result[1]) == "HALF_OPEN" else None
+            state = result[1].decode() if isinstance(result[1], bytes) else str(result[1])
+            return token if state == "HALF_OPEN" else None
         except CircuitBreakerOpenError:
             raise
         except Exception as exc:
@@ -136,7 +141,7 @@ class DistributedCircuitBreaker:
                 exc,
             )
             self._local.acquire_permission()
-            return "local-probe" if self._local.state.value == "HALF_OPEN" else None
+            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else None
 
     async def record_success(self, probe_token: str | None = None) -> None:
         if self._redis is None or probe_token == "local-probe":
