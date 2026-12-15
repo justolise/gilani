@@ -14,7 +14,7 @@ import {
   Repeat,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import type { QuizProgressResponse, RateLimitStatusResponse, StudyPlanResponse } from "../api/client";
+import type { QuizProgressResponse, RateLimitStatusResponse, StudyPlanResponse, RevisionScheduleResponse } from "../api/client";
 import { Card, Button, Badge, Loader } from "../components/ui";
 
 export const StudentDashboard: React.FC = () => {
