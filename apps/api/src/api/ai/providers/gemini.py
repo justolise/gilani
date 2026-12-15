@@ -149,6 +149,7 @@ class GeminiProvider(LLMProvider):
 
         steps_limit = max(1, max_steps)
         cumulative_tokens = 0
+        cumulative_usage: dict[str, int] = {}
         final_step = 1
         last_finish_reason = "stop"
 
@@ -156,6 +157,7 @@ class GeminiProvider(LLMProvider):
             for step in range(1, steps_limit + 1):
                 final_step = step
                 step_tokens = 0
+                step_usage: dict[str, int] = {}
                 step_finish_reason = "stop"
                 model_parts: list[gtypes.Part] = []
                 pending_calls: list[tuple[str, str, dict[str, Any]]] = []
@@ -179,6 +181,17 @@ class GeminiProvider(LLMProvider):
                     chunk_tokens = getattr(usage_meta, "total_token_count", 0) or 0
                     if chunk_tokens:
                         step_tokens = chunk_tokens
+                    if usage_meta is not None:
+                        for usage_field in (
+                            "prompt_token_count",
+                            "cached_content_token_count",
+                            "candidates_token_count",
+                            "thoughts_token_count",
+                            "total_token_count",
+                        ):
+                            usage_value = getattr(usage_meta, usage_field, None)
+                            if usage_value is not None:
+                                step_usage[usage_field] = int(usage_value)
 
                     if finish_reason is not None and (
                         "max_tokens" in finish_reason or "length" in finish_reason
@@ -194,6 +207,10 @@ class GeminiProvider(LLMProvider):
                         )
 
                 cumulative_tokens += step_tokens
+                for usage_field, usage_value in step_usage.items():
+                    cumulative_usage[usage_field] = (
+                        cumulative_usage.get(usage_field, 0) + usage_value
+                    )
 
                 if pending_calls and tools and step < steps_limit:
                     call_records, result_records = await execute_tool_calls(tools, pending_calls)
@@ -238,5 +255,6 @@ class GeminiProvider(LLMProvider):
             is_final=True,
             finish_reason=last_finish_reason,
             total_tokens=cumulative_tokens,
+            usage=cumulative_usage,
             step=final_step,
         )
