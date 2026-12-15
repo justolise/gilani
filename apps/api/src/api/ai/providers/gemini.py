@@ -133,6 +133,9 @@ class GeminiProvider(LLMProvider):
             if declarations:
                 gemini_tools = [gtypes.Tool(function_declarations=declarations)]
 
+        # Keep this shared system instruction stable and separate from user context.
+        # Gemini 2.5 applies implicit context caching to repeated prompt prefixes;
+        # do not add per-user data, timestamps, or request IDs to this instruction.
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
             "max_output_tokens": 8192,
