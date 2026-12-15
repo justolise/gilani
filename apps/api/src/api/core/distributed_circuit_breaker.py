@@ -46,7 +46,15 @@ return {1, state, failures, 0}
 
 _SUCCESS_SCRIPT = """
 local token = ARGV[1]
-if token ~= '' and redis.call('GET', KEYS[2]) == token then
+local state = redis.call('HGET', KEYS[1], 'state') or 'CLOSED'
+if token == 'closed' then
+    if state ~= 'CLOSED' then
+        return 0
+    end
+else
+    if token == '' or redis.call('GET', KEYS[2]) ~= token then
+        return 0
+    end
     redis.call('DEL', KEYS[2])
 end
 redis.call('HSET', KEYS[1], 'state', 'CLOSED', 'failures', 0)
@@ -61,10 +69,13 @@ local threshold = tonumber(ARGV[1])
 local now_ms = ARGV[2]
 local token = ARGV[3]
 
+if token ~= '' and token ~= 'closed' and redis.call('GET', KEYS[2]) ~= token then
+    return failures
+end
 if state == 'HALF_OPEN' or failures >= threshold then
     redis.call('HSET', KEYS[1], 'state', 'OPEN', 'opened_at', now_ms)
 end
-if token ~= '' and redis.call('GET', KEYS[2]) == token then
+if token ~= '' and token ~= 'closed' then
     redis.call('DEL', KEYS[2])
 end
 return failures
@@ -112,7 +123,7 @@ class DistributedCircuitBreaker:
         """Acquire a request permit; return a lease token for a half-open probe."""
         if self._redis is None:
             self._local.acquire_permission()
-            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else None
+            return "local-probe" if self._local.state == CircuitState.HALF_OPEN else "local"
 
         token = uuid.uuid4().hex
         try:
@@ -131,7 +142,7 @@ class DistributedCircuitBreaker:
                 remaining_ms = max(0, int(result[3]))
                 raise CircuitBreakerOpenError(self.name, remaining_ms / 1000)
             state = result[1].decode() if isinstance(result[1], bytes) else str(result[1])
-            return token if state == "HALF_OPEN" else None
+            return token if state == "HALF_OPEN" else "closed"
         except CircuitBreakerOpenError:
             raise
         except Exception as exc:
@@ -144,7 +155,7 @@ class DistributedCircuitBreaker:
             return "local-probe" if self._local.state == CircuitState.HALF_OPEN else None
 
     async def record_success(self, probe_token: str | None = None) -> None:
-        if self._redis is None or probe_token == "local-probe":
+        if self._redis is None or probe_token in {"local-probe", "local"}:
             self._local.record_success()
             return
         try:
@@ -164,7 +175,7 @@ class DistributedCircuitBreaker:
         exc: Exception,
         probe_token: str | None = None,
     ) -> None:
-        if self._redis is None or probe_token == "local-probe":
+        if self._redis is None or probe_token in {"local-probe", "local"}:
             self._local.record_failure(exc)
             return
         try:
@@ -184,7 +195,7 @@ class DistributedCircuitBreaker:
     async def release_probe(self, probe_token: str | None = None) -> None:
         if not probe_token:
             return
-        if probe_token == "local-probe" or self._redis is None:
+        if probe_token in {"local-probe", "local"} or self._redis is None:
             self._local.release_probe()
             return
         try:
