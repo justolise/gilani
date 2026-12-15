@@ -95,9 +95,13 @@ export const BillingPage: React.FC = () => {
       initiatedPayment &&
       paymentStatus?.status !== "completed" &&
       paymentStatus?.status !== "failed";
-    if (hasUnresolvedPayment) {
+    if (initiating || hasUnresolvedPayment) {
       setPayModalOpen(true);
-      toast.info("Check your existing M-Pesa payment before starting another one.");
+      toast.info(
+        initiating
+          ? "Your M-Pesa request is still being submitted."
+          : "Check your existing M-Pesa payment before starting another one.",
+      );
       return;
     }
 
