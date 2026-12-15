@@ -40,6 +40,7 @@ export const BillingPage: React.FC = () => {
   const [initiatedPayment, setInitiatedPayment] = useState<MpesaInitiateResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusResponse | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
 
   const loadBillingData = async () => {
     setError(null);
@@ -105,6 +106,7 @@ export const BillingPage: React.FC = () => {
       ],
     });
     setSelectedPayType(type);
+    setIdempotencyKey(crypto.randomUUID());
     setPayError(null);
     setInitiatedPayment(null);
     setPaymentStatus(null);
@@ -120,6 +122,7 @@ export const BillingPage: React.FC = () => {
       const res = await api.initiateMpesaPayment({
         phone: phone.trim(),
         plan: selectedPayType,
+        idempotency_key: idempotencyKey,
         amount: selectedPayType === "topup" ? Math.max(10, Number(topupAmount) || 100) : undefined,
       });
       setInitiatedPayment(res);
