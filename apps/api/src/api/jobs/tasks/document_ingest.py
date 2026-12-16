@@ -37,6 +37,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
     from api.db.repositories.knowledge_repository import KnowledgeRepository
     from api.db.session import async_session_factory
     from api.schemas.knowledge import IngestDocumentPayload
+    from api.services.knowledge_service import EmbeddingQuotaExceededError
     from api.storage.factory import get_storage_adapter
 
     job = IngestDocumentPayload.model_validate(payload)
@@ -98,7 +99,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
             logger.info("ingest_document completed note_id=%s chunks=%d", job.note_id, len(chunks))
 
-        except Exception:
+        except Exception as exc:
             logger.exception("ingest_document failed note_id=%s", job.note_id)
             try:
                 async with session.begin():
@@ -109,7 +110,18 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
                     "Could not persist failed note status note_id=%s",
                     job.note_id,
                 )
-            # Let Arq retry transient storage, database, and AI-provider failures.
+
+            if isinstance(exc, EmbeddingQuotaExceededError):
+                # Quota exhaustion is not transient at the job level. Avoid three
+                # identical provider calls; leave the note failed and user-retryable.
+                logger.error(
+                    "Note ingestion stopped without retry because embedding quota is exhausted "
+                    "note_id=%s",
+                    job.note_id,
+                )
+                return
+
+            # Let Arq retry transient storage, database, and provider failures.
             raise
 
 
@@ -188,11 +200,17 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
     if key_lower.endswith(".pdf"):
         try:
             import fitz  # type: ignore[import-untyped]  # PyMuPDF
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "PDF extraction is unavailable because PyMuPDF is not installed. "
+                "Check the API service build dependencies."
+            ) from exc
 
-            doc = fitz.open(stream=raw, filetype="pdf")
+        doc = fitz.open(stream=raw, filetype="pdf")
+        try:
             return "\n".join(page.get_text() for page in doc)
-        except ModuleNotFoundError:
-            logger.warning("PyMuPDF not installed; falling back to raw UTF-8 decode")
+        finally:
+            doc.close()
 
     if key_lower.endswith(".docx"):
         try:
