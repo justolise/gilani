@@ -450,11 +450,11 @@ def test_free_service_supervisor_uses_arq_and_uvicorn():
 def test_embedding_quota_errors_are_classified_without_swallowing_network_errors():
     from api.services.knowledge_service import _is_embedding_quota_error
 
-    class QuotaExceeded(Exception):
+    class QuotaExceededError(Exception):
         code = 429
         status = "RESOURCE_EXHAUSTED"
 
-    assert _is_embedding_quota_error(QuotaExceeded("429 RESOURCE_EXHAUSTED: quota exceeded"))
+    assert _is_embedding_quota_error(QuotaExceededError("429 RESOURCE_EXHAUSTED: quota exceeded"))
     assert not _is_embedding_quota_error(TimeoutError("embedding request timed out"))
     assert not _is_embedding_quota_error(Exception("429 rate limit exceeded"))
 
