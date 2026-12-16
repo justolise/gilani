@@ -326,7 +326,7 @@ function repairUnsupportedMulticolumn(math: string): string {
 export function repairIncompleteLatexArray(math: string): string | null {
   if (!math.includes("\\hline") || !math.includes("&")) return null;
 
-  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\b/g, "\\text{¤}");
+  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\b/g, "\\text{KES}");
   const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
   const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
 
@@ -460,9 +460,9 @@ export function preprocessLatex(raw: string): string {
 
   let s = raw;
 
-  // Recover malformed and bare accounting arrays before Markdown parses code/math.
-  s = repairMisfencedLatexTables(s);
+  // Repair bare prose tables first; then recover tables inside recognised code fences.
   s = repairBareLatexTables(s);
+  s = repairMisfencedLatexTables(s);
 
   // ── Step -1: Convert hallucinated code blocks to blockquotes ────────────────
   s = s.replace(/```(?:practice|question)\n([\s\S]*?)```/gi, (_, content) => {
