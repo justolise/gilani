@@ -87,3 +87,52 @@ test("recovers an accounting array mistakenly wrapped in a code fence", () => {
   assert.doesNotMatch(math, /\\multicolumn/);
   assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
 });
+
+
+test("recovers a bare accounting table without a code fence or array opener", () => {
+  const source = [
+    "Current Assets:",
+    "\\hline",
+    "\\textbf{Particulars} & \\textbf{Amount (\\textcurrency)}",
+    "\\hline",
+    "\\text{Cash and Cash Equivalents (Adjusted)} & XXX",
+    "\\hline",
+    "\\text{Accounts Receivable} & XXX",
+    "\\hline",
+    "\\end{array}$$",
+    "Total Current Assets is shown below the table.",
+  ].join("\n");
+
+  const processed = preprocessLatex(source);
+  const math = getDisplayMath(processed);
+
+  assert.match(math, /\\begin\{array\}\{lr\}/);
+  assert.match(math, /\\\\/);
+  assert.doesNotMatch(math, /\\textcurrency/);
+  assert.match(math, /\\text\{KES\}/);
+  assert.match(processed, /Current Assets:/);
+  assert.match(processed, /Total Current Assets is shown below the table/);
+  assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
+});
+
+test("recovers LaTeX-labelled code fences but preserves ordinary code fences", () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const source = [
+    fence + "latex",
+    "\\hline",
+    "\\text{Item} & 100",
+    "\\hline",
+    "\\end{array}",
+    fence,
+    "",
+    fence + "python",
+    "print('leave this code alone')",
+    fence,
+  ].join("\n");
+
+  const processed = preprocessLatex(source);
+  assert.match(processed, /\\begin\{array\}\{lr\}/);
+  assert.match(processed, /print\('leave this code alone'\)/);
+  assert.doesNotMatch(processed, new RegExp(fence + "latex"));
+  assert.doesNotThrow(() => katex.renderToString(getDisplayMath(processed), { throwOnError: true, displayMode: true }));
+});
