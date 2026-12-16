@@ -394,7 +394,7 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
  */
 function repairMisfencedLatexTables(markdown: string): string {
   return markdown.replace(
-    /(^|\n)(?:\*\*code\*\*[ \t]*\r?\n)?([\x60]{3}(?:code|latex|tex|math)[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi
+    /(^|\n)(?:\*\*code\*\*[ \t]*\r?\n)?([\x60]{3}(?:code|latex|tex|math)[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi,
     (_match, leading: string, _opening: string, body: string) => {
       const hlineIndex = body.indexOf("\\hline");
       if (hlineIndex < 0 || !body.includes("&")) return _match;
@@ -445,7 +445,8 @@ function repairBareLatexTables(markdown: string): string {
 
         table = normalizeUnseparatedLatexArrayRows(table);
         table = repairIncompleteLatexArray(table) ?? table;
-        const displayDelimiter = String.fromCharCode(36).repeat(2);\n        return leading + displayDelimiter + "\\n" + table + "\\n" + displayDelimiter;
+        const displayDelimiter = String.fromCharCode(36).repeat(2);
+        return leading + displayDelimiter + "\n" + table + "\n" + displayDelimiter;
       },
     );
   }).join("");
