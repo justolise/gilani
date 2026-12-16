@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Auto Version"]
+    types: [completed]
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,6 +18,10 @@ concurrency:
 jobs:
   # ─── JavaScript / TypeScript ─────────────────────────────────────────────
   js:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      !startsWith(github.event.workflow_run.head_commit.message, 'chore(release):'))
     name: JavaScript Quality & Builds
     runs-on: ubuntu-latest
 
@@ -57,6 +65,10 @@ jobs:
 
   # ─── Python / FastAPI ────────────────────────────────────────────────────
   api:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      !startsWith(github.event.workflow_run.head_commit.message, 'chore(release):'))
     name: Python API Validation
     runs-on: ubuntu-latest
 
