@@ -35,8 +35,7 @@ async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
                 .values(status="failed")
                 .returning(Note.id)
             )
-
-    failed_count = len(result.scalars().all())
+            failed_count = len(result.scalars().all())
     if failed_count:
         logging.getLogger(__name__).warning(
             "Marked %d stale note ingestions as failed",
