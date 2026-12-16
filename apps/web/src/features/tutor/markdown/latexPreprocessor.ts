@@ -326,7 +326,7 @@ function repairUnsupportedMulticolumn(math: string): string {
 export function repairIncompleteLatexArray(math: string): string | null {
   if (!math.includes("\\hline") || !math.includes("&")) return null;
 
-  const normalizedMath = repairUnsupportedMulticolumn(math);
+  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\\b/g, "\\text{¤}");
   const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
   const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
 
@@ -394,7 +394,7 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
  */
 function repairMisfencedLatexTables(markdown: string): string {
   return markdown.replace(
-    /(^|\n)(?:\*\*code\*\*[ \t]*\r?\n)?([\x60]{3}code[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi,
+    /(^|\n)(?:\*\*code\*\*[ \t]*\r?\n)?([\x60]{3}(?:code|latex|tex|math)[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi
     (_match, leading: string, _opening: string, body: string) => {
       const hlineIndex = body.indexOf("\\hline");
       if (hlineIndex < 0 || !body.includes("&")) return _match;
@@ -425,6 +425,32 @@ function repairMisfencedLatexTables(markdown: string): string {
   );
 }
 
+
+/**
+ * Recover accounting arrays emitted as bare LaTeX text rather than inside a
+ * Markdown math block. This runs only on prose segments; ordinary fenced code
+ * examples are left untouched.
+ */
+function repairBareLatexTables(markdown: string): string {
+  const segments = markdown.split(/(\x60{3}[\s\S]*?\x60{3})/g);
+
+  return segments.map((segment, index) => {
+    if (index % 2 === 1) return segment;
+
+    return segment.replace(
+      /(^|\n)([ \t]*(?:\$\$\s*\r?\n)?[ \t]*\\hline[\s\S]*?\\end\s*\{array\}[ \t]*(?:\$\$)?)(?=\r?\n|$)/g,
+      (_match, leading: string, source: string) => {
+        let table = source.trim().replace(/^\$\$\s*/, "").replace(/\s*\$\$/, "");
+        if (!table.includes("&")) return _match;
+
+        table = normalizeUnseparatedLatexArrayRows(table);
+        table = repairIncompleteLatexArray(table) ?? table;
+        return leading + "$\n" + table + "\n$";
+      },
+    );
+  }).join("");
+}
+
 /**
  * Preprocesses raw AI markdown for LaTeX, mhchem, callouts, and math formats.
  */
@@ -433,8 +459,9 @@ export function preprocessLatex(raw: string): string {
 
   let s = raw;
 
-  // Recover a common AI formatting error before code fences are protected.
+  // Recover malformed and bare accounting arrays before Markdown parses code/math.
   s = repairMisfencedLatexTables(s);
+  s = repairBareLatexTables(s);
 
   // ── Step -1: Convert hallucinated code blocks to blockquotes ────────────────
   s = s.replace(/```(?:practice|question)\n([\s\S]*?)```/gi, (_, content) => {
