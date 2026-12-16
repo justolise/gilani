@@ -385,3 +385,30 @@ class TestDocumentIngestUtilities:
         summary = _make_summary(long_text, max_chars=100)
         assert len(summary) <= 102  # 100 chars + "…"
         assert summary.endswith("…")
+
+
+
+@pytest.mark.asyncio
+async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable():
+    from api.core.errors import ServiceUnavailableError
+    from api.services.knowledge_service import KnowledgeService
+
+    mock_session = MagicMock(spec=AsyncSession)
+    mock_session.commit = AsyncMock()
+    mock_session.rollback = AsyncMock()
+    service = KnowledgeService(mock_session)
+
+    with (
+        patch("arq.create_pool", new_callable=AsyncMock, side_effect=ConnectionError("Redis down")),
+        patch.object(service._repo, "set_note_status", new_callable=AsyncMock) as set_status,
+        pytest.raises(ServiceUnavailableError),
+    ):
+        await service._enqueue_ingest(
+            note_id=NOTE_ID,
+            user_id=USER_ID,
+            storage_key="notes/test/document.pdf",
+            title="document.pdf",
+        )
+
+    set_status.assert_awaited_once_with(note_id=NOTE_ID, status="failed")
+    mock_session.commit.assert_awaited_once()
