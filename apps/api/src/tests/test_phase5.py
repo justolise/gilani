@@ -456,6 +456,7 @@ def test_embedding_quota_errors_are_classified_without_swallowing_network_errors
 
     assert _is_embedding_quota_error(QuotaExceeded("429 RESOURCE_EXHAUSTED: quota exceeded"))
     assert not _is_embedding_quota_error(TimeoutError("embedding request timed out"))
+    assert not _is_embedding_quota_error(Exception("429 rate limit exceeded"))
 
 
 def test_pdf_parser_uses_pymupdf_and_closes_the_document(monkeypatch):
