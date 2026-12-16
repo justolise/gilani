@@ -83,7 +83,7 @@ export const NotesPage: React.FC = () => {
 
   // Keep the detail view in sync while its document is being processed.
   useEffect(() => {
-    if (!noteId || selectedNote?.id !== noteId || selectedNote.status !== "processing") {
+    if (!noteId || !selectedNote || selectedNote.id !== noteId || selectedNote.status !== "processing") {
       return;
     }
 
