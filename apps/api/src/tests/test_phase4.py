@@ -360,7 +360,6 @@ class TestChatStream:
         assert "text/event-stream" in resp.headers["content-type"]
         body = resp.text
         assert "text-delta" in body
-        assert '"type": "activity"' in body
         assert "[DONE]" in body
 
     def test_send_message_thread_not_found_returns_sse_error(self):

@@ -264,6 +264,10 @@ class TestChatSseAttachmentsAndTools:
                 AsyncMock(return_value=MagicMock(display_name="Elly")),
             ),
             patch(
+                "api.api.v1.chat.KnowledgeService.has_user_notes",
+                AsyncMock(return_value=True),
+            ),
+            patch(
                 "api.api.v1.chat.KnowledgeService.retrieve_context",
                 AsyncMock(return_value=MagicMock(formatted="", chunks=[])),
             ),

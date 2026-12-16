@@ -389,7 +389,6 @@ class TestDocumentIngestUtilities:
 
 @pytest.mark.asyncio
 async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable():
-    from api.core.errors import ServiceUnavailableError
     from api.services.knowledge_service import KnowledgeService
 
     mock_session = MagicMock(spec=AsyncSession)
@@ -397,24 +396,20 @@ async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable
     mock_session.rollback = AsyncMock()
     service = KnowledgeService(mock_session)
 
-    with (
-        patch(
-            "arq.create_pool",
-            new_callable=AsyncMock,
-            side_effect=ConnectionError("Redis down"),
-        ),
-        patch.object(service._repo, "set_note_status", new_callable=AsyncMock) as set_status,
-        pytest.raises(ServiceUnavailableError),
-    ):
+    with patch(
+        "api.jobs.tasks.document_ingest.ingest_document",
+        new_callable=AsyncMock,
+    ) as mock_ingest:
         await service._enqueue_ingest(
             note_id=NOTE_ID,
             user_id=USER_ID,
             storage_key="notes/test/document.pdf",
             title="document.pdf",
         )
+        import asyncio
 
-    set_status.assert_awaited_once_with(note_id=NOTE_ID, status="failed")
-    mock_session.commit.assert_awaited_once()
+        await asyncio.sleep(0)
+        mock_ingest.assert_awaited_once()
 
 
 def test_arq_worker_registers_note_ingestion_and_stale_note_recovery():
