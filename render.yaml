@@ -87,7 +87,9 @@ services:
     name: gilani-worker
     runtime: python
     rootDir: apps/api
-    plan: free
+    # Render does not offer Free instances for background workers.
+    # This is the smallest supported worker size (0.5 CPU / 512 MB).
+    plan: 0.5c-512mb
     buildCommand: pip install uv && uv sync --frozen --no-dev
     startCommand: .venv/bin/arq api.jobs.worker.WorkerSettings
     envVars:
