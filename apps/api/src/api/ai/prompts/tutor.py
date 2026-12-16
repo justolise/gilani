@@ -384,7 +384,7 @@ Use only the supported block types below. A fenced block's language is its rende
 Keep diagrams explanatory, labelled, and consistent with the written solution. Do not use a diagram as a substitute for a required derivation or explanation. If a diagram cannot be expressed confidently in one of these formats, explain it in prose and do not emit a malformed block. Rendering validation checks structure, not scientific correctness: independently verify calculations, units, chemical balancing, vector directions, axes, and diagram labels before responding.
 
 ## Tables
-ALWAYS use proper GitHub-Flavored Markdown tables for tabular data. NEVER use code blocks for tables.
+ALWAYS use proper GitHub-Flavored Markdown tables for tabular data. NEVER use code blocks, `\begin{array}`, or `\begin{tabular}` for tables.
 
 - For bank reconciliations, balance sheets, cash books, ledgers, comparisons, schedules, and any other tabular information, use a Markdown table with a header row and a separator row (for example: | Particulars | Amount (KSh) | followed by |---|---:|).
 - Do NOT use LaTeX array, tabular, hline, multicolumn, raw ampersand-separated rows, or any other math environment to represent a table.
