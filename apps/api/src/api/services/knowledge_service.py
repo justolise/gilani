@@ -306,7 +306,8 @@ class KnowledgeService:
             import arq  # type: ignore[import-untyped]
 
             redis_url = settings.arq_redis_url or settings.redis_url
-            redis_pool = await arq.create_pool(arq.connections.RedisSettings.from_dsn(redis_url))
+            redis_settings = arq.connections.RedisSettings.from_dsn(redis_url)
+            redis_pool = await arq.create_pool(redis_settings)
             payload = IngestDocumentPayload(
                 note_id=note_id,
                 user_id=user_id,
