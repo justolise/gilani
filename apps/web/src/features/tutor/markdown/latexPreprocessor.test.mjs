@@ -164,8 +164,8 @@ test("recovers the student's bank reconciliation output when a bare code label p
 
   const processed = preprocessLatex(source);
   assert.doesNotMatch(processed, /^code$/m);
-  assert.doesNotMatch(processed, /\\hline/);
   const math = getDisplayMath(processed);
+  assert.match(math, /\\hline/);
   assert.match(math, /\\begin\{array\}\{lrr\}/);
   assert.match(math, /\\text\{KES\}/);
   assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
