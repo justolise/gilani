@@ -43,9 +43,20 @@ jobs:
               ;;
           esac
 
-      - name: Bump patch version across monorepo
+      - name: Bump to the next unused patch version
         if: steps.release_guard.outputs.skip != 'true'
-        run: node scripts/bump-version.js --patch
+        run: |
+          git fetch --tags origin
+          node scripts/bump-version.js --patch
+
+          VERSION=$(node -p "require('./package.json').version")
+          while git rev-parse --verify --quiet "refs/tags/v${VERSION}" >/dev/null; do
+            echo "Tag v${VERSION} already exists; selecting the next patch version."
+            node scripts/bump-version.js --patch
+            VERSION=$(node -p "require('./package.json').version")
+          done
+
+          echo "Selected unused release version: v${VERSION}"
 
       - name: Commit and tag new version
         if: steps.release_guard.outputs.skip != 'true'
