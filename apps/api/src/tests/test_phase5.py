@@ -481,5 +481,6 @@ def test_pdf_parser_uses_pymupdf_and_closes_the_document(monkeypatch):
     fake_fitz = SimpleNamespace(open=lambda **kwargs: document)
     monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
 
-    assert _parse_text(b"%PDF-1.7", storage_key="notes/test/lesson.pdf") == "Extracted PDF study notes"
+    parsed = _parse_text(b"%PDF-1.7", storage_key="notes/test/lesson.pdf")
+    assert parsed == "Extracted PDF study notes"
     assert document.closed
