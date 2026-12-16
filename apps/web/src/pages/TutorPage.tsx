@@ -897,13 +897,19 @@ export const TutorPage: React.FC = () => {
               });
             })()
           )}
-          {streaming && activitySteps.length > 0 && (
+          {streaming && streamPhase?.kind !== "writing" && (
             <div aria-label="Tutor tool activity" aria-live="polite" className="space-y-1.5 py-1">
-              {activitySteps.map((step) => (
-                <div key={step.id} className="flex items-center gap-2 text-xs">
-                  <span className="activity-shimmer font-medium">{step.label}</span>
+              {activitySteps.length > 0 ? (
+                activitySteps.map((step) => (
+                  <div key={step.id} className="flex items-center gap-2 text-xs">
+                    <span className="activity-shimmer font-medium">{step.label}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="activity-shimmer font-medium">Thinking…</span>
                 </div>
-              ))}
+              )}
             </div>
           )}
           <div ref={messagesEndRef} />
