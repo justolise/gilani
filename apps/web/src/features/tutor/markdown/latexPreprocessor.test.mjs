@@ -77,6 +77,7 @@ test("recovers an accounting array mistakenly wrapped in a code fence", () => {
 
   const processed = preprocessLatex(source);
   assert.doesNotMatch(processed, new RegExp(fence + "code"));
+  assert.doesNotMatch(processed, /\*\*code\*\*/);
   assert.match(processed, /#### Calculation Verification:/);
   assert.match(processed, /### Step 3: Bank Reconciliation Statement/);
 
