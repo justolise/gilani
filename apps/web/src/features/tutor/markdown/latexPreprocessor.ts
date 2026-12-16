@@ -221,7 +221,10 @@ export const MATH_MACROS: Record<string, string> = {
  * Repair pmatrix/bmatrix blocks where the AI omitted \\ row separators.
  */
 export function repairMatrix(math: string): string {
-  return math.replace(
+  // Recover a common generation typo: a matrix closer emitted as `\\end{pmatrix}`.
+  // The LaTeX row break is `\\\\`, but the environment closer is `\\end{...}`.
+  const normalized = math.replace(/\\\\end\{([bBpvV]?matrix)\}/g, "\\end{$1}");
+  return normalized.replace(
     /(\\begin\{[bBpvV]?matrix\})([ \t\S]*?)(\\end\{[bBpV]?matrix\})/g,
     (_m, open, inner, close) => {
       if (inner.includes("\\\\")) return _m;
