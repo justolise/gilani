@@ -136,3 +136,37 @@ test("recovers LaTeX-labelled code fences but preserves ordinary code fences", (
   assert.doesNotMatch(processed, new RegExp(fence + "latex"));
   assert.doesNotThrow(() => katex.renderToString(getDisplayMath(processed), { throwOnError: true, displayMode: true }));
 });
+
+
+test("recovers the student's bank reconciliation output when a bare code label precedes the array", () => {
+  const source = [
+    "Bank Reconciliation Balance Sheet",
+    "code",
+    "",
+    "\\hline",
+    "\\textbf{Particulars} & \\textbf{Amount (\\textcurrency)} & \\textbf{Amount (\\textcurrency)}",
+    "\\hline",
+    "\\textbf{Balance as per Bank Statement} & & \\mathbf{XXX}",
+    "\\text{Add: Deposits in Transit} & +XXX &",
+    "\\text{Less: Unpresented Cheques} & -XXX &",
+    "\\hline",
+    "\\textbf{Adjusted Bank Balance} & & \\mathbf{XXX}",
+    "\\hline",
+    "\\textbf{Balance as per Cash Book} & & \\mathbf{XXX}",
+    "\\text{Add: Direct Bank Deposits} & +XXX &",
+    "\\text{Less: Bank Charges} & -XXX &",
+    "\\text{Less: Dishonoured Cheques} & -XXX &",
+    "\\hline",
+    "\\textbf{Adjusted Cash Book Balance} & & \\mathbf{XXX}",
+    "\\hline",
+    "\\end{array}$$",
+  ].join("\n");
+
+  const processed = preprocessLatex(source);
+  assert.doesNotMatch(processed, /^code$/m);
+  assert.doesNotMatch(processed, /\\hline/);
+  const math = getDisplayMath(processed);
+  assert.match(math, /\\begin\{array\}\{lrr\}/);
+  assert.match(math, /\\text\{KES\}/);
+  assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
+});
