@@ -440,6 +440,8 @@ def test_render_runs_api_and_arq_worker_on_one_free_web_service():
 
 
 def test_free_service_supervisor_uses_arq_and_uvicorn():
+    from pathlib import Path
+
     from api.run_services import _worker_executable
 
     assert Path(_worker_executable()).name == "arq"
