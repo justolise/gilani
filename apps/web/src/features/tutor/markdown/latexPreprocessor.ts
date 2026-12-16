@@ -326,7 +326,7 @@ function repairUnsupportedMulticolumn(math: string): string {
 export function repairIncompleteLatexArray(math: string): string | null {
   if (!math.includes("\\hline") || !math.includes("&")) return null;
 
-  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\\b/g, "\\text{¤}");
+  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\b/g, "\\text{¤}");
   const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
   const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
 
