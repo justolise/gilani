@@ -325,7 +325,7 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
  */
 function repairMisfencedLatexTables(markdown: string): string {
   return markdown.replace(
-    /(^|\n)([\x60]{3}code[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi,
+    /(^|\n)(?:\*\*code\*\*[ \t]*\r?\n)?([\x60]{3}code[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi,
     (_match, leading: string, _opening: string, body: string) => {
       const hlineIndex = body.indexOf("\\hline");
       if (hlineIndex < 0 || !body.includes("&")) return _match;
