@@ -109,6 +109,7 @@ test("recovers a bare accounting table without a code fence or array opener", ()
   assert.match(math, /\\begin\{array\}\{lr\}/);
   assert.match(math, /\\\\/);
   assert.doesNotMatch(math, /\\textcurrency/);
+  assert.match(math, /\\text\{KES\}/);
   assert.match(processed, /Current Assets:/);
   assert.match(processed, /Total Current Assets is shown below the table/);
   assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
