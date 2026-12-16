@@ -312,12 +312,12 @@ class KnowledgeService:
             except Exception as exc:
                 if _is_embedding_quota_error(exc):
                     log.error(
-                        "Embedding provider quota exhausted; note ingestion must wait for quota reset "
+                        "Embedding quota exhausted; note ingestion must wait for quota reset "
                         "or an available free-tier API key."
                     )
                     raise EmbeddingQuotaExceededError(
-                        "The embedding provider quota is exhausted. Retry after the free quota resets "
-                        "or configure an API key with available free-tier quota."
+                        "The embedding provider quota is exhausted. Retry after the free quota "
+                        "resets or configure an API key with available free-tier quota."
                     ) from exc
                 log.warning("Embedding batch failed: %s", str(exc)[:200])
         return out
