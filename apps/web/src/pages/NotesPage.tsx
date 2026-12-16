@@ -374,11 +374,17 @@ export const NotesPage: React.FC = () => {
                     <h4 className="text-sm font-semibold text-foreground leading-tight truncate group-hover:text-primary transition-colors">
                       {note.title}
                     </h4>
-                    <p className="text-xs text-foreground-muted mt-0.5 truncate">
-                      {note.summary
-                        ? note.summary
-                        : `Uploaded ${new Date(note.created_at).toLocaleDateString()}`}
-                    </p>
+                    {note.summary ? (
+                      <StreamingMarkdown
+                        content={note.summary}
+                        disableLinks
+                        className="mt-0.5 text-xs text-foreground-muted [&_p]:mb-0 [&_p]:truncate"
+                      />
+                    ) : (
+                      <p className="text-xs text-foreground-muted mt-0.5 truncate">
+                        Uploaded {new Date(note.created_at).toLocaleDateString()}
+                      </p>
+                    )}
                   </div>
                 </button>
 

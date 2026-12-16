@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef } from "react";
 import type { Board } from "jsxgraph";
 import { compileMathExpression } from "./safeMathExpression";
 import katex from "katex";
+import { repairMatrix } from "./latexPreprocessor";
 
 function niceStep(range: number): number {
   if (!isFinite(range) || range <= 0) return 1;
@@ -14,24 +15,35 @@ function niceStep(range: number): number {
 
 const PALETTE = ["#c2410c", "#2563eb", "#059669", "#7c3aed", "#db2777", "#d97706"];
 
-const InlineKatex: React.FC<{ math: string }> = ({ math }) => {
+const InlineKatex: React.FC<{ math: string; displayMode?: boolean }> = ({
+  math,
+  displayMode = false,
+}) => {
   const html = useMemo(() => {
     try {
-      return katex.renderToString(math, {
+      return katex.renderToString(repairMatrix(math), {
         throwOnError: true,
         strict: false,
         trust: false,
-        displayMode: false,
+        displayMode,
       });
     } catch {
       return null;
     }
-  }, [math]);
+  }, [math, displayMode]);
 
-  return html ? (
-    <span dangerouslySetInnerHTML={{ __html: html }} />
+  if (!html) {
+    return (
+      <span role="note" title="Equation could not be formatted; source preserved">
+        <code className="font-mono text-xs whitespace-pre-wrap">{math}</code>
+      </span>
+    );
+  }
+
+  return displayMode ? (
+    <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: html }} />
   ) : (
-    <code className="font-mono text-xs">{math}</code>
+    <span dangerouslySetInnerHTML={{ __html: html }} />
   );
 };
 
@@ -567,7 +579,7 @@ export const StructuredMathOrChemCard: React.FC<{ title: string; code: string }>
       </div>
       <div className="p-4 text-sm text-foreground overflow-x-auto">
         {isLatex ? (
-          <InlineKatex math={clean} />
+          <InlineKatex math={clean} displayMode={title.toLowerCase().includes("matrix")} />
         ) : (
           <pre className="font-mono text-xs whitespace-pre-wrap">{clean}</pre>
         )}

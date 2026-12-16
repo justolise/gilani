@@ -120,7 +120,11 @@ class QuizService:
         collected_text = ""
         system_prompt = (
             "You are a strict JSON quiz generator. "
-            "You only output valid JSON with no markdown formatting."
+            "You only output valid JSON with no markdown formatting. "
+            "Every mathematical expression in the question, each option, and each explanation "
+            "must be wrapped in $...$ or $...$. "
+            "Matrices must be complete LaTeX environments inside delimiters; "
+            "never return bare matrix commands."
         )
         try:
             async for chunk in provider.stream(

@@ -40,6 +40,9 @@ jobs:
       - name: Lint — web app
         run: pnpm --filter web run lint
 
+      - name: Test Markdown and LaTeX preprocessing
+        run: pnpm --filter web run test:rendering
+
       - name: Build — Astro site
         run: pnpm --filter site run build
         env:

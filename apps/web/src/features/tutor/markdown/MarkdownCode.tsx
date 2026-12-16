@@ -82,14 +82,17 @@ export const MarkdownPre: React.FC<{
   const [wrapLines, setWrapLines] = useState(false);
   const [showNumbers, setShowNumbers] = useState(false);
 
-  const child = React.Children.only(children) as React.ReactElement<{
-    className?: string;
-    children?: React.ReactNode;
-  }>;
-  const rawLang = (child?.props?.className || "").replace("language-", "").toLowerCase().trim();
+  const child = React.Children.toArray(children).find(React.isValidElement) as
+    | React.ReactElement<{ className?: string; children?: React.ReactNode }>
+    | undefined;
+  const rawClassName = typeof child?.props?.className === "string" ? child.props.className : "";
+  const rawLang = rawClassName.replace("language-", "").toLowerCase().trim();
   const langs = rawLang.split(/\s+/).filter(Boolean);
-  const code = extractCodeText(child?.props?.children).replace(/\n$/, "");
+  const code = extractCodeText(child ? child.props.children : children).replace(/\n$/, "");
 
+  if (!child) {
+    return <pre className="overflow-x-auto whitespace-pre-wrap text-sm">{children}</pre>;
+  }
 
   if (langs.includes("math-render-fallback")) {
     return (

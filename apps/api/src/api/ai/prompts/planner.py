@@ -46,10 +46,11 @@ def build_planner_prompt(
         f"The student can realistically study about {hours_per_day} hour(s) per day. Keep each day's total durationMinutes within that budget ({daily_minutes} minutes/day). Some days may be lighter (rest, review), but NEVER exceed 1.5× the daily budget in total on any single day.",
 
         "--- TASK QUALITY RULES ---",
+        "When a topic or task contains mathematics, wrap every expression in $...$ or $...$. Never emit raw LaTeX commands or split an expression across JSON lines.",
         "Each item's 'task' field MUST be a specific, concrete, actionable study instruction. Bad examples: \"Study algebra\", \"Review chemistry\". Good examples:",
         "  - \"Complete 10 past-paper questions on factorising quadratics. Focus on the difference of two squares pattern.\"",
         "  - \"Make a summary table of all 20 standard amino acids: name, abbreviation, and functional group. Then test yourself without looking.\"",
-        "  - \"Derive Newton's second law from first principles, then solve 5 F=ma problems with varying unknowns.\"",
+        "  - \"Derive Newton's second law from first principles, then solve 5 problems using $F = ma$ with varying unknowns.\"",
         "Be this specific. Every task should be completable and measurable within the stated duration.",
 
         "--- SPACED REPETITION & PROGRESSION ---",

@@ -14,6 +14,7 @@ import {
   Repeat,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
+import { StreamingMarkdown } from "../features/tutor/StreamingMarkdown";
 import type {
   QuizProgressResponse,
   RateLimitStatusResponse,
@@ -158,7 +159,7 @@ export const StudentDashboard: React.FC = () => {
           <div className="flex items-center gap-2"><Repeat className="h-4 w-4 text-primary" /><div><h2 className="text-sm font-semibold text-foreground">Revision schedule</h2><p className="text-xs text-foreground-muted">Topics are scheduled from your quiz results.</p></div></div>
           <Badge variant={revisionSchedule?.due_count ? "warning" : "success"}>{revisionSchedule?.due_count ?? 0} due</Badge>
         </div>
-        {revisionSchedule?.items.length ? <div className="space-y-2">{revisionSchedule.items.slice(0, 5).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2"><div className="min-w-0"><p className="truncate text-xs font-semibold text-foreground">{item.topic}</p><p className="text-[11px] text-foreground-muted">{item.last_accuracy}% last accuracy · {item.interval_days}-day interval</p></div><span className={item.is_due ? "shrink-0 text-[11px] font-semibold text-warning" : "shrink-0 text-[11px] text-foreground-muted"}>{item.is_due ? "Due now" : new Date(item.next_review_at).toLocaleDateString()}</span></div>)}</div> : <p className="text-xs text-foreground-muted">Complete a practice quiz to start building your revision schedule.</p>}
+        {revisionSchedule?.items.length ? <div className="space-y-2">{revisionSchedule.items.slice(0, 5).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2"><div className="min-w-0"><StreamingMarkdown content={item.topic} disableLinks className="text-xs font-semibold [&_p]:mb-0 [&_p]:truncate" /><p className="text-[11px] text-foreground-muted">{item.last_accuracy}% last accuracy · {item.interval_days}-day interval</p></div><span className={item.is_due ? "shrink-0 text-[11px] font-semibold text-warning" : "shrink-0 text-[11px] text-foreground-muted"}>{item.is_due ? "Due now" : new Date(item.next_review_at).toLocaleDateString()}</span></div>)}</div> : <p className="text-xs text-foreground-muted">Complete a practice quiz to start building your revision schedule.</p>}
         <Link to="/app/quizzes" className="inline-flex text-xs font-semibold text-primary hover:underline">Practise a scheduled topic</Link>
       </Card>
 
@@ -211,7 +212,7 @@ export const StudentDashboard: React.FC = () => {
                   {quizProgress.topic_performance.filter((topic) => topic.needs_review).slice(0, 5).map((topic) => (
                     <div key={topic.topic} className="space-y-1">
                       <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="font-medium text-foreground">{topic.topic}</span>
+                        <StreamingMarkdown content={topic.topic} disableLinks className="text-xs font-medium [&_p]:mb-0" />
                         <span className="text-foreground-muted">{topic.accuracy}% accuracy · {topic.questions_answered} questions</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
@@ -242,7 +243,7 @@ export const StudentDashboard: React.FC = () => {
                 <div className="flex min-w-0 items-center gap-3">
                   <MessageSquare className="h-4 w-4 shrink-0 text-foreground-muted group-hover:text-primary" />
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-foreground">{thread.title}</p>
+                    <StreamingMarkdown content={thread.title} disableLinks className="text-xs font-medium [&_p]:mb-0 [&_p]:truncate" />
                     {thread.subject && <p className="truncate text-[11px] text-foreground-muted">{thread.subject}</p>}
                   </div>
                 </div>

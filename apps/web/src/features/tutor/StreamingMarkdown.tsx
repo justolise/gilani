@@ -17,6 +17,7 @@ interface StreamingMarkdownProps {
   content: string;
   isStreaming?: boolean;
   className?: string;
+  disableLinks?: boolean;
 }
 
 const KATEX_OPTIONS = {
@@ -88,7 +89,7 @@ function remarkDisableIndentedCode(this: { data: () => Record<string, unknown> }
 }
 
 export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
-  ({ content, isStreaming = false, className = "" }) => {
+  ({ content, isStreaming = false, className = "", disableLinks = false }) => {
     const processed = useMemo(() => {
       if (!content) return "";
       const healed = isStreaming ? healStreamingMarkdown(content) : content;
@@ -124,13 +125,16 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
           }
           return <blockquote>{children}</blockquote>;
         },
-        a: ({ href, children }) => (
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            {children}
-          </a>
-        ),
+        a: ({ href, children }) =>
+          disableLinks ? (
+            <span>{children}</span>
+          ) : (
+            <a href={href} target="_blank" rel="noopener noreferrer">
+              {children}
+            </a>
+          ),
       }),
-      [isStreaming],
+      [isStreaming, disableLinks],
     );
 
     return (

@@ -21,7 +21,10 @@ class QuizQuestionSchema(BaseModel):
         ...,
         min_length=4,
         max_length=4,
-        description="Exactly 4 options (A-D) with LaTeX math and science notation.",
+        description=(
+            "Exactly 4 options (A-D). Every math/science expression, including complete matrices "
+            "and fractions, must be valid LaTeX wrapped in $...$ or $...$."
+        ),
     )
     correct_index: int = Field(
         ...,
