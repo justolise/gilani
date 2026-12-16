@@ -386,6 +386,7 @@ class TestDocumentIngestUtilities:
         assert len(summary) <= 102  # 100 chars + "…"
         assert summary.endswith("…")
 
+
 @pytest.mark.asyncio
 async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable():
     from api.core.errors import ServiceUnavailableError
