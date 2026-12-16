@@ -50,3 +50,39 @@ test("keeps already delimited matrix math intact", () => {
   assert.equal((processed.match(/\$\$/g) ?? []).length, 0);
   assert.match(processed, /\$A = \\begin\{pmatrix\}/);
 });
+
+
+test("recovers an accounting array mistakenly wrapped in a code fence", () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const source = [
+    "### Step 2: Adjusted Cash Book",
+    "**code**",
+    fence + "code",
+    "\\hline",
+    "\\textbf{Dr.} & \\multicolumn{2}{c}{\\textbf{Adjusted Cash Book}} & \\textbf{Cr.}",
+    "\\hline",
+    "\\text{Particulars} & \\text{Amount} & \\text{Particulars} & \\text{Amount}",
+    "\\hline",
+    "\\text{Customer direct deposit} & 15000 & \\text{Balance b/d} & 18500",
+    "\\hline",
+    "\\textbf{Balance c/d} & \\mathbf{8700} & &",
+    "\\hline",
+    "\\end{array}$$",
+    "#### Calculation Verification:",
+    "Net balance is an overdraft.",
+    "### Step 3: Bank Reconciliation Statement",
+    "Reconciliation details follow.",
+    fence,
+  ].join("\n");
+
+  const processed = preprocessLatex(source);
+  assert.doesNotMatch(processed, new RegExp(fence + "code"));
+  assert.doesNotMatch(processed, /\*\*code\*\*/);
+  assert.match(processed, /#### Calculation Verification:/);
+  assert.match(processed, /### Step 3: Bank Reconciliation Statement/);
+
+  const math = getDisplayMath(processed);
+  assert.match(math, /\\begin\{array\}\{lrrr\}/);
+  assert.match(math, /\\\\/);
+  assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
+});
