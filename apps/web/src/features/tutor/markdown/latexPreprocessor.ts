@@ -248,7 +248,6 @@ export function repairMatrix(math: string): string {
   );
 }
 
-
 /**
  * KaTeX does not implement \multicolumn. Keep the cell contents and discard
  * only the unsupported span/alignment arguments so the array remains valid.
@@ -326,7 +325,10 @@ function repairUnsupportedMulticolumn(math: string): string {
 export function repairIncompleteLatexArray(math: string): string | null {
   if (!math.includes("\\hline") || !math.includes("&")) return null;
 
-  const normalizedMath = repairUnsupportedMulticolumn(math).replace(/\\textcurrency\b/g, "\\text{KES}");
+  const normalizedMath = repairUnsupportedMulticolumn(math).replace(
+    /\\textcurrency\b/g,
+    "\\text{KES}",
+  );
   const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
   const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
 
@@ -358,8 +360,10 @@ export function repairIncompleteLatexArray(math: string): string | null {
       else if (character === "&" && braceDepth === 0) separators += 1;
     }
 
-    const spans = [...content.matchAll(/\\multicolumn\s*\{(\d+)\}/g)]
-      .reduce((total, match) => total + Math.max(0, Number(match[1]) - 1), 0);
+    const spans = [...content.matchAll(/\\multicolumn\s*\{(\d+)\}/g)].reduce(
+      (total, match) => total + Math.max(0, Number(match[1]) - 1),
+      0,
+    );
     columnCount = Math.max(columnCount, separators + 1 + spans);
   }
 
@@ -367,9 +371,7 @@ export function repairIncompleteLatexArray(math: string): string | null {
   if (columnCount < 2 || columnCount > 16) return null;
 
   const body = normalizedMath.trim();
-  const opening = beginCount === 0
-    ? "\\begin{array}{l" + "r".repeat(columnCount - 1) + "}\n"
-    : "";
+  const opening = beginCount === 0 ? "\\begin{array}{l" + "r".repeat(columnCount - 1) + "}\n" : "";
   const closing = endCount === 0 ? "\n\\end{array}" : "";
 
   return opening + body + closing;
@@ -380,11 +382,13 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
   const rows = lines.filter((line) => line.includes("&")).length;
   if (rows < 1) return math;
 
-  return lines.map((line) => {
-    const trimmed = line.trim();
-    if (!trimmed || !trimmed.includes("&") || /\\\\\s*$/.test(trimmed)) return line;
-    return line.replace(/\s*$/, " " + "\\".repeat(2));
-  }).join("\n");
+  return lines
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.includes("&") || /\\\\\s*$/.test(trimmed)) return line;
+      return line.replace(/\s*$/, " " + "\\".repeat(2));
+    })
+    .join("\n");
 }
 
 /**
@@ -405,7 +409,11 @@ function repairMisfencedLatexTables(markdown: string): string {
       const beginIndex = body.lastIndexOf("\\begin{array}", hlineIndex);
       let tableStart = beginIndex >= 0 ? beginIndex : hlineIndex;
       const displayStart = body.lastIndexOf("$$", hlineIndex);
-      if (displayStart >= 0 && displayStart > tableStart - 3 && body.slice(displayStart, tableStart).trim() === "$$") {
+      if (
+        displayStart >= 0 &&
+        displayStart > tableStart - 3 &&
+        body.slice(displayStart, tableStart).trim() === "$$"
+      ) {
         tableStart = displayStart;
       }
 
@@ -425,7 +433,6 @@ function repairMisfencedLatexTables(markdown: string): string {
   );
 }
 
-
 /**
  * Recover accounting arrays emitted as bare LaTeX text rather than inside a
  * Markdown math block. This runs only on prose segments; ordinary fenced code
@@ -434,26 +441,28 @@ function repairMisfencedLatexTables(markdown: string): string {
 function repairBareLatexTables(markdown: string): string {
   const segments = markdown.split(/(\x60{3}[\s\S]*?\x60{3})/g);
 
-  return segments.map((segment, index) => {
-    if (index % 2 === 1) return segment;
+  return segments
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment;
 
-    return segment.replace(
-      /(^|\n)([ \t]*(?:(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+)?(?:\$\$\s*\r?\n)?[ \t]*\\hline[\s\S]*?\\end\s*\{array\}[ \t]*(?:\$\$)?)(?=\r?\n|$)/gi,
-      (_match, leading: string, source: string) => {
-        let table = source
-          .replace(/^[ \t]*(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+/i, "")
-          .trim()
-          .replace(/^\$\$\s*/, "")
-          .replace(/\s*\$\$/, "");
-        if (!table.includes("&")) return _match;
+      return segment.replace(
+        /(^|\n)([ \t]*(?:(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+)?(?:\$\$\s*\r?\n)?[ \t]*\\hline[\s\S]*?\\end\s*\{array\}[ \t]*(?:\$\$)?)(?=\r?\n|$)/gi,
+        (_match, leading: string, source: string) => {
+          let table = source
+            .replace(/^[ \t]*(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+/i, "")
+            .trim()
+            .replace(/^\$\$\s*/, "")
+            .replace(/\s*\$\$/, "");
+          if (!table.includes("&")) return _match;
 
-        table = normalizeUnseparatedLatexArrayRows(table);
-        table = repairIncompleteLatexArray(table) ?? table;
-        const displayDelimiter = String.fromCharCode(36).repeat(2);
-        return leading + displayDelimiter + "\n" + table + "\n" + displayDelimiter;
-      },
-    );
-  }).join("");
+          table = normalizeUnseparatedLatexArrayRows(table);
+          table = repairIncompleteLatexArray(table) ?? table;
+          const displayDelimiter = String.fromCharCode(36).repeat(2);
+          return leading + displayDelimiter + "\n" + table + "\n" + displayDelimiter;
+        },
+      );
+    })
+    .join("");
 }
 
 /**
@@ -531,9 +540,13 @@ export function preprocessLatex(raw: string): string {
     .replace(/[\x00-\x1F]right/g, "\\right")
     .replace(/[\x00-\x1F]ce\b/g, "\\ce");
 
+  // Repair bare aligned blocks that lost their opening $$\begin{aligned}
+  s = s.replace(/(?:^|\n)((?:[^\n]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g, (m, body) =>
+    m.includes("\\begin{aligned}") ? m : `\n$$\n\\begin{aligned}\n${body}\\end{aligned}\n$$`,
+  );
+
   const mathBlocks: string[] = [];
-  const storeMathBlock = (value: string) =>
-    "\x00MATH_" + (mathBlocks.push(value) - 1) + "\x00";
+  const storeMathBlock = (value: string) => "\x00MATH_" + (mathBlocks.push(value) - 1) + "\x00";
 
   // Preserve existing inline/display math and convert escaped delimiters safely.
   s = s.replace(/\$\$[\s\S]*?\$\$/g, storeMathBlock);
@@ -559,20 +572,29 @@ export function preprocessLatex(raw: string): string {
 
   // Wrap standalone, un-delimited LaTeX expressions as a whole. This avoids
   // nested dollar signs around commands such as \frac containing \sqrt.
-  s = s.replace(/(^|\n)([ \t]*)([^\n]+)(?=\n|$)/g, (_match, separator: string, indent: string, line: string) => {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.includes("$") || /^[#>|]/.test(trimmed) ||
-        /^(?:[-*+]|\d+[.)])\s/.test(trimmed) || trimmed.includes("|")) {
-      return separator + indent + line;
-    }
-    const command = /\\(?:frac|dfrac|tfrac|sqrt|sum|int|prod|lim|alpha|beta|gamma|theta|pi|sin|cos|tan|cdot|times|pm|leq|geq|neq|approx|infty|mathrm|mathbf|mathbb|vec)\b/;
-    if (!command.test(trimmed)) return separator + indent + line;
-    const withoutCommands = trimmed
-      .replace(/\\[A-Za-z]+/g, " ")
-      .replace(/\\text\{[^{}]*\}/g, " ");
-    if (/[A-Za-z]{3,}/.test(withoutCommands)) return separator + indent + line;
-    return separator + indent + storeMathBlock("$" + trimmed + "$");
-  });
+  s = s.replace(
+    /(^|\n)([ \t]*)([^\n]+)(?=\n|$)/g,
+    (_match, separator: string, indent: string, line: string) => {
+      const trimmed = line.trim();
+      if (
+        !trimmed ||
+        trimmed.includes("$") ||
+        /^[#>|]/.test(trimmed) ||
+        /^(?:[-*+]|\d+[.)])\s/.test(trimmed) ||
+        trimmed.includes("|")
+      ) {
+        return separator + indent + line;
+      }
+      const command =
+        /\\(?:frac|dfrac|tfrac|sqrt|sum|int|prod|lim|alpha|beta|gamma|theta|pi|sin|cos|tan|cdot|times|pm|leq|geq|neq|approx|infty|mathrm|mathbf|mathbb|vec)\b/;
+      if (!command.test(trimmed)) return separator + indent + line;
+      const withoutCommands = trimmed
+        .replace(/\\[A-Za-z]+/g, " ")
+        .replace(/\\text\{[^{}]*\}/g, " ");
+      if (/[A-Za-z]{3,}/.test(withoutCommands)) return separator + indent + line;
+      return separator + indent + storeMathBlock("$" + trimmed + "$");
+    },
+  );
 
   // Strip line-break artifacts from plain text only; code and math are protected.
   s = s.replace(/^[ \t]*\\\\[ \t]*$/gm, "");
