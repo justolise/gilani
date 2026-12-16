@@ -37,14 +37,13 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
     from api.db.session import async_session_factory
     from api.schemas.knowledge import IngestDocumentPayload
     from api.storage.factory import get_storage_adapter
+    from api.db.repositories.knowledge_repository import KnowledgeRepository
 
     job = IngestDocumentPayload.model_validate(payload)
     logger.info("ingest_document started note_id=%s", job.note_id)
 
     async with async_session_factory() as session:
         try:
-            from api.db.repositories.knowledge_repository import KnowledgeRepository
-
             # A retry should move the note back to processing.
             async with session.begin():
                 repo = KnowledgeRepository(session)
