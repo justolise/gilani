@@ -23,26 +23,15 @@ pytestmark = pytest.mark.integration
 
 
 def _live_database_url() -> str | None:
-    """Return a live asyncpg DATABASE_URL from INTEGRATION_DATABASE_URL or .env file."""
+    """Return an explicitly configured asyncpg integration-test database URL."""
     url = os.getenv("INTEGRATION_DATABASE_URL")
+
     if not url:
-        # Check .env file directly so conftest's synthetic fallback doesn't mask local db
-        base_dir = os.path.dirname(__file__)
-        env_path = os.path.abspath(os.path.join(base_dir, "..", "..", "..", ".env"))
-        if os.path.isfile(env_path):
-            with open(env_path, encoding="utf-8") as f:
-                for line in f:
-                    if line.startswith("DATABASE_URL="):
-                        val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        if val and "test:test" not in val and "test-placeholder" not in val:
-                            url = val
-                            break
-    if not url:
-        url = os.getenv("DATABASE_URL")
-    if not url or "test-placeholder" in url or "test:test" in url:
         return None
+
     if url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+
     return url
 
 
@@ -50,7 +39,7 @@ def _live_database_url() -> str | None:
 async def test_rls_isolates_user_profiles_across_users() -> None:
     db_url = _live_database_url()
     if not db_url:
-        pytest.skip("No live PostgreSQL DATABASE_URL configured for integration test.")
+        pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
 
     engine = create_async_engine(db_url, pool_pre_ping=True)
     user_a = uuid.uuid4()

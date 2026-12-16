@@ -1,6 +1,6 @@
 """Add idempotent delivery state for spaced-repetition reminders.
 
-Revision ID: 0010_revision_reminder_deliveries
+Revision ID: 0010_revision_reminder_delivery
 Revises: 0009_spaced_repetition
 Create Date: 2026-12-15
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0010_revision_reminder_deliveries"
+revision: str = "0010_revision_reminder_delivery"
 down_revision: str | Sequence[str] | None = "0009_spaced_repetition"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
