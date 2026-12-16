@@ -84,5 +84,6 @@ test("recovers an accounting array mistakenly wrapped in a code fence", () => {
   const math = getDisplayMath(processed);
   assert.match(math, /\\begin\{array\}\{lrrr\}/);
   assert.match(math, /\\\\/);
+  assert.doesNotMatch(math, /\\multicolumn/);
   assert.doesNotThrow(() => katex.renderToString(math, { throwOnError: true, displayMode: true }));
 });
