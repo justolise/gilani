@@ -415,3 +415,12 @@ async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable
 
     set_status.assert_awaited_once_with(note_id=NOTE_ID, status="failed")
     mock_session.commit.assert_awaited_once()
+
+
+def test_arq_worker_registers_note_ingestion_and_stale_note_recovery():
+    from api.jobs.tasks.document_ingest import ingest_document
+    from api.jobs.worker import WorkerSettings, fail_stale_note_ingestions
+
+    assert ingest_document in WorkerSettings.functions
+    assert fail_stale_note_ingestions in WorkerSettings.functions
+    assert WorkerSettings.cron_jobs
