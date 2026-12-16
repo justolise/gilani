@@ -80,8 +80,8 @@ async def run_services() -> int:
             return_code = 0
         else:
             exited = worker if worker_wait in done else api
-            return_code = exited.returncode or 0
-            if return_code == 0:
+            return_code = exited.returncode or 1
+            if exited.returncode == 0:
                 logger.error("A supervised service exited unexpectedly")
 
         await asyncio.gather(_stop_process(worker), _stop_process(api))
