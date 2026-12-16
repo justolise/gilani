@@ -301,10 +301,10 @@ class KnowledgeService:
         title: str,
     ) -> None:
         """Enqueue ingestion and fail the note visibly if Redis is unavailable."""
-        import arq  # type: ignore[import-untyped]
-
         redis_pool = None
         try:
+            import arq  # type: ignore[import-untyped]
+
             redis_url = settings.arq_redis_url or settings.redis_url
             redis_pool = await arq.create_pool(arq.connections.RedisSettings.from_dsn(redis_url))
             payload = IngestDocumentPayload(
