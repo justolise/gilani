@@ -314,18 +314,18 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
   return lines.map((line) => {
     const trimmed = line.trim();
     if (!trimmed || !trimmed.includes("&") || /\\\\\s*$/.test(trimmed)) return line;
-    return line.replace(/\s*$/, " \\\\\\");
+    return line.replace(/\s*$/, " \\\\");
   }).join("\n");
 }
 
 /**
  * Recover accounting tables that the model mistakenly wraps in a generic
- * ```code fence. Only promote a fenced block when it contains a clear
+ * fenced code block. Only promote a block when it contains a clear
  * LaTeX array signature; ordinary code fences remain untouched.
  */
 function repairMisfencedLatexTables(markdown: string): string {
   return markdown.replace(
-    /(^|\n)(```code[ \t]*\r?\n)([\s\S]*?)(\r?\n```[ \t]*)(?=\r?\n|$)/gi,
+    /(^|\n)([\x60]{3}code[ \t]*\r?\n)([\s\S]*?)(\r?\n[\x60]{3}[ \t]*)(?=\r?\n|$)/gi,
     (_match, leading: string, _opening: string, body: string) => {
       const hlineIndex = body.indexOf("\\hline");
       if (hlineIndex < 0 || !body.includes("&")) return _match;
@@ -335,8 +335,8 @@ function repairMisfencedLatexTables(markdown: string): string {
 
       const beginIndex = body.lastIndexOf("\\begin{array}", hlineIndex);
       let tableStart = beginIndex >= 0 ? beginIndex : hlineIndex;
-      const displayStart = body.lastIndexOf("$", hlineIndex);
-      if (displayStart >= 0 && displayStart > tableStart - 3 && body.slice(displayStart, tableStart).trim() === "$") {
+      const displayStart = body.lastIndexOf("$$", hlineIndex);
+      if (displayStart >= 0 && displayStart > tableStart - 3 && body.slice(displayStart, tableStart).trim() === "$$") {
         tableStart = displayStart;
       }
 
@@ -345,16 +345,17 @@ function repairMisfencedLatexTables(markdown: string): string {
       if (trailingClose) tableEnd += trailingClose[0].length;
 
       let table = body.slice(tableStart, tableEnd).trim();
-      table = table.replace(/^\$\$\s*/, "").replace(/\s*\$\$/, "");
+      table = table.replace(/^\$\$\s*/, "").replace(/\s*\$\$$/, "");
       table = normalizeUnseparatedLatexArrayRows(table);
       table = repairIncompleteLatexArray(table) ?? table;
 
       const prefix = body.slice(0, tableStart);
       const suffix = body.slice(tableEnd);
-      return leading + prefix + "$\n" + table + "\n$" + suffix;
+      return leading + prefix + "$$\n" + table + "\n$$" + suffix;
     },
   );
 }
+
 /**
  * Preprocesses raw AI markdown for LaTeX, mhchem, callouts, and math formats.
  */
@@ -362,6 +363,9 @@ export function preprocessLatex(raw: string): string {
   if (!raw || typeof raw !== "string") return raw;
 
   let s = raw;
+
+  // Recover a common AI formatting error before code fences are protected.
+  s = repairMisfencedLatexTables(s);
 
   // ── Step -1: Convert hallucinated code blocks to blockquotes ────────────────
   s = s.replace(/```(?:practice|question)\n([\s\S]*?)```/gi, (_, content) => {
