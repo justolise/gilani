@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   bump-version:
@@ -38,15 +37,3 @@ jobs:
             git tag -a "v${VERSION}" -m "Release v${VERSION}"
             git push origin main --follow-tags
           fi
-
-      - name: Trigger CI for the latest main commit
-        if: success()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 'ci.yml',
-              ref: 'main'
-            });
