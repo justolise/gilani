@@ -4,7 +4,7 @@ services:
     runtime: python
     rootDir: apps/api
     plan: free
-    buildCommand: pip install uv && uv sync --frozen --no-dev
+    buildCommand: pip install uv && uv sync --frozen --no-dev && uv pip install --python .venv/bin/python pymupdf==1.26.7
     startCommand: .venv/bin/python -m api.run_services
     healthCheckPath: /readyz
     envVars:

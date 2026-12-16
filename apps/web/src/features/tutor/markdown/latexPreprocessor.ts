@@ -438,9 +438,13 @@ function repairBareLatexTables(markdown: string): string {
     if (index % 2 === 1) return segment;
 
     return segment.replace(
-      /(^|\n)([ \t]*(?:\$\$\s*\r?\n)?[ \t]*\\hline[\s\S]*?\\end\s*\{array\}[ \t]*(?:\$\$)?)(?=\r?\n|$)/g,
+      /(^|\n)([ \t]*(?:(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+)?(?:\$\$\s*\r?\n)?[ \t]*\\hline[\s\S]*?\\end\s*\{array\}[ \t]*(?:\$\$)?)(?=\r?\n|$)/gi,
       (_match, leading: string, source: string) => {
-        let table = source.trim().replace(/^\$\$\s*/, "").replace(/\s*\$\$/, "");
+        let table = source
+          .replace(/^[ \t]*(?:code|latex|tex|math)[ \t]*\r?\n(?:[ \t]*\r?\n)+/i, "")
+          .trim()
+          .replace(/^\$\$\s*/, "")
+          .replace(/\s*\$\$/, "");
         if (!table.includes("&")) return _match;
 
         table = normalizeUnseparatedLatexArrayRows(table);

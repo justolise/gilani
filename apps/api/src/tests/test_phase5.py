@@ -445,3 +445,42 @@ def test_free_service_supervisor_uses_arq_and_uvicorn():
     from api.run_services import _worker_executable
 
     assert Path(_worker_executable()).name == "arq"
+
+
+def test_embedding_quota_errors_are_classified_without_swallowing_network_errors():
+    from api.services.knowledge_service import _is_embedding_quota_error
+
+    class QuotaExceededError(Exception):
+        code = 429
+        status = "RESOURCE_EXHAUSTED"
+
+    assert _is_embedding_quota_error(QuotaExceededError("429 RESOURCE_EXHAUSTED: quota exceeded"))
+    assert not _is_embedding_quota_error(TimeoutError("embedding request timed out"))
+    assert not _is_embedding_quota_error(Exception("429 rate limit exceeded"))
+
+
+def test_pdf_parser_uses_pymupdf_and_closes_the_document(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from api.jobs.tasks.document_ingest import _parse_text
+
+    class FakePage:
+        def get_text(self):
+            return "Extracted PDF study notes"
+
+    class FakeDocument(list):
+        def __init__(self):
+            super().__init__([FakePage()])
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    document = FakeDocument()
+    fake_fitz = SimpleNamespace(open=lambda **kwargs: document)
+    monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
+
+    parsed = _parse_text(b"%PDF-1.7", storage_key="notes/test/lesson.pdf")
+    assert parsed == "Extracted PDF study notes"
+    assert document.closed

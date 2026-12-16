@@ -49,6 +49,21 @@ _ALLOWED_TYPES = frozenset(
 )
 
 
+class EmbeddingQuotaExceededError(RuntimeError):
+    """Raised when the embedding provider explicitly reports exhausted quota."""
+
+
+def _is_embedding_quota_error(exc: Exception) -> bool:
+    """Recognise provider quota exhaustion without treating network errors as quota failures."""
+    status = str(getattr(exc, "status", "")).upper()
+    message = str(exc).upper()
+    return (
+        status == "RESOURCE_EXHAUSTED"
+        or "RESOURCE_EXHAUSTED" in message
+        or ("429" in message and "QUOTA" in message)
+    )
+
+
 class KnowledgeService:
     """
     Business logic for the knowledge domain.
@@ -231,7 +246,13 @@ class KnowledgeService:
     @staticmethod
     async def _embed(text: str, *, task_type: str = "RETRIEVAL_QUERY") -> list[float] | None:
         """Embed a single text (default: a search query). Returns None on failure."""
-        results = await KnowledgeService._embed_batch([text], task_type=task_type)
+        try:
+            results = await KnowledgeService._embed_batch([text], task_type=task_type)
+        except EmbeddingQuotaExceededError:
+            logging.getLogger(__name__).warning(
+                "Embedding quota is exhausted; skipping note-context retrieval for this request."
+            )
+            return None
         return results[0]
 
     @staticmethod
@@ -289,6 +310,15 @@ class KnowledgeService:
                     continue
                 out[start : start + len(batch)] = vectors
             except Exception as exc:
+                if _is_embedding_quota_error(exc):
+                    log.error(
+                        "Embedding quota exhausted; note ingestion must wait for quota reset "
+                        "or an available free-tier API key."
+                    )
+                    raise EmbeddingQuotaExceededError(
+                        "The embedding provider quota is exhausted. Retry after the free quota "
+                        "resets or configure an API key with available free-tier quota."
+                    ) from exc
                 log.warning("Embedding batch failed: %s", str(exc)[:200])
         return out
 
