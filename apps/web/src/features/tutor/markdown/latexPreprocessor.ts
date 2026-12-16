@@ -445,7 +445,7 @@ function repairBareLatexTables(markdown: string): string {
 
         table = normalizeUnseparatedLatexArrayRows(table);
         table = repairIncompleteLatexArray(table) ?? table;
-        return leading + "$\n" + table + "\n$";
+        const displayDelimiter = String.fromCharCode(36).repeat(2);\n        return leading + displayDelimiter + "\\n" + table + "\\n" + displayDelimiter;
       },
     );
   }).join("");
