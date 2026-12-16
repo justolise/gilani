@@ -47,5 +47,11 @@
       "destination": "https://app.gilaniai.site/login",
       "permanent": true
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "*": false
+    }
+  }
 }
