@@ -43,6 +43,13 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
     async with async_session_factory() as session:
         try:
+            from api.db.repositories.knowledge_repository import KnowledgeRepository
+
+            # A retry should move the note back to processing.
+            async with session.begin():
+                repo = KnowledgeRepository(session)
+                await repo.set_note_status(note_id=job.note_id, status="processing")
+
             # 1. Download raw bytes
             storage = get_storage_adapter()
             raw: bytes = await _download(storage, job.storage_key)
@@ -61,6 +68,12 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
             # 4. Embed all chunks
             embeddings = await _embed_all(chunk_texts, settings=settings)
+            if len(embeddings) != len(chunk_texts) or any(
+                item is None for item in embeddings
+            ):
+                raise RuntimeError(
+                    "Embedding generation did not return a vector for every document chunk."
+                )
 
             # 5. Bulk-insert chunks
             chunks = [
@@ -76,9 +89,9 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             ]
 
             async with session.begin():
-                from api.db.repositories.knowledge_repository import KnowledgeRepository
-
                 repo = KnowledgeRepository(session)
+                # Make retries idempotent if an earlier attempt partially completed.
+                await repo.delete_note_chunks(note_id=job.note_id)
                 await repo.bulk_insert_chunks(chunks)
                 await repo.set_note_status(
                     note_id=job.note_id,
@@ -88,13 +101,19 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
             logger.info("ingest_document completed note_id=%s chunks=%d", job.note_id, len(chunks))
 
-        except Exception as exc:
-            logger.exception("ingest_document failed note_id=%s: %s", job.note_id, exc)
-            async with session.begin():
-                from api.db.repositories.knowledge_repository import KnowledgeRepository
-
-                repo = KnowledgeRepository(session)
-                await repo.set_note_status(note_id=job.note_id, status="failed")
+        except Exception:
+            logger.exception("ingest_document failed note_id=%s", job.note_id)
+            try:
+                async with session.begin():
+                    repo = KnowledgeRepository(session)
+                    await repo.set_note_status(note_id=job.note_id, status="failed")
+            except Exception:
+                logger.exception(
+                    "Could not persist failed note status note_id=%s",
+                    job.note_id,
+                )
+            # Let Arq retry transient storage, database, and AI-provider failures.
+            raise
 
 
 # ---------------------------------------------------------------------------

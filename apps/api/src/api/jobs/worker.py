@@ -11,17 +11,45 @@ Configuration (from env):
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from arq import cron
 from arq.connections import RedisSettings
+from sqlalchemy import update
 
 from api.core.config import settings
+from api.db.models.knowledge import Note
+from api.db.session import async_session_factory
 from api.jobs.tasks.document_ingest import ingest_document
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 
 
+async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
+    """Move abandoned processing notes to failed so users can retry them."""
+    cutoff = datetime.now(UTC) - timedelta(minutes=45)
+    async with async_session_factory() as session:
+        async with session.begin():
+            result = await session.execute(
+                update(Note)
+                .where(Note.status == "processing", Note.updated_at < cutoff)
+                .values(status="failed")
+            )
+
+    failed_count = result.rowcount or 0
+    if failed_count:
+        logging.getLogger(__name__).warning(
+            "Marked %d stale note ingestions as failed",
+            failed_count,
+        )
+
+
 async def on_startup(ctx: dict[str, object]) -> None:
     logging.getLogger("arq").setLevel(logging.INFO)
+    try:
+        await fail_stale_note_ingestions(ctx)
+    except Exception:
+        # A temporary database outage must not prevent the worker from starting.
+        logging.getLogger(__name__).exception("Initial stale-note recovery failed")
 
 
 async def on_shutdown(ctx: dict[str, object]) -> None:
@@ -32,13 +60,22 @@ class WorkerSettings:
     """Arq WorkerSettings consumed by the arq CLI and by run_worker()."""
 
     redis_settings = RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
-    functions = [ingest_document, dispatch_due_revision_reminders]
+    functions = [
+        ingest_document,
+        dispatch_due_revision_reminders,
+        fail_stale_note_ingestions,
+    ]
     cron_jobs = [
         cron(
             dispatch_due_revision_reminders,
             minute={0, 15, 30, 45},
             unique=True,
-        )
+        ),
+        cron(
+            fail_stale_note_ingestions,
+            minute={0, 15, 30, 45},
+            unique=True,
+        ),
     ]
     on_startup = on_startup
     on_shutdown = on_shutdown

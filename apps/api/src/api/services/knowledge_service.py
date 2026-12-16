@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import NotFoundError, UnprocessableEntityError
+from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
 from api.db.models.knowledge import Note
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -292,33 +292,60 @@ class KnowledgeService:
                 log.warning("Embedding batch failed: %s", str(exc)[:200])
         return out
 
-    @staticmethod
     async def _enqueue_ingest(
+        self,
         *,
         note_id: uuid.UUID,
         user_id: uuid.UUID,
         storage_key: str,
         title: str,
     ) -> None:
-        """Enqueue the document_ingest Arq job."""
+        """Enqueue ingestion and fail the note visibly if Redis is unavailable."""
+        redis_pool = None
         try:
             import arq  # type: ignore[import-untyped]
 
             redis_url = settings.arq_redis_url or settings.redis_url
-            redis_pool = await arq.create_pool(arq.connections.RedisSettings.from_dsn(redis_url))
+            redis_settings = arq.connections.RedisSettings.from_dsn(redis_url)
+            redis_pool = await arq.create_pool(redis_settings)
             payload = IngestDocumentPayload(
                 note_id=note_id,
                 user_id=user_id,
                 storage_key=storage_key,
                 title=title,
             )
-            await redis_pool.enqueue_job("ingest_document", payload.model_dump(mode="json"))
-            await redis_pool.aclose()
-        except Exception:
-            import logging
+            job = await redis_pool.enqueue_job(
+                "ingest_document",
+                payload.model_dump(mode="json"),
+            )
+            if job is None:
+                raise RuntimeError("Arq did not create an ingestion job.")
 
-            logging.getLogger(__name__).warning(
-                "Failed to enqueue ingest job for note_id=%s; "
-                "document will remain in 'processing' status.",
+        except Exception as exc:
+            logging.getLogger(__name__).exception(
+                "Failed to enqueue note ingestion note_id=%s",
                 note_id,
             )
+            try:
+                await self._repo.set_note_status(note_id=note_id, status="failed")
+                await self._session.commit()
+            except Exception:
+                await self._session.rollback()
+                logging.getLogger(__name__).exception(
+                    "Could not mark note failed after enqueue error note_id=%s",
+                    note_id,
+                )
+            raise ServiceUnavailableError(
+                "Note processing could not be started. Please retry processing."
+            ) from exc
+
+        finally:
+            if redis_pool is not None:
+                try:
+                    await redis_pool.aclose()
+                except Exception:
+                    logging.getLogger(__name__).warning(
+                        "Failed to close Redis pool after enqueue note_id=%s",
+                        note_id,
+                        exc_info=True,
+                    )

@@ -32,6 +32,7 @@ export const NotesPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hasProcessingNotes = notes.some((note) => note.status === "processing");
 
   const fetchNotes = async () => {
     try {
@@ -79,6 +80,65 @@ export const NotesPage: React.FC = () => {
       ignore = true;
     };
   }, [api, noteId, toast]);
+
+  // Keep the detail view in sync while its document is being processed.
+  useEffect(() => {
+    if (
+      !noteId ||
+      !selectedNote ||
+      selectedNote.id !== noteId ||
+      selectedNote.status !== "processing"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const updated = await api.getNote(noteId);
+        if (!cancelled) setSelectedNote(updated);
+      } catch {
+        // A temporary polling failure should not interrupt the page.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => void poll(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [api, noteId, selectedNote?.id, selectedNote?.status]);
+
+  // Refresh the registry only while at least one note is still processing.
+  useEffect(() => {
+    if (noteId || !hasProcessingNotes) return;
+
+    let cancelled = false;
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const res = await api.listNotes({ limit: 50 });
+        if (!cancelled && res?.items) setNotes(res.items);
+      } catch {
+        // Keep the last known status; the next poll can recover.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => void poll(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [api, noteId, hasProcessingNotes]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
