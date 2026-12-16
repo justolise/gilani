@@ -378,7 +378,7 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
   if (!math.includes("\\hline") || math.includes("\\\\")) return math;
   const lines = math.split(/\r?\n/);
   const rows = lines.filter((line) => line.includes("&")).length;
-  if (rows < 2) return math;
+  if (rows < 1) return math;
 
   return lines.map((line) => {
     const trimmed = line.trim();
