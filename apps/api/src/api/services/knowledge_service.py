@@ -55,12 +55,10 @@ class EmbeddingQuotaExceededError(RuntimeError):
 
 def _is_embedding_quota_error(exc: Exception) -> bool:
     """Recognise provider quota exhaustion without treating network errors as quota failures."""
-    code = getattr(exc, "code", None)
     status = str(getattr(exc, "status", "")).upper()
     message = str(exc).upper()
     return (
-        code == 429
-        or status == "RESOURCE_EXHAUSTED"
+        status == "RESOURCE_EXHAUSTED"
         or "RESOURCE_EXHAUSTED" in message
         or ("429" in message and "QUOTA" in message)
     )
