@@ -33,11 +33,14 @@ jobs:
         run: |
           git fetch origin main
           latest_message="$(git log -1 --format=%s origin/main)"
-          if [[ "$latest_message" == chore(release):* ]]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          case "$latest_message" in
+            "chore(release):"*)
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - name: Bump patch version across monorepo
         if: steps.release_guard.outputs.skip != 'true'

@@ -57,10 +57,6 @@ jobs:
 
   # ─── Python / FastAPI ────────────────────────────────────────────────────
   api:
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      !startsWith(github.event.workflow_run.head_commit.message, 'chore(release):'))
     name: Python API Validation
     runs-on: ubuntu-latest
 
