@@ -14,8 +14,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from arq import cron
-from sqlalchemy import update
 from arq.connections import RedisSettings
+from sqlalchemy import update
 
 from api.core.config import settings
 from api.db.models.knowledge import Note
