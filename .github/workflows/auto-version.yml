@@ -33,6 +33,7 @@ jobs:
         run: |
           git fetch origin main
           latest_message="$(git log -1 --format=%s origin/main)"
+          # Quote the literal prefix: the parentheses in chore(release) must not be parsed as shell syntax.
           case "$latest_message" in
             "chore(release):"*)
               echo "skip=true" >> "$GITHUB_OUTPUT"
