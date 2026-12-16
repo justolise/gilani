@@ -65,6 +65,7 @@ def _is_embedding_quota_error(exc: Exception) -> bool:
         or ("429" in message and "QUOTA" in message)
     )
 
+
 class KnowledgeService:
     """
     Business logic for the knowledge domain.
