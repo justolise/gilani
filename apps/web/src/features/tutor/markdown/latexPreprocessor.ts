@@ -685,7 +685,12 @@ export function preprocessLatex(raw: string): string {
   );
 
   // Restore protected blocks
-  s = s.replace(/\x00MATH_(\d+)\x00/g, (_, idx) => repairMatrix(mathBlocks[Number(idx)] ?? ""));
+  s = s.replace(/\x00MATH_(\d+)\x00/g, (_, idx) => {
+    const math = repairMatrix(mathBlocks[Number(idx)] ?? "");
+    // Apply array compatibility repairs to the final extracted math block too.
+    // Misfenced accounting tables can bypass the earlier recovery path.
+    return repairIncompleteLatexArray(math) ?? math;
+  });
   s = s.replace(new RegExp(INLINE_CODE_TOKEN, "g"), () => inlineCodeBlocks.shift()!);
   s = s.replace(new RegExp(FENCE_TOKEN, "g"), () => fenceBlocks.shift()!);
   s = s.replace(new RegExp(LINK_TOKEN, "g"), () => linkBlocks.shift()!);
