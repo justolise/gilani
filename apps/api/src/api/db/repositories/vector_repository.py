@@ -29,6 +29,12 @@ class VectorRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def has_user_note_chunks(self, *, user_id: uuid.UUID) -> bool:
+        """Return True if the user has at least one indexed note chunk."""
+        stmt = select(NoteChunk.id).where(NoteChunk.user_id == user_id).limit(1)
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return row is not None
+
     async def search_user_note_chunks(
         self,
         *,

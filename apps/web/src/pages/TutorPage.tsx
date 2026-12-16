@@ -46,7 +46,9 @@ type TutorActivityStep = {
 const TOOL_STATUS_LABELS: Record<string, string> = {
   searchCurriculumNotes: "Checking your curriculum notes…",
   searchWeb: "Searching verified web sources…",
+  fetchUrl: "Reading webpage…",
   evaluateCode: "Verifying calculation…",
+  solveSymbolicMath: "Solving math…",
 };
 
 export const TutorPage: React.FC = () => {
@@ -257,11 +259,11 @@ export const TutorPage: React.FC = () => {
         role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
         content: m.content,
         feedback:
-                m.feedback_rating === 5
-                  ? ("up" as const)
-                  : m.feedback_rating === 1
-                    ? ("down" as const)
-                    : null,
+          m.feedback_rating === 5
+            ? ("up" as const)
+            : m.feedback_rating === 1
+              ? ("down" as const)
+              : null,
       }));
       setMessages((prev) => [...older, ...prev]);
       setMessageOffset(nextOffset);
@@ -352,14 +354,8 @@ export const TutorPage: React.FC = () => {
           onStepStart: () => {
             setStreamPhase((prev) => (prev?.kind === "writing" ? prev : { kind: "thinking" }));
           },
-          onActivity: ({ activityId, label, status }) => {
-            setActivitySteps((prev) => {
-              const existing = prev.find((step) => step.id === activityId);
-              const next = { id: activityId, label, status };
-              return existing
-                ? prev.map((step) => (step.id === activityId ? next : step))
-                : [...prev, next];
-            });
+          onActivity: () => {
+            // Steps are driven strictly by real AI tool calls, not hardcoded backend phases.
           },
           onToolCall: ({ toolCallId, toolName }) => {
             const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
@@ -384,19 +380,23 @@ export const TutorPage: React.FC = () => {
               const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
               setActivitySteps((prev) => {
                 let updated = false;
-                return [...prev].reverse().map((step) => {
-                  if (!updated && step.label === label && step.status === "active") {
-                    updated = true;
-                    return { ...step, status: "error" as const };
-                  }
-                  return step;
-                }).reverse();
+                return [...prev]
+                  .reverse()
+                  .map((step) => {
+                    if (!updated && step.label === label && step.status === "active") {
+                      updated = true;
+                      return { ...step, status: "error" as const };
+                    }
+                    return step;
+                  })
+                  .reverse();
               });
             }
             toast.warning(message);
           },
           onChunk: (delta) => {
             setStreamPhase({ kind: "writing" });
+            setActivitySteps([]);
             fullAssistantText += delta;
             const targetId = currentAssistantId;
             setMessages((prev) =>
@@ -497,7 +497,8 @@ export const TutorPage: React.FC = () => {
       !threadId ||
       streaming ||
       uploadingAttachment
-    ) return;
+    )
+      return;
 
     const currentAttachment = attachment ?? undefined;
     const currentAttachmentUrl = attachment?.url ?? null;
@@ -583,9 +584,7 @@ export const TutorPage: React.FC = () => {
           .reverse()
           .find(
             (m) =>
-              m.role === "assistant" &&
-              Boolean(localContent) &&
-              m.content.trim() === localContent,
+              m.role === "assistant" && Boolean(localContent) && m.content.trim() === localContent,
           );
 
         // A streamed assistant message can appear in the UI before it is
@@ -600,21 +599,17 @@ export const TutorPage: React.FC = () => {
         targetUuid = persistedAssistant.id;
       }
 
-      if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          targetUuid,
-        )
-      ) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUuid)) {
         setMessages((prev) =>
           prev.map((m) => (m.id === messageId ? { ...m, feedback: previous } : m)),
         );
-        toast.error("Could not identify the saved response. Please refresh the conversation and try again.");
+        toast.error(
+          "Could not identify the saved response. Please refresh the conversation and try again.",
+        );
         return;
       }
 
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, id: targetUuid } : m)),
-      );
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, id: targetUuid } : m)));
       await api.submitFeedback(threadId, targetUuid, {
         rating: vote === "up" ? 5 : 1,
       });
@@ -903,25 +898,10 @@ export const TutorPage: React.FC = () => {
             })()
           )}
           {streaming && activitySteps.length > 0 && (
-            <div
-              aria-label="Tutor activity"
-              aria-live="polite"
-              className="w-fit max-w-full rounded-xl border border-border bg-surface-muted/60 px-3.5 py-3 space-y-2.5"
-            >
+            <div aria-label="Tutor tool activity" aria-live="polite" className="space-y-1.5 py-1">
               {activitySteps.map((step) => (
-                <div key={step.id} className="flex items-center gap-2.5 text-xs">
-                  {step.status === "completed" ? (
-                    <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                  ) : step.status === "error" ? (
-                    <AlertCircle className="size-3.5 shrink-0 text-warning" />
-                  ) : step.status === "waiting" ? (
-                    <span className="size-3.5 shrink-0 rounded-full border border-foreground-muted/40" />
-                  ) : (
-                    <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-                  )}
-                  <span className={step.status === "active" ? "activity-shimmer font-medium" : "text-foreground-muted"}>
-                    {step.label}
-                  </span>
+                <div key={step.id} className="flex items-center gap-2 text-xs">
+                  <span className="activity-shimmer font-medium">{step.label}</span>
                 </div>
               ))}
             </div>
@@ -964,7 +944,8 @@ export const TutorPage: React.FC = () => {
               role="alert"
               className="mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground"
             >
-              You have used all your tutor messages for today. Your message quota resets at midnight EAT.
+              You have used all your tutor messages for today. Your message quota resets at midnight
+              EAT.
             </div>
           )}
           <form
@@ -1105,7 +1086,10 @@ export const TutorPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={
-                    messagesQuotaReached || (!input.trim() && !attachment) || !threadId || uploadingAttachment
+                    messagesQuotaReached ||
+                    (!input.trim() && !attachment) ||
+                    !threadId ||
+                    uploadingAttachment
                   }
                   aria-label="Send message"
                   title="Send message"

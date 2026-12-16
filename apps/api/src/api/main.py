@@ -1,13 +1,15 @@
 from contextlib import asynccontextmanager
 
 import redis.asyncio as redis
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from api.api.router import api_v1_router, health_router
 from api.core.config import settings
 from api.core.errors import RequestIDMiddleware, register_exception_handlers
+from api.core.http_client import close_http_client
 from api.db.session import engine
 
 
@@ -18,6 +20,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await close_http_client()
         await redis_client.aclose()
         await engine.dispose()
 
@@ -30,6 +33,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 if settings.allowed_origins:

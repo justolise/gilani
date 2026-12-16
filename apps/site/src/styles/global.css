@@ -174,3 +174,24 @@
   padding: 0.15rem 0.35rem;
   border-radius: 0.35rem;
 }
+
+/* Mobile-first polish: prevent horizontal overflow & improve touch responsiveness */
+html,
+body {
+  overflow-x: clip;
+}
+
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}

@@ -195,11 +195,14 @@ body {
   background: var(--color-muted-foreground);
 }
 
-
 /* Subtle activity shimmer for the tutor's currently active operation. */
 @keyframes gilani-activity-shimmer {
-  0% { background-position: 100% 50%; }
-  100% { background-position: -100% 50%; }
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: -100% 50%;
+  }
 }
 
 .activity-shimmer {
@@ -216,5 +219,44 @@ body {
     color: inherit;
     background: none;
     animation: none;
+  }
+}
+
+/* Shimmer skeleton loader */
+@keyframes gilani-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 25%,
+    color-mix(in srgb, var(--surface-muted) 60%, var(--foreground-muted) 12%) 50%,
+    var(--surface-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: gilani-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Mobile-first polish: prevent page-level horizontal overflow & smooth touch table scrolling */
+html,
+body {
+  overflow-x: clip;
+}
+
+.markdown-table-wrap,
+[class*="overflow-x-auto"] {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  button,
+  [role="button"] {
+    touch-action: manipulation;
   }
 }

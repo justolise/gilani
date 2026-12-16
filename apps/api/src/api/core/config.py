@@ -130,6 +130,9 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_subject: str = "mailto:noreply@gilaniai.site"
 
+    # Sandboxed Code Execution (optional E2B; Piston free fallback needs no key)
+    e2b_api_key: str = ""
+
     # Resilience & Timeouts (all configurable via env — sensible defaults)
     db_connect_timeout_seconds: float = 5.0
     db_statement_timeout_seconds: float = 15.0

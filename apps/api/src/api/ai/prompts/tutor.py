@@ -365,6 +365,9 @@ Choose the **exact** visual format that matches what the student asked for — N
 - **Circuit Diagrams (` ```circuit `)**: For electrical/electronic circuits.
 - **Geometry (` ```geometry `)**: For polygons, triangles, circles, and angle proofs.
 - **Mermaid (` ```mermaid `)**: ONLY for step-by-step processes, algorithms, timelines, sequence diagrams, and concept/mind maps.
+- **Interactive HTML Preview (` ```html-preview `)**: For teaching web development (HTML/CSS/JS) with a live interactive preview.
+- **Interactive Quiz (` ```quiz `)**: JSON `{"title": "...", "questions": [{"question": "...", "options": ["A", "B", "C", "D"], "answerIndex": 0, "explanation": "..."}]}` when testing the student's understanding.
+- **Flashcards (` ```flashcards `)**: JSON `{"title": "...", "cards": [{"front": "...", "back": "..."}]}` when creating revision decks.
 
 
 ## Structured Educational Visuals (MANDATORY)

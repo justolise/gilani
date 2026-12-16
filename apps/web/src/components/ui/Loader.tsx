@@ -25,5 +25,7 @@ export const Loader: React.FC<LoaderProps> = ({ className, size = "md", text, ..
 export type SkeletonProps = React.HTMLAttributes<HTMLDivElement>;
 
 export const Skeleton: React.FC<SkeletonProps> = ({ className, ...props }) => {
-  return <div className={cn("animate-pulse rounded-xl bg-(--muted)/80", className)} {...props} />;
+  return (
+    <div aria-hidden="true" className={cn("skeleton-shimmer rounded-xl", className)} {...props} />
+  );
 };

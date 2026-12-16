@@ -9,11 +9,13 @@ Exposes the exact tools referenced by the Tutor system prompt:
 
 from __future__ import annotations
 
+import asyncio
+import re
 import uuid
 from typing import Any
 
 from api.ai.base import ToolDefinition
-from api.ai.tools.grounding import execute_code_sandboxed, execute_web_search
+from api.ai.tools.grounding import execute_code_sandboxed, execute_web_search, fetch_url_text
 from api.core.config import settings
 from api.services.knowledge_service import KnowledgeService
 
@@ -22,44 +24,47 @@ def build_tutor_tools(
     *,
     user_id: uuid.UUID,
     knowledge_svc: KnowledgeService,
+    has_notes: bool = True,
 ) -> dict[str, ToolDefinition]:
     """Build the per-request callable tool map bound to the authenticated student."""
     tools: dict[str, ToolDefinition] = {}
 
-    async def _search_curriculum_notes(query: str, limit: int = 5) -> dict[str, Any]:
-        rag = await knowledge_svc.retrieve_context(
-            user_id=user_id,
-            query=query,
-            limit=max(1, min(limit, 10)),
-        )
-        return {
-            "found": bool(rag.chunks),
-            "content": rag.formatted or "No matching curriculum notes found.",
-            "chunkCount": len(rag.chunks),
-        }
+    if has_notes:
 
-    tools["searchCurriculumNotes"] = ToolDefinition(
-        name="searchCurriculumNotes",
-        description=(
-            "Search the student's uploaded curriculum notes and revision documents "
-            "for relevant excerpts, formulas, or syllabus points."
-        ),
-        parameters={
-            "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Search query describing the topic or concept to look up.",
+        async def _search_curriculum_notes(query: str, limit: int = 5) -> dict[str, Any]:
+            rag = await knowledge_svc.retrieve_context(
+                user_id=user_id,
+                query=query,
+                limit=max(1, min(limit, 10)),
+            )
+            return {
+                "found": bool(rag.chunks),
+                "content": rag.formatted or "No matching curriculum notes found.",
+                "chunkCount": len(rag.chunks),
+            }
+
+        tools["searchCurriculumNotes"] = ToolDefinition(
+            name="searchCurriculumNotes",
+            description=(
+                "Search the student's uploaded curriculum notes and revision documents "
+                "for relevant excerpts, formulas, or syllabus points."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search query describing the topic or concept to look up.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum note chunks to return (1-10).",
+                    },
                 },
-                "limit": {
-                    "type": "integer",
-                    "description": "Maximum note chunks to return (1-10).",
-                },
+                "required": ["query"],
             },
-            "required": ["query"],
-        },
-        handler=_search_curriculum_notes,
-    )
+            handler=_search_curriculum_notes,
+        )
 
     if settings.tavily_api_key.strip():
 
@@ -96,34 +101,235 @@ def build_tutor_tools(
             handler=_search_web,
         )
 
-    if settings.judge0_api_key.strip():
+    async def _evaluate_code(code: str, language: str = "python") -> dict[str, Any]:
+        output = await execute_code_sandboxed(code, language=language)
+        return {"output": output or "Execution returned no output."}
 
-        async def _evaluate_code(code: str, language: str = "python") -> dict[str, Any]:
-            output = await execute_code_sandboxed(code, language=language)
-            return {"output": output or "Execution returned no output."}
-
-        tools["evaluateCode"] = ToolDefinition(
-            name="evaluateCode",
-            description=(
-                "Execute Python or JavaScript code in a sandbox to compute exact mathematical "
-                "answers or verify code snippets before explaining them."
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "code": {
-                        "type": "string",
-                        "description": "Source code to run.",
-                    },
-                    "language": {
-                        "type": "string",
-                        "enum": ["python", "javascript"],
-                        "description": "Runtime language ('python' or 'javascript').",
-                    },
+    tools["evaluateCode"] = ToolDefinition(
+        name="evaluateCode",
+        description=(
+            "Execute Python or JavaScript code in a sandbox to compute exact mathematical "
+            "answers or verify code snippets before explaining them."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": "Source code to run.",
                 },
-                "required": ["code"],
+                "language": {
+                    "type": "string",
+                    "enum": ["python", "javascript"],
+                    "description": "Runtime language ('python' or 'javascript').",
+                },
             },
-            handler=_evaluate_code,
+            "required": ["code"],
+        },
+        handler=_evaluate_code,
+    )
+
+    async def _fetch_url(url: str) -> dict[str, Any]:
+        text = await fetch_url_text(url)
+        return {"url": url, "content": text}
+
+    tools["fetchUrl"] = ToolDefinition(
+        name="fetchUrl",
+        description=(
+            "Fetch and read the text content of a specific public webpage or documentation URL "
+            "found via searchWeb or provided by the student."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "Public http/https URL to read.",
+                },
+            },
+            "required": ["url"],
+        },
+        handler=_fetch_url,
+    )
+
+    async def _solve_symbolic_math(expression: str, task: str = "simplify") -> dict[str, Any]:
+        def _run_local_sympy() -> str | None:
+            try:
+                import sympy as sp  # type: ignore[import-untyped]
+
+                x, y, z, t = sp.symbols("x y z t")
+                _ = (y, z, t)
+                expr = sp.sympify(expression)
+                if task == "solve":
+                    return str(sp.solve(expr, x))
+                if task == "diff":
+                    return str(sp.diff(expr, x))
+                if task == "integrate":
+                    return str(sp.integrate(expr, x))
+                if task == "factor":
+                    return str(sp.factor(expr))
+                return str(sp.simplify(expr))
+            except ImportError:
+                return None
+            except Exception as exc:
+                return f"Error: {exc}"
+
+        local_out = await asyncio.to_thread(_run_local_sympy)
+        if local_out is not None:
+            return {"output": local_out}
+
+        script = (
+            "try:\n"
+            "    import sympy as sp\n"
+            "    x, y, z, t = sp.symbols('x y z t')\n"
+            f"    expr = sp.sympify({expression!r})\n"
+            f"    task = {task!r}\n"
+            "    if task == 'solve':\n"
+            "        print(sp.solve(expr, x))\n"
+            "    elif task == 'diff':\n"
+            "        print(sp.diff(expr, x))\n"
+            "    elif task == 'integrate':\n"
+            "        print(sp.integrate(expr, x))\n"
+            "    elif task == 'factor':\n"
+            "        print(sp.factor(expr))\n"
+            "    else:\n"
+            "        print(sp.simplify(expr))\n"
+            "except Exception as e:\n"
+            "    print('Error:', e)\n"
         )
+        output = await execute_code_sandboxed(script, language="python")
+        return {"output": output or "Symbolic math verification unavailable."}
+
+    tools["solveSymbolicMath"] = ToolDefinition(
+        name="solveSymbolicMath",
+        description=(
+            "Verify symbolic algebra, equations, derivatives, integrals, or factoring "
+            "using Python/SymPy before presenting the final mathematical result."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "expression": {
+                    "type": "string",
+                    "description": (
+                        "Mathematical expression in Python/SymPy syntax (e.g. 'x**2 - 5*x + 6')."
+                    ),
+                },
+                "task": {
+                    "type": "string",
+                    "enum": ["simplify", "solve", "diff", "integrate", "factor"],
+                    "description": "Operation to perform.",
+                },
+            },
+            "required": ["expression"],
+        },
+        handler=_solve_symbolic_math,
+    )
+
+    async def _balance_chemical_equation(reactants: str, products: str) -> dict[str, Any]:
+        def _run_local_balance() -> str | None:
+            try:
+                import sympy as sp  # type: ignore[import-untyped]
+
+                def parse_formula(f: str) -> dict[str, int]:
+                    tokens = re.findall(r"([A-Z][a-z]*)(\d*)", f)
+                    counts: dict[str, int] = {}
+                    for el, n in tokens:
+                        counts[el] = counts.get(el, 0) + (int(n) if n else 1)
+                    return counts
+
+                r_list = [x.strip() for x in reactants.split("+") if x.strip()]
+                p_list = [x.strip() for x in products.split("+") if x.strip()]
+                r_parsed = [parse_formula(x) for x in r_list]
+                p_parsed = [parse_formula(x) for x in p_list]
+                elements = sorted({e for d in r_parsed + p_parsed for e in d})
+                rows = [
+                    [d.get(el, 0) for d in r_parsed] + [-d.get(el, 0) for d in p_parsed]
+                    for el in elements
+                ]
+                ns = sp.Matrix(rows).nullspace()
+                if not ns:
+                    return "Could not balance equation"
+                vec = ns[0]
+                lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])
+                coeffs = [abs(int(v * lcm)) for v in vec]
+                r_c = coeffs[: len(r_list)]
+                p_c = coeffs[len(r_list) :]
+                lhs = " + ".join(
+                    (f"{c} " if c > 1 else "") + s for c, s in zip(r_c, r_list, strict=True)
+                )
+                rhs = " + ".join(
+                    (f"{c} " if c > 1 else "") + s for c, s in zip(p_c, p_list, strict=True)
+                )
+                return f"{lhs} -> {rhs}"
+            except ImportError:
+                return None
+            except Exception as exc:
+                return f"Error: {exc}"
+
+        local_out = await asyncio.to_thread(_run_local_balance)
+        if local_out is not None:
+            return {"output": local_out}
+
+        script = (
+            "try:\n"
+            "    import re\n"
+            "    import sympy as sp\n"
+            "    def parse_formula(f):\n"
+            "        tokens = re.findall(r'([A-Z][a-z]*)(\\d*)', f)\n"
+            "        counts = {}\n"
+            "        for el, n in tokens:\n"
+            "            counts[el] = counts.get(el, 0) + (int(n) if n else 1)\n"
+            "        return counts\n"
+            f"    r_list = [x.strip() for x in {reactants!r}.split('+') if x.strip()]\n"
+            f"    p_list = [x.strip() for x in {products!r}.split('+') if x.strip()]\n"
+            "    r_parsed = [parse_formula(x) for x in r_list]\n"
+            "    p_parsed = [parse_formula(x) for x in p_list]\n"
+            "    elements = sorted({e for d in r_parsed + p_parsed for e in d})\n"
+            "    rows = []\n"
+            "    for el in elements:\n"
+            "        r_row = [d.get(el, 0) for d in r_parsed]\n"
+            "        p_row = [-d.get(el, 0) for d in p_parsed]\n"
+            "        rows.append(r_row + p_row)\n"
+            "    ns = sp.Matrix(rows).nullspace()\n"
+            "    if not ns:\n"
+            "        print('Could not balance equation')\n"
+            "    else:\n"
+            "        vec = ns[0]\n"
+            "        lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])\n"
+            "        coeffs = [abs(int(v * lcm)) for v in vec]\n"
+            "        r_c = coeffs[:len(r_list)]\n"
+            "        p_c = coeffs[len(r_list):]\n"
+            "        lhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(r_c, r_list))\n"  # noqa: E501
+            "        rhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(p_c, p_list))\n"  # noqa: E501
+            "        print(f'{lhs} -> {rhs}')\n"
+            "except Exception as e:\n"
+            "    print('Error:', e)\n"
+        )
+        output = await execute_code_sandboxed(script, language="python")
+        return {"output": output or "Chemical equation balancing unavailable."}
+
+    tools["balanceChemicalEquation"] = ToolDefinition(
+        name="balanceChemicalEquation",
+        description=(
+            "Balance a chemical equation using stoichiometry matrix nullspace in Python/SymPy "
+            "before presenting it to the student."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "reactants": {
+                    "type": "string",
+                    "description": "Plus-separated reactants (e.g. 'Fe + O2').",
+                },
+                "products": {
+                    "type": "string",
+                    "description": "Plus-separated products (e.g. 'Fe2O3').",
+                },
+            },
+            "required": ["reactants", "products"],
+        },
+        handler=_balance_chemical_equation,
+    )
 
     return tools

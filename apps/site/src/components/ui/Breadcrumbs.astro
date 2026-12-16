@@ -33,4 +33,4 @@ const schema = breadcrumbSchema(items, Astro.url.pathname);
   </ol>
 </nav>
 
-<script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+<script is:inline type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, "\\u003c")} />

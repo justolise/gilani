@@ -19,6 +19,7 @@ file — only the LLMProvider protocol and its factory.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -193,30 +194,27 @@ async def _stream_chat(
         await db.commit()
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
-    yield _sse_activity("study-context", "Preparing your study context", "active")
-    yield _sse_activity("grounding", "Checking relevant learning resources", "waiting")
-    yield _sse_activity("response", "Generating your explanation", "waiting")
     from api.ai.tools.grounding import run_pre_stream_grounding
 
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
     last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
 
-    profile = await identity_repo.get_profile(principal.user_id)
-    rag_ctx = await knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text)
+    profile, has_notes, rag_ctx = await asyncio.gather(
+        identity_repo.get_profile(principal.user_id),
+        knowledge_svc.has_user_notes(principal.user_id),
+        knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text),
+    )
     student_name = profile.display_name if profile else None
-    yield _sse_activity("study-context", "Preparing your study context", "completed")
-    yield _sse_activity("grounding", "Checking relevant learning resources", "active")
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
     grounding = await run_pre_stream_grounding(
         user_prompt=last_user_text,
         user_id=principal.user_id,
         attachment_url=payload.attachment_url,
-        rag_context=rag_ctx.formatted,
+        rag_context=rag_ctx.formatted if rag_ctx else "",
     )
     grounded_context = grounding.formatted_context()
-    yield _sse_activity("grounding", "Checking relevant learning resources", "completed")
 
     # If web search grounding produced verified sources, emit SSE message-annotations
     if grounding.sources:
@@ -295,7 +293,11 @@ async def _stream_chat(
     from api.core.bulkhead import chat_bulkhead
 
     provider = get_llm_provider(redis_client=redis)
-    tutor_tools = build_tutor_tools(user_id=principal.user_id, knowledge_svc=knowledge_svc)
+    tutor_tools = build_tutor_tools(
+        user_id=principal.user_id,
+        knowledge_svc=knowledge_svc,
+        has_notes=has_notes,
+    )
     full_text = ""
     total_tokens = 0
     usage_metrics: dict[str, int] = {}
@@ -304,7 +306,6 @@ async def _stream_chat(
     continuation_count = 0
     seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
-    yield _sse_activity("response", "Generating your explanation", "active")
     try:
         async with chat_bulkhead.acquire():
             async for chunk in provider.stream(
@@ -440,7 +441,6 @@ async def _stream_chat(
                 )
                 active_step = None
     except Exception as exc:
-        yield _sse_activity("response", "Generating your explanation", "error")
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
             yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
@@ -448,8 +448,6 @@ async def _stream_chat(
             yield _sse_error("GilaniAI couldn't generate a response right now. Please try again.")
         yield _sse_done()
         return
-
-    yield _sse_activity("response", "Generating your explanation", "completed")
 
     # 6. Persist assistant message + AuditLog (post-stream, best-effort)
     safe_response = (

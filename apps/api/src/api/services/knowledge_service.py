@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
+from api.core.errors import NotFoundError, UnprocessableEntityError
 from api.db.models.knowledge import Note
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -191,6 +191,13 @@ class KnowledgeService:
     # RAG retrieval (called from chat pipeline)
     # ------------------------------------------------------------------
 
+    async def has_user_notes(self, user_id: uuid.UUID) -> bool:
+        """Return True if the student has any indexed note chunks."""
+        try:
+            return await self._vector_repo.has_user_note_chunks(user_id=user_id)
+        except Exception:
+            return False
+
     async def retrieve_context(
         self,
         *,
@@ -330,52 +337,26 @@ class KnowledgeService:
         storage_key: str,
         title: str,
     ) -> None:
-        """Enqueue ingestion and fail the note visibly if Redis is unavailable."""
-        redis_pool = None
-        try:
-            import arq  # type: ignore[import-untyped]
+        """Run note ingestion in-process (for Render Free Tier without arq worker)."""
+        import asyncio
 
-            redis_url = settings.arq_redis_url or settings.redis_url
-            redis_settings = arq.connections.RedisSettings.from_dsn(redis_url)
-            redis_pool = await arq.create_pool(redis_settings)
-            payload = IngestDocumentPayload(
-                note_id=note_id,
-                user_id=user_id,
-                storage_key=storage_key,
-                title=title,
-            )
-            job = await redis_pool.enqueue_job(
-                "ingest_document",
-                payload.model_dump(mode="json"),
-            )
-            if job is None:
-                raise RuntimeError("Arq did not create an ingestion job.")
+        payload = IngestDocumentPayload(
+            note_id=note_id,
+            user_id=user_id,
+            storage_key=storage_key,
+            title=title,
+        )
 
-        except Exception as exc:
-            logging.getLogger(__name__).exception(
-                "Failed to enqueue note ingestion note_id=%s",
-                note_id,
-            )
+        async def _run_in_process() -> None:
             try:
-                await self._repo.set_note_status(note_id=note_id, status="failed")
-                await self._session.commit()
+                from api.jobs.tasks.document_ingest import ingest_document
+
+                await ingest_document({}, payload.model_dump(mode="json"))
             except Exception:
-                await self._session.rollback()
                 logging.getLogger(__name__).exception(
-                    "Could not mark note failed after enqueue error note_id=%s",
+                    "In-process note ingestion failed note_id=%s",
                     note_id,
                 )
-            raise ServiceUnavailableError(
-                "Note processing could not be started. Please retry processing."
-            ) from exc
 
-        finally:
-            if redis_pool is not None:
-                try:
-                    await redis_pool.aclose()
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "Failed to close Redis pool after enqueue note_id=%s",
-                        note_id,
-                        exc_info=True,
-                    )
+        _bg_task = asyncio.create_task(_run_in_process())
+        _bg_task.add_done_callback(lambda _: None)

@@ -440,7 +440,6 @@ export interface StuckPaymentsResponse {
   payments: StuckPaymentItem[];
 }
 
-
 export interface LearningResource {
   id: string;
   title: string;
@@ -585,7 +584,11 @@ export interface StreamCallbacks {
   onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
   onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
   onToolStatus?: (status: { toolName: string; status: string; message: string }) => void;
-  onActivity?: (activity: { activityId: string; label: string; status: "waiting" | "active" | "completed" | "error" }) => void;
+  onActivity?: (activity: {
+    activityId: string;
+    label: string;
+    status: "waiting" | "active" | "completed" | "error";
+  }) => void;
   onStepFinish?: (step: number, finishReason?: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
@@ -627,7 +630,31 @@ export class GilaniApiClient {
     return headers;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, rateLimitAction?: RateLimitAction): Promise<T> {
+  private inFlightGets = new Map<string, Promise<unknown>>();
+
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    rateLimitAction?: RateLimitAction,
+  ): Promise<T> {
+    const method = (init.method || "GET").toUpperCase();
+    if (method === "GET" && !init.signal) {
+      const existing = this.inFlightGets.get(path);
+      if (existing) return existing as Promise<T>;
+      const pending = this.executeRequest<T>(path, init, rateLimitAction).finally(() => {
+        this.inFlightGets.delete(path);
+      });
+      this.inFlightGets.set(path, pending);
+      return pending;
+    }
+    return this.executeRequest<T>(path, init, rateLimitAction);
+  }
+
+  private async executeRequest<T>(
+    path: string,
+    init: RequestInit = {},
+    rateLimitAction?: RateLimitAction,
+  ): Promise<T> {
     const headers = await this.authHeaders();
     if (init.body !== undefined && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -775,7 +802,6 @@ export class GilaniApiClient {
     });
 
     if (!response.ok) {
-
       let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
       try {
         const body = (await response.json()) as { error?: ApiErrorDetail };
@@ -842,7 +868,11 @@ export class GilaniApiClient {
   }
 
   retryNote(noteId: string): Promise<NoteResponse> {
-    return this.request<NoteResponse>(API_ENDPOINTS.notes.retry(noteId), { method: "POST" }, "notes");
+    return this.request<NoteResponse>(
+      API_ENDPOINTS.notes.retry(noteId),
+      { method: "POST" },
+      "notes",
+    );
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -905,10 +935,14 @@ export class GilaniApiClient {
     difficulty?: string;
     question_count?: number;
   }): Promise<QuizResponse> {
-    return this.request<QuizResponse>(API_ENDPOINTS.quizzes.generate, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }, "quizzes");
+    return this.request<QuizResponse>(
+      API_ENDPOINTS.quizzes.generate,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      "quizzes",
+    );
   }
 
   getQuiz(quizId: string): Promise<QuizResponse> {
@@ -932,7 +966,9 @@ export class GilaniApiClient {
   }
 
   getRevisionSchedule(): Promise<RevisionScheduleResponse> {
-    return this.request<RevisionScheduleResponse>(API_ENDPOINTS.revision.schedule, { method: "GET" });
+    return this.request<RevisionScheduleResponse>(API_ENDPOINTS.revision.schedule, {
+      method: "GET",
+    });
   }
 
   // ── Study Plans ───────────────────────────────────────────────────────────
@@ -950,10 +986,14 @@ export class GilaniApiClient {
     subjects?: string[];
     daily_hours?: number;
   }): Promise<StudyPlanResponse> {
-    return this.request<StudyPlanResponse>(API_ENDPOINTS.studyPlans.generate, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }, "planners");
+    return this.request<StudyPlanResponse>(
+      API_ENDPOINTS.studyPlans.generate,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      "planners",
+    );
   }
 
   getStudyPlan(planId: string): Promise<StudyPlanResponse> {
@@ -1176,10 +1216,9 @@ export class GilaniApiClient {
     if (params?.limit !== undefined) query.set("limit", String(params.limit));
     if (params?.offset !== undefined) query.set("offset", String(params.offset));
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    return this.request<LearningResourceList>(
-      `${API_ENDPOINTS.admin.resources}${suffix}`,
-      { method: "GET" },
-    );
+    return this.request<LearningResourceList>(`${API_ENDPOINTS.admin.resources}${suffix}`, {
+      method: "GET",
+    });
   }
 
   async uploadAdminResource(payload: ResourceUploadPayload): Promise<{

@@ -8,9 +8,12 @@ import { CalloutCard } from "./CalloutCards";
 import { MermaidDiagram, SafeSvgDiagram, SmilesDiagram } from "./DiagramRenderers";
 import {
   CircuitDiagramBlock,
+  FlashcardsBlock,
   FreeBodyDiagramBlock,
   FunctionGraphBlock,
   GeometryBlock,
+  HtmlPreviewBlock,
+  InteractiveQuizBlock,
   StructuredMathOrChemCard,
 } from "./EducationalBlocks";
 import { sanitizeMermaidLabels } from "./latexPreprocessor";
@@ -60,17 +63,19 @@ const MERMAID_PATTERN =
  * nested React elements (which produces the literal "[object Object]").
  */
 function extractCodeText(node: React.ReactNode): string {
-  return React.Children.toArray(node).map((child) => {
-    if (typeof child === "string" || typeof child === "number") {
-      return String(child);
-    }
-    if (!React.isValidElement(child)) return "";
+  return React.Children.toArray(node)
+    .map((child) => {
+      if (typeof child === "string" || typeof child === "number") {
+        return String(child);
+      }
+      if (!React.isValidElement(child)) return "";
 
-    if (child.type === "br") return "\n";
+      if (child.type === "br") return "\n";
 
-    const element = child as React.ReactElement<{ children?: React.ReactNode }>;
-    return extractCodeText(element.props.children);
-  }).join("");
+      const element = child as React.ReactElement<{ children?: React.ReactNode }>;
+      return extractCodeText(element.props.children);
+    })
+    .join("");
 }
 
 export const MarkdownPre: React.FC<{
@@ -83,8 +88,7 @@ export const MarkdownPre: React.FC<{
   const [showNumbers, setShowNumbers] = useState(false);
 
   const child = React.Children.toArray(children).find(React.isValidElement) as
-    | React.ReactElement<{ className?: string; children?: React.ReactNode }>
-    | undefined;
+    React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
   const rawClassName = typeof child?.props?.className === "string" ? child.props.className : "";
   const rawLang = rawClassName.replace("language-", "").toLowerCase().trim();
   const langs = rawLang.split(/\s+/).filter(Boolean);
@@ -101,7 +105,8 @@ export const MarkdownPre: React.FC<{
         className="my-3 rounded-xl border border-border bg-surface-muted/55 px-4 py-3"
       >
         <p className="mb-2 text-xs text-muted-foreground">
-          This expression could not be formatted as mathematics. The original source is preserved below.
+          This expression could not be formatted as mathematics. The original source is preserved
+          below.
         </p>
         <pre className="overflow-x-auto whitespace-pre-wrap text-sm">
           <code>{code}</code>
@@ -110,12 +115,37 @@ export const MarkdownPre: React.FC<{
     );
   }
 
+  if (langs.includes("html-preview")) {
+    return (
+      <ErrorBoundary inline sectionName="HTML preview">
+        <HtmlPreviewBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.includes("quiz")) {
+    return (
+      <ErrorBoundary inline sectionName="Practice quiz">
+        <InteractiveQuizBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (langs.includes("flashcards")) {
+    return (
+      <ErrorBoundary inline sectionName="Flashcards">
+        <FlashcardsBlock code={code} />
+      </ErrorBoundary>
+    );
+  }
+
   const validation = validateEducationalBlock(rawLang, code);
-  if (!validation.valid) {
+  if (validation.valid === false) {
     return (
       <div className="my-3 rounded-xl border border-border bg-surface-muted/55 px-4 py-3">
         <p className="mb-2 text-xs text-muted-foreground">
-          This visual could not be rendered safely: {validation.reason} The original content is preserved below.
+          This visual could not be rendered safely: {validation.reason} The original content is
+          preserved below.
         </p>
         <pre className="overflow-x-auto whitespace-pre-wrap text-xs">
           <code>{code}</code>
@@ -135,7 +165,11 @@ export const MarkdownPre: React.FC<{
         .replace(/\$\\leftrightarrow\$/g, "<-->"),
     );
     return (
-      <ErrorBoundary inline sectionName="Diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Diagram"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <MermaidDiagram code={clean} isStreaming={isStreaming} />
       </ErrorBoundary>
     );
@@ -143,7 +177,11 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["smiles", "smi", "molecule", "chemistry:molecule"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Molecular structure" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Molecular structure"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <SmilesDiagram smiles={code} isStreaming={isStreaming} />
       </ErrorBoundary>
     );
@@ -159,7 +197,11 @@ export const MarkdownPre: React.FC<{
       ? code
       : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
     return (
-      <ErrorBoundary inline sectionName="Function graph" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Function graph"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <FunctionGraphBlock code={cleanGraphCode} />
       </ErrorBoundary>
     );
@@ -167,7 +209,11 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["geometry", "maths:geometry"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Geometric diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Geometric diagram"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <GeometryBlock code={code} />
       </ErrorBoundary>
     );
@@ -175,7 +221,11 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["fbd", "physics:fbd"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Free body diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Free body diagram"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <FreeBodyDiagramBlock code={code} />
       </ErrorBoundary>
     );
@@ -183,7 +233,11 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["circuit", "physics:circuit"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="Circuit diagram" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="Circuit diagram"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <CircuitDiagramBlock code={code} />
       </ErrorBoundary>
     );
@@ -191,7 +245,11 @@ export const MarkdownPre: React.FC<{
 
   if (langs.some((l) => ["svg", "diagram"].includes(l))) {
     return (
-      <ErrorBoundary inline sectionName="SVG illustration" fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}>
+      <ErrorBoundary
+        inline
+        sectionName="SVG illustration"
+        fallbackContent={<pre className="whitespace-pre-wrap text-xs">{code}</pre>}
+      >
         <SafeSvgDiagram code={code} />
       </ErrorBoundary>
     );
