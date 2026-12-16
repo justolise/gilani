@@ -70,6 +70,8 @@ class TestAIPrompts:
         assert "Generate exactly 5 multiple-choice questions" in prompt
         assert 'topic: "Newton\'s Laws"' in prompt
         assert "MATH & SCIENCE FORMATTING RULES (CRITICAL)" in prompt
+        assert "complete matrix in dollar signs" in prompt
+        assert "Each option must be independently renderable" in prompt
         assert "Mass is constant." in prompt
 
     def test_build_planner_prompt(self):

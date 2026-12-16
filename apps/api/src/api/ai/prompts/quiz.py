@@ -61,6 +61,8 @@ def build_quiz_prompt(
         "  - Chemistry: Write \"$\\\\ce{H2SO4}$\" not \"H2SO4\"",
         "  - Equations: Write \"$x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}$\" not \"x = (-b +/- sqrt(b^2-4ac)) / 2a\"",
         "  - Fractions: Use \"$\\\\frac{numerator}{denominator}$\" always",
+        "  - Matrices: Wrap the complete matrix in dollar signs. Put the full \\begin{pmatrix}...\\end{pmatrix} environment inside one $...$ pair.",
+        "Each option must be independently renderable: do not split one matrix or fraction across separate lines or omit its math delimiters.",
         "NEVER write raw math in plain text. This is mandatory.",
 
         "--- EXPLANATION QUALITY RULES ---",

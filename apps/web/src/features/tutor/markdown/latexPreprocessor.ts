@@ -225,7 +225,7 @@ export function repairMatrix(math: string): string {
   // The LaTeX row break is `\\\\`, but the environment closer is `\\end{...}`.
   const normalized = math.replace(/\\\\end\{([bBpvV]?matrix)\}/g, "\\end{$1}");
   return normalized.replace(
-    /(\\begin\{[bBpvV]?matrix\})([ \t\S]*?)(\\end\{[bBpV]?matrix\})/g,
+    /(\\begin\{[bBpvV]?matrix\})([ \t\S]*?)(\\end\{[bBpvV]?matrix\})/g,
     (_m, open, inner, close) => {
       if (inner.includes("\\\\")) return _m;
 
@@ -337,7 +337,32 @@ export function preprocessLatex(raw: string): string {
   s = s.replace(/^\[!PRACTICE\]/gim, "> [!PRACTICE]");
   s = s.replace(/\n>\s*\n> \[!PRACTICE\]/gim, "\n\n> [!PRACTICE]");
 
-  // ── Step 1: Fix control-character mangling from streaming ─────────────────
+  // Protect fenced code before touching backslashes or math delimiters.
+  const fenceCount = (s.match(/\x60{3}/g) || []).length;
+  if (fenceCount % 2 !== 0) return s;
+
+  const FENCE_TOKEN = "\x00FENCE\x00";
+  const fenceBlocks: string[] = [];
+  s = s.replace(/\x60{3}[\s\S]*?\x60{3}/g, (m) => {
+    fenceBlocks.push(m);
+    return FENCE_TOKEN;
+  });
+
+  const INLINE_CODE_TOKEN = "\x00ICODE\x00";
+  const inlineCodeBlocks: string[] = [];
+  s = s.replace(/\x60[^\x60\n]+\x60/g, (m) => {
+    inlineCodeBlocks.push(m);
+    return INLINE_CODE_TOKEN;
+  });
+
+  const LINK_TOKEN = "\x00LINK\x00";
+  const linkBlocks: string[] = [];
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m) => {
+    linkBlocks.push(m);
+    return LINK_TOKEN;
+  });
+
+  // Repair control-character mangling only in ordinary Markdown text.
   s = s
     .replace(/[\x00-\x1F]rac/g, "\\frac")
     .replace(/[\x00-\x1F]imes/g, "\\times")
@@ -351,53 +376,52 @@ export function preprocessLatex(raw: string): string {
     .replace(/[\x00-\x1F]right/g, "\\right")
     .replace(/[\x00-\x1F]ce\b/g, "\\ce");
 
-  // ── Step 2: Protect math blocks FIRST (before any \\ stripping) ───────────
   const mathBlocks: string[] = [];
-  s = s.replace(/\$\$[\s\S]*?\$\$/g, (m) => {
-    const idx = mathBlocks.push(m) - 1;
-    return `\x00MATH_${idx}\x00`;
+  const storeMathBlock = (value: string) =>
+    "\x00MATH_" + (mathBlocks.push(value) - 1) + "\x00";
+
+  // Preserve existing inline/display math and convert escaped delimiters safely.
+  s = s.replace(/\$\$[\s\S]*?\$\$/g, storeMathBlock);
+  s = s.replace(/\$(?!\s)[^\$\n]*?(?<!\s)\$/g, storeMathBlock);
+  s = s.replace(/\\\[\s*([\s\S]*?)\s*\\\]/g, (_m, inner) =>
+    storeMathBlock("$$\n" + inner.trim() + "\n$$"),
+  );
+  s = s.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (_m, inner) =>
+    storeMathBlock("$" + inner.trim() + "$"),
+  );
+
+  // Structured AI fields (especially quiz options) sometimes contain bare
+  // matrix environments. Normalize their closers, repair rows, and wrap them.
+  s = s.replace(/\\\\end\{([bBpvV]?matrix)\}/g, "\\end{$1}");
+  s = s.replace(
+    /(^|\s)((?:[A-Za-z][A-Za-z0-9_]*\s*=\s*)?)(\\begin\{(pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|matrix|smallmatrix|array|cases|aligned|alignedat|gathered|gather|equation\*?|split)\}[\s\S]*?\\end\{\4\})/gm,
+    (_match, leading: string, assignment: string, environment: string) => {
+      const matrixFixed = repairMatrix(environment);
+      const arrayFixed = repairIncompleteLatexArray(matrixFixed) ?? matrixFixed;
+      return leading + storeMathBlock("$$\n" + assignment + arrayFixed + "\n$$");
+    },
+  );
+
+  // Wrap standalone, un-delimited LaTeX expressions as a whole. This avoids
+  // nested dollar signs around commands such as \frac containing \sqrt.
+  s = s.replace(/(^|\n)([ \t]*)([^\n]+)(?=\n|$)/g, (_match, separator: string, indent: string, line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.includes("$") || /^[#>|]/.test(trimmed) ||
+        /^(?:[-*+]|\d+[.)])\s/.test(trimmed) || trimmed.includes("|")) {
+      return separator + indent + line;
+    }
+    const command = /\\(?:frac|dfrac|tfrac|sqrt|sum|int|prod|lim|alpha|beta|gamma|theta|pi|sin|cos|tan|cdot|times|pm|leq|geq|neq|approx|infty|mathrm|mathbf|mathbb|vec)\b/;
+    if (!command.test(trimmed)) return separator + indent + line;
+    const withoutCommands = trimmed
+      .replace(/\\[A-Za-z]+/g, " ")
+      .replace(/\\text\{[^{}]*\}/g, " ");
+    if (/[A-Za-z]{3,}/.test(withoutCommands)) return separator + indent + line;
+    return separator + indent + "$" + trimmed + "$";
   });
-  s = s.replace(/\$(?!\s)[^\$\n]*?(?<!\s)\$/g, (m) => {
-    const idx = mathBlocks.push(m) - 1;
-    return `\x00MATH_${idx}\x00`;
-  });
 
-  // ── Step 3: Strip AI-generated \\ line-break artifacts (plain text only) ──
-  s = s.replace(/^[ \t]*\\\\[ \t]*$/gm, ""); // line that is only \\
-  s = s.replace(/ \\\\ /g, "\n"); // inline " \\ " → newline
-
-  // ── Step 4: Fence / code / link protection ────────────────────────────────
-  const fenceCount = (s.match(/```/g) || []).length;
-  if (fenceCount % 2 !== 0) {
-    // Unbalanced fences (still streaming) – restore math and bail early
-    s = s.replace(/\x00MATH_(\d+)\x00/g, (_, idx) => mathBlocks[Number(idx)] ?? "");
-    return s;
-  }
-
-  const FENCE_TOKEN = "\x00FENCE\x00";
-  const fenceBlocks: string[] = [];
-  s = s.replace(/```[\s\S]*?```/g, (m) => {
-    fenceBlocks.push(m);
-    return FENCE_TOKEN;
-  });
-
-  const LINK_TOKEN = "\x00LINK\x00";
-  const linkBlocks: string[] = [];
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m) => {
-    linkBlocks.push(m);
-    return LINK_TOKEN;
-  });
-
-  const INLINE_CODE_TOKEN = "\x00ICODE\x00";
-  const inlineCodeBlocks: string[] = [];
-  s = s.replace(/`[^`\n]+`/g, (m) => {
-    inlineCodeBlocks.push(m);
-    return INLINE_CODE_TOKEN;
-  });
-
-  // ── Step 5: Convert \[...\] and \(...\) to $$ / $ ────────────────────────
-  s = s.replace(/\\\[\s*([\s\S]*?)\s*\\\]/g, (_m, inner) => `$$\n${inner.trim()}\n$$`);
-  s = s.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (_m, inner) => `$${inner.trim()}$`);
+  // Strip line-break artifacts from plain text only; code and math are protected.
+  s = s.replace(/^[ \t]*\\\\[ \t]*$/gm, "");
+  s = s.replace(/ \\\\\\\\ /g, "\n");
 
   // ── Step 6: \ce chemical notation (mhchem) ───────────────────────────────
   s = s.replace(/(^|[^a-zA-Z\\])ce\s*\{((?:[^{}]|\{[^{}]*\})+)\}/g, "$1\\ce{$2}");
