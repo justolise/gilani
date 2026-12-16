@@ -34,6 +34,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
     """
     from api.core.config import settings
     from api.db.models.knowledge import NoteChunk
+    from api.db.repositories.knowledge_repository import KnowledgeRepository
     from api.db.session import async_session_factory
     from api.schemas.knowledge import IngestDocumentPayload
     from api.storage.factory import get_storage_adapter
@@ -43,8 +44,6 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
     async with async_session_factory() as session:
         try:
-            from api.db.repositories.knowledge_repository import KnowledgeRepository
-
             # A retry should move the note back to processing.
             async with session.begin():
                 repo = KnowledgeRepository(session)
@@ -68,9 +67,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
             # 4. Embed all chunks
             embeddings = await _embed_all(chunk_texts, settings=settings)
-            if len(embeddings) != len(chunk_texts) or any(
-                item is None for item in embeddings
-            ):
+            if len(embeddings) != len(chunk_texts) or any(item is None for item in embeddings):
                 raise RuntimeError(
                     "Embedding generation did not return a vector for every document chunk."
                 )
