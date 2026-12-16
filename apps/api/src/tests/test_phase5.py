@@ -424,3 +424,22 @@ def test_arq_worker_registers_note_ingestion_and_stale_note_recovery():
     assert ingest_document in WorkerSettings.functions
     assert fail_stale_note_ingestions in WorkerSettings.functions
     assert WorkerSettings.cron_jobs
+
+
+def test_render_runs_api_and_arq_worker_on_one_free_web_service():
+    from pathlib import Path
+
+    render_config = Path(__file__).resolve().parents[4] / "render.yaml"
+    content = render_config.read_text()
+
+    assert "type: web" in content
+    assert "plan: free" in content
+    assert "api.run_services" in content
+    assert "type: worker" not in content
+    assert "0.5c-512mb" not in content
+
+
+def test_free_service_supervisor_uses_arq_and_uvicorn():
+    from api.run_services import _worker_executable
+
+    assert Path(_worker_executable()).name == "arq"
