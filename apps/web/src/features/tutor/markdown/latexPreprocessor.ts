@@ -416,7 +416,7 @@ export function preprocessLatex(raw: string): string {
       .replace(/\\[A-Za-z]+/g, " ")
       .replace(/\\text\{[^{}]*\}/g, " ");
     if (/[A-Za-z]{3,}/.test(withoutCommands)) return separator + indent + line;
-    return separator + indent + "$" + trimmed + "$";
+    return separator + indent + storeMathBlock("$" + trimmed + "$");
   });
 
   // Strip line-break artifacts from plain text only; code and math are protected.
