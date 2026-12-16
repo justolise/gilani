@@ -314,7 +314,7 @@ function normalizeUnseparatedLatexArrayRows(math: string): string {
   return lines.map((line) => {
     const trimmed = line.trim();
     if (!trimmed || !trimmed.includes("&") || /\\\\\s*$/.test(trimmed)) return line;
-    return line.replace(/\s*$/, " \\\\");
+    return line.replace(/\s*$/, " " + "\\".repeat(2));
   }).join("\n");
 }
 
