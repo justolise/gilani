@@ -9,14 +9,18 @@ permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: auto-version-main
+  cancel-in-progress: false
+
 jobs:
   bump-version:
-    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -24,10 +28,23 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check latest main commit
+        id: release_guard
+        run: |
+          git fetch origin main
+          latest_message="$(git log -1 --format=%s origin/main)"
+          if [[ "$latest_message" == chore(release):* ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Bump patch version across monorepo
+        if: steps.release_guard.outputs.skip != 'true'
         run: node scripts/bump-version.js --patch
 
       - name: Commit and tag new version
+        if: steps.release_guard.outputs.skip != 'true'
         run: |
           VERSION=$(node -p "require('./package.json').version")
           git config user.name "github-actions[bot]"
