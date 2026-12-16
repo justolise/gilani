@@ -386,8 +386,6 @@ class TestDocumentIngestUtilities:
         assert len(summary) <= 102  # 100 chars + "…"
         assert summary.endswith("…")
 
-
-
 @pytest.mark.asyncio
 async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable():
     from api.core.errors import ServiceUnavailableError
@@ -399,7 +397,11 @@ async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable
     service = KnowledgeService(mock_session)
 
     with (
-        patch("arq.create_pool", new_callable=AsyncMock, side_effect=ConnectionError("Redis down")),
+        patch(
+            "arq.create_pool",
+            new_callable=AsyncMock,
+            side_effect=ConnectionError("Redis down"),
+        ),
         patch.object(service._repo, "set_note_status", new_callable=AsyncMock) as set_status,
         pytest.raises(ServiceUnavailableError),
     ):
