@@ -250,6 +250,72 @@ export function repairMatrix(math: string): string {
 
 
 /**
+ * KaTeX does not implement \multicolumn. Keep the cell contents and discard
+ * only the unsupported span/alignment arguments so the array remains valid.
+ */
+function repairUnsupportedMulticolumn(math: string): string {
+  let output = "";
+  let cursor = 0;
+
+  const readGroup = (source: string, start: number): { value: string; end: number } | null => {
+    if (source[start] !== "{") return null;
+    let depth = 0;
+    for (let index = start; index < source.length; index += 1) {
+      if (source[index] === "\\") {
+        index += 1;
+        continue;
+      }
+      if (source[index] === "{") depth += 1;
+      if (source[index] === "}") {
+        depth -= 1;
+        if (depth === 0) return { value: source.slice(start + 1, index), end: index + 1 };
+      }
+    }
+    return null;
+  };
+
+  while (cursor < math.length) {
+    const commandStart = math.indexOf("\\multicolumn", cursor);
+    if (commandStart < 0) {
+      output += math.slice(cursor);
+      break;
+    }
+
+    const boundary = math[commandStart + "\\multicolumn".length];
+    if (boundary && /[A-Za-z]/.test(boundary)) {
+      output += math.slice(cursor, commandStart + 1);
+      cursor = commandStart + 1;
+      continue;
+    }
+
+    let position = commandStart + "\\multicolumn".length;
+    const groups: string[] = [];
+    let valid = true;
+    for (let index = 0; index < 3; index += 1) {
+      while (/\s/.test(math[position] ?? "")) position += 1;
+      const group = readGroup(math, position);
+      if (!group) {
+        valid = false;
+        break;
+      }
+      groups.push(group.value);
+      position = group.end;
+    }
+
+    if (!valid) {
+      output += math.slice(cursor, commandStart + 1);
+      cursor = commandStart + 1;
+      continue;
+    }
+
+    output += math.slice(cursor, commandStart) + "{" + groups[2] + "}";
+    cursor = position;
+  }
+
+  return output;
+}
+
+/**
  * Repairs AI-generated table math when the array wrapper is incomplete.
  *
  * KaTeX requires \hline and column separators (&) to be inside an array.
@@ -260,12 +326,15 @@ export function repairMatrix(math: string): string {
 export function repairIncompleteLatexArray(math: string): string | null {
   if (!math.includes("\\hline") || !math.includes("&")) return null;
 
+  const normalizedMath = repairUnsupportedMulticolumn(math);
   const beginCount = (math.match(/\\begin\s*\{array\}/g) ?? []).length;
   const endCount = (math.match(/\\end\s*\{array\}/g) ?? []).length;
 
   // Never guess how to repair nested, duplicated, or otherwise unbalanced arrays.
   if (beginCount > 1 || endCount > 1) return null;
-  if (beginCount === 1 && endCount === 1) return null;
+  if (beginCount === 1 && endCount === 1) {
+    return normalizedMath === math ? null : normalizedMath;
+  }
 
   // Do not rewrite content belonging to another LaTeX environment.
   if (/\\(?:begin|end)\s*\{(?!array\})[^}]+\}/.test(math)) return null;
@@ -297,7 +366,7 @@ export function repairIncompleteLatexArray(math: string): string | null {
   // A table needs at least two columns; cap inference to avoid pathological output.
   if (columnCount < 2 || columnCount > 16) return null;
 
-  const body = math.trim();
+  const body = normalizedMath.trim();
   const opening = beginCount === 0
     ? "\\begin{array}{l" + "r".repeat(columnCount - 1) + "}\n"
     : "";
