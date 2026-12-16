@@ -349,7 +349,7 @@ function repairMisfencedLatexTables(markdown: string): string {
       table = normalizeUnseparatedLatexArrayRows(table);
       table = repairIncompleteLatexArray(table) ?? table;
 
-      const prefix = body.slice(0, tableStart);
+      const prefix = body.slice(0, tableStart).replace(/\\*\\*code\\*\\*\\s*$/i, "");
       const suffix = body.slice(tableEnd);
       return leading + prefix + "$$\n" + table + "\n$$" + suffix;
     },
