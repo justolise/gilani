@@ -305,6 +305,56 @@ export function repairIncompleteLatexArray(math: string): string | null {
 
   return opening + body + closing;
 }
+function normalizeUnseparatedLatexArrayRows(math: string): string {
+  if (!math.includes("\\hline") || math.includes("\\\\")) return math;
+  const lines = math.split(/\r?\n/);
+  const rows = lines.filter((line) => line.includes("&")).length;
+  if (rows < 2) return math;
+
+  return lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || !trimmed.includes("&") || /\\\\\s*$/.test(trimmed)) return line;
+    return line.replace(/\s*$/, " \\\\\\");
+  }).join("\n");
+}
+
+/**
+ * Recover accounting tables that the model mistakenly wraps in a generic
+ * ```code fence. Only promote a fenced block when it contains a clear
+ * LaTeX array signature; ordinary code fences remain untouched.
+ */
+function repairMisfencedLatexTables(markdown: string): string {
+  return markdown.replace(
+    /(^|\n)(```code[ \t]*\r?\n)([\s\S]*?)(\r?\n```[ \t]*)(?=\r?\n|$)/gi,
+    (_match, leading: string, _opening: string, body: string) => {
+      const hlineIndex = body.indexOf("\\hline");
+      if (hlineIndex < 0 || !body.includes("&")) return _match;
+
+      const endMatch = /\\end\s*\{array\}/.exec(body.slice(hlineIndex));
+      if (!endMatch) return _match;
+
+      const beginIndex = body.lastIndexOf("\\begin{array}", hlineIndex);
+      let tableStart = beginIndex >= 0 ? beginIndex : hlineIndex;
+      const displayStart = body.lastIndexOf("$", hlineIndex);
+      if (displayStart >= 0 && displayStart > tableStart - 3 && body.slice(displayStart, tableStart).trim() === "$") {
+        tableStart = displayStart;
+      }
+
+      let tableEnd = hlineIndex + endMatch.index + endMatch[0].length;
+      const trailingClose = /^\s*\$\$/.exec(body.slice(tableEnd));
+      if (trailingClose) tableEnd += trailingClose[0].length;
+
+      let table = body.slice(tableStart, tableEnd).trim();
+      table = table.replace(/^\$\$\s*/, "").replace(/\s*\$\$/, "");
+      table = normalizeUnseparatedLatexArrayRows(table);
+      table = repairIncompleteLatexArray(table) ?? table;
+
+      const prefix = body.slice(0, tableStart);
+      const suffix = body.slice(tableEnd);
+      return leading + prefix + "$\n" + table + "\n$" + suffix;
+    },
+  );
+}
 /**
  * Preprocesses raw AI markdown for LaTeX, mhchem, callouts, and math formats.
  */
