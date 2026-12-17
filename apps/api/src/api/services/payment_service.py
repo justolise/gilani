@@ -103,23 +103,23 @@ class MpesaClient:
             auth=(self.consumer_key, self.consumer_secret),
             timeout=10.0,
         )
-            auth_data = auth_resp.json()
-            access_token = auth_data.get("access_token")
+        auth_data = auth_resp.json()
+        access_token = auth_data.get("access_token")
 
-            stk_url = f"{base_url}/mpesa/stkpush/v1/processrequest"
-            payload = {
-                "BusinessShortCode": self.shortcode,
-                "Password": password,
-                "Timestamp": timestamp,
-                "TransactionType": "CustomerPayBillOnline",
-                "Amount": amount,
-                "PartyA": phone,
-                "PartyB": self.shortcode,
-                "PhoneNumber": phone,
-                "CallBackURL": self.callback_url,
-                "AccountReference": account_reference[:12],
-                "TransactionDesc": transaction_desc[:12],
-            }
+        stk_url = f"{base_url}/mpesa/stkpush/v1/processrequest"
+        payload = {
+            "BusinessShortCode": self.shortcode,
+            "Password": password,
+            "Timestamp": timestamp,
+            "TransactionType": "CustomerPayBillOnline",
+            "Amount": amount,
+            "PartyA": phone,
+            "PartyB": self.shortcode,
+            "PhoneNumber": phone,
+            "CallBackURL": self.callback_url,
+            "AccountReference": account_reference[:12],
+            "TransactionDesc": transaction_desc[:12],
+        }
         resp = await client.post(
             stk_url,
             json=payload,
@@ -159,16 +159,16 @@ class MpesaClient:
             auth=(self.consumer_key, self.consumer_secret),
             timeout=10.0,
         )
-            auth_data = auth_resp.json()
-            access_token = auth_data.get("access_token")
+        auth_data = auth_resp.json()
+        access_token = auth_data.get("access_token")
 
-            query_url = f"{base_url}/mpesa/stkpushquery/v1/query"
-            payload = {
-                "BusinessShortCode": self.shortcode,
-                "Password": password,
-                "Timestamp": timestamp,
-                "CheckoutRequestID": checkout_request_id,
-            }
+        query_url = f"{base_url}/mpesa/stkpushquery/v1/query"
+        payload = {
+            "BusinessShortCode": self.shortcode,
+            "Password": password,
+            "Timestamp": timestamp,
+            "CheckoutRequestID": checkout_request_id,
+        }
         resp = await client.post(
             query_url,
             json=payload,
