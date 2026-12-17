@@ -544,6 +544,7 @@ export interface CitationSource {
   source_type?: string;
   sourceId?: string;
   source_id?: string;
+  citation_id?: string;
   chunkId?: string;
   chunk_id?: string;
   chunkIndex?: number;
@@ -557,6 +558,14 @@ export interface CitationSource {
   academicYear?: number | null;
   language?: string | null;
   pageNumbers?: number[];
+  page_numbers?: number[];
+  source_url?: string;
+  source_attribution?: string | null;
+  license_name?: string | null;
+  license_url?: string | null;
+  resource_type?: string | null;
+  source_class?: string | null;
+  academic_year?: number | null;
   attribution?: string | null;
   license?: string | null;
   licenseUrl?: string | null;
