@@ -31,7 +31,7 @@ def upgrade() -> None:
     for schema in SCHEMAS:
         op.execute(f"CREATE SCHEMA IF NOT EXISTS {schema};")
 
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;")
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;")
 
     op.execute(
         """
