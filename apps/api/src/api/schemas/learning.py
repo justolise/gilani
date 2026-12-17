@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ThreadResponse(BaseModel):
@@ -98,6 +98,14 @@ class SendMessageRequest(BaseModel):
     model: str | None = Field(default=None, max_length=80)
     is_retry: bool = False
     attachment_url: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_chat_turn(self) -> "SendMessageRequest":
+        if self.messages[-1].role != "user":
+            raise ValueError("The final message must be a user message.")
+        if sum(len(message.content) for message in self.messages) > 60_000:
+            raise ValueError("Chat request exceeds the total content limit.")
+        return self
 
 
 class FeedbackRequest(BaseModel):
