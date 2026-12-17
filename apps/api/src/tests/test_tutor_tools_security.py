@@ -203,6 +203,28 @@ def test_code_execution_tool_is_hidden_without_configured_sandbox(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("curriculum", "grade_level", "expected_stage"),
+    [
+        ("CBC", "Grade 8", "junior_secondary"),
+        ("KCSE", "Form 3", "secondary"),
+        ("IGCSE", "Year 8", "lower_secondary"),
+        ("TVET", "Diploma Year 2", "tvet"),
+        ("College", "Certificate Year 1", "college"),
+        ("University", "Year 2", "university"),
+    ],
+)
+def test_curriculum_retrieval_maps_grade_to_compatible_resource_stages(
+    curriculum, grade_level, expected_stage
+):
+    from api.ai.prompts.tutor import education_level_filters
+
+    filters = education_level_filters(curriculum, grade_level)
+
+    assert grade_level in filters
+    assert expected_stage in filters
+
+
+@pytest.mark.parametrize(
     ("raw", "expected"),
     [
         ("CBC Kenya", "CBC"),
