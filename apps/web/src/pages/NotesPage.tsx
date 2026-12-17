@@ -344,7 +344,8 @@ export const NotesPage: React.FC = () => {
           role="alert"
           className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
         >
-          You have used all your note-processing requests for today. Your notes quota resets at midnight EAT.
+          You have used all your note-processing requests for today. Your notes quota resets at
+          midnight EAT.
         </div>
       )}
 
@@ -416,29 +417,29 @@ export const NotesPage: React.FC = () => {
             }
           />
         ) : (
-          <div className="grid gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 min-w-0">
             {filteredNotes.map((note) => (
               <Card
                 key={note.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 min-w-0 overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => navigate(`/app/notes/${note.id}`)}
-                  className="flex items-center gap-3 text-left min-w-0 flex-1 cursor-pointer group"
+                  className="flex items-start sm:items-center gap-3 text-left w-full sm:w-auto min-w-0 flex-1 overflow-hidden cursor-pointer group"
                 >
                   <div className="size-10 rounded-xl bg-surface-muted flex items-center justify-center text-foreground shrink-0">
                     <FileText className="size-5" />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-semibold text-foreground leading-tight truncate group-hover:text-primary transition-colors">
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-semibold text-foreground leading-tight break-words sm:truncate group-hover:text-primary transition-colors">
                       {note.title}
                     </h4>
                     {note.summary ? (
                       <StreamingMarkdown
                         content={note.summary}
                         disableLinks
-                        className="mt-0.5 text-xs text-foreground-muted [&_p]:mb-0 [&_p]:truncate"
+                        className="mt-0.5 text-xs text-foreground-muted overflow-hidden [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:break-words"
                       />
                     ) : (
                       <p className="text-xs text-foreground-muted mt-0.5 truncate">
