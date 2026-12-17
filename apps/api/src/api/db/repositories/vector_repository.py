@@ -118,11 +118,7 @@ class VectorRepository:
             .join(GlobalNote, GlobalNoteChunk.global_note_id == GlobalNote.id)
             .where(GlobalNote.curriculum == curriculum)
             .where(GlobalNote.subject == subject)
-            .where(
-                (GlobalNote.level == level) | GlobalNote.level.is_(None)
-                if level
-                else True
-            )
+            .where((GlobalNote.level == level) | GlobalNote.level.is_(None) if level else True)
             .where(GlobalNote.publication_status == "published")
             .where(GlobalNote.access_type == "public")
             .where(GlobalNoteChunk.embedding.is_not(None))
