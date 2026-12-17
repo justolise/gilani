@@ -614,3 +614,55 @@ async def test_upload_note_cleans_storage_when_database_persist_fails():
 
     session.rollback.assert_awaited_once()
     storage.delete_object.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
+    from api.db.models.knowledge import GlobalNoteChunk
+    from api.services.knowledge_service import KnowledgeService
+
+    service = KnowledgeService(MagicMock(spec=AsyncSession))
+    chunk = MagicMock(spec=GlobalNoteChunk)
+    chunk.id = uuid.uuid4()
+    chunk.global_note_id = uuid.uuid4()
+    chunk.chunk_index = 3
+    chunk.content = "Newton's second law relates force, mass and acceleration."
+    source = {
+        "title": "KCSE Physics Teacher Resource",
+        "curriculum": "KCSE",
+        "subject": "Physics",
+        "level": "Form 3",
+        "source_url": "https://example.edu/resource",
+        "source_attribution": "Approved learning resource",
+        "license_name": "CC BY 4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    }
+
+    with (
+        patch.object(service, "_embed", AsyncMock(return_value=[0.1] * 768)),
+        patch.object(
+            service._vector_repo,
+            "search_user_note_chunks_with_sources",
+            AsyncMock(return_value=[]),
+        ),
+        patch.object(
+            service._vector_repo,
+            "search_global_note_chunks_with_sources",
+            AsyncMock(return_value=[(chunk, 0.91, source)]),
+        ),
+    ):
+        context = await service.retrieve_context(
+            user_id=USER_ID,
+            query="Newton's second law",
+            curriculum="KCSE",
+            subject="Physics",
+        )
+
+    assert "[C1]" in context.formatted
+    assert len(context.citations) == 1
+    citation = context.citations[0]
+    assert citation.title == "KCSE Physics Teacher Resource"
+    assert citation.curriculum == "KCSE"
+    assert citation.level == "Form 3"
+    assert citation.source_url == source["source_url"]
+    assert citation.license_name == "CC BY 4.0"
