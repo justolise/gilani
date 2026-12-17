@@ -63,11 +63,19 @@ def upgrade() -> None:
         """
     )
 
-    # Create all SQLAlchemy tables across the 8 domain schemas
+    # Create the baseline tables only. These two tables are intentionally
+    # introduced by migrations 0009 and 0010; excluding them here prevents the
+    # current model metadata from making those historical migrations fail with
+    # DuplicateTable on a clean database.
     from api.db.models import Base
 
     bind = op.get_bind()
-    Base.metadata.create_all(bind=bind, checkfirst=True)
+    later_migration_tables = {"revision_schedules", "revision_reminder_deliveries"}
+    baseline_tables = [
+        table for table in Base.metadata.sorted_tables
+        if table.name not in later_migration_tables
+    ]
+    Base.metadata.create_all(bind=bind, tables=baseline_tables, checkfirst=True)
 
     # Seed canonical role keys
     op.execute(
