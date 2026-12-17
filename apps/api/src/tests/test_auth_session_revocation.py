@@ -13,7 +13,8 @@ from api.core.errors import UnauthorizedError
 from api.services.auth_service import AuthService
 
 
-def test_provisioning_rejects_access_token_issued_before_revocation():
+@pytest.mark.asyncio
+async def test_provisioning_rejects_access_token_issued_before_revocation():
     revoked_at = datetime.now(UTC)
     user = SimpleNamespace(
         id=uuid.uuid4(),
@@ -34,9 +35,7 @@ def test_provisioning_rejects_access_token_issued_before_revocation():
     )
 
     with pytest.raises(UnauthorizedError, match="session has been revoked"):
-        import asyncio
-
-        asyncio.run(provision_or_resolve_user(session, claims))
+        await provision_or_resolve_user(session, claims)
 
 
 @pytest.mark.asyncio
