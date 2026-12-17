@@ -132,7 +132,7 @@ class KnowledgeService:
             note_id=note.id,
             user_id=user_id,
             storage_key=storage_key,
-            title=filename,
+            title=safe_filename,
         )
 
         return NoteUploadResponse(
