@@ -457,11 +457,12 @@ async def test_enqueue_ingest_marks_note_failed_when_redis_is_unavailable():
 
 
 def test_arq_worker_registers_durable_background_tasks():
-    from api.jobs.tasks.document_ingest import ingest_document
+    from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
     from api.jobs.tasks.thread_title import generate_thread_title_task
     from api.jobs.worker import WorkerSettings, dispatch_outbox_task, fail_stale_note_ingestions
 
     assert ingest_document in WorkerSettings.functions
+    assert ingest_global_resource in WorkerSettings.functions
     assert fail_stale_note_ingestions in WorkerSettings.functions
     assert dispatch_outbox_task in WorkerSettings.functions
     assert generate_thread_title_task in WorkerSettings.functions
