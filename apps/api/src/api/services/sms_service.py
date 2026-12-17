@@ -8,9 +8,9 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlencode
 
-import httpx
 
 from api.core.config import settings
+from api.core.http_client import pooled_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +64,12 @@ class SMSService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with pooled_http_client() as client:
                 res = await client.post(
                     f"{self.base_url}/messaging",
                     headers=headers,
                     content=urlencode(body_data),
+                    timeout=10.0,
                 )
                 if res.status_code != 200 and res.status_code != 201:
                     logger.warning(
