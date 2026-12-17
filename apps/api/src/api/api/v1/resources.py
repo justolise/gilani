@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import uuid
 import zipfile
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ from api.db.models.knowledge import GlobalNote
 from api.schemas.resources import (
     ResourceListResponse,
     ResourceResponse,
+    ResourceSourceMetadata,
     ResourceUpdateRequest,
     ResourceUploadResponse,
 )
@@ -429,6 +431,7 @@ async def upload_resource(
     license_name: str | None = Form(default=None, max_length=120),
     license_url: str | None = Form(default=None, max_length=1024),
     source_attribution: str | None = Form(default=None),
+    source_metadata: str | None = Form(default=None),
     redistribution_allowed: bool = Form(default=False),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
@@ -441,6 +444,16 @@ async def upload_resource(
         raise BadRequestError("Public redistribution requires a licence and source attribution.")
     if not redistribution_allowed:
         access_type = "restricted"
+
+    metadata_values: dict[str, str] = {}
+    if source_metadata:
+        try:
+            parsed_metadata = json.loads(source_metadata)
+            metadata_values = ResourceSourceMetadata.model_validate(
+                parsed_metadata
+            ).model_dump(exclude_none=True)
+        except (ValueError, TypeError) as exc:
+            raise BadRequestError("source_metadata must be a valid metadata JSON object.") from exc
 
     data = await file.read(settings.note_max_upload_bytes + 1)
     if len(data) > settings.note_max_upload_bytes:
@@ -487,6 +500,7 @@ async def upload_resource(
         license_name=license_name,
         license_url=license_url,
         source_attribution=source_attribution,
+        metadata_=metadata_values,
         redistribution_allowed=redistribution_allowed,
         uploaded_by=principal.user_id,
     )
@@ -535,6 +549,12 @@ async def update_resource(
         raise NotFoundError("Resource not found.")
 
     updates = payload.model_dump(exclude_unset=True)
+    source_metadata = updates.pop("source_metadata", None)
+    if source_metadata is not None:
+        resource.metadata_ = {
+            **(resource.metadata_ or {}),
+            **source_metadata,
+        }
     for required_field in ("title", "curriculum", "subject"):
         if required_field in updates and updates[required_field] is None:
             raise BadRequestError(f"{required_field} cannot be null.")
