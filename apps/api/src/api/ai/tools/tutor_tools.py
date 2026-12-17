@@ -108,6 +108,7 @@ def build_tutor_tools(
         )
 
     if settings.e2b_api_key.strip() or settings.judge0_api_key.strip():
+
         async def _evaluate_code(code: str, language: str = "python") -> dict[str, Any]:
             output = await execute_code_sandboxed(code, language=language)
             return {"output": output or "Execution returned no output."}
