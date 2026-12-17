@@ -4,7 +4,7 @@ SSE chat streaming pipeline for POST /v1/chat/{thread_id}/message.
 Architecture:
   1. Auth & ownership check (get_current_principal + thread lookup)
   2. Persist user message to DB (pre-stream)
-  3. Load profile + run RAG (parallelised via asyncio.gather)
+  3. Load profile + run RAG using a request-scoped async database session
   4. Build prompt via prompt_builder.build_chat_messages
   5. Stream via LLMProvider.stream() → yield SSE lines
   6. Persist assistant message + AuditLog post-stream (best-effort)
@@ -19,14 +19,12 @@ file — only the LLMProvider protocol and its factory.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-import httpx
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
