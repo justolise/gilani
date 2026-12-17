@@ -74,23 +74,9 @@ class TestFetchAttachment:
 
     @pytest.mark.asyncio
     async def test_rejects_oversized_attachment(self):
-        from contextlib import asynccontextmanager
-
-        async def _chunks():
-            yield b"x" * (MAX_CHAT_ATTACHMENT_BYTES + 1)
-
-        mock_resp = MagicMock(
-            status_code=200,
-            headers={"content-type": "image/png"},
-            aiter_bytes=_chunks,
+        mock_client = _FakeHTTPClient(
+            _FakeStreamResponse(content=b"x" * (MAX_CHAT_ATTACHMENT_BYTES + 1))
         )
-
-        @asynccontextmanager
-        async def _stream(*args, **kwargs):
-            yield mock_resp
-
-        mock_client = MagicMock()
-        mock_client.stream = MagicMock(side_effect=_stream)
 
         with (
             patch("api.core.config.settings.supabase_url", "https://proj.supabase.co"),
@@ -105,25 +91,13 @@ class TestFetchAttachment:
 
     @pytest.mark.asyncio
     async def test_returns_bytes_and_mime_for_valid_url(self):
-        from contextlib import asynccontextmanager
-
-        png_data = b"\\x89PNG\\r\\n\\x1a\\n" + b"valid-test-payload"
-
-        async def _chunks():
-            yield png_data
-
-        mock_resp = MagicMock(
-            status_code=200,
-            headers={"content-type": "image/png; charset=binary"},
-            aiter_bytes=_chunks,
+        png_data = bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"valid-test-payload"
+        mock_client = _FakeHTTPClient(
+            _FakeStreamResponse(
+                content=png_data,
+                content_type="image/png; charset=binary",
+            )
         )
-
-        @asynccontextmanager
-        async def _stream(*args, **kwargs):
-            yield mock_resp
-
-        mock_client = MagicMock()
-        mock_client.stream = MagicMock(side_effect=_stream)
 
         with (
             patch("api.core.config.settings.supabase_url", "https://proj.supabase.co"),
