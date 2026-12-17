@@ -20,6 +20,7 @@ file — only the LLMProvider protocol and its factory.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -53,6 +54,7 @@ from api.services.knowledge_service import KnowledgeService
 from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 
 router = APIRouter(tags=["chat"])
+logger = logging.getLogger(__name__)
 
 # Whitelist of model identifiers clients may request via the request body.
 # Adding a new model: append here + configure in .env.
@@ -769,7 +771,14 @@ async def upload_chat_attachment(
         content_type=content_type,
     )
 
-    url = await storage.get_signed_url(key=storage_key, expires_in_seconds=86400 * 7)
+    try:
+        url = await storage.get_signed_url(key=storage_key, expires_in_seconds=86400 * 7)
+    except Exception:
+        try:
+            await storage.delete_object(key=storage_key)
+        except Exception:
+            logger.exception("Could not clean up chat attachment key=%s", storage_key)
+        raise
 
     return ChatAttachmentUploadResponse(
         file_id=file_id,
