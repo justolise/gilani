@@ -60,17 +60,36 @@ ALLOWED_CURRICULA = [
 ]
 
 
+CURRICULUM_ALIASES = {
+    "KENYA CBC": "CBC",
+    "CBC KENYA": "CBC",
+    "KENYAN CBC": "CBC",
+    "KENYA CBE": "CBE",
+    "CBE KENYA": "CBE",
+    "KENYAN CBE": "CBE",
+    "CAMBRIDGE IGCSE": "IGCSE",
+    "UNIVERSITIES": "University",
+    "UNIVERSITY LEVEL": "University",
+    "COLLEGES": "College",
+    "COLLEGE LEVEL": "College",
+    "TECHNICAL AND VOCATIONAL EDUCATION AND TRAINING": "TVET",
+}
+
+
 def sanitize_curriculum(curriculum: str | None) -> str | None:
+    """Normalize known curriculum labels; unknown values use safe General guidance."""
     if not curriculum:
         return None
     raw = sanitize_untrusted_input(curriculum).strip()
     if not raw or raw == "[REMOVED]":
         return None
-    curriculum_clean = raw.upper().replace("_", "-")
+    curriculum_clean = re.sub(r"\s+", " ", raw.upper().replace("_", "-")).strip()
+    if curriculum_clean in CURRICULUM_ALIASES:
+        return CURRICULUM_ALIASES[curriculum_clean]
     for allowed in ALLOWED_CURRICULA:
         if allowed.upper() == curriculum_clean:
             return allowed
-    return raw[:120]
+    return "General"
 
 
 CURRICULUM_RULES: dict[str, str] = {
