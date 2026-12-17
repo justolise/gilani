@@ -53,6 +53,16 @@ _ALLOWED_TYPES = frozenset(
 )
 
 
+def _extract_pdf_page_numbers(content: str) -> list[int]:
+    """Read page markers emitted by the PDF extractor without guessing page ranges."""
+    pages: set[int] = set()
+    for segment in content.split("[PDF page ")[1:]:
+        candidate = segment.split("]", 1)[0]
+        if candidate.isdigit():
+            pages.add(int(candidate))
+    return sorted(pages)
+
+
 class EmbeddingQuotaExceededError(RuntimeError):
     """Raised when the embedding provider explicitly reports exhausted quota."""
 
@@ -267,9 +277,7 @@ class KnowledgeService:
                     chunk_index=chunk.chunk_index,
                     title=title,
                     score=score,
-                    page_numbers=sorted(
-                        {int(page) for page in re.findall(r"[PDF page (d+)]", chunk.content)}
-                    ),
+                    page_numbers=_extract_pdf_page_numbers(chunk.content),
                 )
             )
             personal_context.append(
@@ -327,14 +335,7 @@ class KnowledgeService:
                                 if isinstance(source["language"], str)
                                 else None
                             ),
-                            page_numbers=sorted(
-                                {
-                                    int(page)
-                                    for page in re.findall(
-                                        r"[PDF page (d+)]", chunk.content
-                                    )
-                                }
-                            ),
+                            page_numbers=_extract_pdf_page_numbers(chunk.content),
                             source_url=(
                                 source["source_url"]
                                 if isinstance(source["source_url"], str)
