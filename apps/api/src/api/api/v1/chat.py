@@ -367,12 +367,37 @@ async def _stream_chat(
         )
     grounded_context = grounding.formatted_context()
 
-    # If web search grounding produced verified sources, emit SSE message-annotations
-    if grounding.sources:
+    # Normalize web citations so they have stable IDs and survive history reloads.
+    web_citations: list[dict[str, str]] = []
+    for source in grounding.sources:
+        url = source.get("url", "")
+        if not url.startswith(("https://", "http://")):
+            continue
+        web_citations.append(
+            {
+                "citation_id": f"W{len(web_citations) + 1}",
+                "source_type": "public_web_source",
+                "title": source.get("title", "Verified web source"),
+                "source_url": url,
+            }
+        )
+    if web_citations:
         yield _sse_data(
             {
                 "type": "message-annotations",
-                "annotations": [{"sources": grounding.sources}],
+                "annotations": [
+                    {
+                        "sources": [
+                            {
+                                "id": item["citation_id"],
+                                "title": item["title"],
+                                "sourceType": item["source_type"],
+                                "url": item["source_url"],
+                            }
+                            for item in web_citations
+                        ]
+                    }
+                ],
             }
         )
 
@@ -530,12 +555,38 @@ async def _stream_chat(
                         ]
                         if new_sources:
                             seen_source_urls.update(s["url"] for s in new_sources)
-                            yield _sse_data(
-                                {
-                                    "type": "message-annotations",
-                                    "annotations": [{"sources": new_sources}],
+                            added_citations: list[dict[str, str]] = []
+                            for source in new_sources:
+                                url = str(source["url"])
+                                if not url.startswith(("https://", "http://")):
+                                    continue
+                                citation = {
+                                    "citation_id": f"W{len(web_citations) + 1}",
+                                    "source_type": "public_web_source",
+                                    "title": str(source.get("title") or "Verified web source"),
+                                    "source_url": url,
                                 }
-                            )
+                                web_citations.append(citation)
+                                added_citations.append(citation)
+                            if added_citations:
+                                yield _sse_data(
+                                    {
+                                        "type": "message-annotations",
+                                        "annotations": [
+                                            {
+                                                "sources": [
+                                                    {
+                                                        "id": item["citation_id"],
+                                                        "title": item["title"],
+                                                        "sourceType": item["source_type"],
+                                                        "url": item["source_url"],
+                                                    }
+                                                    for item in added_citations
+                                                ]
+                                            }
+                                        ],
+                                    }
+                                )
                 if chunk.tool_results and chunk.step is not None:
                     yield _sse_data(
                         {
@@ -624,7 +675,7 @@ async def _stream_chat(
         "model": model,
         "provider": settings.llm_provider,
         "prompt_version": PROMPT_VERSION,
-        "citations": [citation.model_dump(mode="json") for citation in rag_ctx.citations],
+        "citations": [\n            *[citation.model_dump(mode="json") for citation in rag_ctx.citations],\n            *web_citations,\n        ],
         **usage_metrics,
     }
     try:
