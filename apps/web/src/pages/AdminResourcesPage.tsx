@@ -1,10 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Archive, Download, FileText, LoaderCircle, RefreshCw, Upload } from "lucide-react";
-import type { LearningResource, ResourceUploadPayload } from "../api/client";
+import type { LearningResource, ResourceSourceMetadata, ResourceUploadPayload } from "../api/client";
 import { useAuth } from "../context/useAuth";
 import { getFriendlyErrorMessage } from "../lib/errors";
 
 const types = ["notes", "past_paper", "marking_scheme", "revision", "textbook", "worksheet", "other"];
+const sourceMetadataFields: { key: keyof ResourceSourceMetadata; label: string; placeholder: string }[] = [
+  { key: "jurisdiction", label: "Jurisdiction / authority", placeholder: "Kenya" },
+  { key: "awarding_body", label: "Awarding / examination body", placeholder: "KNEC, Cambridge, university..." },
+  { key: "qualification", label: "Qualification / programme", placeholder: "KCSE, Diploma in..." },
+  { key: "pathway", label: "Pathway / trade / discipline", placeholder: "STEM, Electrical Installation..." },
+  { key: "assessment_type", label: "Assessment type", placeholder: "Theory paper, practical, CAT..." },
+  { key: "learning_outcome", label: "Learning outcome", placeholder: "What should the learner be able to do?" },
+  { key: "syllabus_edition", label: "Syllabus / specification edition", placeholder: "2025–2026 syllabus" },
+  { key: "effective_date", label: "Effective date", placeholder: "YYYY-MM-DD" },
+];
+
 const field = "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground";
 const label = "mb-1.5 block text-xs font-semibold text-foreground-muted";
 
@@ -35,6 +46,7 @@ export const AdminResourcesPage: React.FC = () => {
   const [licenseUrl, setLicenseUrl] = useState("");
   const [attribution, setAttribution] = useState("");
   const [redistributable, setRedistributable] = useState(false);
+  const [sourceMetadata, setSourceMetadata] = useState<ResourceSourceMetadata>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -94,6 +106,9 @@ export const AdminResourcesPage: React.FC = () => {
       license_name: license.trim() || undefined,
       license_url: licenseUrl.trim() || undefined,
       source_attribution: attribution.trim() || undefined,
+      source_metadata: Object.fromEntries(
+        Object.entries(sourceMetadata).filter(([, value]) => value?.trim()),
+      ),
       redistribution_allowed: redistributable,
     };
     setUploading(true);
@@ -114,6 +129,7 @@ export const AdminResourcesPage: React.FC = () => {
       setLicense("");
       setLicenseUrl("");
       setAttribution("");
+      setSourceMetadata({});
       setRedistributable(false);
       await refresh();
     } catch (err) {
@@ -226,6 +242,29 @@ export const AdminResourcesPage: React.FC = () => {
           <label><span className={label}>Academic year</span><input className={field} type="number" min="1900" max="2200" value={year} onChange={e => setYear(e.target.value)} /></label>
           <label className="md:col-span-2"><span className={label}>File (PDF, DOCX, TXT or MD; max 20 MB) *</span><input className={field} type="file" accept=".pdf,.docx,.txt,.md" onChange={e => setFile(e.target.files?.[0] ?? null)} required /></label>
           <label className="md:col-span-2"><span className={label}>Description</span><textarea className={field} rows={2} value={description} onChange={e => setDescription(e.target.value)} /></label>
+          <fieldset className="md:col-span-2 rounded-xl border border-border p-4">
+            <legend className="px-1 text-sm font-semibold text-foreground">Curriculum and qualification provenance</legend>
+            <p className="mb-3 text-xs text-foreground-muted">Add the awarding body, qualification and assessment context. These details help GilaniAI select and cite the correct learning material.</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              {sourceMetadataFields.map(item => (
+                <label key={item.key}>
+                  <span className={label}>{item.label}</span>
+                  <input
+                    className={field}
+                    value={sourceMetadata[item.key] ?? ""}
+                    onChange={event =>
+                      setSourceMetadata(current => ({
+                        ...current,
+                        [item.key]: event.target.value,
+                      }))
+                    }
+                    placeholder={item.placeholder}
+                    maxLength={item.key === "learning_outcome" ? 500 : 160}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="md:col-span-2 space-y-3 rounded-xl border border-border p-4">
             <label className="flex items-start gap-2 text-sm text-foreground">
               <input type="checkbox" className="mt-0.5 accent-primary" checked={redistributable} onChange={e => setRedistributable(e.target.checked)} />
