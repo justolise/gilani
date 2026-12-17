@@ -13,6 +13,7 @@ import ast
 import asyncio
 import re
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from api.ai.base import ToolDefinition
@@ -337,6 +338,8 @@ def build_tutor_tools(
                                 raise ValueError("Formula subscripts must be between 1 and 1000.")
                             return value
                         return 1
+
+                    parse_group: Callable[..., dict[str, int]]
 
                     def parse_group(
                         closing: str | None = None,
