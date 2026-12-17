@@ -285,7 +285,21 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     </span>
                   </div>
                   <p className="mt-1 pl-1.5">
-                    {[source.curriculum, source.subject, source.level, resourceType, academicYear]
+                    {[
+                      source.curriculum,
+                      source.subject,
+                      source.level,
+                      resourceType,
+                      academicYear,
+                      source.jurisdiction,
+                      source.awardingBody,
+                      source.qualification,
+                      source.pathway,
+                      source.assessmentType,
+                      source.learningOutcome,
+                      source.syllabusEdition,
+                      source.effectiveDate,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                     {pages.length > 0 ? ` · p. ${pages.join(", ")}` : ""}
