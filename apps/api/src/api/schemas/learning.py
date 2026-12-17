@@ -100,7 +100,7 @@ class SendMessageRequest(BaseModel):
     attachment_url: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
-    def validate_chat_turn(self) -> "SendMessageRequest":
+    def validate_chat_turn(self) -> SendMessageRequest:
         if self.messages[-1].role != "user":
             raise ValueError("The final message must be a user message.")
         if sum(len(message.content) for message in self.messages) > 60_000:
