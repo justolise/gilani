@@ -181,18 +181,25 @@ class TestKnowledgeService:
         chunk1.id = uuid.uuid4()
         chunk1.note_id = NOTE_ID
         chunk1.content = "Newton's second law is F = ma."
+        chunk1.chunk_index = 0
 
         chunk2 = MagicMock(spec=NoteChunk)
         chunk2.id = uuid.uuid4()
         chunk2.note_id = NOTE_ID
         chunk2.content = "Conservation of momentum applies in closed systems."
+        chunk2.chunk_index = 1
 
         with (
             patch.object(svc, "_embed", AsyncMock(return_value=[0.1] * 768)),
             patch.object(
                 svc._vector_repo,
-                "search_user_note_chunks",
-                AsyncMock(return_value=[(chunk1, 0.92), (chunk2, 0.85)]),
+                "search_user_note_chunks_with_sources",
+                AsyncMock(
+                    return_value=[
+                        (chunk1, 0.92, "Physics notes"),
+                        (chunk2, 0.85, "Physics notes"),
+                    ]
+                ),
             ),
         ):
             ctx = await svc.retrieve_context(user_id=USER_ID, query="Newton laws")
@@ -201,6 +208,8 @@ class TestKnowledgeService:
         assert "Newton's second law" in ctx.formatted
         assert "Conservation of momentum" in ctx.formatted
         assert "---" in ctx.formatted
+        assert [item.citation_id for item in ctx.citations] == ["P1", "P2"]
+        assert ctx.citations[0].title == "Physics notes"
 
     @pytest.mark.asyncio
     async def test_upload_note_rejects_oversized_file(self):
