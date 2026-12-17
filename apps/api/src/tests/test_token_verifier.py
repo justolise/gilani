@@ -88,6 +88,7 @@ def test_verify_rejects_unconfigured_verifier():
     with pytest.raises(UnauthorizedError):
         verifier.verify("any.token.here")
 
+
 def test_verify_rejects_token_without_issued_at():
     verifier = JWTTokenVerifier(
         issuer=TEST_ISSUER,
