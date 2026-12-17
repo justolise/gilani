@@ -708,8 +708,8 @@ async def upload_chat_attachment(
         raise UnprocessableEntityError(f"Unsupported file type: {content_type}")
 
     signatures = {
-        "image/jpeg": raw_content.startswith(b"\\xff\\xd8\\xff"),
-        "image/png": raw_content.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": raw_content.startswith(b"\xff\xd8\xff"),
+        "image/png": raw_content.startswith(b"\x89PNG\r\n\x1a\n"),
         "image/webp": (
             len(raw_content) >= 12
             and raw_content[:4] == b"RIFF"
@@ -718,7 +718,7 @@ async def upload_chat_attachment(
         "image/gif": raw_content.startswith((b"GIF87a", b"GIF89a")),
         "application/pdf": raw_content.startswith(b"%PDF-"),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-            raw_content.startswith(b"PK\\x03\\x04"),
+            raw_content.startswith(b"PK\x03\x04"),
     }
     if content_type in signatures and not signatures[content_type]:
         raise UnprocessableEntityError("File contents do not match the declared file type.")
