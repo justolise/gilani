@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import katex from "katex";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -90,11 +90,24 @@ function remarkDisableIndentedCode(this: { data: () => Record<string, unknown> }
 
 export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
   ({ content, isStreaming = false, className = "", disableLinks = false }) => {
-    const processed = useMemo(() => {
-      if (!content) return "";
-      const healed = isStreaming ? healStreamingMarkdown(content) : content;
-      return groupPracticeCallouts(preprocessLatex(healed));
+    // Parsing Markdown + KaTeX on every token delta is expensive on low-end phones.
+    // During generation, render the latest accumulated text at most every 80 ms.
+    const [streamingContent, setStreamingContent] = useState(content);
+    useEffect(() => {
+      if (!isStreaming) {
+        setStreamingContent(content);
+        return;
+      }
+      const timer = window.setTimeout(() => setStreamingContent(content), 80);
+      return () => window.clearTimeout(timer);
     }, [content, isStreaming]);
+
+    const renderContent = isStreaming ? streamingContent : content;
+    const processed = useMemo(() => {
+      if (!renderContent) return "";
+      const healed = isStreaming ? healStreamingMarkdown(renderContent) : renderContent;
+      return groupPracticeCallouts(preprocessLatex(healed));
+    }, [renderContent, isStreaming]);
 
     const rehypePlugins = useMemo(
       () => [
