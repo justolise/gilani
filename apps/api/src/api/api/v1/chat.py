@@ -209,7 +209,17 @@ async def _stream_chat(
         return
 
     if payload.is_retry:
-        # Retry the persisted user turn; never accept a client-authored transcript.
+        # A retry must repeat the exact newest persisted user turn. The browser
+        # cannot replace an earlier turn by submitting a different transcript.
+        persisted_user = await repo.get_last_user_message(thread_id)
+        requested_content = sanitize_user_input(last_input.content)
+        if (
+            persisted_user is None
+            or sanitize_user_input(persisted_user.content) != requested_content
+        ):
+            yield _sse_error("Retry must match the most recent persisted user message.")
+            yield _sse_done()
+            return
         last_stored = await repo.get_last_message(thread_id)
         if last_stored and last_stored.role == "assistant":
             await repo.delete_message(last_stored.id)
@@ -283,7 +293,7 @@ async def _stream_chat(
     # The database is the sole authority for conversation history. Client-supplied
     # assistant/system/tool messages are deliberately ignored to prevent transcript
     # forgery and prompt-boundary manipulation.
-    stored_messages = await repo.list_messages(thread_id, limit=100)
+    stored_messages = await repo.list_recent_messages(thread_id, limit=100)
     history = [
         ChatMessage(role=stored.role, content=stored.content)
         for stored in stored_messages
