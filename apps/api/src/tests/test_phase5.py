@@ -773,4 +773,4 @@ async def test_global_resource_ingestion_marks_failures_for_admin_retry(monkeypa
         await document_ingest.ingest_global_resource({}, {"resource_id": str(uuid.uuid4())})
 
     assert resource.metadata_["_ingestion_status"] == "failed"
-    assert "storage temporarily unavailable" in resource.metadata_["_ingestion_error"]\n
+    assert "storage temporarily unavailable" in resource.metadata_["_ingestion_error"]
