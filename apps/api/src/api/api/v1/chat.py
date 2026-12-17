@@ -204,10 +204,15 @@ async def _stream_chat(
     knowledge_svc = KnowledgeService(db)
     last_user_text = sanitize_user_input(last_input.content)
 
-    profile, has_notes, rag_ctx = await asyncio.gather(
-        identity_repo.get_profile(principal.user_id),
-        knowledge_svc.has_user_notes(principal.user_id),
-        knowledge_svc.retrieve_context(user_id=principal.user_id, query=last_user_text),
+    # AsyncSession is not safe for concurrent use. Keep these database
+    # operations sequential on this request session.
+    profile = await identity_repo.get_profile(principal.user_id)
+    has_notes = await knowledge_svc.has_user_notes(principal.user_id)
+    rag_ctx = await knowledge_svc.retrieve_context(
+        user_id=principal.user_id,
+        query=last_user_text,
+        curriculum=thread.curriculum or getattr(profile, "curriculum", None),
+        subject=thread.subject,
     )
     student_name = profile.display_name if profile else None
 
