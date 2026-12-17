@@ -120,6 +120,55 @@ async def test_chemical_equation_balancer_handles_grouped_formulae():
 
 
 @pytest.mark.asyncio
+async def test_chemical_equation_balancer_supports_hydrates():
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    result = await tools["balanceChemicalEquation"].handler(
+        reactants="CuSO4·5H2O",
+        products="CuSO4 + H2O",
+    )
+
+    assert result["output"] == "CuSO4·5H2O -> CuSO4 + 5 H2O"
+
+
+@pytest.mark.asyncio
+async def test_chemical_equation_balancer_conserves_ionic_charge():
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    result = await tools["balanceChemicalEquation"].handler(
+        reactants="Fe^3+ + e^-",
+        products="Fe^2+",
+    )
+
+    assert result["output"] == "Fe^3+ + e^- -> Fe^2+"
+
+
+@pytest.mark.asyncio
+async def test_chemical_equation_balancer_rejects_empty_formula_groups():
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    result = await tools["balanceChemicalEquation"].handler(
+        reactants="Ca()",
+        products="Ca",
+    )
+
+    assert "error" in result
+    assert "Empty groups" in result["error"]
+
+
+@pytest.mark.asyncio
 async def test_chemical_equation_balancer_rejects_malformed_formulae():
     tools = build_tutor_tools(
         user_id=uuid.uuid4(),
