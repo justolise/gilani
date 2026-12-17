@@ -14,6 +14,7 @@ const sourceMetadataFields: { key: keyof ResourceSourceMetadata; label: string; 
   { key: "learning_outcome", label: "Learning outcome", placeholder: "What should the learner be able to do?" },
   { key: "syllabus_edition", label: "Syllabus / specification edition", placeholder: "2025–2026 syllabus" },
   { key: "effective_date", label: "Effective date", placeholder: "YYYY-MM-DD" },
+  { key: "source_url", label: "Original source URL (HTTPS)", placeholder: "https://..." },
 ];
 
 const field = "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground";
@@ -246,6 +247,24 @@ export const AdminResourcesPage: React.FC = () => {
             <legend className="px-1 text-sm font-semibold text-foreground">Curriculum and qualification provenance</legend>
             <p className="mb-3 text-xs text-foreground-muted">Add the awarding body, qualification and assessment context. These details help GilaniAI select and cite the correct learning material.</p>
             <div className="grid gap-3 md:grid-cols-2">
+              <label>
+                <span className={label}>Source authority class</span>
+                <select
+                  className={field}
+                  value={sourceMetadata.source_class ?? ""}
+                  onChange={event =>
+                    setSourceMetadata(current => ({
+                      ...current,
+                      source_class: event.target.value as ResourceSourceMetadata["source_class"],
+                    }))
+                  }
+                >
+                  <option value="">Choose source class</option>
+                  <option value="official_curriculum">Official curriculum / examination authority</option>
+                  <option value="approved_learning_resource">Approved learning resource</option>
+                  <option value="academic_source">Academic / scholarly source</option>
+                </select>
+              </label>
               {sourceMetadataFields.map(item => (
                 <label key={item.key}>
                   <span className={label}>{item.label}</span>
