@@ -201,7 +201,7 @@ async def _enqueue_thread_title(
     """Queue title generation durably; return a deterministic fallback on queue failure."""
     from arq import create_pool
     from arq.connections import RedisSettings
-    
+
     pool = None
     try:
         pool = await create_pool(
