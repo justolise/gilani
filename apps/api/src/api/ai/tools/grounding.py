@@ -10,15 +10,12 @@ prevents hallucinations, and resolves all tools prior to streaming text to the s
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import re
-import socket
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
@@ -280,51 +277,6 @@ async def execute_code_sandboxed(code: str, language: str = "python") -> str:
     except Exception as exc:
         logger.warning("[grounding] Judge0 sandbox execution failed: %s", exc)
         return ""
-
-
-async def fetch_url_text(url: str, max_chars: int = 6000) -> str:
-    """Safely fetch and extract readable text from a public HTTP(S) URL."""
-    parsed = urlparse(url.strip())
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        return "Invalid URL: only public http/https URLs are supported."
-
-    try:
-        ip_str = await asyncio.to_thread(socket.gethostbyname, parsed.hostname)
-        ip_obj = ipaddress.ip_address(ip_str)
-        if (
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_reserved
-            or ip_obj.is_multicast
-        ):
-            return "Blocked URL: private or internal network addresses are not allowed."
-    except Exception:
-        return "Could not resolve hostname."
-
-    try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            resp = await client.get(
-                url.strip(),
-                headers={"User-Agent": "GilaniAI-Tutor/1.0 (+https://gilaniai.site)"},
-            )
-            if resp.status_code >= 400:
-                return f"Failed to fetch URL (HTTP {resp.status_code})."
-            content_type = resp.headers.get("content-type", "").lower()
-            if "text/html" in content_type:
-                raw = re.sub(
-                    r"<(script|style|noscript)[^>]*>[\s\S]*?</\1>", " ", resp.text, flags=re.I
-                )
-                raw = re.sub(r"<[^>]+>", " ", raw)
-                text = re.sub(r"\s+", " ", raw).strip()
-            elif "text/" in content_type or "json" in content_type:
-                text = resp.text.strip()
-            else:
-                return f"Unsupported content type: {content_type or 'binary'}"
-            return text[:max_chars] if text else "Page returned no readable text."
-    except Exception as exc:
-        logger.warning("[grounding] fetch_url_text failed for %s: %s", url, exc)
-        return "Failed to fetch URL."
 
 
 def should_pre_search_web(user_prompt: str) -> bool:
