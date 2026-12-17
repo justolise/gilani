@@ -8,7 +8,6 @@ session refresh, and first-time onboarding (display_name, role, curriculum).
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
