@@ -357,6 +357,46 @@ class KnowledgeService:
                                 if isinstance(source["license_url"], str)
                                 else None
                             ),
+                            jurisdiction=(
+                                source["jurisdiction"]
+                                if isinstance(source["jurisdiction"], str)
+                                else None
+                            ),
+                            awarding_body=(
+                                source["awarding_body"]
+                                if isinstance(source["awarding_body"], str)
+                                else None
+                            ),
+                            qualification=(
+                                source["qualification"]
+                                if isinstance(source["qualification"], str)
+                                else None
+                            ),
+                            pathway=(
+                                source["pathway"]
+                                if isinstance(source["pathway"], str)
+                                else None
+                            ),
+                            assessment_type=(
+                                source["assessment_type"]
+                                if isinstance(source["assessment_type"], str)
+                                else None
+                            ),
+                            learning_outcome=(
+                                source["learning_outcome"]
+                                if isinstance(source["learning_outcome"], str)
+                                else None
+                            ),
+                            syllabus_edition=(
+                                source["syllabus_edition"]
+                                if isinstance(source["syllabus_edition"], str)
+                                else None
+                            ),
+                            effective_date=(
+                                source["effective_date"]
+                                if isinstance(source["effective_date"], str)
+                                else None
+                            ),
                         )
                     )
                     global_context.append(
