@@ -53,12 +53,16 @@ class JWTTokenVerifier:
         if not token:
             raise UnauthorizedError("Missing bearer token.")
 
-        options = {"require": ["exp", "sub"]}
-        decode_kwargs: dict[str, object] = {"options": options}
-        if self._audience:
-            decode_kwargs["audience"] = self._audience
-        if self._issuer:
-            decode_kwargs["issuer"] = self._issuer
+        if not self._issuer or not self._audience:
+            raise UnauthorizedError("Token issuer and audience verification are not configured.")
+
+        options = {"require": ["exp", "iat", "sub", "iss", "aud"]}
+        decode_kwargs: dict[str, object] = {
+            "options": options,
+            "audience": self._audience,
+            "issuer": self._issuer,
+            "leeway": 30,
+        }
 
         try:
             if self._jwk_client is not None:
@@ -82,20 +86,21 @@ class JWTTokenVerifier:
             raise UnauthorizedError("Invalid or expired authentication token.") from exc
 
         sub = str(payload.get("sub") or "")
-        iss = str(payload.get("iss") or self._issuer or "")
-        if not sub or not iss:
+        iss = str(payload.get("iss") or "")
+        if not sub or not iss or iss != self._issuer:
             raise UnauthorizedError("Token missing required identity claims.")
 
         # Enforce 24-hour maximum session lifetime from issuance (iat)
         iat = payload.get("iat")
-        if iat is not None:
-            try:
-                iat_val = int(iat)
-                now = int(time.time())
-                if now - iat_val > MAX_SESSION_LIFETIME_SECONDS:
-                    raise UnauthorizedError("Session expired (24h lifetime limit exceeded).")
-            except (ValueError, TypeError):
-                pass
+        try:
+            iat_val = int(iat)
+        except (ValueError, TypeError):
+            raise UnauthorizedError("Token has an invalid issuance time.") from None
+        now = int(time.time())
+        if iat_val > now + 30:
+            raise UnauthorizedError("Token issuance time is in the future.")
+        if now - iat_val > MAX_SESSION_LIFETIME_SECONDS:
+            raise UnauthorizedError("Session expired (24h lifetime limit exceeded).")
 
         email_raw = payload.get("email")
         email = str(email_raw) if email_raw else None
