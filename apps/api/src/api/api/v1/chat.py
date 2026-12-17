@@ -730,7 +730,7 @@ async def upload_chat_attachment(
     safe_filename = re.sub(
         r"[^A-Za-z0-9._-]+",
         "_",
-        original_filename.replace("\\\\", "/").rsplit("/", 1)[-1],
+        original_filename.replace("\\", "/").rsplit("/", 1)[-1],
     ).strip("._")[:120] or "attachment"
     extension = safe_filename.rsplit(".", 1)[-1].lower() if "." in safe_filename else ""
     allowed_extensions = {
