@@ -7,8 +7,8 @@ Create Date: 2026-12-17
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "0015_access_token_revocation"
 down_revision: str | Sequence[str] | None = "0014_pgvector_public_schema"
