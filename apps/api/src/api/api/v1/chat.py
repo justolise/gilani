@@ -105,7 +105,11 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
         if resp.status_code != 200:
             raise UnprocessableEntityError("Could not fetch attachment.")
         content_length = resp.headers.get("content-length")
-        if content_length and content_length.isdigit() and int(content_length) > MAX_CHAT_ATTACHMENT_BYTES:
+        if (
+            content_length
+            and content_length.isdigit()
+            and int(content_length) > MAX_CHAT_ATTACHMENT_BYTES
+        ):
             raise PayloadTooLargeError("Attachment too large.")
         async for chunk in resp.aiter_bytes():
             total_bytes += len(chunk)
@@ -118,8 +122,8 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     mime = raw_ct.split(";")[0].strip().lower()
     signatures = {
         "application/pdf": data.startswith(b"%PDF-"),
-        "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
-        "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+        "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
         "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
     }
     if mime in signatures and not signatures[mime]:
