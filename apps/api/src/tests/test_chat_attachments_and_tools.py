@@ -50,19 +50,28 @@ class TestFetchAttachment:
 
     @pytest.mark.asyncio
     async def test_rejects_oversized_attachment(self):
+        from contextlib import asynccontextmanager
+
+        async def _chunks():
+            yield b"x" * (MAX_CHAT_ATTACHMENT_BYTES + 1)
+
         mock_resp = MagicMock(
             status_code=200,
-            content=b"x" * (MAX_CHAT_ATTACHMENT_BYTES + 1),
             headers={"content-type": "image/png"},
+            aiter_bytes=_chunks,
         )
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=mock_resp)
+
+        @asynccontextmanager
+        async def _stream(*args, **kwargs):
+            yield mock_resp
+
+        mock_client = MagicMock()
+        mock_client.stream = MagicMock(side_effect=_stream)
 
         with (
             patch("api.core.config.settings.supabase_url", "https://proj.supabase.co"),
             patch("api.core.config.settings.s3_bucket", "gilani"),
-            patch("httpx.AsyncClient", return_value=mock_client),
+            patch("api.api.v1.chat.get_http_client", return_value=mock_client),
         ):
             with pytest.raises(PayloadTooLargeError, match="Attachment too large"):
                 await fetch_attachment(
@@ -72,25 +81,36 @@ class TestFetchAttachment:
 
     @pytest.mark.asyncio
     async def test_returns_bytes_and_mime_for_valid_url(self):
+        from contextlib import asynccontextmanager
+
+        png_data = b"\\x89PNG\\r\\n\\x1a\\n" + b"valid-test-payload"
+
+        async def _chunks():
+            yield png_data
+
         mock_resp = MagicMock(
             status_code=200,
-            content=b"png-bytes",
             headers={"content-type": "image/png; charset=binary"},
+            aiter_bytes=_chunks,
         )
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=mock_resp)
+
+        @asynccontextmanager
+        async def _stream(*args, **kwargs):
+            yield mock_resp
+
+        mock_client = MagicMock()
+        mock_client.stream = MagicMock(side_effect=_stream)
 
         with (
             patch("api.core.config.settings.supabase_url", "https://proj.supabase.co"),
             patch("api.core.config.settings.s3_bucket", "gilani"),
-            patch("httpx.AsyncClient", return_value=mock_client),
+            patch("api.api.v1.chat.get_http_client", return_value=mock_client),
         ):
             data, mime = await fetch_attachment(
                 f"https://proj.supabase.co/storage/v1/object/sign/gilani/chat-attachments/{USER_ID}/a.png?token=abc",
                 USER_ID,
             )
-        assert data == b"png-bytes"
+        assert data == png_data
         assert mime == "image/png"
 
 
