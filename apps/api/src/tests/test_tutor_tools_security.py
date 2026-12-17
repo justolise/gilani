@@ -225,6 +225,26 @@ def test_curriculum_retrieval_maps_grade_to_compatible_resource_stages(
 
 
 @pytest.mark.parametrize(
+    ("grade_level", "expected_stage"),
+    [
+        ("Artisan", "tvet"),
+        ("Certificate Year 1", "college"),
+        ("BSc Year 2", "university"),
+    ],
+)
+def test_cbe_stage_is_inferred_only_from_explicit_programme_context(grade_level, expected_stage):
+    from api.ai.prompts.tutor import education_level_filters
+
+    assert expected_stage in education_level_filters("CBE", grade_level)
+
+
+def test_cbe_without_stage_does_not_default_to_primary():
+    from api.ai.prompts.tutor import education_level_filters
+
+    assert education_level_filters("CBE", None) == []
+
+
+@pytest.mark.parametrize(
     ("raw", "expected"),
     [
         ("CBC Kenya", "CBC"),
