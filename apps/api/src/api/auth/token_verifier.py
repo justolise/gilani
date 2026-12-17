@@ -93,6 +93,8 @@ class JWTTokenVerifier:
 
         # Enforce 24-hour maximum session lifetime from issuance (iat)
         iat = payload.get("iat")
+        if isinstance(iat, bool) or not isinstance(iat, (int, float, str)):
+            raise UnauthorizedError("Token has an invalid issuance time.")
         try:
             iat_val = int(iat)
         except (ValueError, TypeError):
