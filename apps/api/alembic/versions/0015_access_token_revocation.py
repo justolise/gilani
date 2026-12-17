@@ -17,12 +17,24 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "users",
-        sa.Column("tokens_valid_after", sa.DateTime(timezone=True), nullable=True),
-        schema="identity",
-    )
+    inspector = sa.inspect(op.get_bind())
+    columns = {
+        column["name"]
+        for column in inspector.get_columns("users", schema="identity")
+    }
+    if "tokens_valid_after" not in columns:
+        op.add_column(
+            "users",
+            sa.Column("tokens_valid_after", sa.DateTime(timezone=True), nullable=True),
+            schema="identity",
+        )
 
 
 def downgrade() -> None:
-    op.drop_column("users", "tokens_valid_after", schema="identity")
+    inspector = sa.inspect(op.get_bind())
+    columns = {
+        column["name"]
+        for column in inspector.get_columns("users", schema="identity")
+    }
+    if "tokens_valid_after" in columns:
+        op.drop_column("users", "tokens_valid_after", schema="identity")
