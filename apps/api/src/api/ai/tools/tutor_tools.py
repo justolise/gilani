@@ -185,14 +185,18 @@ def build_tutor_tools(
                     left, right = convert(node.left), convert(node.right)
                     if isinstance(node.op, ast.Pow):
                         if not right.is_number or abs(float(right)) > 12:
-                            raise ValueError(\n                                "Powers are limited to numeric exponents from -12 to 12."\n                            )
+                            raise ValueError(
+                                "Powers are limited to numeric exponents from -12 to 12."
+                            )
                     return binary[type(node.op)](left, right)
                 if isinstance(node, ast.UnaryOp) and type(node.op) in unary:
                     return unary[type(node.op)](convert(node.operand))
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     fn = functions.get(node.func.id)
                     if fn is None or node.keywords or len(node.args) != 1:
-                        raise ValueError(\n                            "Only approved single-argument math functions are allowed."\n                        )
+                        raise ValueError(
+                            "Only approved single-argument math functions are allowed."
+                        )
                     return fn(convert(node.args[0]))
                 raise ValueError("Unsupported syntax in mathematical expression.")
 
@@ -200,7 +204,9 @@ def build_tutor_tools(
             x = symbols["x"]
             if task == "solve":
                 if not expr.is_polynomial(x) or sp.degree(expr, x) > 6:
-                    raise ValueError(\n                        "Equation solving is limited to polynomials of degree 6 or less."\n                    )
+                    raise ValueError(
+                        "Equation solving is limited to polynomials of degree 6 or less."
+                    )
                 result = sp.solve(expr, x)
             elif task == "diff":
                 result = sp.diff(expr, x)
@@ -296,39 +302,72 @@ def build_tutor_tools(
             return {"output": local_out}
 
         script = (
-            "try:\n"
-            "    import re\n"
-            "    import sympy as sp\n"
-            "    def parse_formula(f):\n"
-            "        tokens = re.findall(r'([A-Z][a-z]*)(\\d*)', f)\n"
-            "        counts = {}\n"
-            "        for el, n in tokens:\n"
-            "            counts[el] = counts.get(el, 0) + (int(n) if n else 1)\n"
-            "        return counts\n"
-            f"    r_list = [x.strip() for x in {reactants!r}.split('+') if x.strip()]\n"
-            f"    p_list = [x.strip() for x in {products!r}.split('+') if x.strip()]\n"
-            "    r_parsed = [parse_formula(x) for x in r_list]\n"
-            "    p_parsed = [parse_formula(x) for x in p_list]\n"
-            "    elements = sorted({e for d in r_parsed + p_parsed for e in d})\n"
-            "    rows = []\n"
-            "    for el in elements:\n"
-            "        r_row = [d.get(el, 0) for d in r_parsed]\n"
-            "        p_row = [-d.get(el, 0) for d in p_parsed]\n"
-            "        rows.append(r_row + p_row)\n"
-            "    ns = sp.Matrix(rows).nullspace()\n"
-            "    if not ns:\n"
-            "        print('Could not balance equation')\n"
-            "    else:\n"
-            "        vec = ns[0]\n"
-            "        lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])\n"
-            "        coeffs = [abs(int(v * lcm)) for v in vec]\n"
-            "        r_c = coeffs[:len(r_list)]\n"
-            "        p_c = coeffs[len(r_list):]\n"
-            "        lhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(r_c, r_list))\n"  # noqa: E501
-            "        rhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(p_c, p_list))\n"  # noqa: E501
-            "        print(f'{lhs} -> {rhs}')\n"
-            "except Exception as e:\n"
-            "    print('Error:', e)\n"
+            "try:
+"
+            "    import re
+"
+            "    import sympy as sp
+"
+            "    def parse_formula(f):
+"
+            "        tokens = re.findall(r'([A-Z][a-z]*)(\\d*)', f)
+"
+            "        counts = {}
+"
+            "        for el, n in tokens:
+"
+            "            counts[el] = counts.get(el, 0) + (int(n) if n else 1)
+"
+            "        return counts
+"
+            f"    r_list = [x.strip() for x in {reactants!r}.split('+') if x.strip()]
+"
+            f"    p_list = [x.strip() for x in {products!r}.split('+') if x.strip()]
+"
+            "    r_parsed = [parse_formula(x) for x in r_list]
+"
+            "    p_parsed = [parse_formula(x) for x in p_list]
+"
+            "    elements = sorted({e for d in r_parsed + p_parsed for e in d})
+"
+            "    rows = []
+"
+            "    for el in elements:
+"
+            "        r_row = [d.get(el, 0) for d in r_parsed]
+"
+            "        p_row = [-d.get(el, 0) for d in p_parsed]
+"
+            "        rows.append(r_row + p_row)
+"
+            "    ns = sp.Matrix(rows).nullspace()
+"
+            "    if not ns:
+"
+            "        print('Could not balance equation')
+"
+            "    else:
+"
+            "        vec = ns[0]
+"
+            "        lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])
+"
+            "        coeffs = [abs(int(v * lcm)) for v in vec]
+"
+            "        r_c = coeffs[:len(r_list)]
+"
+            "        p_c = coeffs[len(r_list):]
+"
+            "        lhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(r_c, r_list))
+"  # noqa: E501
+            "        rhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(p_c, p_list))
+"  # noqa: E501
+            "        print(f'{lhs} -> {rhs}')
+"
+            "except Exception as e:
+"
+            "    print('Error:', e)
+"
         )
         output = await execute_code_sandboxed(script, language="python")
         return {"output": output or "Chemical equation balancing unavailable."}
