@@ -120,6 +120,10 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
             new=AsyncMock(return_value="Enzymes in Human Digestion"),
         ),
         patch(insert_mock, return_value=mock_msg),
+        patch(
+            "api.api.v1.chat.LearningRepository.list_recent_messages",
+            new=AsyncMock(return_value=[]),
+        ),
     ):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
