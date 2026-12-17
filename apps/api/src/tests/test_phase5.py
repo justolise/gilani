@@ -571,7 +571,7 @@ async def test_upload_note_rejects_invalid_docx_archive():
             user_id=USER_ID,
             filename="lesson.docx",
             content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            data=b"PK\\x03\\x04not-a-real-docx",
+            data=b"PK\x03\x04not-a-real-docx",
         )
 
 
