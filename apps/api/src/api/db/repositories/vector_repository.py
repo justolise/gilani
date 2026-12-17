@@ -128,9 +128,7 @@ class VectorRepository:
         level_values = [level] if isinstance(level, str) else (level or [])
         level_values = [value for value in level_values if value]
         if level_values:
-            stmt = stmt.where(
-                GlobalNote.level.in_(level_values) | GlobalNote.level.is_(None)
-            )
+            stmt = stmt.where(GlobalNote.level.in_(level_values) | GlobalNote.level.is_(None))
         result = await self._session.execute(stmt)
         return [
             (
