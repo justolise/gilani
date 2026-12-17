@@ -37,7 +37,12 @@ def upgrade() -> None:
         BEGIN
             IF to_regclass('public.alembic_version') IS NOT NULL THEN
                 ALTER TABLE public.alembic_version ENABLE ROW LEVEL SECURITY;
-                REVOKE ALL ON TABLE public.alembic_version FROM anon, authenticated;
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                    EXECUTE 'REVOKE ALL ON TABLE public.alembic_version FROM anon';
+                END IF;
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                    EXECUTE 'REVOKE ALL ON TABLE public.alembic_version FROM authenticated';
+                END IF;
             END IF;
         END
         $$;
