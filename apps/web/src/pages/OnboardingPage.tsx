@@ -206,7 +206,9 @@ export const OnboardingPage: React.FC = () => {
             </div>
           </div>
 
-          {role === "student" && (\n          <div className="space-y-2">
+          {role === "student" && (
+            <>
+          <div className="space-y-2">
             <label
               htmlFor="education-level"
               className="block text-xs font-semibold text-foreground"
@@ -291,7 +293,10 @@ export const OnboardingPage: React.FC = () => {
             </datalist>
           </div>
 
-          )}\n\n          <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+          </>
+          )}
+
+          <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                 Age &amp; Guardian Consent (Minimum age: 18)
