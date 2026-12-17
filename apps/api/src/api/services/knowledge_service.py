@@ -9,6 +9,7 @@ Also provides RAG retrieval used by the chat pipeline.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from typing import TYPE_CHECKING
 
@@ -99,11 +100,19 @@ class KnowledgeService:
         """
         self._validate_upload(filename=filename, content_type=content_type, data=data)
 
+        # Never allow a client filename to create nested or traversal storage paths.
+        safe_filename = re.sub(
+            r"[^A-Za-z0-9._-]+",
+            "_",
+            filename.replace("\\", "/").rsplit("/", 1)[-1],
+        ).strip("._")[:120] or "upload"
+        self._validate_upload_filename(safe_filename, content_type)
+
         # 1. Upload to storage
         from api.storage.factory import get_storage_adapter
 
         storage = get_storage_adapter()
-        storage_key = f"notes/{user_id}/{uuid.uuid4()}/{filename}"
+        storage_key = f"notes/{user_id}/{uuid.uuid4()}/{safe_filename}"
         _obj: StoredObject = await storage.put_object(
             key=storage_key,
             data=data,
@@ -113,7 +122,7 @@ class KnowledgeService:
         # 2. Persist Note record
         note = await self._repo.create_note(
             user_id=user_id,
-            title=filename,
+            title=safe_filename,
             storage_key=storage_key,
         )
         await self._session.commit()
@@ -264,6 +273,23 @@ class KnowledgeService:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _validate_upload_filename(filename: str, content_type: str) -> None:
+        extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        allowed_extensions = {
+            "application/pdf": {"pdf"},
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {"docx"},
+            "text/plain": {"txt"},
+            "text/markdown": {"md", "markdown"},
+            "image/jpeg": {"jpg", "jpeg"},
+            "image/png": {"png"},
+            "image/webp": {"webp"},
+        }
+        if extension not in allowed_extensions.get(content_type, set()):
+            raise UnprocessableEntityError(
+                "The filename extension does not match the declared file type."
+            )
 
     @staticmethod
     def _validate_upload(*, filename: str, content_type: str, data: bytes) -> None:
