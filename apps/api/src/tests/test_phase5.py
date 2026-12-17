@@ -676,8 +676,13 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
             query="Newton's second law",
             curriculum="KCSE",
             subject="Physics",
+            level="Form 3",
         )
 
+    service._vector_repo.search_global_note_chunks_with_sources.assert_awaited_once()
+    assert service._vector_repo.search_global_note_chunks_with_sources.await_args.kwargs[
+        "level"
+    ] == ["Form 3", "secondary", "high_school", "high school"]
     assert f"[{citation_id}]" in context.formatted
     assert len(context.citations) == 1
     citation = context.citations[0]
