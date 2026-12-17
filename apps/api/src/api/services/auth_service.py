@@ -8,6 +8,7 @@ session refresh, and first-time onboarding (display_name, role, curriculum).
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -188,9 +189,25 @@ class AuthService:
         return await self._resolve_and_format_session(res)
 
     async def logout(self, access_token: str | None) -> AuthMessageResponse:
-        """Log out and revoke session."""
-        if access_token:
+        """Revoke all previously issued access tokens for the authenticated account."""
+        if not access_token:
+            raise UnauthorizedError("A valid access token is required to log out.")
+
+        claims = self._verifier.verify(access_token)
+        await self._identity_repo.revoke_sessions(
+            issuer=claims.issuer,
+            subject=claims.subject,
+        )
+        await self._db.commit()
+
+        # The database revocation is authoritative. Supabase sign-out also
+        # invalidates refresh sessions; an upstream outage must not restore
+        # validity to already-issued access tokens.
+        try:
             await self._client.sign_out(access_token)
+        except Exception:
+            logger.warning("External auth sign-out failed after local token revocation", exc_info=True)
+
         return AuthMessageResponse(message="Successfully logged out.")
 
     def get_google_oauth_url(self, redirect_to: str | None = None) -> OAuthUrlResponse:
