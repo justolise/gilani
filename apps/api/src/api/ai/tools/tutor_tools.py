@@ -389,6 +389,7 @@ def build_tutor_tools(
                 if not totals and charge == 0:
                     raise ValueError(f"Invalid chemical formula: {formula}")
                 return totals, charge
+
             def split_side(side: str) -> list[str]:
                 terms = [term.strip() for term in re.split(r"\s+\+\s+", side.strip())]
                 if not side.strip() or any(not term for term in terms) or len(terms) > 10:
@@ -402,14 +403,8 @@ def build_tutor_tools(
             charges = [charge for _formula, charge in parsed]
             elements = sorted({element for formula in element_counts for element in formula})
             rows = [
-                [
-                    formula.get(element, 0)
-                    for formula in element_counts[: len(reactant_list)]
-                ]
-                + [
-                    -formula.get(element, 0)
-                    for formula in element_counts[len(reactant_list) :]
-                ]
+                [formula.get(element, 0) for formula in element_counts[: len(reactant_list)]]
+                + [-formula.get(element, 0) for formula in element_counts[len(reactant_list) :]]
                 for element in elements
             ]
             if any(charges):
