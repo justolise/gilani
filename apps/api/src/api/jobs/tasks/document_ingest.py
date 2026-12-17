@@ -15,6 +15,7 @@ All configuration from env — no hardcoded values.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -208,7 +209,10 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
 
         doc = fitz.open(stream=raw, filetype="pdf")
         try:
-            return "\n".join(page.get_text() for page in doc)
+            return "\n\n".join(
+                f"[PDF page {page_number}]\\n{page.get_text()}"
+                for page_number, page in enumerate(doc, start=1)
+            )
         finally:
             doc.close()
 
@@ -228,25 +232,60 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
 
 
 def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
-    """
-    Split *text* into overlapping chunks of *size* characters.
-
-    Respects paragraph boundaries (double newline) where possible.
-    """
+    """Split text into bounded, overlapping chunks while preserving paragraphs."""
+    if not text.strip():
+        return []
     if size <= 0:
-        return [text]
-    if overlap >= size:
-        overlap = size // 4
+        return [text.strip()]
 
+    overlap = max(0, min(overlap, size // 3))
+    normalized = text.replace("\\r\\n", "\\n").replace("\\r", "\\n")
+    paragraphs = [part.strip() for part in re.split(r"\\n\\s*\\n", normalized) if part.strip()]
     chunks: list[str] = []
-    start = 0
-    while start < len(text):
-        end = start + size
-        chunk = text[start:end]
-        chunks.append(chunk.strip())
-        start = end - overlap
+    current = ""
 
-    return [c for c in chunks if c]
+    def append_long_paragraph(paragraph: str) -> None:
+        start = 0
+        while start < len(paragraph):
+            end = min(start + size, len(paragraph))
+            if end < len(paragraph):
+                boundary = paragraph.rfind(" ", start + size // 2, end)
+                if boundary > start:
+                    end = boundary
+            piece = paragraph[start:end].strip()
+            if piece:
+                chunks.append(piece)
+            if end >= len(paragraph):
+                break
+            next_start = max(start + 1, end - overlap)
+            # Avoid starting the next chunk in the middle of a word.
+            space = paragraph.find(" ", next_start, min(next_start + 40, len(paragraph)))
+            start = space + 1 if space >= 0 else next_start
+
+    for paragraph in paragraphs:
+        if len(paragraph) > size:
+            if current:
+                chunks.append(current.strip())
+                current = ""
+            append_long_paragraph(paragraph)
+            continue
+
+        candidate = f"{current}\\n\\n{paragraph}" if current else paragraph
+        if len(candidate) <= size:
+            current = candidate
+            continue
+
+        if current:
+            chunks.append(current.strip())
+            tail = current[-overlap:].lstrip() if overlap else ""
+            current = f"{tail}\\n\\n{paragraph}" if tail else paragraph
+        else:
+            current = paragraph
+
+    if current.strip():
+        chunks.append(current.strip())
+
+    return chunks
 
 
 async def _embed_all(texts: list[str], *, settings: object) -> list[list[float] | None]:
