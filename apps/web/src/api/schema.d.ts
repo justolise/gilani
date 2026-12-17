@@ -581,6 +581,8 @@ export interface components {
       status: string;
       /** Learner's saved feedback rating for this message, when present. */
       feedback_rating?: number | null;
+      /** Traceable source citations used by the assistant response. */
+      citations?: Record<string, unknown>[];
       /** Created At */
       created_at?: string | null;
     };
