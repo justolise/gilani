@@ -329,6 +329,14 @@ def test_chat_stream_auto_continues_on_max_tokens():
                 ),
             ),
             patch("api.api.v1.chat.get_llm_provider", return_value=provider),
+            patch(
+                "api.api.v1.chat.KnowledgeService.has_user_notes",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
+                "api.api.v1.chat.KnowledgeService.retrieve_context",
+                new=AsyncMock(return_value=SimpleNamespace(formatted="", citations=[])),
+            ),
         ):
             client = TestClient(app)
             resp = client.post(
@@ -345,9 +353,9 @@ def test_chat_stream_auto_continues_on_max_tokens():
         "The quadratic formula is $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$."
     ]
     events = [
-        json.loads(line[6:])
+        json.loads(line[6:].strip())
         for line in body.splitlines()
-        if line.startswith("data: ") and line != "data: [DONE]"
+        if line.startswith("data: ") and line[6:].strip() not in {"", "[DONE]"}
     ]
     step_finishes = [e for e in events if e.get("type") == "step-finish"]
     assert len(step_finishes) == 1
