@@ -20,8 +20,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     columns = {
-        column["name"]
-        for column in inspector.get_columns("outbox_events", schema="commerce")
+        column["name"] for column in inspector.get_columns("outbox_events", schema="commerce")
     }
     if "attempts" not in columns:
         op.add_column(
@@ -36,8 +35,7 @@ def upgrade() -> None:
             schema="commerce",
         )
     indexes = {
-        index["name"]
-        for index in inspector.get_indexes("outbox_events", schema="commerce")
+        index["name"] for index in inspector.get_indexes("outbox_events", schema="commerce")
     }
     if "ix_commerce_outbox_pending_retry" not in indexes:
         op.create_index(
