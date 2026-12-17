@@ -374,9 +374,7 @@ async def _stream_chat(
             {
                 "citation_id": f"W{len(web_citations) + 1}",
                 "source_type": "public_web_source",
-                "title": (
-                    title_value if isinstance(title_value, str) else "Verified web source"
-                ),
+                "title": (title_value if isinstance(title_value, str) else "Verified web source"),
                 "source_url": url_value,
             }
         )
