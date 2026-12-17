@@ -112,7 +112,7 @@ export const NotesPage: React.FC = () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [api, noteId, selectedNote, selectedNote.id, selectedNote.status]);
+  }, [api, noteId, selectedNote, selectedNote?.id, selectedNote?.status]);
 
   // Refresh the registry only while at least one note is still processing.
   useEffect(() => {
