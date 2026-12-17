@@ -343,7 +343,7 @@ class TestTeacherEscalationsApi:
                 return_value=mock_esc,
             ),
             patch(
-                "api.db.repositories.learning_repository.LearningRepository.update_escalation_status",
+                "api.db.repositories.learning_repository.LearningRepository.claim_escalation_for_review",
                 new_callable=AsyncMock,
                 return_value=mock_esc,
             ),
