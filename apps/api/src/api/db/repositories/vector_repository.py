@@ -84,6 +84,8 @@ class VectorRepository:
             .join(GlobalNote, GlobalNoteChunk.global_note_id == GlobalNote.id)
             .where(GlobalNote.curriculum == curriculum)
             .where(GlobalNote.subject == subject)
+            .where(GlobalNote.publication_status == "published")
+            .where(GlobalNote.access_type == "public")
             .where(GlobalNoteChunk.embedding.is_not(None))
             .where((1 - distance_expr) >= min_score)
             .order_by(distance_expr)
