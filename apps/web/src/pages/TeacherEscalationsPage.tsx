@@ -7,7 +7,7 @@ import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { TeacherEscalationItem } from "../api/client";
 
-type StatusFilter = "all" | "pending" | "in_review" | "resolved";
+type StatusFilter = "all" | "pending" | "in_review" | "reviewed";
 
 const STATUS_BADGE: Record<
   TeacherEscalationItem["status"],
@@ -15,7 +15,7 @@ const STATUS_BADGE: Record<
 > = {
   pending: { label: "Pending", variant: "warning" },
   in_review: { label: "In Review", variant: "info" },
-  resolved: { label: "Resolved", variant: "success" },
+  resolved: { label: "Reviewed", variant: "success" },
   closed: { label: "Closed", variant: "neutral" },
 };
 
@@ -268,7 +268,7 @@ export const TeacherEscalationsPage: React.FC = () => {
 
         {/* Filter Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-surface p-1">
-          {(["all", "pending", "in_review", "resolved"] as StatusFilter[]).map((tab) => (
+          {(["all", "pending", "in_review", "reviewed"] as StatusFilter[]).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -285,7 +285,7 @@ export const TeacherEscalationsPage: React.FC = () => {
                   ? "Pending"
                   : tab === "in_review"
                     ? "In Review"
-                    : "Resolved"}
+                    : "Reviewed"}
             </button>
           ))}
         </div>

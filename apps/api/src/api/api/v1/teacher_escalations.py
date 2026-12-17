@@ -89,7 +89,7 @@ async def list_teacher_escalations(
                 user_id=esc.user_id,
                 student_display_name=display_name,
                 reviewer_id=esc.reviewer_id,
-                status=esc.status,
+                status="pending" if esc.status == "open" else esc.status,
                 reason=esc.reason,
                 created_at=esc.created_at,
                 resolved_at=esc.resolved_at,
