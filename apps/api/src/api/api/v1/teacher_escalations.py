@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.dependencies import get_current_principal, require_roles
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import NotFoundError
+from api.core.errors import ConflictError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
@@ -114,11 +114,13 @@ async def review_escalation(
     if not esc:
         raise NotFoundError("Escalation not found")
 
-    updated_esc = await learning_repo.update_escalation_status(
-        esc,
+    updated_esc = await learning_repo.claim_escalation_for_review(
+        escalation_id,
         status=body.status,
         reviewer_id=principal.user_id,
     )
+    if updated_esc is None:
+        raise ConflictError("This escalation is already assigned or is no longer reviewable.")
 
     # If resolved with a resolution note, inject a teacher response message into the conversation
     teacher_profile = await identity_repo.get_profile(principal.user_id)
