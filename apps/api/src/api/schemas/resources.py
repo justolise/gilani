@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 ResourceType = Literal[
     "notes",
@@ -34,6 +34,19 @@ class ResourceSourceMetadata(BaseModel):
     learning_outcome: str | None = Field(default=None, max_length=500)
     syllabus_edition: str | None = Field(default=None, max_length=120)
     effective_date: str | None = Field(default=None, max_length=32)
+    source_class: Literal[
+        "official_curriculum",
+        "approved_learning_resource",
+        "academic_source",
+    ] | None = None
+    source_url: str | None = Field(default=None, max_length=1024)
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_source_url(cls, value: str | None) -> str | None:
+        if value is not None and not value.startswith("https://"):
+            raise ValueError("Source URLs must use HTTPS.")
+        return value
 
     model_config = {"extra": "forbid"}
 
