@@ -344,6 +344,7 @@ class TestChatStream:
             mock_repo = MagicMock()
             mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum=None))
             mock_repo.get_last_message = AsyncMock(return_value=None)
+            mock_repo.list_messages = AsyncMock(return_value=[])
             mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
             mock_repo.delete_message = AsyncMock()
             mock_repo_cls.return_value = mock_repo
@@ -417,6 +418,7 @@ class TestChatStream:
             mock_repo = MagicMock()
             mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum=None))
             mock_repo.get_last_message = AsyncMock(return_value=None)
+            mock_repo.list_messages = AsyncMock(return_value=[])
             mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
             mock_repo_cls.return_value = mock_repo
 
