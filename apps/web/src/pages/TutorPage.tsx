@@ -226,6 +226,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              citations: m.citations as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
                   ? ("up" as const)
