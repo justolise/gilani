@@ -294,7 +294,11 @@ class LearningRepository:
         stmt = select(Escalation).where(
             (Escalation.reviewer_id == teacher_id) | (Escalation.reviewer_id.is_(None))
         )
-        if status_filter:
+        if status_filter == "pending":
+            stmt = stmt.where(Escalation.status == "open")
+        elif status_filter == "reviewed":
+            stmt = stmt.where(Escalation.status.in_(["resolved", "closed"]))
+        elif status_filter:
             stmt = stmt.where(Escalation.status == status_filter)
         stmt = stmt.order_by(Escalation.created_at.desc()).limit(limit).offset(offset)
         return list((await self._s.execute(stmt)).scalars().all())
