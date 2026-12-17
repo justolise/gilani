@@ -135,7 +135,7 @@ wheels = [
 
 [[package]]
 name = "api"
-version = "4.0.111"
+version = "4.0.112"
 source = { editable = "." }
 dependencies = [
     { name = "aiobotocore" },
