@@ -304,12 +304,20 @@ class KnowledgeService:
             )
             if global_pairs:
                 global_context: list[str] = []
-                for index, (chunk, score, source) in enumerate(global_pairs, start=1):
-                    citation_id = f"C{index}"
+                citation_counts = {"C": 0, "A": 0}
+                for chunk, score, source in global_pairs:
+                    source_class = (
+                        source["source_class"]
+                        if isinstance(source["source_class"], str)
+                        else "curriculum_resource"
+                    )
+                    prefix = "A" if source_class == "academic_source" else "C"
+                    citation_counts[prefix] += 1
+                    citation_id = f"{prefix}{citation_counts[prefix]}"
                     citations.append(
                         RAGCitation(
                             citation_id=citation_id,
-                            source_type="curriculum_resource",
+                            source_type=source_class,
                             source_id=chunk.global_note_id,
                             chunk_id=chunk.id,
                             chunk_index=chunk.chunk_index,
@@ -399,8 +407,11 @@ class KnowledgeService:
                             ),
                         )
                     )
+                    source_label = (
+                        "Academic source" if source_class == "academic_source" else "Published resource"
+                    )
                     global_context.append(
-                        f"[{citation_id}] Published {source['curriculum']} {source['subject']} "
+                        f"[{citation_id}] {source_label} {source['curriculum']} {source['subject']} "
                         f"resource: {source['title']}; level={source['level'] or 'unspecified'}; "
                         f"chunk {chunk.chunk_index}; similarity {score:.3f}\n{chunk.content}"
                     )
