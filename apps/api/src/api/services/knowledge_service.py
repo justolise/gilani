@@ -276,6 +276,21 @@ class KnowledgeService:
                 f"Unsupported file type: {content_type!r}. "
                 "Allowed: PDF, DOCX, plain text, Markdown."
             )
+        signatures = {
+            "application/pdf": data.startswith(b"%PDF-"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+                data.startswith(b"PK\\x03\\x04"),
+            "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
+            "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+            "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+        }
+        if content_type in signatures and not signatures[content_type]:
+            raise UnprocessableEntityError("File contents do not match the declared file type.")
+        if content_type in {"text/plain", "text/markdown"}:
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise UnprocessableEntityError("Text uploads must be valid UTF-8.") from exc
 
     @staticmethod
     async def _embed(text: str, *, task_type: str = "RETRIEVAL_QUERY") -> list[float] | None:
