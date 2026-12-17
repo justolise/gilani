@@ -80,7 +80,7 @@ async def _enqueue_resource_ingestion(resource_id: uuid.UUID) -> None:
         await pool.enqueue_job(
             "ingest_global_resource",
             {"resource_id": str(resource_id)},
-            _job_id=f"global-resource-ingest-{resource_id}",
+            _job_id=f"global-resource-ingest-{resource_id}-{uuid.uuid4()}",
         )
     finally:
         if pool is not None:
@@ -597,6 +597,13 @@ async def update_resource(
     for key, value in updates.items():
         setattr(resource, key, value)
 
+    if (
+        resource.publication_status == "published"
+        and resource.file_name
+        and (resource.metadata_ or {}).get("_ingestion_status") != "ready"
+    ):
+        raise BadRequestError("A resource must finish indexing before it can be published.")
+
     if resource.publication_status == "published" and resource.access_type == "public":
         if (
             not resource.redistribution_allowed
@@ -620,6 +627,54 @@ async def update_resource(
     await db.refresh(resource)
     return _to_response(resource)
 
+
+@admin_resources_router.post(
+    "/{resource_id}/retry-ingestion",
+    response_model=ResourceResponse,
+    summary="Retry indexing a failed resource",
+)
+async def retry_resource_ingestion(
+    resource_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> ResourceResponse:
+    resource = (
+        await db.execute(_resource_query().where(GlobalNote.id == resource_id))
+    ).scalar_one_or_none()
+    if resource is None:
+        raise NotFoundError("Resource not found.")
+    if not resource.storage_key or not resource.file_name:
+        raise BadRequestError("Only uploaded file resources can be indexed.")
+
+    metadata = dict(resource.metadata_ or {})
+    status = metadata.get("_ingestion_status")
+    if status in {"queued", "processing"}:
+        raise BadRequestError("Resource indexing is already in progress.")
+    metadata["_ingestion_status"] = "queued"
+    metadata.pop("_ingestion_error", None)
+    resource.metadata_ = metadata
+    db.add(
+        _audit(
+            actor_id=principal.user_id,
+            action="admin.resource.retry_ingestion",
+            subject_id=resource_id,
+            metadata={"previous_status": status},
+        )
+    )
+    await db.commit()
+
+    try:
+        await _enqueue_resource_ingestion(resource_id)
+    except Exception as exc:
+        logger.exception("Could not re-enqueue global resource ingestion id=%s", resource_id)
+        metadata = dict(resource.metadata_ or {})
+        metadata["_ingestion_status"] = "failed"
+        metadata["_ingestion_error"] = str(exc)[:500]
+        resource.metadata_ = metadata
+        await db.commit()
+
+    await db.refresh(resource)
+    return _to_response(resource)
 
 @admin_resources_router.delete(
     "/{resource_id}",
