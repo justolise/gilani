@@ -8,7 +8,6 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlencode
 
-
 from api.core.config import settings
 from api.core.http_client import pooled_http_client
 
