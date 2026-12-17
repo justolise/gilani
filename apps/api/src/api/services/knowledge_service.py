@@ -405,15 +405,32 @@ class KnowledgeService:
                             ),
                         )
                     )
-                    source_label = (
-                        "Academic source"
-                        if source_class == "academic_source"
-                        else "Published resource"
+                    source_label = {
+                        "official_curriculum": "Official curriculum source",
+                        "approved_learning_resource": "Approved learning resource",
+                        "academic_source": "Academic source",
+                    }.get(source_class, "Published resource")
+                    provenance_fields = (
+                        ("jurisdiction", "jurisdiction"),
+                        ("awarding_body", "awarding body"),
+                        ("qualification", "qualification"),
+                        ("pathway", "pathway"),
+                        ("assessment_type", "assessment type"),
+                        ("learning_outcome", "learning outcome"),
+                        ("syllabus_edition", "syllabus edition"),
+                        ("effective_date", "effective date"),
+                        ("academic_year", "academic year"),
                     )
+                    provenance = "; ".join(
+                        f"{label}={source[key]}"
+                        for key, label in provenance_fields
+                        if source.get(key) is not None
+                    )
+                    provenance_suffix = f"; {provenance}" if provenance else ""
                     global_context.append(
                         f"[{citation_id}] {source_label} {source['curriculum']} "
                         f"{source['subject']} resource: {source['title']}; "
-                        f"level={source['level'] or 'unspecified'}; "
+                        f"level={source['level'] or 'unspecified'}{provenance_suffix}; "
                         f"chunk {chunk.chunk_index}; similarity {score:.3f}\n{chunk.content}"
                     )
                 context_parts.append(
