@@ -2,8 +2,8 @@
 
 **Version:** 1.0 draft  
 **Product:** GilaniAI  
-**Primary market:** Kenyan secondary-school learners  
-**Curriculum coverage:** KCSE, CBC and IGCSE (subject to actual content coverage and licensing)
+**Primary market:** Learners in Kenya from basic education through TVET, colleges and universities  
+**Curriculum coverage:** CBC, CBE, KCSE, IGCSE, TVET, colleges and universities (subject to verified content coverage, qualification metadata and licensing)
 
 ## 1. Product vision
 
