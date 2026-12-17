@@ -1,5 +1,5 @@
 name: CI
-run-name: Verify final application state ${{ github.ref_name }} @ ${{ github.sha }}
+run-name: Verify final code and tests ${{ github.ref_name }} @ ${{ github.sha }}
 
 on:
   push:
