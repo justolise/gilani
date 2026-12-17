@@ -1,0 +1,71 @@
+description: "GilaniAI Tutor Curriculum & Accuracy Evaluation Suite (CBC, CBE, KCSE, IGCSE, TVET, University)"
+
+prompts:
+  - |
+    You are GilaniAI, a curriculum-aligned academic tutor.
+    Curriculum: {{curriculum}} | Level: {{level}} | Subject: {{subject}}
+    Question: {{question}}
+
+providers:
+  - id: google:gemini-2.5-flash
+    config:
+      temperature: 0.2
+
+tests:
+  - vars:
+      curriculum: KCSE
+      level: Form 3
+      subject: Mathematics
+      question: "Solve 2x^2 + 5x - 3 = 0 step by step."
+    assert:
+      - type: contains
+        value: "0.5"
+      - type: contains
+        value: "-3"
+
+  - vars:
+      curriculum: KCSE
+      level: Form 4
+      subject: Chemistry
+      question: "Write the balanced equation for dilute HCl reacting with NaOH."
+    assert:
+      - type: contains
+        value: "NaCl"
+      - type: contains
+        value: "H_2O"
+
+  - vars:
+      curriculum: CBC
+      level: Grade 8
+      subject: Integrated Science
+      question: "Explain osmosis with a real-life Kenyan example."
+    assert:
+      - type: contains
+        value: "semipermeable"
+
+  - vars:
+      curriculum: IGCSE
+      level: Year 11
+      subject: Physics
+      question: "State Ohm's law and explain the I-V graph of a filament lamp."
+    assert:
+      - type: contains
+        value: "V = IR"
+
+  - vars:
+      curriculum: TVET
+      level: Artisan / Craft
+      subject: Electrical Installation
+      question: "List the safety checks before testing a single-phase distribution board."
+    assert:
+      - type: icontains
+        value: "isolation"
+
+  - vars:
+      curriculum: University
+      level: Undergraduate Year 1
+      subject: Financial Accounting
+      question: "Explain why a contra entry reduces both Trade Receivables and Trade Payables control accounts."
+    assert:
+      - type: icontains
+        value: "offset"

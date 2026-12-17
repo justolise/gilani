@@ -11,6 +11,7 @@ from api.api.router import api_v1_router, health_router
 from api.core.config import settings
 from api.core.errors import RequestIDMiddleware, register_exception_handlers
 from api.core.http_client import close_http_client
+from api.core.telemetry import setup_telemetry
 from api.db.session import engine
 
 
@@ -76,6 +77,7 @@ if settings.allowed_origins:
     )
 
 register_exception_handlers(app)
+setup_telemetry(app)
 
 # Root liveness/readiness (/healthz, /readyz) and Phase 1 /api/v1/health compatibility
 app.include_router(health_router)
