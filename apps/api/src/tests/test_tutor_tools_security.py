@@ -215,6 +215,9 @@ def test_code_execution_tool_is_hidden_without_configured_sandbox(monkeypatch):
         ("Colleges", "College"),
         ("College Studies", "College"),
         ("Technical and Vocational Education and Training", "TVET"),
+        ("KASNEB", "TVET"),
+        ("KNEC (TVET)", "TVET"),
+        ("City & Guilds", "TVET"),
         ("BSc Computer Science", "BSc Computer Science"),
     ],
 )
