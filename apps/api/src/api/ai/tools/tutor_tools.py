@@ -350,7 +350,9 @@ def build_tutor_tools(
                                     raise ValueError(f"Unmatched bracket in formula: {component}")
                                 index += 1
                                 if not group:
-                                    raise ValueError("Empty groups are not valid in chemical formulae.")
+                                    raise ValueError(
+                                        "Empty groups are not valid in chemical formulae."
+                                    )
                                 return group
                             if token in ("(", "["):
                                 expected = ")" if token == "(" else "]"
