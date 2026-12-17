@@ -19,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import UnprocessableEntityError
+from api.core.errors import PayloadTooLargeError, UnprocessableEntityError
 from api.schemas.knowledge import (
     NoteListResponse,
     NoteQueryParams,
@@ -71,7 +72,11 @@ async def upload_note(
     limiter = RateLimiterService(redis)
     await limiter.check_and_consume(principal.user_id, "notes", plan_key=plan_key)
 
-    data = await file.read()
+    data = await file.read(settings.note_max_upload_bytes + 1)
+    if len(data) > settings.note_max_upload_bytes:
+        raise PayloadTooLargeError(
+            f"File exceeds the {settings.note_max_upload_bytes}-byte upload limit."
+        )
     svc = KnowledgeService(db)
     try:
         return await svc.upload_note(
