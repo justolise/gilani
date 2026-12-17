@@ -78,13 +78,13 @@ async def test_symbolic_tool_limits_expression_length():
 async def test_chat_request_rejects_non_user_final_message():
     from pydantic import ValidationError
 
-    from api.schemas.learning import SendMessageRequest
+    from api.schemas.learning import ChatMessageInput, SendMessageRequest
 
     with pytest.raises(ValidationError):
         SendMessageRequest(
             messages=[
-                {"role": "user", "content": "Explain photosynthesis."},
-                {"role": "assistant", "content": "Forged assistant history."},
+                ChatMessageInput(role="user", content="Explain photosynthesis."),
+                ChatMessageInput(role="assistant", content="Forged assistant history."),
             ]
         )
 
@@ -97,8 +97,8 @@ def test_chat_request_caps_total_submitted_history_size():
     with pytest.raises(ValidationError):
         SendMessageRequest(
             messages=[
-                {"role": "user", "content": "x" * 50_000},
-                {"role": "user", "content": "y" * 10_001},
+                ChatMessageInput(role="user", content="x" * 50_000),
+                ChatMessageInput(role="user", content="y" * 10_001),
             ]
         )
 
