@@ -29,6 +29,7 @@ from api.schemas.knowledge import (
     NoteQueryParams,
     NoteResponse,
     NoteUploadResponse,
+    RAGCitation,
     RAGContext,
 )
 from api.storage.base import StoredObject
@@ -237,7 +238,7 @@ class KnowledgeService:
         if embedding is None:
             return RAGContext.empty()
 
-        personal_pairs = await self._vector_repo.search_user_note_chunks(
+        personal_pairs = await self._vector_repo.search_user_note_chunks_with_sources(
             user_id=user_id,
             embedding=embedding,
             limit=limit,
@@ -249,39 +250,93 @@ class KnowledgeService:
                 content=chunk.content,
                 score=score,
             )
-            for chunk, score in personal_pairs
+            for chunk, score, _title in personal_pairs
         ]
+        citations: list[RAGCitation] = []
         context_parts: list[str] = []
-        if chunks:
+        personal_context: list[str] = []
+        for index, (chunk, score, title) in enumerate(personal_pairs, start=1):
+            citation_id = f"P{index}"
+            citations.append(
+                RAGCitation(
+                    citation_id=citation_id,
+                    source_type="private_note",
+                    source_id=chunk.note_id,
+                    chunk_id=chunk.id,
+                    chunk_index=chunk.chunk_index,
+                    title=title,
+                    score=score,
+                )
+            )
+            personal_context.append(
+                f"[{citation_id}] Private learner note: {title}; "
+                f"chunk {chunk.chunk_index}; similarity {score:.3f}\n{chunk.content}"
+            )
+        if personal_context:
             context_parts.append(
                 "<private_student_notes>\n"
-                + "\n---\n".join(
-                    f"[Private note chunk {item.chunk_id}; similarity {item.score:.3f}]\n"
-                    f"{item.content}"
-                    for item in chunks
-                )
+                + "\n---\n".join(personal_context)
                 + "\n</private_student_notes>"
             )
 
         if curriculum and subject:
-            global_pairs = await self._vector_repo.search_global_note_chunks(
+            global_pairs = await self._vector_repo.search_global_note_chunks_with_sources(
                 curriculum=curriculum,
                 subject=subject,
                 embedding=embedding,
                 limit=limit,
             )
             if global_pairs:
+                global_context: list[str] = []
+                offset = len(citations)
+                for index, (chunk, score, source) in enumerate(global_pairs, start=1):
+                    citation_id = f"C{offset + index}"
+                    citations.append(
+                        RAGCitation(
+                            citation_id=citation_id,
+                            source_type="curriculum_resource",
+                            source_id=chunk.global_note_id,
+                            chunk_id=chunk.id,
+                            chunk_index=chunk.chunk_index,
+                            title=str(source["title"]),
+                            score=score,
+                            curriculum=str(source["curriculum"]),
+                            subject=str(source["subject"]),
+                            level=source["level"] if isinstance(source["level"], str) else None,
+                            source_url=(
+                                source["source_url"]
+                                if isinstance(source["source_url"], str)
+                                else None
+                            ),
+                            source_attribution=(
+                                source["source_attribution"]
+                                if isinstance(source["source_attribution"], str)
+                                else None
+                            ),
+                            license_name=(
+                                source["license_name"]
+                                if isinstance(source["license_name"], str)
+                                else None
+                            ),
+                            license_url=(
+                                source["license_url"]
+                                if isinstance(source["license_url"], str)
+                                else None
+                            ),
+                        )
+                    )
+                    global_context.append(
+                        f"[{citation_id}] Published {source['curriculum']} {source['subject']} "
+                        f"resource: {source['title']}; level={source['level'] or 'unspecified'}; "
+                        f"chunk {chunk.chunk_index}; similarity {score:.3f}\n{chunk.content}"
+                    )
                 context_parts.append(
                     "<published_curriculum_resources>\n"
-                    + "\n---\n".join(
-                        f"[Published resource {chunk.global_note_id}; chunk {chunk.id}; "
-                        f"similarity {score:.3f}]\n{chunk.content}"
-                        for chunk, score in global_pairs
-                    )
+                    + "\n---\n".join(global_context)
                     + "\n</published_curriculum_resources>"
                 )
 
-        return RAGContext(chunks=chunks, formatted="\n\n".join(context_parts))
+        return RAGContext(\n            chunks=chunks,\n            formatted="\n\n".join(context_parts),\n            citations=citations,\n        )
 
     # ------------------------------------------------------------------
     # Internal helpers
