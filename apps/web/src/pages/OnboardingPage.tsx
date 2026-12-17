@@ -81,8 +81,12 @@ export const OnboardingPage: React.FC = () => {
       await api.completeProfile({
         display_name: trimmedName,
         role,
-        curriculum: finalCurriculum,
-        grade_level: gradeLevel.trim() || undefined,
+        ...(role === "student"
+          ? {
+              curriculum: finalCurriculum,
+              grade_level: gradeLevel.trim() || undefined,
+            }
+          : {}),
         age_confirmed_18_plus: is18Plus,
         guardian_consent: is18Plus ? false : guardianConsent,
         guardian_name: is18Plus ? undefined : guardianName.trim(),
@@ -202,7 +206,7 @@ export const OnboardingPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-2">
+          {role === "student" && (\n          <div className="space-y-2">
             <label
               htmlFor="education-level"
               className="block text-xs font-semibold text-foreground"
@@ -287,7 +291,7 @@ export const OnboardingPage: React.FC = () => {
             </datalist>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+          )}\n\n          <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                 Age &amp; Guardian Consent (Minimum age: 18)
