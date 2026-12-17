@@ -8,9 +8,11 @@ Also provides RAG retrieval used by the chat pipeline.
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import uuid
+import zipfile
 from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -312,6 +314,35 @@ class KnowledgeService:
         }
         if content_type in signatures and not signatures[content_type]:
             raise UnprocessableEntityError("File contents do not match the declared file type.")
+        if content_type == (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ):
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    entries = archive.infolist()
+                    total_uncompressed = sum(entry.file_size for entry in entries)
+                    if (
+                        len(entries) > 1000
+                        or total_uncompressed > 100 * 1024 * 1024
+                        or "[Content_Types].xml" not in archive.namelist()
+                        or "word/document.xml" not in archive.namelist()
+                    ):
+                        raise UnprocessableEntityError("DOCX archive exceeds safe limits or is invalid.")
+                    for entry in entries:
+                        if (
+                            entry.filename.startswith("/")
+                            or ".." in entry.filename.split("/")
+                            or (
+                                entry.file_size > 0
+                                and (
+                                    entry.compress_size == 0
+                                    or entry.file_size / entry.compress_size > 200
+                                )
+                            )
+                        ):
+                            raise UnprocessableEntityError("DOCX archive contains unsafe entries.")
+            except zipfile.BadZipFile as exc:
+                raise UnprocessableEntityError("The DOCX file is not a valid Office document.") from exc
         if content_type in {"text/plain", "text/markdown"}:
             try:
                 data.decode("utf-8")
