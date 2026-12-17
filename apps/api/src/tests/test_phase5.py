@@ -627,12 +627,16 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
     chunk.id = uuid.uuid4()
     chunk.global_note_id = uuid.uuid4()
     chunk.chunk_index = 3
-    chunk.content = "Newton's second law relates force, mass and acceleration."
+    chunk.content = "[PDF page 12] Newton's second law relates force, mass and acceleration."
     source = {
         "title": "KCSE Physics Teacher Resource",
         "curriculum": "KCSE",
         "subject": "Physics",
         "level": "Form 3",
+        "resource_type": "notes",
+        "source_class": "official_curriculum",
+        "academic_year": 2026,
+        "language": "en",
         "source_url": "https://example.edu/resource",
         "source_attribution": "Approved learning resource",
         "license_name": "CC BY 4.0",
@@ -665,5 +669,10 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
     assert citation.title == "KCSE Physics Teacher Resource"
     assert citation.curriculum == "KCSE"
     assert citation.level == "Form 3"
+    assert citation.resource_type == "notes"
+    assert citation.source_class == "official_curriculum"
+    assert citation.academic_year == 2026
+    assert citation.language == "en"
+    assert citation.page_numbers == [12]
     assert citation.source_url == source["source_url"]
     assert citation.license_name == "CC BY 4.0"
