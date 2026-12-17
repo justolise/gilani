@@ -336,7 +336,11 @@ class KnowledgeService:
                     + "\n</published_curriculum_resources>"
                 )
 
-        return RAGContext(\n            chunks=chunks,\n            formatted="\n\n".join(context_parts),\n            citations=citations,\n        )
+        return RAGContext(
+            chunks=chunks,
+            formatted="\n\n".join(context_parts),
+            citations=citations,
+        )
 
     # ------------------------------------------------------------------
     # Internal helpers
