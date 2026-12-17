@@ -470,7 +470,8 @@ def test_citation_audit_flags_unknown_ids_without_claiming_entailment():
     from api.api.v1.chat import _audit_citation_ids
 
     audit = _audit_citation_ids(
-        "Newton's law is supported by [C1]. A nonexistent source [W9] is not valid. H2 is a formula.",
+        "Newton's law is supported by [C1]. A nonexistent source [W9] is not valid. "
+        "H2 is a formula.",
         [
             {"citation_id": "C1"},
             {"citation_id": "W1"},
