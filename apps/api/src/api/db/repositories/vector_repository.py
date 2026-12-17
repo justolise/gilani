@@ -99,7 +99,7 @@ class VectorRepository:
         from api.db.models.knowledge import GlobalNote
 
         distance_expr = GlobalNoteChunk.embedding.cosine_distance(cast(embedding, Vector(768)))
-        result = await self._session.execute(
+        stmt = (
             select(
                 GlobalNoteChunk,
                 (1 - distance_expr).label("score"),
@@ -118,7 +118,6 @@ class VectorRepository:
             .join(GlobalNote, GlobalNoteChunk.global_note_id == GlobalNote.id)
             .where(GlobalNote.curriculum == curriculum)
             .where(GlobalNote.subject == subject)
-            .where((GlobalNote.level == level) | GlobalNote.level.is_(None) if level else True)
             .where(GlobalNote.publication_status == "published")
             .where(GlobalNote.access_type == "public")
             .where(GlobalNoteChunk.embedding.is_not(None))
@@ -126,6 +125,9 @@ class VectorRepository:
             .order_by(distance_expr)
             .limit(limit)
         )
+        if level:
+            stmt = stmt.where((GlobalNote.level == level) | GlobalNote.level.is_(None))
+        result = await self._session.execute(stmt)
         return [
             (
                 row.GlobalNoteChunk,
