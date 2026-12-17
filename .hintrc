@@ -8,7 +8,8 @@
       {
         "ignore": [
           "border-left: 3px solid color-mix(in srgb, var(--primary) 65%, transparent)",
-          "-webkit-overflow-scrolling"
+          "-webkit-overflow-scrolling",
+          "user-select"
         ]
       }
     ],

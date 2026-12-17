@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -45,7 +45,7 @@ def setup_telemetry(app: FastAPI) -> None:
 
 
 @contextmanager
-def trace_span(name: str, attributes: dict[str, Any] | None = None) -> Iterator[Any]:
+def trace_span(name: str, attributes: dict[str, Any] | None = None) -> Generator[Any, None, None]:
     """Start an OpenTelemetry span when SDK is available; no-op otherwise."""
     try:
         from opentelemetry import trace  # type: ignore[import-untyped]
