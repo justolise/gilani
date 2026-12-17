@@ -231,7 +231,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <StreamingMarkdown content={message.content} isStreaming={isStreaming} />
       </div>
 
-      {!!message.citations?.length && (
+      {!!message.citations?.length || !!message.citationAudit?.unknown_ids.length ? (
         <section
           aria-label="Sources and references"
           className="w-full rounded-xl border border-border bg-surface-muted/40 p-3"
