@@ -685,10 +685,36 @@ async def upload_chat_attachment(
     if content_type not in ALLOWED_ATTACHMENT_MIME_TYPES:
         raise UnprocessableEntityError(f"Unsupported file type: {content_type}")
 
+    signatures = {
+        "image/jpeg": raw_content.startswith(b"\\xff\\xd8\\xff"),
+        "image/png": raw_content.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/webp": (
+            len(raw_content) >= 12
+            and raw_content[:4] == b"RIFF"
+            and raw_content[8:12] == b"WEBP"
+        ),
+        "image/gif": raw_content.startswith((b"GIF87a", b"GIF89a")),
+        "application/pdf": raw_content.startswith(b"%PDF-"),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+            raw_content.startswith(b"PK\\x03\\x04"),
+    }
+    if content_type in signatures and not signatures[content_type]:
+        raise UnprocessableEntityError("File contents do not match the declared file type.")
+    if content_type in {"text/plain", "text/markdown"}:
+        try:
+            raw_content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
+
     original_filename = file.filename or "attachment.bin"
+    safe_filename = re.sub(
+        r"[^A-Za-z0-9._-]+",
+        "_",
+        original_filename.replace("\\\\", "/").rsplit("/", 1)[-1],
+    ).strip("._")[:120] or "attachment"
     file_id = uuid.uuid4()
-    ext = original_filename.split(".")[-1] if "." in original_filename else "bin"
-    storage_key = f"chat-attachments/{principal.user_id}/{file_id}.{ext}"
+    # Storage paths are generated only from trusted IDs, never client filenames.
+    storage_key = f"chat-attachments/{principal.user_id}/{file_id}"
 
     from api.storage.factory import get_storage_adapter
 
@@ -704,7 +730,7 @@ async def upload_chat_attachment(
     return ChatAttachmentUploadResponse(
         file_id=file_id,
         storage_key=storage_key,
-        filename=original_filename,
+        filename=safe_filename,
         content_type=content_type,
         size_bytes=size_bytes,
         url=url,
