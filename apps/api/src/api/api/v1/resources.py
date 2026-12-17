@@ -636,6 +636,13 @@ async def update_resource(
                 "licence and attribution."
             )
 
+    if (
+        resource.publication_status == "published"
+        and resource.access_type == "public"
+        and not (resource.metadata_ or {}).get("source_class")
+    ):
+        raise BadRequestError("Public resources require a verified source classification.")
+
     db.add(
         _audit(
             actor_id=principal.user_id,
