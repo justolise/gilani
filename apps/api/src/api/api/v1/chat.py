@@ -328,6 +328,14 @@ async def _stream_chat(
             "pageNumbers": citation.page_numbers,
             "attribution": citation.source_attribution,
             "license": citation.license_name,
+            "jurisdiction": citation.jurisdiction,
+            "awardingBody": citation.awarding_body,
+            "qualification": citation.qualification,
+            "pathway": citation.pathway,
+            "assessmentType": citation.assessment_type,
+            "learningOutcome": citation.learning_outcome,
+            "syllabusEdition": citation.syllabus_edition,
+            "effectiveDate": citation.effective_date,
         }
         if citation.source_url:
             source["url"] = citation.source_url
