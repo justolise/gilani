@@ -302,9 +302,12 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
 
         doc = fitz.open(stream=raw, filetype="pdf")
         try:
-            return "\n\n".join(
-                f"[PDF page {idx + 1}]\n{page.get_text()}" for idx, page in enumerate(doc)
-            )
+            pages = []
+            for idx in range(len(doc)):
+                page = doc[idx]
+                pages.append(f"[PDF page {idx + 1}]\n{page.get_text()}")
+
+            return "\n\n".join(pages)
         finally:
             doc.close()
 
