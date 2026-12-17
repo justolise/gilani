@@ -14,7 +14,7 @@ import {
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useToast } from "../../context/toast-context-def";
 import { cn } from "../../components/ui/cn";
-import type { CitationSource } from "../../api/client";
+import type { CitationAudit, CitationSource } from "../../api/client";
 
 export interface MessageAttachment {
   filename: string;
@@ -30,6 +30,7 @@ export interface Message {
   feedback?: "up" | "down" | null;
   attachment?: MessageAttachment;
   citations?: CitationSource[];
+  citationAudit?: CitationAudit;
 }
 
 interface MessageBubbleProps {
@@ -250,16 +251,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               const resourceType = source.resourceType ?? source.resource_type;
               const sourceClass = source.sourceClass ?? source.source_class;
               const academicYear = source.academicYear ?? source.academic_year;
-              const qualificationDetails = [
-                source.jurisdiction,
-                source.awardingBody,
-                source.qualification,
-                source.pathway,
-                source.assessmentType,
-                source.learningOutcome,
-                source.syllabusEdition,
-                source.effectiveDate,
-              ].filter(Boolean);
               const attribution = source.attribution ?? source.source_attribution;
               const license = source.license ?? source.license_name;
               return (
@@ -306,15 +297,29 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     {attribution ? ` · ${attribution}` : ""}
                     {license ? ` · ${license}` : ""}
                   </p>
-                  {qualificationDetails.length > 0 && (
-                    <p className="mt-1 pl-1.5">
-                      {qualificationDetails.join(" · ")}
-                    </p>
-                  )}
                 </li>
               );
             })}
           </ul>
+          {message.citationAudit &&
+            (message.citationAudit.available_ids.length > 0 ||
+              message.citationAudit.unknown_ids.length > 0) && (
+              <p
+                aria-live="polite"
+                className={cn(
+                  "mt-2 border-t border-border pt-2 text-[11px]",
+                  message.citationAudit.has_unknown_ids
+                    ? "text-warning"
+                    : "text-foreground-muted",
+                )}
+              >
+                {message.citationAudit.has_unknown_ids
+                  ? `Unmatched citation IDs: ${message.citationAudit.unknown_ids.join(", ")}. They do not resolve to sources retrieved for this answer.`
+                  : message.citationAudit.cited_ids.length > 0
+                    ? "Inline citation IDs match retrieved sources. This checks source identity, not whether each source fully supports its claim."
+                    : "Sources were retrieved, but no inline citation IDs were used in this answer."}
+              </p>
+            )}
         </section>
       )}
 
