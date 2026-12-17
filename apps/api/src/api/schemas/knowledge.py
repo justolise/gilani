@@ -52,15 +52,35 @@ class NoteChunkResponse(BaseModel):
     score: float  # cosine similarity score
 
 
+class RAGCitation(BaseModel):
+    """Traceable citation metadata for one retrieved source chunk."""
+
+    citation_id: str
+    source_type: str
+    source_id: uuid.UUID
+    chunk_id: uuid.UUID
+    chunk_index: int
+    title: str
+    score: float
+    curriculum: str | None = None
+    subject: str | None = None
+    level: str | None = None
+    source_url: str | None = None
+    source_attribution: str | None = None
+    license_name: str | None = None
+    license_url: str | None = None
+
+
 class RAGContext(BaseModel):
-    """Assembled RAG context injected into the LLM prompt."""
+    """Assembled RAG context and its auditable source citations."""
 
     chunks: list[NoteChunkResponse]
     formatted: str  # ready-to-inject string for prompt_builder
+    citations: list[RAGCitation] = Field(default_factory=list)
 
     @classmethod
     def empty(cls) -> RAGContext:
-        return cls(chunks=[], formatted="")
+        return cls(chunks=[], formatted="", citations=[])
 
 
 class IngestDocumentPayload(BaseModel):
