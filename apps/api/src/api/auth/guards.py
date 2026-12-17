@@ -52,7 +52,7 @@ class JWTGuard:
 
         verifier = self._verifier_factory()
         claims = verifier.verify(creds.credentials)
-        return await provision_or_resolve_user(db, claims, use_cache=True)
+        return await provision_or_resolve_user(db, claims, use_cache=False)
 
 
 @functools.lru_cache(maxsize=4)
