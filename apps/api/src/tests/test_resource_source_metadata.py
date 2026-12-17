@@ -45,6 +45,7 @@ def test_resource_response_exposes_qualification_metadata_from_jsonb():
             "syllabus_edition": "2026",
             "source_class": "official_curriculum",
             "source_url": "https://knec.ac.ke/resources/kcse-mathematics",
+            "_ingestion_status": "ready",
         },
     )
 
@@ -57,6 +58,7 @@ def test_resource_response_exposes_qualification_metadata_from_jsonb():
     assert response.source_metadata.syllabus_edition == "2026"
     assert response.source_metadata.source_class == "official_curriculum"
     assert response.source_metadata.source_url == "https://knec.ac.ke/resources/kcse-mathematics"
+    assert response.ingestion_status == "ready"
 
 
 def test_resource_source_metadata_rejects_unknown_fields():
