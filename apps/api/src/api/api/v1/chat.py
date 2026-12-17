@@ -45,6 +45,7 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
+from api.core.http_client import get_http_client
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
@@ -97,16 +98,38 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     ):
         raise UnprocessableEntityError("Invalid attachment URL.")
 
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-        resp = await client.get(url)
-    if resp.status_code != 200:
-        raise UnprocessableEntityError("Could not fetch attachment.")
-    if len(resp.content) > MAX_CHAT_ATTACHMENT_BYTES:
-        raise PayloadTooLargeError("Attachment too large.")
+    client = get_http_client()
+    chunks: list[bytes] = []
+    total_bytes = 0
+    async with client.stream("GET", url, timeout=10.0, follow_redirects=False) as resp:
+        if resp.status_code != 200:
+            raise UnprocessableEntityError("Could not fetch attachment.")
+        content_length = resp.headers.get("content-length")
+        if content_length and content_length.isdigit() and int(content_length) > MAX_CHAT_ATTACHMENT_BYTES:
+            raise PayloadTooLargeError("Attachment too large.")
+        async for chunk in resp.aiter_bytes():
+            total_bytes += len(chunk)
+            if total_bytes > MAX_CHAT_ATTACHMENT_BYTES:
+                raise PayloadTooLargeError("Attachment too large.")
+            chunks.append(chunk)
+        raw_ct = resp.headers.get("content-type", "application/octet-stream")
 
-    raw_ct = resp.headers.get("content-type", "application/octet-stream")
+    data = b"".join(chunks)
     mime = raw_ct.split(";")[0].strip().lower()
-    return resp.content, mime
+    signatures = {
+        "application/pdf": data.startswith(b"%PDF-"),
+        "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
+        "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+    }
+    if mime in signatures and not signatures[mime]:
+        raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
+    if mime in {"text/plain", "text/markdown"}:
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
+    return data, mime
 
 
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
