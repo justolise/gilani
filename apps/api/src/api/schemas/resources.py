@@ -74,6 +74,8 @@ class ResourceResponse(BaseModel):
     file_name: str
     content_type: str
     file_size_bytes: int
+    ingestion_status: str = "not_indexed"
+    ingestion_error: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -99,6 +101,8 @@ class ResourceResponse(BaseModel):
                 if isinstance(metadata.get(key), str)
                 and (key != "source_url" or metadata[key].startswith("https://"))
             }
+            data["ingestion_status"] = metadata.get("_ingestion_status", "not_indexed")
+            data["ingestion_error"] = metadata.get("_ingestion_error")
         return data
 
 
@@ -113,7 +117,8 @@ class ResourceUploadResponse(BaseModel):
     id: uuid.UUID
     title: str
     publication_status: str
-    message: str = "Resource uploaded as a draft. Publish it when it is ready."
+    ingestion_status: str = "queued"
+    message: str = "Resource uploaded as a draft and queued for indexing."
 
 
 class ResourceUpdateRequest(BaseModel):
