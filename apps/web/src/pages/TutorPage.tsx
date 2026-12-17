@@ -46,8 +46,12 @@ type TutorActivityStep = {
 const TOOL_STATUS_LABELS: Record<string, string> = {
   searchCurriculumNotes: "Checking your curriculum notes…",
   searchWeb: "Searching verified web sources…",
+  searchWikipedia: "Checking reference encyclopedia…",
+  fetchUrl: "Reading webpage…",
   evaluateCode: "Verifying calculation…",
-  solveSymbolicMath: "Solving math…",
+  solveSymbolicMath: "Verifying math with SymPy…",
+  balanceChemicalEquation: "Balancing chemical equation…",
+  convertUnits: "Verifying unit conversion…",
 };
 
 export const TutorPage: React.FC = () => {

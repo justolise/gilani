@@ -71,6 +71,36 @@ class GroundingArtifacts:
         return "\n\n".join(parts)
 
 
+async def search_wikipedia(topic: str) -> tuple[str, list[dict[str, str]]]:
+    """Fetch a verified summary from Wikipedia REST API (zero-key academic reference)."""
+    clean_topic = topic.strip().replace(" ", "_")
+    if not clean_topic:
+        return "", []
+    try:
+        client = get_http_client()
+        resp = await client.get(
+            f"https://en.wikipedia.org/api/rest_v1/page/summary/{clean_topic}",
+            headers={"User-Agent": "GilaniAI-Tutor/1.0 (+https://gilaniai.site)"},
+        )
+        if resp.status_code != 200:
+            return "", []
+        data = resp.json()
+        extract = str(data.get("extract") or "").strip()
+        title = str(data.get("title") or topic.strip())
+        page_url = str(
+            ((data.get("content_urls") or {}).get("desktop") or {}).get("page")
+            or f"https://en.wikipedia.org/wiki/{clean_topic}"
+        )
+        if not extract:
+            return "", []
+        return f"**{title}** ({page_url}):\n{extract[:1200]}", [
+            {"title": f"{title} — Wikipedia", "url": page_url}
+        ]
+    except Exception as exc:
+        logger.warning("[grounding] Wikipedia lookup failed for %r: %s", topic, exc)
+        return "", []
+
+
 async def _search_brave(query: str, max_results: int = 5) -> tuple[str, list[dict[str, str]]]:
     """Fallback web search via Brave Search API when BRAVE_SEARCH_API_KEY is configured."""
     brave_key = settings.brave_search_api_key.strip()

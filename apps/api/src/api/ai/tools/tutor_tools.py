@@ -16,7 +16,11 @@ import uuid
 from typing import Any
 
 from api.ai.base import ToolDefinition
-from api.ai.tools.grounding import execute_code_sandboxed, execute_web_search
+from api.ai.tools.grounding import (
+    execute_code_sandboxed,
+    execute_web_search,
+    search_wikipedia,
+)
 from api.core.config import settings
 from api.services.knowledge_service import KnowledgeService
 
@@ -477,6 +481,94 @@ def build_tutor_tools(
             "required": ["reactants", "products"],
         },
         handler=_balance_chemical_equation,
+    )
+
+    async def _search_wikipedia(topic: str) -> dict[str, Any]:
+        text, sources = await search_wikipedia(topic)
+        return {
+            "content": text or "No Wikipedia summary found for this topic.",
+            "sources": sources,
+        }
+
+    tools["searchWikipedia"] = ToolDefinition(
+        name="searchWikipedia",
+        description=(
+            "Look up verified encyclopedia summaries for historical events, scientific terms, "
+            "biographies, geography, or biology/chemistry definitions."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": "string",
+                    "description": "Topic or entity name to look up (e.g. 'Haber process').",
+                },
+            },
+            "required": ["topic"],
+        },
+        handler=_search_wikipedia,
+    )
+
+    unit_factors: dict[str, tuple[str, float, float]] = {
+        # (dimension, scale_to_base, offset)
+        "m": ("length", 1.0, 0.0),
+        "cm": ("length", 0.01, 0.0),
+        "mm": ("length", 0.001, 0.0),
+        "km": ("length", 1000.0, 0.0),
+        "kg": ("mass", 1.0, 0.0),
+        "g": ("mass", 0.001, 0.0),
+        "mg": ("mass", 1e-6, 0.0),
+        "s": ("time", 1.0, 0.0),
+        "min": ("time", 60.0, 0.0),
+        "h": ("time", 3600.0, 0.0),
+        "l": ("volume", 0.001, 0.0),
+        "dm3": ("volume", 0.001, 0.0),
+        "ml": ("volume", 1e-6, 0.0),
+        "cm3": ("volume", 1e-6, 0.0),
+        "m3": ("volume", 1.0, 0.0),
+        "m/s": ("speed", 1.0, 0.0),
+        "km/h": ("speed", 1.0 / 3.6, 0.0),
+        "pa": ("pressure", 1.0, 0.0),
+        "kpa": ("pressure", 1000.0, 0.0),
+        "atm": ("pressure", 101325.0, 0.0),
+        "j": ("energy", 1.0, 0.0),
+        "kj": ("energy", 1000.0, 0.0),
+        "ev": ("energy", 1.602176634e-19, 0.0),
+        "k": ("temp", 1.0, 0.0),
+        "c": ("temp", 1.0, 273.15),
+    }
+
+    async def _convert_units(value: float, from_unit: str, to_unit: str) -> dict[str, Any]:
+        src_key = from_unit.strip().lower().replace("³", "3").replace("°", "")
+        dst_key = to_unit.strip().lower().replace("³", "3").replace("°", "")
+        src = unit_factors.get(src_key)
+        dst = unit_factors.get(dst_key)
+        if not src or not dst:
+            return {"error": f"Unsupported unit conversion: {from_unit} -> {to_unit}"}
+        if src[0] != dst[0]:
+            return {
+                "error": f"Incompatible dimensions: {from_unit} ({src[0]}) vs {to_unit} ({dst[0]})"
+            }
+        base_val = value * src[1] + src[2]
+        converted = (base_val - dst[2]) / dst[1]
+        return {"value": value, "from": from_unit, "to": to_unit, "result": round(converted, 8)}
+
+    tools["convertUnits"] = ToolDefinition(
+        name="convertUnits",
+        description=(
+            "Deterministically convert physical units (length, mass, time, volume cm3/dm3/L/m3, "
+            "speed m/s<->km/h, pressure Pa/kPa/atm, energy J/kJ/eV, temperature C<->K)."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "value": {"type": "number", "description": "Numeric quantity to convert."},
+                "from_unit": {"type": "string", "description": "Source unit (e.g. 'cm3')."},
+                "to_unit": {"type": "string", "description": "Target unit (e.g. 'dm3')."},
+            },
+            "required": ["value", "from_unit", "to_unit"],
+        },
+        handler=_convert_units,
     )
 
     return tools
