@@ -12,6 +12,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.api.v1.payments import get_payment_service
@@ -19,7 +21,7 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import ServiceUnavailableError
-from api.main import app
+from api.main import SensitiveQueryRedactionMiddleware, app
 from api.schemas.commerce import (
     MpesaInitiateResponse,
     WalletBalanceResponse,
@@ -210,6 +212,36 @@ def test_initiate_mpesa_payment_validates_phone():
         assert resp.status_code == 422  # Pydantic validation rejection
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_mpesa_callback_secret_is_removed_from_asgi_query_before_route():
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "https",
+        "path": "/v1/payments/mpesa/callback",
+        "raw_path": b"/v1/payments/mpesa/callback",
+        "query_string": b"token=callback-secret&source=daraja",
+        "headers": [],
+        "server": ("testserver", 443),
+        "client": ("127.0.0.1", 12345),
+        "root_path": "",
+        "app": app,
+    }
+    request = Request(scope)
+
+    async def call_next(received_request):
+        assert received_request.state.mpesa_callback_token == "callback-secret"
+        assert received_request.scope["query_string"] == b"source=daraja"
+        assert b"callback-secret" not in received_request.scope["query_string"]
+        return Response(status_code=204)
+
+    middleware = SensitiveQueryRedactionMiddleware(app)
+    response = await middleware.dispatch(request, call_next)
+
+    assert response.status_code == 204
 
 
 def test_mpesa_callback_webhook():
