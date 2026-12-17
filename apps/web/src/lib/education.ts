@@ -11,7 +11,12 @@ export const EDUCATION_LEVELS: EducationLevelOption[] = [
     id: "primary",
     label: "Primary / Elementary",
     curricula: [
-      { id: "CBC", label: "CBC", desc: "Competency-Based Curriculum" },
+      { id: "CBC", label: "CBC", desc: "Kenya Competency-Based Curriculum" },
+      {
+        id: "CBE",
+        label: "CBE Framework",
+        desc: "Competency-Based Education; specify the pathway and learning stage",
+      },
       {
         id: "British Primary",
         label: "British Primary",
@@ -37,6 +42,11 @@ export const EDUCATION_LEVELS: EducationLevelOption[] = [
     label: "Junior / Middle School",
     curricula: [
       { id: "CBC", label: "CBC (JSS)", desc: "Junior Secondary School" },
+      {
+        id: "CBE",
+        label: "CBE Framework",
+        desc: "Competency-Based Education; specify the pathway and learning stage",
+      },
       { id: "IGCSE", label: "Cambridge Lower", desc: "Lower Secondary / Checkpoint" },
       { id: "IB MYP", label: "IB MYP", desc: "Middle Years Programme" },
       { id: "American Middle", label: "American Middle", desc: "Grades 6–8" },
@@ -50,6 +60,11 @@ export const EDUCATION_LEVELS: EducationLevelOption[] = [
     curricula: [
       { id: "KCSE", label: "KCSE", desc: "Kenya Certificate of Secondary Education" },
       { id: "CBC", label: "CBC (Senior)", desc: "Senior Secondary Pathways" },
+      {
+        id: "CBE",
+        label: "CBE Framework",
+        desc: "Competency-Based Education; specify the pathway and learning stage",
+      },
       { id: "IGCSE", label: "IGCSE", desc: "Cambridge / Edexcel O-Level" },
       { id: "A-Level", label: "A-Level", desc: "Cambridge International AS & A-Level" },
       { id: "IB", label: "IB Diploma", desc: "International Baccalaureate DP" },
@@ -74,7 +89,7 @@ export const EDUCATION_LEVELS: EducationLevelOption[] = [
   },
   {
     id: "tvet",
-    label: "TVET / College / Polytechnic",
+    label: "TVET / Polytechnic",
     curricula: [
       { id: "KNEC TVET", label: "KNEC (TVET)", desc: "Artisan, Craft & Diploma Courses" },
       { id: "CDACC", label: "CBET / CDACC", desc: "Competency-Based Education & Training" },
@@ -96,6 +111,27 @@ export const EDUCATION_LEVELS: EducationLevelOption[] = [
       "Diploma Year 3",
     ],
     classPlaceholder: "e.g. Module II, Diploma Year 1",
+  },
+  {
+    id: "college",
+    label: "College / Certificate / Diploma",
+    curricula: [
+      {
+        id: "College",
+        label: "College Programme",
+        desc: "Certificate or diploma; specify institution, awarding body and course unit",
+      },
+    ],
+    classSuggestions: [
+      "Certificate Year 1",
+      "Certificate Year 2",
+      "Diploma Year 1",
+      "Diploma Year 2",
+      "Diploma Year 3",
+      "Semester 1",
+      "Semester 2",
+    ],
+    classPlaceholder: "e.g. Diploma Year 2, Business Management",
   },
   {
     id: "university",
