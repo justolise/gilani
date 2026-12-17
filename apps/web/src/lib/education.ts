@@ -203,8 +203,8 @@ export function inferLevelFromCurriculum(
   const normalizedGrade = (gradeLevel ?? "").trim().toLowerCase();
 
   if (normalizedCurriculum === "cbc" || normalizedCurriculum === "cbe") {
-    const gradeNumber = normalizedGrade.match(/(?:grade|standard|class)\\s*(\\d+)/)?.[1];
-    const formNumber = normalizedGrade.match(/form\\s*(\\d+)/)?.[1];
+    const gradeNumber = normalizedGrade.match(/(?:grade|standard|class)\s*(\d+)/)?.[1];
+    const formNumber = normalizedGrade.match(/form\s*(\d+)/)?.[1];
     const stageNumber = Number(gradeNumber ?? formNumber ?? 0);
     if (stageNumber >= 7 && stageNumber <= 9) return "junior_secondary";
     if (stageNumber >= 10 || formNumber) return "secondary";
