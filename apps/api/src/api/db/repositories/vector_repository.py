@@ -91,7 +91,7 @@ class VectorRepository:
         curriculum: str,
         subject: str,
         embedding: list[float],
-        level: str | None = None,
+        level: str | list[str] | None = None,
         limit: int = 5,
         min_score: float = 0.70,
     ) -> list[tuple[GlobalNoteChunk, float, dict[str, object]]]:
@@ -125,8 +125,12 @@ class VectorRepository:
             .order_by(distance_expr)
             .limit(limit)
         )
-        if level:
-            stmt = stmt.where((GlobalNote.level == level) | GlobalNote.level.is_(None))
+        level_values = [level] if isinstance(level, str) else (level or [])
+        level_values = [value for value in level_values if value]
+        if level_values:
+            stmt = stmt.where(
+                GlobalNote.level.in_(level_values) | GlobalNote.level.is_(None)
+            )
         result = await self._session.execute(stmt)
         return [
             (
