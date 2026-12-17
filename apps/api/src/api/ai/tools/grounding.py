@@ -108,9 +108,7 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
             if isinstance(url, str) and url.startswith(("https://", "http://")):
                 source_id = f"W{len(sources) + 1}"
                 sources.append({"title": str(title), "url": url})
-                formatted_chunks.append(
-                    f"• [{source_id}] **{title}** ({url}):\n{snippet}"
-                )
+                formatted_chunks.append(f"• [{source_id}] **{title}** ({url}):\n{snippet}")
             else:
                 formatted_chunks.append(f"• **{title}** (URL unavailable):\n{snippet}")
 
