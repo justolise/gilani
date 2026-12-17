@@ -34,7 +34,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
-from api.ai.title_generator import extract_fallback_title
 from api.ai.prompt_builder import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -42,6 +41,7 @@ from api.ai.prompt_builder import (
     sanitize_curriculum,
     sanitize_user_input,
 )
+from api.ai.title_generator import extract_fallback_title
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
