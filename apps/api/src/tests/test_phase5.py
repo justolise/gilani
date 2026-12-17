@@ -407,6 +407,40 @@ class TestDocumentIngestUtilities:
 
 
 @pytest.mark.asyncio
+async def test_retry_note_uses_a_fresh_background_job_id():
+    from types import SimpleNamespace
+
+    from api.services.knowledge_service import KnowledgeService
+
+    now = datetime.now(UTC)
+    note = SimpleNamespace(
+        id=NOTE_ID,
+        user_id=USER_ID,
+        title="lesson.pdf",
+        storage_key="notes/test/lesson.pdf",
+        status="failed",
+        summary=None,
+        created_at=now,
+        updated_at=now,
+    )
+    service = KnowledgeService(MagicMock(spec=AsyncSession))
+    enqueue_mock = AsyncMock()
+    with (
+        patch.object(service._repo, "get_note", new=AsyncMock(return_value=note)),
+        patch.object(service._repo, "delete_note_chunks", new=AsyncMock()),
+        patch.object(service._repo, "set_note_status", new=AsyncMock()),
+        patch.object(service._session, "commit", new=AsyncMock()),
+        patch.object(service, "_enqueue_ingest", new=enqueue_mock),
+    ):
+        result = await service.retry_note(note_id=NOTE_ID, user_id=USER_ID)
+
+    assert result.status == "failed"
+    enqueue_mock.assert_awaited_once()
+    assert enqueue_mock.await_args is not None
+    assert enqueue_mock.await_args.kwargs["job_id_suffix"]
+
+
+@pytest.mark.asyncio
 async def test_enqueue_ingest_uses_durable_arq_job():
     from api.services.knowledge_service import KnowledgeService
 
