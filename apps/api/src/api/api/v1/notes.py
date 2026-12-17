@@ -72,13 +72,13 @@ async def upload_note(
     limiter = RateLimiterService(redis)
     await limiter.check_and_consume(principal.user_id, "notes", plan_key=plan_key)
 
-    data = await file.read(settings.note_max_upload_bytes + 1)
-    if len(data) > settings.note_max_upload_bytes:
-        raise PayloadTooLargeError(
-            f"File exceeds the {settings.note_max_upload_bytes}-byte upload limit."
-        )
-    svc = KnowledgeService(db)
     try:
+        data = await file.read(settings.note_max_upload_bytes + 1)
+        if len(data) > settings.note_max_upload_bytes:
+            raise PayloadTooLargeError(
+                f"File exceeds the {settings.note_max_upload_bytes}-byte upload limit."
+            )
+        svc = KnowledgeService(db)
         return await svc.upload_note(
             user_id=principal.user_id,
             filename=file.filename or "upload",
