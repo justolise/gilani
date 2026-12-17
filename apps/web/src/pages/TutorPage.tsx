@@ -52,6 +52,7 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
   solveSymbolicMath: "Verifying math with SymPy…",
   balanceChemicalEquation: "Balancing chemical equation…",
   convertUnits: "Verifying unit conversion…",
+  computeNumerical: "Computing statistics…",
 };
 
 export const TutorPage: React.FC = () => {

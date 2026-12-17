@@ -197,13 +197,14 @@ def build_tutor_tools(
                         return constants[node.id]
                     raise ValueError("Only x, y, z, t, pi and E are permitted.")
                 if isinstance(node, ast.BinOp) and type(node.op) in binary:
+                    op_fn = binary[type(node.op)]
                     left, right = convert(node.left), convert(node.right)
                     if isinstance(node.op, ast.Pow):
                         if not right.is_number or abs(float(right)) > 12:
                             raise ValueError(
                                 "Powers are limited to numeric exponents from -12 to 12."
                             )
-                    return binary[type(node.op)](left, right)
+                    return op_fn(left, right)
                 if isinstance(node, ast.UnaryOp) and type(node.op) in unary:
                     return unary[type(node.op)](convert(node.operand))
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
@@ -539,6 +540,29 @@ def build_tutor_tools(
     }
 
     async def _convert_units(value: float, from_unit: str, to_unit: str) -> dict[str, Any]:
+        try:
+            import pint  # type: ignore[import-untyped]
+
+            ureg = pint.UnitRegistry()
+
+            def _norm_unit(u: str) -> str:
+                cleaned = u.strip().replace("°C", "degC").replace("°F", "degF").replace("³", "^3")
+                return re.sub(r"\b(mm|cm|dm|km|m)([23])\b", r"\1^\2", cleaned)
+
+            src_u = _norm_unit(from_unit)
+            dst_u = _norm_unit(to_unit)
+            qty = ureg.Quantity(value, src_u).to(dst_u)
+            return {
+                "value": value,
+                "from": from_unit,
+                "to": to_unit,
+                "result": round(float(qty.magnitude), 8),
+            }
+        except ImportError:
+            pass
+        except Exception as exc:
+            return {"error": f"Unit conversion failed: {exc}"}
+
         src_key = from_unit.strip().lower().replace("³", "3").replace("°", "")
         dst_key = to_unit.strip().lower().replace("³", "3").replace("°", "")
         src = unit_factors.get(src_key)
@@ -556,8 +580,8 @@ def build_tutor_tools(
     tools["convertUnits"] = ToolDefinition(
         name="convertUnits",
         description=(
-            "Deterministically convert physical units (length, mass, time, volume cm3/dm3/L/m3, "
-            "speed m/s<->km/h, pressure Pa/kPa/atm, energy J/kJ/eV, temperature C<->K)."
+            "Deterministically convert physical quantities and compound SI/derived units "
+            "(e.g. cm3->dm3, km/h->m/s, kg/m^3->g/cm^3, kWh->MJ, degC->K) using Pint."
         ),
         parameters={
             "type": "object",
@@ -569,6 +593,58 @@ def build_tutor_tools(
             "required": ["value", "from_unit", "to_unit"],
         },
         handler=_convert_units,
+    )
+
+    async def _compute_numerical(
+        operation: str,
+        values: list[float],
+    ) -> dict[str, Any]:
+        if not values or len(values) > 500:
+            return {"error": "Provide between 1 and 500 numeric values."}
+        try:
+            import numpy as np
+
+            arr = np.asarray(values, dtype=float)
+            op = operation.strip().lower()
+            if op == "mean":
+                res = float(np.mean(arr))
+            elif op == "median":
+                res = float(np.median(arr))
+            elif op == "std":
+                res = float(np.std(arr, ddof=1 if len(arr) > 1 else 0))
+            elif op == "sum":
+                res = float(np.sum(arr))
+            elif op == "min_max":
+                return {"min": float(np.min(arr)), "max": float(np.max(arr))}
+            else:
+                return {"error": f"Unsupported operation: {operation}"}
+            return {"operation": op, "count": len(values), "result": round(res, 8)}
+        except Exception as exc:
+            return {"error": f"Numerical computation failed: {exc}"}
+
+    tools["computeNumerical"] = ToolDefinition(
+        name="computeNumerical",
+        description=(
+            "Run deterministic NumPy descriptive statistics (mean, median, std, sum, min_max) "
+            "for Mathematics, Economics, Geography, and Science datasets."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "type": "string",
+                    "enum": ["mean", "median", "std", "sum", "min_max"],
+                    "description": "Statistical operation to compute.",
+                },
+                "values": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "description": "List of numeric values.",
+                },
+            },
+            "required": ["operation", "values"],
+        },
+        handler=_compute_numerical,
     )
 
     return tools

@@ -37,3 +37,13 @@ jobs:
           src/tests/test_tutor_tools_security.py
           src/tests/test_grounding.py
           -q --tb=short
+
+      - name: Run Promptfoo Live Curriculum Evals (when GEMINI_API_KEY secret is set)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            npx -y promptfoo@latest eval -c promptfooconfig.yaml --no-cache
+          else
+            echo "GEMINI_API_KEY secret not set; skipping live Promptfoo evals."
+          fi
