@@ -24,7 +24,6 @@ os.environ.setdefault("EMBEDDING_MODEL", "gemini-embedding-001")
 os.environ.setdefault("EMBEDDING_API_KEY", "test-embedding-key")
 
 
-
 @pytest.fixture(autouse=True)
 def _reset_fastapi_dependency_overrides():
     """Keep global FastAPI dependency overrides isolated between tests."""
