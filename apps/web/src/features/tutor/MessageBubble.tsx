@@ -14,6 +14,7 @@ import {
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useToast } from "../../context/toast-context-def";
 import { cn } from "../../components/ui/cn";
+import type { CitationSource } from "../../api/client";
 
 export interface MessageAttachment {
   filename: string;
@@ -28,6 +29,7 @@ export interface Message {
   content: string;
   feedback?: "up" | "down" | null;
   attachment?: MessageAttachment;
+  citations?: CitationSource[];
 }
 
 interface MessageBubbleProps {
@@ -227,6 +229,65 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       <div className="w-full min-w-0 max-w-full overflow-hidden bg-transparent border-0 shadow-none px-0 py-1 text-foreground wrap-break-word">
         <StreamingMarkdown content={message.content} isStreaming={isStreaming} />
       </div>
+
+      {!!message.citations?.length && (
+        <section
+          aria-label="Sources and references"
+          className="w-full rounded-xl border border-border bg-surface-muted/40 p-3"
+        >
+          <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold text-foreground">
+            <FileText className="size-3.5" />
+            Sources &amp; references
+          </h4>
+          <ul className="space-y-2">
+            {message.citations.map((source, index) => {
+              const rawUrl = source.url ?? source.source_url;
+              const safeUrl =
+                rawUrl && /^https?:\\/\\//i.test(rawUrl) ? rawUrl : undefined;
+              const sourceType = source.sourceType ?? source.source_type;
+              const sourceId = source.id ?? source.citation_id ?? `S${index + 1}`;
+              const pages = source.pageNumbers ?? source.page_numbers ?? [];
+              const resourceType = source.resourceType ?? source.resource_type;
+              const sourceClass = source.sourceClass ?? source.source_class;
+              const academicYear = source.academicYear ?? source.academic_year;
+              const attribution = source.attribution ?? source.source_attribution;
+              const license = source.license ?? source.license_name;
+              return (
+                <li key={sourceId} className="text-xs text-foreground-muted">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+                      [{sourceId}]
+                    </span>
+                    {safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        {source.title}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-foreground">{source.title}</span>
+                    )}
+                    <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px]">
+                      {sourceType === "private_note" ? "Your note" : sourceClass || sourceType || "Reference"}
+                    </span>
+                  </div>
+                  <p className="mt-1 pl-1.5">
+                    {[source.curriculum, source.subject, source.level, resourceType, academicYear]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {pages.length > 0 ? ` · p. ${pages.join(", ")}` : ""}
+                    {attribution ? ` · ${attribution}` : ""}
+                    {license ? ` · ${license}` : ""}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {showAssistantActions && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
