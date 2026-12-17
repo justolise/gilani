@@ -185,14 +185,14 @@ def build_tutor_tools(
                     left, right = convert(node.left), convert(node.right)
                     if isinstance(node.op, ast.Pow):
                         if not right.is_number or abs(float(right)) > 12:
-                            raise ValueError("Powers are limited to numeric exponents from -12 to 12.")
+                            raise ValueError(\n                                "Powers are limited to numeric exponents from -12 to 12."\n                            )
                     return binary[type(node.op)](left, right)
                 if isinstance(node, ast.UnaryOp) and type(node.op) in unary:
                     return unary[type(node.op)](convert(node.operand))
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     fn = functions.get(node.func.id)
                     if fn is None or node.keywords or len(node.args) != 1:
-                        raise ValueError("Only approved single-argument math functions are allowed.")
+                        raise ValueError(\n                            "Only approved single-argument math functions are allowed."\n                        )
                     return fn(convert(node.args[0]))
                 raise ValueError("Unsupported syntax in mathematical expression.")
 
@@ -200,7 +200,7 @@ def build_tutor_tools(
             x = symbols["x"]
             if task == "solve":
                 if not expr.is_polynomial(x) or sp.degree(expr, x) > 6:
-                    raise ValueError("Equation solving is limited to polynomials of degree 6 or less.")
+                    raise ValueError(\n                        "Equation solving is limited to polynomials of degree 6 or less."\n                    )
                 result = sp.solve(expr, x)
             elif task == "diff":
                 result = sp.diff(expr, x)
