@@ -317,6 +317,11 @@ async def _stream_chat(
             "curriculum": citation.curriculum,
             "subject": citation.subject,
             "level": citation.level,
+            "resourceType": citation.resource_type,
+            "sourceClass": citation.source_class,
+            "academicYear": citation.academic_year,
+            "language": citation.language,
+            "pageNumbers": citation.page_numbers,
             "attribution": citation.source_attribution,
             "license": citation.license_name,
         }
