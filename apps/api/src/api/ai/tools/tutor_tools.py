@@ -149,8 +149,13 @@ def build_tutor_tools(
             symbols = {name: sp.Symbol(name) for name in ("x", "y", "z", "t")}
             constants = {"pi": sp.pi, "E": sp.E}
             functions = {
-                "sqrt": sp.sqrt, "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
-                "log": sp.log, "exp": sp.exp, "Abs": sp.Abs,
+                "sqrt": sp.sqrt,
+                "sin": sp.sin,
+                "cos": sp.cos,
+                "tan": sp.tan,
+                "log": sp.log,
+                "exp": sp.exp,
+                "Abs": sp.Abs,
             }
             binary = {
                 ast.Add: lambda a, b: a + b,
@@ -335,8 +340,8 @@ def build_tutor_tools(
             parsed = [parse_formula(item) for item in reactant_list + product_list]
             elements = sorted({element for formula in parsed for element in formula})
             rows = [
-                [formula.get(element, 0) for formula in parsed[:len(reactant_list)]]
-                + [-formula.get(element, 0) for formula in parsed[len(reactant_list):]]
+                [formula.get(element, 0) for formula in parsed[: len(reactant_list)]]
+                + [-formula.get(element, 0) for formula in parsed[len(reactant_list) :]]
                 for element in elements
             ]
             nullspace = sp.Matrix(rows).nullspace()
@@ -361,8 +366,8 @@ def build_tutor_tools(
                 if conserved != 0:
                     return "Could not verify atom conservation for this equation."
 
-            left_coefficients = coefficients[:len(reactant_list)]
-            right_coefficients = coefficients[len(reactant_list):]
+            left_coefficients = coefficients[: len(reactant_list)]
+            right_coefficients = coefficients[len(reactant_list) :]
             lhs = " + ".join(
                 (f"{coefficient} " if coefficient > 1 else "") + formula
                 for coefficient, formula in zip(left_coefficients, reactant_list, strict=True)
