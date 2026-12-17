@@ -32,6 +32,7 @@ def test_verify_valid_token():
             "aud": TEST_AUDIENCE,
             "email": "student@example.test",
             "email_verified": True,
+            "iat": datetime.now(UTC),
             "exp": datetime.now(UTC) + timedelta(minutes=10),
         }
     )
