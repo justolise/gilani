@@ -338,7 +338,9 @@ class KnowledgeService:
                         or "[Content_Types].xml" not in archive.namelist()
                         or "word/document.xml" not in archive.namelist()
                     ):
-                        raise UnprocessableEntityError("DOCX archive exceeds safe limits or is invalid.")
+                        raise UnprocessableEntityError(
+                            "DOCX archive exceeds safe limits or is invalid."
+                        )
                     for entry in entries:
                         if (
                             entry.filename.startswith("/")
@@ -353,7 +355,9 @@ class KnowledgeService:
                         ):
                             raise UnprocessableEntityError("DOCX archive contains unsafe entries.")
             except zipfile.BadZipFile as exc:
-                raise UnprocessableEntityError("The DOCX file is not a valid Office document.") from exc
+                raise UnprocessableEntityError(
+                    "The DOCX file is not a valid Office document."
+                ) from exc
         if content_type in {"text/plain", "text/markdown"}:
             try:
                 data.decode("utf-8")
