@@ -257,120 +257,127 @@ def build_tutor_tools(
     )
 
     async def _balance_chemical_equation(reactants: str, products: str) -> dict[str, Any]:
-        def _run_local_balance() -> str | None:
-            try:
-                import sympy as sp  # type: ignore[import-untyped]
+        """Balance neutral molecular formulae after strict recursive parsing."""
 
-                def parse_formula(f: str) -> dict[str, int]:
-                    tokens = re.findall(r"([A-Z][a-z]*)(\d*)", f)
-                    counts: dict[str, int] = {}
-                    for el, n in tokens:
-                        counts[el] = counts.get(el, 0) + (int(n) if n else 1)
-                    return counts
+        def _run_local_balance() -> str:
+            import sympy as sp  # type: ignore[import-untyped]
 
-                r_list = [x.strip() for x in reactants.split("+") if x.strip()]
-                p_list = [x.strip() for x in products.split("+") if x.strip()]
-                r_parsed = [parse_formula(x) for x in r_list]
-                p_parsed = [parse_formula(x) for x in p_list]
-                elements = sorted({e for d in r_parsed + p_parsed for e in d})
-                rows = [
-                    [d.get(el, 0) for d in r_parsed] + [-d.get(el, 0) for d in p_parsed]
-                    for el in elements
-                ]
-                ns = sp.Matrix(rows).nullspace()
-                if not ns:
-                    return "Could not balance equation"
-                vec = ns[0]
-                lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])
-                coeffs = [abs(int(v * lcm)) for v in vec]
-                r_c = coeffs[: len(r_list)]
-                p_c = coeffs[len(r_list) :]
-                lhs = " + ".join(
-                    (f"{c} " if c > 1 else "") + s for c, s in zip(r_c, r_list, strict=True)
-                )
-                rhs = " + ".join(
-                    (f"{c} " if c > 1 else "") + s for c, s in zip(p_c, p_list, strict=True)
-                )
-                return f"{lhs} -> {rhs}"
-            except ImportError:
-                return None
-            except Exception as exc:
-                return f"Error: {exc}"
+            elements_allowed = set(
+                "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe "
+                "Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In "
+                "Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf "
+                "Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am "
+                "Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+            ).split()
 
-        local_out = await asyncio.to_thread(_run_local_balance)
-        if local_out is not None:
-            return {"output": local_out}
+            def parse_formula(formula: str) -> dict[str, int]:
+                if not formula or len(formula) > 100:
+                    raise ValueError("Each chemical formula must contain 1-100 characters.")
+                tokens = re.findall(r"[A-Z][a-z]?|[()\[\]]|\d+", formula)
+                if "".join(tokens) != formula:
+                    raise ValueError(f"Invalid chemical formula: {formula}")
 
-        script = (
-            "try:
-"
-            "    import re
-"
-            "    import sympy as sp
-"
-            "    def parse_formula(f):
-"
-            "        tokens = re.findall(r'([A-Z][a-z]*)(\\d*)', f)
-"
-            "        counts = {}
-"
-            "        for el, n in tokens:
-"
-            "            counts[el] = counts.get(el, 0) + (int(n) if n else 1)
-"
-            "        return counts
-"
-            f"    r_list = [x.strip() for x in {reactants!r}.split('+') if x.strip()]
-"
-            f"    p_list = [x.strip() for x in {products!r}.split('+') if x.strip()]
-"
-            "    r_parsed = [parse_formula(x) for x in r_list]
-"
-            "    p_parsed = [parse_formula(x) for x in p_list]
-"
-            "    elements = sorted({e for d in r_parsed + p_parsed for e in d})
-"
-            "    rows = []
-"
-            "    for el in elements:
-"
-            "        r_row = [d.get(el, 0) for d in r_parsed]
-"
-            "        p_row = [-d.get(el, 0) for d in p_parsed]
-"
-            "        rows.append(r_row + p_row)
-"
-            "    ns = sp.Matrix(rows).nullspace()
-"
-            "    if not ns:
-"
-            "        print('Could not balance equation')
-"
-            "    else:
-"
-            "        vec = ns[0]
-"
-            "        lcm = sp.ilcm(*[sp.fraction(v)[1] for v in vec])
-"
-            "        coeffs = [abs(int(v * lcm)) for v in vec]
-"
-            "        r_c = coeffs[:len(r_list)]
-"
-            "        p_c = coeffs[len(r_list):]
-"
-            "        lhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(r_c, r_list))
-"  # noqa: E501
-            "        rhs = ' + '.join((f'{c} ' if c > 1 else '') + s for c, s in zip(p_c, p_list))
-"  # noqa: E501
-            "        print(f'{lhs} -> {rhs}')
-"
-            "except Exception as e:
-"
-            "    print('Error:', e)
-"
-        )
-        output = await execute_code_sandboxed(script, language="python")
-        return {"output": output or "Chemical equation balancing unavailable."}
+                counts: dict[str, int] = {}
+                index = 0
+
+                def parse_group(closing: str | None = None) -> dict[str, int]:
+                    nonlocal index
+                    group: dict[str, int] = {}
+                    while index < len(tokens):
+                        token = tokens[index]
+                        if token in (")", "]"):
+                            if token != closing:
+                                raise ValueError(f"Unmatched bracket in formula: {formula}")
+                            index += 1
+                            return group
+                        if token in ("(", "["):
+                            expected = ")" if token == "(" else "]"
+                            index += 1
+                            nested = parse_group(expected)
+                            multiplier = read_multiplier()
+                            for element, amount in nested.items():
+                                group[element] = group.get(element, 0) + amount * multiplier
+                            continue
+                        if token[0].isupper():
+                            if token not in elements_allowed:
+                                raise ValueError(f"Unknown chemical element: {token}")
+                            index += 1
+                            group[token] = group.get(token, 0) + read_multiplier()
+                            continue
+                        raise ValueError(f"Unexpected token in chemical formula: {token}")
+                    if closing:
+                        raise ValueError(f"Unclosed bracket in formula: {formula}")
+                    return group
+
+                def read_multiplier() -> int:
+                    nonlocal index
+                    if index < len(tokens) and tokens[index].isdigit():
+                        value = int(tokens[index])
+                        index += 1
+                        if value < 1 or value > 1000:
+                            raise ValueError("Formula subscripts must be between 1 and 1000.")
+                        return value
+                    return 1
+
+                result = parse_group()
+                if not result:
+                    raise ValueError(f"Invalid chemical formula: {formula}")
+                return result
+
+            def split_side(side: str) -> list[str]:
+                terms = [term.strip() for term in side.split("+")]
+                if not side.strip() or any(not term for term in terms) or len(terms) > 10:
+                    raise ValueError("Provide 1-10 valid compounds on each side of the equation.")
+                return terms
+
+            reactant_list = split_side(reactants)
+            product_list = split_side(products)
+            parsed = [parse_formula(item) for item in reactant_list + product_list]
+            elements = sorted({element for formula in parsed for element in formula})
+            rows = [
+                [formula.get(element, 0) for formula in parsed[:len(reactant_list)]]
+                + [-formula.get(element, 0) for formula in parsed[len(reactant_list):]]
+                for element in elements
+            ]
+            nullspace = sp.Matrix(rows).nullspace()
+            if not nullspace:
+                return "Could not balance equation; check that the compounds are correct."
+
+            vector = nullspace[0]
+            common_denominator = sp.ilcm(*(sp.denom(value) for value in vector))
+            coefficients = [int(value * common_denominator) for value in vector]
+            if any(value <= 0 for value in coefficients):
+                return "Could not find positive coefficients for this equation."
+
+            divisor = sp.igcd(*coefficients)
+            coefficients = [value // divisor for value in coefficients]
+            for row in rows:
+                if sum(value * coefficient for value, coefficient in zip(row, coefficients, strict=True)) != 0:
+                    return "Could not verify atom conservation for this equation."
+
+            left_coefficients = coefficients[:len(reactant_list)]
+            right_coefficients = coefficients[len(reactant_list):]
+            lhs = " + ".join(
+                (f"{coefficient} " if coefficient > 1 else "") + formula
+                for coefficient, formula in zip(left_coefficients, reactant_list, strict=True)
+            )
+            rhs = " + ".join(
+                (f"{coefficient} " if coefficient > 1 else "") + formula
+                for coefficient, formula in zip(right_coefficients, product_list, strict=True)
+            )
+            return f"{lhs} -> {rhs}"
+
+        try:
+            output = await asyncio.wait_for(asyncio.to_thread(_run_local_balance), timeout=3.0)
+            return {"output": output}
+        except TimeoutError:
+            return {"error": "Chemical equation balancing exceeded its time limit."}
+        except ImportError:
+            return {"error": "Chemical equation balancing is unavailable; do not guess the result."}
+        except ValueError as exc:
+            return {"error": str(exc)}
+        except Exception:
+            return {"error": "Chemical equation balancing failed; do not guess the result."}
 
     tools["balanceChemicalEquation"] = ToolDefinition(
         name="balanceChemicalEquation",
