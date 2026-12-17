@@ -58,7 +58,34 @@ class MessageResponse(BaseModel):
     parts: list[Any] = Field(default_factory=list)
     status: str | None = "complete"
     feedback_rating: int | None = Field(default=None, ge=1, le=5)
+    citations: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _hydrate_citations_from_usage(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            data = dict(value)
+            usage = data.get("usage")
+            if not data.get("citations") and isinstance(usage, dict):
+                data["citations"] = usage.get("citations", [])
+            return data
+
+        usage = getattr(value, "usage", None)
+        citations = usage.get("citations", []) if isinstance(usage, dict) else []
+        if citations:
+            return {
+                "id": value.id,
+                "conversation_id": value.conversation_id,
+                "role": value.role,
+                "content": value.content,
+                "parts": value.parts,
+                "status": value.status,
+                "feedback_rating": getattr(value, "feedback_rating", None),
+                "citations": citations,
+                "created_at": value.created_at,
+            }
+        return value
 
     @field_validator("parts", mode="before")
     @classmethod
