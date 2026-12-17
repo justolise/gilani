@@ -92,7 +92,7 @@ async def test_chat_request_rejects_non_user_final_message():
 def test_chat_request_caps_total_submitted_history_size():
     from pydantic import ValidationError
 
-    from api.schemas.learning import SendMessageRequest
+    from api.schemas.learning import ChatMessageInput, SendMessageRequest
 
     with pytest.raises(ValidationError):
         SendMessageRequest(
