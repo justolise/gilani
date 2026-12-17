@@ -40,6 +40,7 @@ def test_resource_response_exposes_qualification_metadata_from_jsonb():
             "assessment_type": "Written examination",
             "syllabus_edition": "2026",
             "source_class": "official_curriculum",
+            "source_url": "https://knec.ac.ke/resources/kcse-mathematics",
         },
     )
 
@@ -50,7 +51,8 @@ def test_resource_response_exposes_qualification_metadata_from_jsonb():
     assert response.source_metadata.qualification == "KCSE"
     assert response.source_metadata.assessment_type == "Written examination"
     assert response.source_metadata.syllabus_edition == "2026"
-    assert "source_class" not in response.source_metadata.model_dump()
+    assert response.source_metadata.source_class == "official_curriculum"
+    assert response.source_metadata.source_url == "https://knec.ac.ke/resources/kcse-mathematics"
 
 
 def test_resource_source_metadata_rejects_unknown_fields():
@@ -66,8 +68,16 @@ def test_resource_update_accepts_structured_source_metadata():
             "jurisdiction": "Kenya",
             "awarding_body": "KNEC",
             "qualification": "KCSE",
+            "source_class": "official_curriculum",
+            "source_url": "https://knec.ac.ke/resources/kcse-mathematics",
         }
     )
 
     assert request.source_metadata is not None
     assert request.source_metadata.awarding_body == "KNEC"
+    assert request.source_metadata.source_class == "official_curriculum"
+
+
+def test_resource_source_metadata_rejects_non_https_source_url():
+    with pytest.raises(ValidationError):
+        ResourceSourceMetadata.model_validate({"source_url": "http://example.test/source"})
