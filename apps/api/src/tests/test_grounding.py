@@ -87,3 +87,16 @@ async def test_run_pre_stream_grounding_triggers_web_search():
         assert "<verified_web_search_grounding>" in formatted
         assert "Verified KCSE 2024 past paper details." in formatted
         assert len(artifacts.sources) == 1
+
+
+@pytest.mark.asyncio
+async def test_pooled_http_client_does_not_close_shared_client():
+    from unittest.mock import MagicMock
+
+    from api.core.http_client import pooled_http_client
+
+    shared_client = MagicMock()
+    with patch("api.core.http_client.get_http_client", return_value=shared_client):
+        async with pooled_http_client() as client:
+            assert client is shared_client
+    shared_client.aclose.assert_not_called()
