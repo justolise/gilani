@@ -10,11 +10,11 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
+from api.core.http_client import pooled_http_client
 from api.db.models.communications import NewsletterSubscriber, NotificationLog
 from api.services.newsletter_service import create_unsubscribe_token
 
@@ -111,11 +111,12 @@ class EmailService:
             }
 
             try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
+                async with pooled_http_client() as client:
                     resp = await client.post(
                         settings.resend_api_url,
                         json=payload,
                         headers=headers,
+                        timeout=10.0,
                     )
                     if resp.status_code >= 400:
                         logger.error(
