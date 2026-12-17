@@ -168,6 +168,7 @@ export const ProfilePage: React.FC = () => {
             />
 
             {isStudent && (
+              <>
             <div className="space-y-1.5">
               <label
                 htmlFor="profile-level"
@@ -269,6 +270,7 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
+              </>
             )}
 
             <div className="flex justify-end pt-2">
