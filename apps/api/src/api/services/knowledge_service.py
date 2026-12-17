@@ -267,6 +267,9 @@ class KnowledgeService:
                     chunk_index=chunk.chunk_index,
                     title=title,
                     score=score,
+                    page_numbers=sorted(
+                        {int(page) for page in re.findall(r"\\[PDF page (\\d+)\\]", chunk.content)}
+                    ),
                 )
             )
             personal_context.append(
@@ -305,6 +308,34 @@ class KnowledgeService:
                             curriculum=str(source["curriculum"]),
                             subject=str(source["subject"]),
                             level=source["level"] if isinstance(source["level"], str) else None,
+                            resource_type=(
+                                source["resource_type"]
+                                if isinstance(source["resource_type"], str)
+                                else None
+                            ),
+                            source_class=(
+                                source["source_class"]
+                                if isinstance(source["source_class"], str)
+                                else None
+                            ),
+                            academic_year=(
+                                source["academic_year"]
+                                if isinstance(source["academic_year"], int)
+                                else None
+                            ),
+                            language=(
+                                source["language"]
+                                if isinstance(source["language"], str)
+                                else None
+                            ),
+                            page_numbers=sorted(
+                                {
+                                    int(page)
+                                    for page in re.findall(
+                                        r"\\[PDF page (\\d+)\\]", chunk.content
+                                    )
+                                }
+                            ),
                             source_url=(
                                 source["source_url"]
                                 if isinstance(source["source_url"], str)
