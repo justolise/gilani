@@ -691,9 +691,7 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
     assert citation.qualification == "KCSE"
     assert citation.pathway == "Science"
     assert citation.assessment_type == "Written examination"
-    assert citation.learning_outcome == (
-        "Apply Newton's second law to calculate force."
-    )
+    assert citation.learning_outcome == ("Apply Newton's second law to calculate force.")
     assert citation.syllabus_edition == "2025"
     assert citation.effective_date == "2025-01-01"
     assert "awarding body=KNEC" in context.formatted
