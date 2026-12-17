@@ -13,7 +13,6 @@ import ast
 import asyncio
 import re
 import uuid
-from collections.abc import Callable
 from typing import Any
 
 from api.ai.base import ToolDefinition
@@ -311,25 +310,14 @@ def build_tutor_tools(
                 if not formula or "^" in formula or "+" in formula or "-" in formula:
                     raise ValueError(f"Invalid chemical formula: {formula}")
 
-                totals: dict[str, int] = {}
-                # Hydrates use either the middle dot (·) or a plain period.
-                for component in re.split(r"[·.]", formula):
-                    if not component:
-                        raise ValueError(f"Invalid hydrate notation: {formula}")
-                    leading_match = re.match(r"(\d+)(?=[A-Z(\[])", component)
-                    component_multiplier = int(leading_match.group(1)) if leading_match else 1
-                    if component_multiplier < 1 or component_multiplier > 1000:
-                        raise ValueError("Formula coefficients must be between 1 and 1000.")
-                    if leading_match:
-                        component = component[leading_match.end() :]
-
+                def parse_component(component: str) -> dict[str, int]:
                     tokens = re.findall(r"[A-Z][a-z]?|[()\[\]]|\d+", component)
                     if not tokens or "".join(tokens) != component:
                         raise ValueError(f"Invalid chemical formula: {component}")
 
                     index = 0
 
-                    def read_multiplier(tokens: list[str] = tokens) -> int:
+                    def read_multiplier() -> int:
                         nonlocal index
                         if index < len(tokens) and tokens[index].isdigit():
                             value = int(tokens[index])
@@ -339,13 +327,8 @@ def build_tutor_tools(
                             return value
                         return 1
 
-                    parse_group: Callable[..., dict[str, int]]
-
                     def parse_group(
-                        closing: str | None = None,
-                        depth: int = 0,
-                        tokens: list[str] = tokens,
-                        component: str = component,
+                        closing: str | None = None, depth: int = 0
                     ) -> dict[str, int]:
                         nonlocal index
                         if depth > 20:
@@ -355,7 +338,9 @@ def build_tutor_tools(
                             token = tokens[index]
                             if token in (")", "]"):
                                 if token != closing:
-                                    raise ValueError(f"Unmatched bracket in formula: {component}")
+                                    raise ValueError(
+                                        f"Unmatched bracket in formula: {component}"
+                                    )
                                 index += 1
                                 if not group:
                                     raise ValueError(
@@ -383,12 +368,25 @@ def build_tutor_tools(
                             raise ValueError(f"Invalid chemical formula: {component}")
                         return group
 
-                    parsed_component = parse_group()
+                    parsed = parse_group()
                     if index != len(tokens):
                         raise ValueError(f"Unexpected trailing token in formula: {component}")
+                    return parsed
+
+                totals: dict[str, int] = {}
+                # Hydrates use either the middle dot (·) or a plain period.
+                for component in re.split(r"[·.]", formula):
+                    if not component:
+                        raise ValueError(f"Invalid hydrate notation: {formula}")
+                    leading_match = re.match(r"(\d+)(?=[A-Z(\[])", component)
+                    component_multiplier = int(leading_match.group(1)) if leading_match else 1
+                    if component_multiplier < 1 or component_multiplier > 1000:
+                        raise ValueError("Formula coefficients must be between 1 and 1000.")
+                    if leading_match:
+                        component = component[leading_match.end() :]
+                    parsed_component = parse_component(component)
                     for element, amount in parsed_component.items():
                         totals[element] = totals.get(element, 0) + amount * component_multiplier
-
                 if not totals and charge == 0:
                     raise ValueError(f"Invalid chemical formula: {formula}")
                 return totals, charge
