@@ -22,6 +22,30 @@ OTHER_USER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 THREAD_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
 MSG_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
 
+class _FakeStreamResponse:
+    def __init__(self, *, content: bytes, content_type: str = "image/png"):
+        self.status_code = 200
+        self.headers = {"content-type": content_type, "content-length": str(len(content))}
+        self._content = content
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+    async def aiter_bytes(self):
+        yield self._content
+
+
+class _FakeHTTPClient:
+    def __init__(self, response):
+        self.response = response
+
+    def stream(self, *_args, **_kwargs):
+        return self.response
+
+
 
 class TestFetchAttachment:
     @pytest.mark.asyncio
@@ -275,6 +299,7 @@ class TestChatSseAttachmentsAndTools:
         mock_repo = MagicMock()
         mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum="KCSE", subject="Mathematics", title="Math"))
         mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
+        mock_repo.list_recent_messages = AsyncMock(return_value=[])
         mock_repo.list_recent_messages = AsyncMock(return_value=[SimpleNamespace(role="user", content="Solve this diagram", status="complete")])
 
         mock_fetch = AsyncMock(return_value=(b"imgdata", "image/png"))
