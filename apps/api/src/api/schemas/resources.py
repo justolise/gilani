@@ -93,7 +93,10 @@ class ResourceResponse(BaseModel):
         if isinstance(metadata, dict):
             allowed = ResourceSourceMetadata.model_fields
             data["source_metadata"] = {
-                key: metadata[key] for key in allowed if isinstance(metadata.get(key), str)
+                key: metadata[key]
+                for key in allowed
+                if isinstance(metadata.get(key), str)
+                and (key != "source_url" or metadata[key].startswith("https://"))
             }
         return data
 
