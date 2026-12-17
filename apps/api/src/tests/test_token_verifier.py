@@ -86,3 +86,31 @@ def test_verify_rejects_unconfigured_verifier():
     verifier = JWTTokenVerifier(issuer=TEST_ISSUER, audience=TEST_AUDIENCE)
     with pytest.raises(UnauthorizedError):
         verifier.verify("any.token.here")
+
+def test_verify_rejects_token_without_issued_at():
+    verifier = JWTTokenVerifier(
+        issuer=TEST_ISSUER,
+        audience=TEST_AUDIENCE,
+        jwt_secret=TEST_SECRET,
+    )
+    token = _make_token(
+        {
+            "sub": "11111111-1111-1111-1111-111111111111",
+            "iss": TEST_ISSUER,
+            "aud": TEST_AUDIENCE,
+            "exp": datetime.now(UTC) + timedelta(minutes=10),
+        }
+    )
+
+    with pytest.raises(UnauthorizedError):
+        verifier.verify(token)
+
+
+def test_verify_rejects_missing_issuer_or_audience_configuration():
+    verifier = JWTTokenVerifier(
+        issuer="",
+        audience=TEST_AUDIENCE,
+        jwt_secret=TEST_SECRET,
+    )
+    with pytest.raises(UnauthorizedError, match="issuer and audience"):
+        verifier.verify("any.token.here")
