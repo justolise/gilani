@@ -12,9 +12,9 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-import httpx
 
 from api.core.config import settings
+from api.core.http_client import pooled_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -71,11 +71,12 @@ class ZapierService:
             headers["X-GilaniAI-Signature"] = f"sha256={sig}"
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with pooled_http_client() as client:
                 res = await client.post(
                     self.webhook_url,
                     headers=headers,
                     content=body_str,
+                    timeout=10.0,
                 )
                 if res.is_success:
                     logger.info("Zapier escalation webhook posted successfully: %s", escalation_id)
