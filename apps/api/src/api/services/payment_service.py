@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-import httpx
+from api.core.http_client import get_http_client
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
@@ -97,11 +97,12 @@ class MpesaClient:
         )
         auth_url = f"{base_url}/oauth/v1/generate?grant_type=client_credentials"
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            auth_resp = await client.get(
-                auth_url,
-                auth=(self.consumer_key, self.consumer_secret),
-            )
+        client = get_http_client()
+        auth_resp = await client.get(
+            auth_url,
+            auth=(self.consumer_key, self.consumer_secret),
+            timeout=10.0,
+        )
             auth_data = auth_resp.json()
             access_token = auth_data.get("access_token")
 
@@ -119,12 +120,13 @@ class MpesaClient:
                 "AccountReference": account_reference[:12],
                 "TransactionDesc": transaction_desc[:12],
             }
-            resp = await client.post(
-                stk_url,
-                json=payload,
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            return resp.json()
+        resp = await client.post(
+            stk_url,
+            json=payload,
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10.0,
+        )
+        return resp.json()
 
     async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
         """
@@ -151,11 +153,12 @@ class MpesaClient:
         )
         auth_url = f"{base_url}/oauth/v1/generate?grant_type=client_credentials"
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            auth_resp = await client.get(
-                auth_url,
-                auth=(self.consumer_key, self.consumer_secret),
-            )
+        client = get_http_client()
+        auth_resp = await client.get(
+            auth_url,
+            auth=(self.consumer_key, self.consumer_secret),
+            timeout=10.0,
+        )
             auth_data = auth_resp.json()
             access_token = auth_data.get("access_token")
 
@@ -166,12 +169,13 @@ class MpesaClient:
                 "Timestamp": timestamp,
                 "CheckoutRequestID": checkout_request_id,
             }
-            resp = await client.post(
-                query_url,
-                json=payload,
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            return resp.json()
+        resp = await client.post(
+            query_url,
+            json=payload,
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10.0,
+        )
+        return resp.json()
 
 
 class PaymentService:
