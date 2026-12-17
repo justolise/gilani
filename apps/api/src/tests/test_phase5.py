@@ -617,8 +617,12 @@ async def test_upload_note_cleans_storage_when_database_persist_fails():
     storage.delete_object.assert_awaited_once()
 
 
+@pytest.mark.parametrize(
+    ("source_class", "citation_id"),
+    [("official_curriculum", "C1"), ("academic_source", "A1")],
+)
 @pytest.mark.asyncio
-async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
+async def test_retrieve_context_returns_citable_curriculum_resource_metadata(source_class, citation_id):
     from api.db.models.knowledge import GlobalNoteChunk
     from api.services.knowledge_service import KnowledgeService
 
@@ -634,7 +638,7 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
         "subject": "Physics",
         "level": "Form 3",
         "resource_type": "notes",
-        "source_class": "official_curriculum",
+        "source_class": source_class,
         "academic_year": 2026,
         "language": "en",
         "source_url": "https://example.edu/resource",
@@ -663,14 +667,14 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata():
             subject="Physics",
         )
 
-    assert "[C1]" in context.formatted
+    assert f"[{citation_id}]" in context.formatted
     assert len(context.citations) == 1
     citation = context.citations[0]
     assert citation.title == "KCSE Physics Teacher Resource"
     assert citation.curriculum == "KCSE"
     assert citation.level == "Form 3"
     assert citation.resource_type == "notes"
-    assert citation.source_class == "official_curriculum"
+    assert citation.source_class == source_class
     assert citation.academic_year == 2026
     assert citation.language == "en"
     assert citation.page_numbers == [12]
