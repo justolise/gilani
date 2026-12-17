@@ -555,6 +555,14 @@ export interface CitationSource {
   resourceType?: string | null;
   sourceClass?: string | null;
   academicYear?: number | null;
+  jurisdiction?: string | null;
+  awardingBody?: string | null;
+  qualification?: string | null;
+  pathway?: string | null;
+  assessmentType?: string | null;
+  learningOutcome?: string | null;
+  syllabusEdition?: string | null;
+  effectiveDate?: string | null;
   language?: string | null;
   pageNumbers?: number[];
   page_numbers?: number[];
