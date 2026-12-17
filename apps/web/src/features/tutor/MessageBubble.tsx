@@ -255,7 +255,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             Sources &amp; references
           </h4>
           <ul className="space-y-2">
-            {message.citations.map((source, index) => {
+            {(message.citations ?? []).map((source, index) => {
               const rawUrl = source.url ?? source.source_url;
               const safeUrl =
                 rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
