@@ -22,6 +22,7 @@ OTHER_USER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 THREAD_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
 MSG_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
 
+
 class _FakeStreamResponse:
     def __init__(self, *, content: bytes, content_type: str = "image/png"):
         self.status_code = 200
