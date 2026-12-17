@@ -61,7 +61,7 @@ async def _optional_principal(
     if credentials is None:
         return None
     claims = get_token_verifier().verify(credentials.credentials)
-    return await provision_or_resolve_user(db, claims, use_cache=True)
+    return await provision_or_resolve_user(db, claims, use_cache=False)
 
 
 def _resource_query():
