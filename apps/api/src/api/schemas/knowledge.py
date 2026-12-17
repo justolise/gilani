@@ -65,6 +65,11 @@ class RAGCitation(BaseModel):
     curriculum: str | None = None
     subject: str | None = None
     level: str | None = None
+    resource_type: str | None = None
+    source_class: str | None = None
+    academic_year: int | None = None
+    language: str | None = None
+    page_numbers: list[int] = Field(default_factory=list)
     source_url: str | None = None
     source_attribution: str | None = None
     license_name: str | None = None
