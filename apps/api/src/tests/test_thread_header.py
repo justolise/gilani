@@ -111,7 +111,6 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
     mock_provider = MagicMock()
     mock_provider.stream = _mock_stream
 
-    mock_title_gen = AsyncMock(return_value="Enzymes in Human Digestion")
     insert_mock = "api.db.repositories.learning_repository.LearningRepository.insert_message"
 
     with (
