@@ -161,6 +161,60 @@ jobs:
           test "$vector_extension_count" = "1"
           test "$hnsw_index_count" = "2"
           test "$escalation_policy_count" = "6"
+
+          psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO identity.users (id, email, status) VALUES
+            ('10000000-0000-4000-8000-000000000001', 'rls-a@example.test', 'active'),
+            ('10000000-0000-4000-8000-000000000002', 'rls-b@example.test', 'active');
+          INSERT INTO learning.conversations (id, user_id, title) VALUES
+            ('20000000-0000-4000-8000-000000000001',
+             '10000000-0000-4000-8000-000000000001', 'RLS A'),
+            ('20000000-0000-4000-8000-000000000002',
+             '10000000-0000-4000-8000-000000000002', 'RLS B');
+
+          BEGIN;
+          SET LOCAL ROLE gilani_runtime;
+          SELECT set_config(
+            'app.user_id', '10000000-0000-4000-8000-000000000001', true
+          );
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM learning.conversations) <> 1 THEN
+              RAISE EXCEPTION 'RLS failed to isolate user A conversations';
+            END IF;
+          END $;
+          SELECT set_config(
+            'app.user_id', '10000000-0000-4000-8000-000000000002', true
+          );
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM learning.conversations) <> 1 THEN
+              RAISE EXCEPTION 'RLS failed to isolate user B conversations';
+            END IF;
+          END $;
+          COMMIT;
+
+          BEGIN;
+          SET LOCAL ROLE gilani_runtime;
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM learning.conversations) <> 0 THEN
+              RAISE EXCEPTION 'RLS user context leaked across transactions';
+            END IF;
+          END $;
+          COMMIT;
+
+          DELETE FROM learning.conversations
+          WHERE id IN (
+            '20000000-0000-4000-8000-000000000001',
+            '20000000-0000-4000-8000-000000000002'
+          );
+          DELETE FROM identity.users
+          WHERE id IN (
+            '10000000-0000-4000-8000-000000000001',
+            '10000000-0000-4000-8000-000000000002'
+          );
+          SQL
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
