@@ -138,3 +138,17 @@ async def test_chemical_equation_balancer_rejects_malformed_formulae():
         "Invalid chemical formula" in result["error"]
         or "Unknown chemical element" in result["error"]
     )
+
+
+def test_code_execution_tool_is_hidden_without_configured_sandbox(monkeypatch):
+    from api.core.config import settings
+
+    monkeypatch.setattr(settings, "e2b_api_key", "")
+    monkeypatch.setattr(settings, "judge0_api_key", "")
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    assert "evaluateCode" not in tools
