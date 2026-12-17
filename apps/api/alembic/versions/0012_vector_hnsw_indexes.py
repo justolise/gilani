@@ -33,12 +33,12 @@ def upgrade() -> None:
                AND string_to_array(installed_version, '.')::int[] >= ARRAY[0, 5, 0] THEN
                 CREATE INDEX IF NOT EXISTS ix_note_chunks_embedding_hnsw
                 ON knowledge.note_chunks
-                USING hnsw (embedding extensions.vector_cosine_ops)
+                USING hnsw (embedding public.vector_cosine_ops)
                 WITH (m = 12, ef_construction = 64);
 
                 CREATE INDEX IF NOT EXISTS ix_global_note_chunks_embedding_hnsw
                 ON knowledge.global_note_chunks
-                USING hnsw (embedding extensions.vector_cosine_ops)
+                USING hnsw (embedding public.vector_cosine_ops)
                 WITH (m = 12, ef_construction = 64);
             END IF;
         END
