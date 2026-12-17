@@ -113,7 +113,6 @@ def _is_ip_allowed(client_ip: str | None, allowed_entries: list[str]) -> bool:
 async def mpesa_callback(
     request: Request,
     payload: MpesaCallbackPayload,
-    token: str | None = Query(default=None),
     service: PaymentService = Depends(get_payment_service),
 ) -> Any:
     expected_secret = getattr(settings, "mpesa_callback_secret", "")
@@ -122,6 +121,7 @@ async def mpesa_callback(
 
     if env == "production" and not expected_secret:
         raise ForbiddenError("M-Pesa callback authentication is not configured.")
+    token = getattr(request.state, "mpesa_callback_token", None)
     if expected_secret and (not token or not hmac.compare_digest(token, expected_secret)):
         raise ForbiddenError("Invalid callback token.")
 
