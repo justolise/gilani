@@ -18,10 +18,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     inspector = sa.inspect(op.get_bind())
-    columns = {
-        column["name"]
-        for column in inspector.get_columns("users", schema="identity")
-    }
+    columns = {column["name"] for column in inspector.get_columns("users", schema="identity")}
     if "tokens_valid_after" not in columns:
         op.add_column(
             "users",
