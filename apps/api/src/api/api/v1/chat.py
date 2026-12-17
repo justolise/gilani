@@ -137,9 +137,7 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
-    if mime == (
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    ):
+    if mime == ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         KnowledgeService._validate_upload(
             filename="attachment.docx",
             content_type=mime,
@@ -295,9 +293,7 @@ async def _stream_chat(
     rag_ctx = await knowledge_svc.retrieve_context(
         user_id=principal.user_id,
         query=last_user_text,
-        curriculum=sanitize_curriculum(
-            thread.curriculum or getattr(profile, "curriculum", None)
-        ),
+        curriculum=sanitize_curriculum(thread.curriculum or getattr(profile, "curriculum", None)),
         subject=thread.subject,
         level=profile.grade_level if profile else None,
     )
@@ -408,8 +404,7 @@ async def _stream_chat(
     history = [
         ChatMessage(role=stored.role, content=stored.content)
         for stored in stored_messages
-        if stored.role in {"user", "assistant"}
-        and stored.status in (None, "complete")
+        if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
     ]
 
     if payload.attachment_url and history and history[-1].role == "user":
@@ -839,14 +834,13 @@ async def upload_chat_attachment(
         "image/jpeg": raw_content.startswith(b"\xff\xd8\xff"),
         "image/png": raw_content.startswith(b"\x89PNG\r\n\x1a\n"),
         "image/webp": (
-            len(raw_content) >= 12
-            and raw_content[:4] == b"RIFF"
-            and raw_content[8:12] == b"WEBP"
+            len(raw_content) >= 12 and raw_content[:4] == b"RIFF" and raw_content[8:12] == b"WEBP"
         ),
         "image/gif": raw_content.startswith((b"GIF87a", b"GIF89a")),
         "application/pdf": raw_content.startswith(b"%PDF-"),
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-            raw_content.startswith(b"PK\x03\x04"),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": raw_content.startswith(
+            b"PK"
+        ),
     }
     if content_type in signatures and not signatures[content_type]:
         raise UnprocessableEntityError("File contents do not match the declared file type.")
@@ -857,11 +851,14 @@ async def upload_chat_attachment(
             raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
 
     original_filename = file.filename or "attachment.bin"
-    safe_filename = re.sub(
-        r"[^A-Za-z0-9._-]+",
-        "_",
-        original_filename.replace("\\", "/").rsplit("/", 1)[-1],
-    ).strip("._")[:120] or "attachment"
+    safe_filename = (
+        re.sub(
+            r"[^A-Za-z0-9._-]+",
+            "_",
+            original_filename.replace("\\", "/").rsplit("/", 1)[-1],
+        ).strip("._")[:120]
+        or "attachment"
+    )
     extension = safe_filename.rsplit(".", 1)[-1].lower() if "." in safe_filename else ""
     allowed_extensions = {
         "image/jpeg": {"jpg", "jpeg"},
@@ -877,9 +874,7 @@ async def upload_chat_attachment(
         raise UnprocessableEntityError(
             "The filename extension does not match the declared file type."
         )
-    if content_type == (
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    ):
+    if content_type == ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         KnowledgeService._validate_upload(
             filename=safe_filename,
             content_type=content_type,
