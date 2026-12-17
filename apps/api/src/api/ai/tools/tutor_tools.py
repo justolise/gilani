@@ -9,13 +9,14 @@ Exposes the exact tools referenced by the Tutor system prompt:
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import re
 import uuid
 from typing import Any
 
 from api.ai.base import ToolDefinition
-from api.ai.tools.grounding import execute_code_sandboxed, execute_web_search, fetch_url_text
+from api.ai.tools.grounding import execute_code_sandboxed, execute_web_search
 from api.core.config import settings
 from api.services.knowledge_service import KnowledgeService
 
@@ -129,76 +130,94 @@ def build_tutor_tools(
         handler=_evaluate_code,
     )
 
-    async def _fetch_url(url: str) -> dict[str, Any]:
-        text = await fetch_url_text(url)
-        return {"url": url, "content": text}
-
-    tools["fetchUrl"] = ToolDefinition(
-        name="fetchUrl",
-        description=(
-            "Fetch and read the text content of a specific public webpage or documentation URL "
-            "found via searchWeb or provided by the student."
-        ),
-        parameters={
-            "type": "object",
-            "properties": {
-                "url": {
-                    "type": "string",
-                    "description": "Public http/https URL to read.",
-                },
-            },
-            "required": ["url"],
-        },
-        handler=_fetch_url,
-    )
-
     async def _solve_symbolic_math(expression: str, task: str = "simplify") -> dict[str, Any]:
-        def _run_local_sympy() -> str | None:
+        """Evaluate a bounded mathematical AST; never eval/sympify model-controlled source."""
+        if not isinstance(expression, str) or not expression.strip() or len(expression) > 300:
+            return {"error": "Expression is empty or exceeds the 300-character limit."}
+        if task not in {"simplify", "solve", "diff", "integrate", "factor"}:
+            return {"error": "Unsupported symbolic operation."}
+
+        def _run_safe_sympy() -> str:
+            import sympy as sp  # type: ignore[import-untyped]
+
+            symbols = {name: sp.Symbol(name) for name in ("x", "y", "z", "t")}
+            constants = {"pi": sp.pi, "E": sp.E}
+            functions = {
+                "sqrt": sp.sqrt, "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
+                "log": sp.log, "exp": sp.exp, "Abs": sp.Abs,
+            }
+            binary = {
+                ast.Add: lambda a, b: a + b,
+                ast.Sub: lambda a, b: a - b,
+                ast.Mult: lambda a, b: a * b,
+                ast.Div: lambda a, b: a / b,
+                ast.Pow: lambda a, b: a**b,
+            }
+            unary = {ast.UAdd: lambda a: a, ast.USub: lambda a: -a}
+
             try:
-                import sympy as sp  # type: ignore[import-untyped]
+                root = ast.parse(expression, mode="eval")
+            except SyntaxError as exc:
+                raise ValueError("Invalid mathematical expression.") from exc
+            nodes = list(ast.walk(root))
+            if len(nodes) > 80:
+                raise ValueError("Expression is too complex.")
 
-                x, y, z, t = sp.symbols("x y z t")
-                _ = (y, z, t)
-                expr = sp.sympify(expression)
-                if task == "solve":
-                    return str(sp.solve(expr, x))
-                if task == "diff":
-                    return str(sp.diff(expr, x))
-                if task == "integrate":
-                    return str(sp.integrate(expr, x))
-                if task == "factor":
-                    return str(sp.factor(expr))
-                return str(sp.simplify(expr))
-            except ImportError:
-                return None
-            except Exception as exc:
-                return f"Error: {exc}"
+            def convert(node: ast.AST) -> Any:
+                if isinstance(node, ast.Expression):
+                    return convert(node.body)
+                if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+                    if abs(node.value) > 10**9:
+                        raise ValueError("Numeric literal is too large.")
+                    return sp.Rational(str(node.value))
+                if isinstance(node, ast.Name):
+                    if node.id in symbols:
+                        return symbols[node.id]
+                    if node.id in constants:
+                        return constants[node.id]
+                    raise ValueError("Only x, y, z, t, pi and E are permitted.")
+                if isinstance(node, ast.BinOp) and type(node.op) in binary:
+                    left, right = convert(node.left), convert(node.right)
+                    if isinstance(node.op, ast.Pow):
+                        if not right.is_number or abs(float(right)) > 12:
+                            raise ValueError("Powers are limited to numeric exponents from -12 to 12.")
+                    return binary[type(node.op)](left, right)
+                if isinstance(node, ast.UnaryOp) and type(node.op) in unary:
+                    return unary[type(node.op)](convert(node.operand))
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    fn = functions.get(node.func.id)
+                    if fn is None or node.keywords or len(node.args) != 1:
+                        raise ValueError("Only approved single-argument math functions are allowed.")
+                    return fn(convert(node.args[0]))
+                raise ValueError("Unsupported syntax in mathematical expression.")
 
-        local_out = await asyncio.to_thread(_run_local_sympy)
-        if local_out is not None:
-            return {"output": local_out}
+            expr = convert(root)
+            x = symbols["x"]
+            if task == "solve":
+                if not expr.is_polynomial(x) or sp.degree(expr, x) > 6:
+                    raise ValueError("Equation solving is limited to polynomials of degree 6 or less.")
+                result = sp.solve(expr, x)
+            elif task == "diff":
+                result = sp.diff(expr, x)
+            elif task == "integrate":
+                result = sp.integrate(expr, x)
+            elif task == "factor":
+                result = sp.factor(expr)
+            else:
+                result = sp.simplify(expr)
+            return str(result)
 
-        script = (
-            "try:\n"
-            "    import sympy as sp\n"
-            "    x, y, z, t = sp.symbols('x y z t')\n"
-            f"    expr = sp.sympify({expression!r})\n"
-            f"    task = {task!r}\n"
-            "    if task == 'solve':\n"
-            "        print(sp.solve(expr, x))\n"
-            "    elif task == 'diff':\n"
-            "        print(sp.diff(expr, x))\n"
-            "    elif task == 'integrate':\n"
-            "        print(sp.integrate(expr, x))\n"
-            "    elif task == 'factor':\n"
-            "        print(sp.factor(expr))\n"
-            "    else:\n"
-            "        print(sp.simplify(expr))\n"
-            "except Exception as e:\n"
-            "    print('Error:', e)\n"
-        )
-        output = await execute_code_sandboxed(script, language="python")
-        return {"output": output or "Symbolic math verification unavailable."}
+        try:
+            output = await asyncio.wait_for(asyncio.to_thread(_run_safe_sympy), timeout=3.0)
+            return {"output": output}
+        except TimeoutError:
+            return {"error": "Symbolic calculation exceeded its time limit."}
+        except ImportError:
+            return {"error": "Symbolic verification is unavailable; do not guess the result."}
+        except ValueError as exc:
+            return {"error": str(exc)}
+        except Exception:
+            return {"error": "Symbolic verification failed; do not guess the result."}
 
     tools["solveSymbolicMath"] = ToolDefinition(
         name="solveSymbolicMath",
