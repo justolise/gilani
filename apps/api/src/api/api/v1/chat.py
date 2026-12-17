@@ -177,28 +177,32 @@ async def _stream_chat(
 
     # 3. Persist user message (pre-stream, best-effort on retry)
     last_input = payload.messages[-1]
-    if last_input.role == "user":
-        if payload.is_retry:
-            # Remove last assistant message for clean retry
-            last_stored = await repo.get_last_message(thread_id)
-            if last_stored and last_stored.role == "assistant":
-                await repo.delete_message(last_stored.id)
-        else:
-            safe_content = sanitize_user_input(last_input.content)
-            await repo.insert_message(
-                thread_id=thread_id,
-                user_id=principal.user_id,
-                role="user",
-                content=safe_content,
-            )
-        await db.commit()
+    if last_input.role != "user":
+        yield _sse_error("The final chat message must be a user message.")
+        yield _sse_done()
+        return
+
+    if payload.is_retry:
+        # Retry the persisted user turn; never accept a client-authored transcript.
+        last_stored = await repo.get_last_message(thread_id)
+        if last_stored and last_stored.role == "assistant":
+            await repo.delete_message(last_stored.id)
+    else:
+        safe_content = sanitize_user_input(last_input.content)
+        await repo.insert_message(
+            thread_id=thread_id,
+            user_id=principal.user_id,
+            role="user",
+            content=safe_content,
+        )
+    await db.commit()
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
     from api.ai.tools.grounding import run_pre_stream_grounding, should_pre_search_web
 
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
-    last_user_text = next((m.content for m in reversed(payload.messages) if m.role == "user"), "")
+    last_user_text = sanitize_user_input(last_input.content)
 
     profile, has_notes, rag_ctx = await asyncio.gather(
         identity_repo.get_profile(principal.user_id),
@@ -245,7 +249,16 @@ async def _stream_chat(
             }
         )
 
-    history = [ChatMessage(role=m.role, content=m.content) for m in payload.messages]
+    # The database is the sole authority for conversation history. Client-supplied
+    # assistant/system/tool messages are deliberately ignored to prevent transcript
+    # forgery and prompt-boundary manipulation.
+    stored_messages = await repo.list_messages(thread_id, limit=100)
+    history = [
+        ChatMessage(role=stored.role, content=stored.content)
+        for stored in stored_messages
+        if stored.role in {"user", "assistant"}
+        and stored.status in (None, "complete")
+    ]
 
     if payload.attachment_url and history and history[-1].role == "user":
         try:
@@ -307,6 +320,9 @@ async def _stream_chat(
         tutor_depth=tutor_depth,
         notes_context=grounded_context,
     )
+
+    # Release the read transaction/pooled connection before waiting on the LLM.
+    await db.commit()
 
     # 5. Stream from LLM provider within chat bulkhead guard (with multi-step tools)
     from api.ai.tools.tutor_tools import build_tutor_tools
