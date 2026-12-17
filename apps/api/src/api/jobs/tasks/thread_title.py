@@ -1,0 +1,47 @@
+"""Durable background generation of conversation titles."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+
+from api.db.repositories.learning_repository import LearningRepository
+from api.db.session import async_session_factory
+
+logger = logging.getLogger(__name__)
+
+_GENERIC_TITLES = {
+    "",
+    "new chat",
+    "untitled",
+    "study session",
+    "new study session",
+}
+
+
+async def generate_thread_title_task(
+    ctx: dict[str, object],
+    thread_id: str,
+    user_id: str,
+    prompt: str,
+    model: str,
+) -> None:
+    """Generate a title outside the request stream, then persist it if still generic."""
+    from api.ai.title_generator import generate_thread_title
+
+    try:
+        title = await generate_thread_title(prompt, model=model)
+        title = title.strip()[:80]
+        if not title:
+            return
+
+        async with async_session_factory() as session:
+            repo = LearningRepository(session)
+            thread = await repo.get_thread(uuid.UUID(thread_id), uuid.UUID(user_id))
+            if thread is None or (thread.title or "").strip().lower() not in _GENERIC_TITLES:
+                return
+            await repo.update_thread_title(uuid.UUID(thread_id), uuid.UUID(user_id), title)
+            await session.commit()
+    except Exception:
+        logger.exception("Background thread-title generation failed thread_id=%s", thread_id)
+        raise
