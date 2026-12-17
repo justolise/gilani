@@ -87,6 +87,7 @@ async def _enqueue_resource_ingestion(resource_id: uuid.UUID) -> None:
         if pool is not None:
             await pool.aclose()
 
+
 def _resource_query():
     return select(GlobalNote).where(
         GlobalNote.file_name.is_not(None),
@@ -695,6 +696,7 @@ async def retry_resource_ingestion(
 
     await db.refresh(resource)
     return _to_response(resource)
+
 
 @admin_resources_router.delete(
     "/{resource_id}",
