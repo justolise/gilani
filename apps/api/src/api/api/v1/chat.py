@@ -295,7 +295,9 @@ async def _stream_chat(
     rag_ctx = await knowledge_svc.retrieve_context(
         user_id=principal.user_id,
         query=last_user_text,
-        curriculum=sanitize_curriculum(\n            thread.curriculum or getattr(profile, "curriculum", None)\n        ),
+        curriculum=sanitize_curriculum(
+            thread.curriculum or getattr(profile, "curriculum", None)
+        ),
         subject=thread.subject,
         level=profile.grade_level if profile else None,
     )
