@@ -124,6 +124,7 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
         "image/jpeg": data.startswith(b"\xff\xd8\xff"),
         "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
         "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+        "image/gif": data.startswith((b"GIF87a", b"GIF89a")),
     }
     if mime in signatures and not signatures[mime]:
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
@@ -132,6 +133,14 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
+    if mime == (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ):
+        KnowledgeService._validate_upload(
+            filename="attachment.docx",
+            content_type=mime,
+            data=data,
+        )
     return data, mime
 
 
@@ -723,6 +732,30 @@ async def upload_chat_attachment(
         "_",
         original_filename.replace("\\\\", "/").rsplit("/", 1)[-1],
     ).strip("._")[:120] or "attachment"
+    extension = safe_filename.rsplit(".", 1)[-1].lower() if "." in safe_filename else ""
+    allowed_extensions = {
+        "image/jpeg": {"jpg", "jpeg"},
+        "image/png": {"png"},
+        "image/webp": {"webp"},
+        "image/gif": {"gif"},
+        "application/pdf": {"pdf"},
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {"docx"},
+        "text/plain": {"txt"},
+        "text/markdown": {"md", "markdown"},
+    }
+    if extension not in allowed_extensions.get(content_type, set()):
+        raise UnprocessableEntityError(
+            "The filename extension does not match the declared file type."
+        )
+    if content_type == (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ):
+        KnowledgeService._validate_upload(
+            filename=safe_filename,
+            content_type=content_type,
+            data=raw_content,
+        )
+
     file_id = uuid.uuid4()
     # Storage paths are generated only from trusted IDs, never client filenames.
     storage_key = f"chat-attachments/{principal.user_id}/{file_id}"
