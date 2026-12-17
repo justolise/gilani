@@ -101,3 +101,37 @@ def test_chat_request_caps_total_submitted_history_size():
                 {"role": "user", "content": "y" * 10_001},
             ]
         )
+
+
+
+@pytest.mark.asyncio
+async def test_chemical_equation_balancer_handles_grouped_formulae():
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    result = await tools["balanceChemicalEquation"].handler(
+        reactants="Ca(OH)2 + HCl",
+        products="CaCl2 + H2O",
+    )
+
+    assert result["output"] == "Ca(OH)2 + 2 HCl -> CaCl2 + 2 H2O"
+
+
+@pytest.mark.asyncio
+async def test_chemical_equation_balancer_rejects_malformed_formulae():
+    tools = build_tutor_tools(
+        user_id=uuid.uuid4(),
+        knowledge_svc=MagicMock(),
+        has_notes=False,
+    )
+
+    result = await tools["balanceChemicalEquation"].handler(
+        reactants="H2Oxyz + O2",
+        products="H2O",
+    )
+
+    assert "error" in result
+    assert "Invalid chemical formula" in result["error"] or "Unknown chemical element" in result["error"]
