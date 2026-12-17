@@ -187,6 +187,42 @@ def _sse_done() -> str:
     return "data: [DONE]\n\n"
 
 
+async def _enqueue_thread_title(
+    *,
+    thread_id: uuid.UUID,
+    user_id: uuid.UUID,
+    message_id: uuid.UUID,
+    prompt: str,
+    model: str,
+    repo: LearningRepository,
+) -> str | None:
+    """Queue title generation durably; return a deterministic fallback on queue failure."""
+    from arq import create_pool
+    from arq.connections import RedisSettings
+    from api.ai.title_generator import extract_fallback_title
+
+    pool = None
+    try:
+        pool = await create_pool(
+            RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
+        )
+        await pool.enqueue_job(
+            "generate_thread_title_task",
+            str(thread_id),
+            str(user_id),
+            prompt[:400],
+            model,
+            _job_id=f"thread-title-{thread_id}-{message_id}",
+        )
+        return None
+    except Exception:
+        logger.exception("Could not enqueue thread-title generation thread_id=%s", thread_id)
+        return extract_fallback_title(prompt)
+    finally:
+        if pool is not None:
+            await pool.aclose()
+
+
 async def _stream_chat(
     *,
     principal: AuthenticatedPrincipal,
@@ -585,30 +621,28 @@ async def _stream_chat(
         # Send message ID annotation so the client can link feedback
         yield _sse_message_id(str(msg.id))
 
-        # 7. Auto-generate and merge thread header title if thread title is unset or generic
+        # 7. Queue title generation outside the response stream. A deterministic
+        # fallback is used only if Redis cannot accept the durable job.
         normalized_title = (thread.title or "").strip().lower()
-        if not normalized_title or normalized_title in {
+        if normalized_title in {
+            "",
             "new chat",
             "untitled",
             "study session",
             "new study session",
         }:
-            try:
-                from api.ai.title_generator import generate_thread_title
-
-                new_title = await generate_thread_title(
-                    last_user_text,
-                    model=model,
-                    redis_client=redis,
-                )
-                if new_title and new_title != thread.title:
-                    await repo.update_thread_title(thread_id, principal.user_id, new_title)
-                    await db.commit()
-                    yield _sse_thread_header(new_title)
-            except Exception as title_exc:
-                import logging
-
-                logging.getLogger(__name__).warning("[chat] title_generation_failed: %s", title_exc)
+            fallback_title = await _enqueue_thread_title(
+                thread_id=thread_id,
+                user_id=principal.user_id,
+                message_id=msg.id,
+                prompt=last_user_text,
+                model=model,
+                repo=repo,
+            )
+            if fallback_title:
+                await repo.update_thread_title(thread_id, principal.user_id, fallback_title)
+                await db.commit()
+                yield _sse_thread_header(fallback_title)
     except Exception as persist_exc:
         # Stream already delivered — log but don't re-raise
         import logging
