@@ -307,6 +307,34 @@ class LearningRepository:
         stmt = select(Escalation).where(Escalation.id == escalation_id)
         return (await self._s.execute(stmt)).scalar_one_or_none()
 
+    async def claim_escalation_for_review(
+        self,
+        escalation_id: uuid.UUID,
+        *,
+        reviewer_id: uuid.UUID,
+        status: str,
+    ) -> Escalation | None:
+        """Atomically claim an unassigned escalation or update one already assigned to us."""
+        stmt = (
+            update(Escalation)
+            .where(
+                Escalation.id == escalation_id,
+                Escalation.status.in_(["open", "in_review"]),
+                (Escalation.reviewer_id.is_(None))
+                | (Escalation.reviewer_id == reviewer_id),
+            )
+            .values(
+                status=status,
+                reviewer_id=reviewer_id,
+                updated_at=datetime.now(UTC),
+                resolved_at=(
+                    datetime.now(UTC) if status in ("resolved", "closed") else None
+                ),
+            )
+            .returning(Escalation)
+        )
+        return (await self._s.execute(stmt)).scalar_one_or_none()
+
     async def update_escalation_status(
         self,
         escalation: Escalation,
