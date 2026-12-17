@@ -224,6 +224,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   }
 
   const showAssistantActions = isLastAssistant && !isStreaming && message.content.trim().length > 0;
+  const citationAudit = message.citationAudit;
+  let citationAuditText: string | null = null;
+  if (citationAudit) {
+    if (citationAudit.has_unknown_ids) {
+      citationAuditText = `Unmatched citation IDs: ${citationAudit.unknown_ids.join(", ")}. They do not resolve to sources retrieved for this answer.`;
+    } else if (citationAudit.cited_ids.length > 0) {
+      citationAuditText = "Inline citation IDs match retrieved sources. This checks source identity, not whether each source fully supports its claim.";
+    } else if (citationAudit.available_ids.length > 0) {
+      citationAuditText = "Sources were retrieved, but no inline citation IDs were used in this answer.";
+    }
+  }
 
   return (
     <div className="flex flex-col items-start gap-2 w-full max-w-full min-w-0 mr-auto sm:max-w-4xl">
@@ -301,25 +312,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               );
             })}
           </ul>
-          {message.citationAudit &&
-            (message.citationAudit.available_ids.length > 0 ||
-              message.citationAudit.unknown_ids.length > 0) && (
-              <p
-                aria-live="polite"
-                className={cn(
-                  "mt-2 border-t border-border pt-2 text-[11px]",
-                  message.citationAudit.has_unknown_ids
-                    ? "text-warning"
-                    : "text-foreground-muted",
-                )}
-              >
-                {message.citationAudit.has_unknown_ids
-                  ? `Unmatched citation IDs: ${message.citationAudit.unknown_ids.join(", ")}. They do not resolve to sources retrieved for this answer.`
-                  : message.citationAudit.cited_ids.length > 0
-                    ? "Inline citation IDs match retrieved sources. This checks source identity, not whether each source fully supports its claim."
-                    : "Sources were retrieved, but no inline citation IDs were used in this answer."}
-              </p>
-            )}
+          {citationAuditText && (
+            <p
+              aria-live="polite"
+              className={cn(
+                "mt-2 border-t border-border pt-2 text-[11px]",
+                citationAudit?.has_unknown_ids ? "text-warning" : "text-foreground-muted",
+              )}
+            >
+              {citationAuditText}
+            </p>
+          )}
         </section>
       )}
 
