@@ -646,6 +646,14 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
         "language": "en",
         "source_url": "https://example.edu/resource",
         "source_attribution": "Approved learning resource",
+        "jurisdiction": "Kenya",
+        "awarding_body": "KNEC",
+        "qualification": "KCSE",
+        "pathway": "Science",
+        "assessment_type": "Written examination",
+        "learning_outcome": "Apply Newton's second law to calculate force.",
+        "syllabus_edition": "2025",
+        "effective_date": "2025-01-01",
         "license_name": "CC BY 4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
     }
@@ -678,6 +686,16 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
     assert citation.level == "Form 3"
     assert citation.resource_type == "notes"
     assert citation.source_class == source_class
+    assert citation.jurisdiction == "Kenya"
+    assert citation.awarding_body == "KNEC"
+    assert citation.qualification == "KCSE"
+    assert citation.pathway == "Science"
+    assert citation.assessment_type == "Written examination"
+    assert citation.learning_outcome == "Apply Newton's second law to calculate force."
+    assert citation.syllabus_edition == "2025"
+    assert citation.effective_date == "2025-01-01"
+    assert "awarding body=KNEC" in context.formatted
+    assert "qualification=KCSE" in context.formatted
     assert citation.academic_year == 2026
     assert citation.language == "en"
     assert citation.page_numbers == [12]
