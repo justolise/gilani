@@ -114,11 +114,14 @@ class KnowledgeService:
         self._validate_upload(filename=filename, content_type=content_type, data=data)
 
         # Never allow a client filename to create nested or traversal storage paths.
-        safe_filename = re.sub(
-            r"[^A-Za-z0-9._-]+",
-            "_",
-            filename.replace("\\", "/").rsplit("/", 1)[-1],
-        ).strip("._")[:120] or "upload"
+        safe_filename = (
+            re.sub(
+                r"[^A-Za-z0-9._-]+",
+                "_",
+                filename.replace("\\", "/").rsplit("/", 1)[-1],
+            ).strip("._")[:120]
+            or "upload"
+        )
         self._validate_upload_filename(safe_filename, content_type)
 
         # 1. Upload to storage
@@ -331,9 +334,7 @@ class KnowledgeService:
                                 else None
                             ),
                             language=(
-                                source["language"]
-                                if isinstance(source["language"], str)
-                                else None
+                                source["language"] if isinstance(source["language"], str) else None
                             ),
                             page_numbers=_extract_pdf_page_numbers(chunk.content),
                             source_url=(
