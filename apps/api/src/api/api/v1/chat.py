@@ -365,11 +365,11 @@ async def _stream_chat(
 
     # Normalize web citations so they have stable IDs and survive history reloads.
     web_citations: list[dict[str, str]] = []
-    for source in grounding.sources:
-        url_value = source.get("url")
+    for web_source in grounding.sources:
+        url_value = web_source.get("url")
         if not isinstance(url_value, str) or not url_value.startswith(("https://", "http://")):
             continue
-        title_value = source.get("title")
+        title_value = web_source.get("title")
         web_citations.append(
             {
                 "citation_id": f"W{len(web_citations) + 1}",
