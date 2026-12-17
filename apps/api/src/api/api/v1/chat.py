@@ -294,7 +294,7 @@ async def _stream_chat(
         user_id=principal.user_id,
         query=last_user_text,
         curriculum=sanitize_curriculum(thread.curriculum or getattr(profile, "curriculum", None)),
-        subject=thread.subject,
+        subject=getattr(thread, "subject", None),
         level=profile.grade_level if profile else None,
     )
     student_name = profile.display_name if profile else None
