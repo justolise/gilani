@@ -72,8 +72,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     later_migration_tables = {"revision_schedules", "revision_reminder_deliveries"}
     baseline_tables = [
-        table for table in Base.metadata.sorted_tables
-        if table.name not in later_migration_tables
+        table for table in Base.metadata.sorted_tables if table.name not in later_migration_tables
     ]
     Base.metadata.create_all(bind=bind, tables=baseline_tables, checkfirst=True)
 
