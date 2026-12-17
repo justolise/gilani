@@ -91,6 +91,7 @@ class VectorRepository:
         curriculum: str,
         subject: str,
         embedding: list[float],
+        level: str | None = None,
         limit: int = 5,
         min_score: float = 0.70,
     ) -> list[tuple[GlobalNoteChunk, float, dict[str, object]]]:
@@ -114,6 +115,11 @@ class VectorRepository:
             .join(GlobalNote, GlobalNoteChunk.global_note_id == GlobalNote.id)
             .where(GlobalNote.curriculum == curriculum)
             .where(GlobalNote.subject == subject)
+            .where(
+                (GlobalNote.level == level) | GlobalNote.level.is_(None)
+                if level
+                else True
+            )
             .where(GlobalNote.publication_status == "published")
             .where(GlobalNote.access_type == "public")
             .where(GlobalNoteChunk.embedding.is_not(None))
