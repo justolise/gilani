@@ -148,9 +148,19 @@ jobs:
 
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
-          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")" = "1"
-          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'knowledge' AND indexname IN ('ix_note_chunks_embedding_hnsw', 'ix_global_note_chunks_embedding_hnsw')")" = "2"
-          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_policies WHERE policyname IN ('teacher_escalation_select', 'teacher_escalation_update', 'teacher_escalation_conversation_read', 'teacher_escalation_message_read', 'teacher_escalation_message_insert', 'teacher_escalation_notification_insert')")" = "6"
+          vector_extension_count=$(psql "$DATABASE_MIGRATION_URL" -Atc \
+            "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")
+          hnsw_index_count=$(psql "$DATABASE_MIGRATION_URL" -Atc \
+            "SELECT count(*) FROM pg_indexes WHERE schemaname = 'knowledge' \
+            AND indexname IN ('ix_note_chunks_embedding_hnsw', 'ix_global_note_chunks_embedding_hnsw')")
+          escalation_policy_count=$(psql "$DATABASE_MIGRATION_URL" -Atc \
+            "SELECT count(*) FROM pg_policies WHERE policyname IN \
+            ('teacher_escalation_select', 'teacher_escalation_update', \
+            'teacher_escalation_conversation_read', 'teacher_escalation_message_read', \
+            'teacher_escalation_message_insert', 'teacher_escalation_notification_insert')")
+          test "$vector_extension_count" = "1"
+          test "$hnsw_index_count" = "2"
+          test "$escalation_policy_count" = "6"
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
