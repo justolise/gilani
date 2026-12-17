@@ -394,3 +394,37 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
     assert payment.status == "pending"
     mock_repo.record_fulfilment.assert_not_awaited()
     mock_repo.activate_subscription.assert_not_awaited()
+
+
+def test_mpesa_callback_requires_matching_redacted_query_token(monkeypatch):
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.process_callback = AsyncMock(
+        return_value={"ResultCode": 0, "ResultDesc": "Success"}
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "callback-secret")
+    payload = {
+        "Body": {
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_12345678",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+            }
+        }
+    }
+    try:
+        rejected = client.post(
+            "/v1/payments/mpesa/callback?token=wrong-secret",
+            json=payload,
+        )
+        assert rejected.status_code == 403
+        mock_service.process_callback.assert_not_awaited()
+
+        accepted = client.post(
+            "/v1/payments/mpesa/callback?token=callback-secret",
+            json=payload,
+        )
+        assert accepted.status_code == 200
+        mock_service.process_callback.assert_awaited_once()
+    finally:
+        app.dependency_overrides.clear()
