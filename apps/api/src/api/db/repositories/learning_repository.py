@@ -352,8 +352,7 @@ class LearningRepository:
         ]
         if not can_take_over:
             predicates.append(
-                (Escalation.reviewer_id.is_(None))
-                | (Escalation.reviewer_id == reviewer_id)
+                (Escalation.reviewer_id.is_(None)) | (Escalation.reviewer_id == reviewer_id)
             )
         stmt = (
             update(Escalation)
@@ -362,9 +361,7 @@ class LearningRepository:
                 status=status,
                 reviewer_id=reviewer_id,
                 updated_at=datetime.now(UTC),
-                resolved_at=(
-                    datetime.now(UTC) if status in ("resolved", "closed") else None
-                ),
+                resolved_at=(datetime.now(UTC) if status in ("resolved", "closed") else None),
             )
             .returning(Escalation)
         )
