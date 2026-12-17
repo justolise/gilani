@@ -33,11 +33,16 @@ def build_tutor_tools(
     if has_notes:
 
         async def _search_curriculum_notes(query: str, limit: int = 5) -> dict[str, Any]:
-            rag = await knowledge_svc.retrieve_context(
-                user_id=user_id,
-                query=query,
-                limit=max(1, min(limit, 10)),
-            )
+            # Tool retrieval owns a short-lived session so an LLM stream never pins
+            # the request's primary database connection while waiting for tokens.
+            from api.db.session import async_session_factory
+
+            async with async_session_factory() as session:
+                rag = await KnowledgeService(session).retrieve_context(
+                    user_id=user_id,
+                    query=query[:500],
+                    limit=max(1, min(limit, 10)),
+                )
             return {
                 "found": bool(rag.chunks),
                 "content": rag.formatted or "No matching curriculum notes found.",
