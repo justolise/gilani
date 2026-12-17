@@ -404,11 +404,14 @@ class KnowledgeService:
                         )
                     )
                     source_label = (
-                        "Academic source" if source_class == "academic_source" else "Published resource"
+                        "Academic source"
+                        if source_class == "academic_source"
+                        else "Published resource"
                     )
                     global_context.append(
-                        f"[{citation_id}] {source_label} {source['curriculum']} {source['subject']} "
-                        f"resource: {source['title']}; level={source['level'] or 'unspecified'}; "
+                        f"[{citation_id}] {source_label} {source['curriculum']} "
+                        f"{source['subject']} resource: {source['title']}; "
+                        f"level={source['level'] or 'unspecified'}; "
                         f"chunk {chunk.chunk_index}; similarity {score:.3f}\n{chunk.content}"
                     )
                 context_parts.append(
