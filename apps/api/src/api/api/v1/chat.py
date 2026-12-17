@@ -299,6 +299,36 @@ async def _stream_chat(
     )
     student_name = profile.display_name if profile else None
 
+    # Expose source metadata to the client and persist it with the assistant turn.
+    rag_sources: list[dict[str, object]] = []
+    for citation in rag_ctx.citations:
+        source: dict[str, object] = {
+            "id": citation.citation_id,
+            "title": citation.title,
+            "sourceType": citation.source_type,
+            "sourceId": str(citation.source_id),
+            "chunkId": str(citation.chunk_id),
+            "chunkIndex": citation.chunk_index,
+            "score": round(citation.score, 4),
+            "curriculum": citation.curriculum,
+            "subject": citation.subject,
+            "level": citation.level,
+            "attribution": citation.source_attribution,
+            "license": citation.license_name,
+        }
+        if citation.source_url:
+            source["url"] = citation.source_url
+        if citation.license_url:
+            source["licenseUrl"] = citation.license_url
+        rag_sources.append(source)
+    if rag_sources:
+        yield _sse_data(
+            {
+                "type": "message-annotations",
+                "annotations": [{"sources": rag_sources}],
+            }
+        )
+
     pre_search_id: str | None = None
     if should_pre_search_web(last_user_text):
         pre_search_id = f"pre_search_{uuid.uuid4().hex[:8]}"
@@ -585,6 +615,7 @@ async def _stream_chat(
         "model": model,
         "provider": settings.llm_provider,
         "prompt_version": PROMPT_VERSION,
+        "citations": [citation.model_dump(mode="json") for citation in rag_ctx.citations],
         **usage_metrics,
     }
     try:
