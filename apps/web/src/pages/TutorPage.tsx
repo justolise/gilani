@@ -93,6 +93,7 @@ export const TutorPage: React.FC = () => {
   const [escalateError, setEscalateError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const streamFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -342,6 +343,18 @@ export const TutorPage: React.FC = () => {
     let fullAssistantText = "";
     let streamHadError = false;
 
+    const flushStreamText = () => {
+      if (streamFlushTimerRef.current) {
+        clearTimeout(streamFlushTimerRef.current);
+        streamFlushTimerRef.current = null;
+      }
+      const targetId = currentAssistantId;
+      const latestText = fullAssistantText;
+      setMessages((prev) =>
+        prev.map((msg) => (msg.id === targetId ? { ...msg, content: latestText } : msg)),
+      );
+    };
+
     try {
       await api.streamMessage(
         threadId,
@@ -398,18 +411,23 @@ export const TutorPage: React.FC = () => {
             setStreamPhase({ kind: "writing" });
             setActivitySteps([]);
             fullAssistantText += delta;
-            const targetId = currentAssistantId;
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === targetId ? { ...msg, content: fullAssistantText } : msg,
-              ),
-            );
+            if (!streamFlushTimerRef.current) {
+              streamFlushTimerRef.current = setTimeout(flushStreamText, 80);
+            }
           },
           onMessageId: (persistedId) => {
             const prevId = currentAssistantId;
+            if (streamFlushTimerRef.current) {
+              clearTimeout(streamFlushTimerRef.current);
+              streamFlushTimerRef.current = null;
+            }
             currentAssistantId = persistedId;
             setMessages((prev) =>
-              prev.map((msg) => (msg.id === prevId ? { ...msg, id: persistedId } : msg)),
+              prev.map((msg) =>
+                msg.id === prevId
+                  ? { ...msg, id: persistedId, content: fullAssistantText }
+                  : msg,
+              ),
             );
           },
           onThreadTitle: (newTitle) => {
@@ -437,6 +455,7 @@ export const TutorPage: React.FC = () => {
             );
           },
           onDone: () => {
+            flushStreamText();
             if (!streamHadError && fullAssistantText.trim()) {
               trackFirstTutorMessage(user?.id ?? "anonymous");
             }
@@ -459,6 +478,7 @@ export const TutorPage: React.FC = () => {
         );
       }
     } finally {
+      flushStreamText();
       abortRef.current = null;
       setStreaming(false);
       setStreamPhase(null);
