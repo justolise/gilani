@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
 from api.ai.factory import get_llm_provider
+from api.ai.title_generator import extract_fallback_title
 from api.ai.prompt_builder import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -200,8 +201,7 @@ async def _enqueue_thread_title(
     """Queue title generation durably; return a deterministic fallback on queue failure."""
     from arq import create_pool
     from arq.connections import RedisSettings
-    from api.ai.title_generator import extract_fallback_title
-
+    
     pool = None
     try:
         pool = await create_pool(
