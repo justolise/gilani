@@ -524,7 +524,7 @@ def test_pdf_parser_uses_pymupdf_and_closes_the_document(monkeypatch):
     monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
 
     parsed = _parse_text(b"%PDF-1.7", storage_key="notes/test/lesson.pdf")
-    assert parsed == "[PDF page 1]\\nExtracted PDF study notes"
+    assert parsed == "[PDF page 1]\nExtracted PDF study notes"
     assert document.closed
 
 
