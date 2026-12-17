@@ -221,6 +221,7 @@ class KnowledgeService:
             user_id=user_id,
             storage_key=note.storage_key,
             title=note.title,
+            job_id_suffix=uuid.uuid4().hex,
         )
         return NoteResponse.model_validate(note)
 
@@ -614,6 +615,7 @@ class KnowledgeService:
         user_id: uuid.UUID,
         storage_key: str,
         title: str,
+        job_id_suffix: str | None = None,
     ) -> None:
         """Durably enqueue note ingestion; never run CPU-heavy parsing in the API process."""
         from arq import create_pool
@@ -632,7 +634,11 @@ class KnowledgeService:
             await pool.enqueue_job(
                 "ingest_document",
                 payload.model_dump(mode="json"),
-                _job_id=f"note-ingest-{note_id}",
+                _job_id=(
+                    f"note-ingest-{note_id}"
+                    if job_id_suffix is None
+                    else f"note-ingest-{note_id}-{job_id_suffix}"
+                ),
             )
         except Exception as exc:
             logging.getLogger(__name__).exception(
