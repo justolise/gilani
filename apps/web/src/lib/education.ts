@@ -193,10 +193,26 @@ export const ALL_PRESET_CURRICULA = Array.from(
   new Map(EDUCATION_LEVELS.flatMap((lvl) => lvl.curricula).map((c) => [c.id, c])).values(),
 );
 
-export function inferLevelFromCurriculum(curriculum?: string | null): string {
+export function inferLevelFromCurriculum(
+  curriculum?: string | null,
+  gradeLevel?: string | null,
+): string {
   if (!curriculum) return "secondary";
-  const match = EDUCATION_LEVELS.find((lvl) =>
-    lvl.curricula.some((c) => c.id.toLowerCase() === curriculum.toLowerCase()),
+
+  const normalizedCurriculum = curriculum.trim().toLowerCase();
+  const normalizedGrade = (gradeLevel ?? "").trim().toLowerCase();
+
+  if (normalizedCurriculum === "cbc" || normalizedCurriculum === "cbe") {
+    const gradeNumber = normalizedGrade.match(/(?:grade|standard|class)\\s*(\\d+)/)?.[1];
+    const formNumber = normalizedGrade.match(/form\\s*(\\d+)/)?.[1];
+    const stageNumber = Number(gradeNumber ?? formNumber ?? 0);
+    if (stageNumber >= 7 && stageNumber <= 9) return "junior_secondary";
+    if (stageNumber >= 10 || formNumber) return "secondary";
+    return "primary";
+  }
+
+  const match = EDUCATION_LEVELS.find((level) =>
+    level.curricula.some((option) => option.id.toLowerCase() === normalizedCurriculum),
   );
   return match?.id ?? "university";
 }
