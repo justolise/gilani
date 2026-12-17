@@ -13,6 +13,7 @@ from api.ai.evals.evaluator import GoldenSetEvaluator
 from api.ai.evals.golden_set import GOLDEN_DATASET
 from api.ai.prompt_builder import (
     SYSTEM_PROMPT,
+    build_context_preamble,
     sanitize_curriculum,
     sanitize_user_input,
 )
@@ -51,6 +52,27 @@ class TestAIPrompts:
         assert "CBC" in CURRICULUM_RULES
         assert "IGCSE" in CURRICULUM_RULES
         assert "KCSE" in ALLOWED_CURRICULA
+
+    def test_selected_curriculum_rules_are_injected_into_tutor_context(self):
+        base = {
+            "student_name": "Learner",
+            "grade_level": "Year 2",
+            "tutor_tone": "encouraging",
+            "tutor_style": "socratic",
+            "tutor_depth": "standard",
+        }
+        expected_guidance = {
+            "CBC": "KICD CBC curriculum",
+            "CBE": "not as one exam board or qualification",
+            "KCSE": "Kenya National Examinations Council",
+            "IGCSE": "Cambridge / Edexcel",
+            "TVET": "Safety First",
+            "University": "Peer-reviewed journals",
+            "College": "Diploma and certificate students",
+        }
+        for curriculum, expected in expected_guidance.items():
+            messages = build_context_preamble(**base, curriculum=curriculum)
+            assert expected in messages[0].content
 
     def test_sanitize_curriculum_and_input(self):
         assert sanitize_curriculum("kcse") == "KCSE"
