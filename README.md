@@ -1,8 +1,8 @@
 # GilaniAI
 
-> AI-powered tutoring platform for Kenyan secondary-school students — KCSE, CBC and IGCSE.
+> AI-powered tutoring and study platform for learners across Kenyan and international education pathways.
 
-GilaniAI provides AI tutoring, notes and document learning, retrieval-augmented generation (RAG), quizzes, study planning, teacher escalation, subscription management and M-Pesa payments.
+GilaniAI provides AI tutoring, notes and document learning, retrieval-augmented generation (RAG), quizzes, study planning, teacher escalation, subscription management and M-Pesa payments. Its curriculum profiles cover CBC, CBE, KCSE, IGCSE, TVET, university and college learning.\n\n## Curriculum coverage\n\n- **Kenya:** CBC, CBE and KCSE, with age- and grade-appropriate explanations.\n- **International:** Cambridge IGCSE and related supported pathways.\n- **Technical and vocational:** TVET, competency-based practical learning and trade safety.\n- **Tertiary:** university and college certificate, diploma, undergraduate and postgraduate study.\n\nThe selected curriculum, subject and level guide the tutor and curriculum-resource retrieval. Coverage depends on the availability and licensing of verified syllabus and reference materials; the tutor must state when an authoritative source is unavailable rather than inventing syllabus requirements.
 
 ---
 
