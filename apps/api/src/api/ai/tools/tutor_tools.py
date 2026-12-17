@@ -178,7 +178,11 @@ def build_tutor_tools(
             def convert(node: ast.AST) -> Any:
                 if isinstance(node, ast.Expression):
                     return convert(node.body)
-                if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+                if (
+                    isinstance(node, ast.Constant)
+                    and isinstance(node.value, (int, float))
+                    and not isinstance(node.value, bool)
+                ):
                     if abs(node.value) > 10**9:
                         raise ValueError("Numeric literal is too large.")
                     return sp.Rational(str(node.value))
@@ -210,11 +214,14 @@ def build_tutor_tools(
             expr = convert(root)
             x = symbols["x"]
             if task == "solve":
-                if not expr.is_polynomial(x) or sp.degree(expr, x) > 6:
+                if not expr.is_polynomial(x):
+                    raise ValueError("Equation solving is limited to polynomials.")
+                polynomial = sp.Poly(expr, x)
+                if polynomial.degree() > 6:
                     raise ValueError(
                         "Equation solving is limited to polynomials of degree 6 or less."
                     )
-                result = sp.solve(expr, x)
+                result = sp.solve(polynomial.as_expr(), x)
             elif task == "diff":
                 result = sp.diff(expr, x)
             elif task == "integrate":
@@ -270,12 +277,14 @@ def build_tutor_tools(
             import sympy as sp  # type: ignore[import-untyped]
 
             elements_allowed = set(
-                "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe "
-                "Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In "
-                "Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf "
-                "Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am "
-                "Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
-            ).split()
+                (
+                    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe "
+                    "Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In "
+                    "Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Ho Er Tm Yb Lu Hf "
+                    "Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am "
+                    "Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+                ).split()
+            )
 
             def parse_formula(formula: str) -> dict[str, int]:
                 if not formula or len(formula) > 100:
