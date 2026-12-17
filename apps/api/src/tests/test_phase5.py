@@ -558,3 +558,18 @@ def test_oversized_note_upload_refunds_consumed_quota(monkeypatch):
     assert response.status_code == 413
     limiter.check_and_consume.assert_awaited_once()
     limiter.refund.assert_awaited_once_with(USER_ID, "notes")
+
+
+@pytest.mark.asyncio
+async def test_upload_note_rejects_invalid_docx_archive():
+    from api.core.errors import AppError
+    from api.services.knowledge_service import KnowledgeService
+
+    service = KnowledgeService(MagicMock(spec=AsyncSession))
+    with pytest.raises(AppError, match="valid Office document"):
+        await service.upload_note(
+            user_id=USER_ID,
+            filename="lesson.docx",
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            data=b"PK\\x03\\x04not-a-real-docx",
+        )
