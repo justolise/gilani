@@ -19,6 +19,7 @@ class TokenClaims:
     subject: str
     email: str | None
     email_verified: bool
+    issued_at: int
 
 
 class TokenVerifier(Protocol):
@@ -111,4 +112,5 @@ class JWTTokenVerifier:
             subject=sub,
             email=email,
             email_verified=email_verified,
+            issued_at=iat_val,
         )
