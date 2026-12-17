@@ -38,6 +38,7 @@ from api.ai.prompt_builder import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
     build_chat_messages,
+    sanitize_curriculum,
     sanitize_user_input,
 )
 from api.auth.dependencies import get_current_principal
@@ -294,7 +295,7 @@ async def _stream_chat(
     rag_ctx = await knowledge_svc.retrieve_context(
         user_id=principal.user_id,
         query=last_user_text,
-        curriculum=thread.curriculum or getattr(profile, "curriculum", None),
+        curriculum=sanitize_curriculum(\n            thread.curriculum or getattr(profile, "curriculum", None)\n        ),
         subject=thread.subject,
         level=profile.grade_level if profile else None,
     )
