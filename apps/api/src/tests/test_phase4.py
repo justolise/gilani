@@ -472,6 +472,16 @@ class TestChatStream:
 
 
 class TestPromptBuilder:
+    def test_rag_injection_requires_exact_web_evidence_ids(self):
+        from api.ai.prompt_builder import build_rag_injection
+
+        injected = build_rag_injection(
+            "Explain the current examination requirements.",
+            "[W1] Official examination notice: https://example.test/notice",
+        )
+        assert "or [W1]" in injected
+        assert "never invent titles, page numbers, URLs, or source IDs" in injected
+
     def test_build_chat_messages_injects_preamble(self):
         from api.ai.base import ChatMessage
         from api.ai.prompt_builder import build_chat_messages
