@@ -277,7 +277,6 @@ def build_tutor_tools(
                 if "".join(tokens) != formula:
                     raise ValueError(f"Invalid chemical formula: {formula}")
 
-                counts: dict[str, int] = {}
                 index = 0
 
                 def parse_group(closing: str | None = None) -> dict[str, int]:
