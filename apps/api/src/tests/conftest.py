@@ -20,3 +20,16 @@ os.environ.setdefault("SUPABASE_SERVICE_KEY", "test-service-key")
 os.environ.setdefault("S3_BUCKET", "test-bucket")
 os.environ.setdefault("EMBEDDING_MODEL", "gemini-embedding-001")
 os.environ.setdefault("EMBEDDING_API_KEY", "test-embedding-key")
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _reset_fastapi_dependency_overrides():
+    """Keep global FastAPI dependency overrides isolated between tests."""
+    from api.main import app
+
+    app.dependency_overrides.clear()
+    yield
+    app.dependency_overrides.clear()
