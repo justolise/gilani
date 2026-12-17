@@ -210,7 +210,7 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
         doc = fitz.open(stream=raw, filetype="pdf")
         try:
             return "\n\n".join(
-                f"[PDF page {page_number}]\\n{page.get_text()}"
+                f"[PDF page {page_number}]\n{page.get_text()}"
                 for page_number, page in enumerate(doc, start=1)
             )
         finally:
@@ -239,8 +239,8 @@ def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
         return [text.strip()]
 
     overlap = max(0, min(overlap, size // 3))
-    normalized = text.replace("\\r\\n", "\\n").replace("\\r", "\\n")
-    paragraphs = [part.strip() for part in re.split(r"\\n\\s*\\n", normalized) if part.strip()]
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", normalized) if part.strip()]
     chunks: list[str] = []
     current = ""
 
@@ -270,7 +270,7 @@ def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
             append_long_paragraph(paragraph)
             continue
 
-        candidate = f"{current}\\n\\n{paragraph}" if current else paragraph
+        candidate = f"{current}\n\n{paragraph}" if current else paragraph
         if len(candidate) <= size:
             current = candidate
             continue
@@ -278,7 +278,7 @@ def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
         if current:
             chunks.append(current.strip())
             tail = current[-overlap:].lstrip() if overlap else ""
-            current = f"{tail}\\n\\n{paragraph}" if tail else paragraph
+            current = f"{tail}\n\n{paragraph}" if tail else paragraph
         else:
             current = paragraph
 
