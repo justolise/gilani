@@ -271,7 +271,7 @@ def build_tutor_tools(
     )
 
     async def _balance_chemical_equation(reactants: str, products: str) -> dict[str, Any]:
-        """Balance neutral molecular formulae after strict recursive parsing."""
+        """Balance grouped formulae, hydrates, and ions with explicit caret charges."""
 
         def _run_local_balance() -> str:
             import sympy as sp  # type: ignore[import-untyped]
@@ -458,8 +458,9 @@ def build_tutor_tools(
     tools["balanceChemicalEquation"] = ToolDefinition(
         name="balanceChemicalEquation",
         description=(
-            "Balance a chemical equation using stoichiometry matrix nullspace in Python/SymPy "
-            "before presenting it to the student."
+            "Balance chemical equations using a verified stoichiometry matrix nullspace. Supports "
+            "nested groups, hydrates (· or .), and explicit caret charges such as Fe^3+, SO4^2-, "
+            "and e^-; do not omit charge conservation."
         ),
         parameters={
             "type": "object",
