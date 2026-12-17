@@ -120,7 +120,9 @@ async def stream_openai_compatible(
             tool_acc: dict[int, dict[str, str]] = {}
 
             try:
-                async with client.stream("POST", endpoint, headers=headers, json=body, timeout=60.0) as resp:
+                async with client.stream(
+                    "POST", endpoint, headers=headers, json=body, timeout=60.0
+                ) as resp:
                     if resp.status_code == 429:
                         raise RateLimitError(f"{provider_name} rate limit exceeded.")
                     if resp.status_code >= 400:
