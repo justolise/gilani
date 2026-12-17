@@ -16,7 +16,7 @@ export const OnboardingPage: React.FC = () => {
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
   const [role, setRole] = useState<"student" | "teacher">("student");
-  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum));
+  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum, user?.grade_level));
   const [curriculum, setCurriculum] = useState(user?.curriculum || "KCSE");
   const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
