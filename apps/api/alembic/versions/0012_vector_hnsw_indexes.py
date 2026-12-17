@@ -24,22 +24,31 @@ def upgrade() -> None:
         DO $$
         DECLARE
             installed_version text;
+            extension_schema text;
         BEGIN
-            SELECT extversion INTO installed_version
-            FROM pg_extension
-            WHERE extname = 'vector';
+            SELECT e.extversion, n.nspname
+            INTO installed_version, extension_schema
+            FROM pg_extension e
+            JOIN pg_namespace n ON n.oid = e.extnamespace
+            WHERE e.extname = 'vector';
 
             IF installed_version IS NOT NULL
                AND string_to_array(installed_version, '.')::int[] >= ARRAY[0, 5, 0] THEN
-                CREATE INDEX IF NOT EXISTS ix_note_chunks_embedding_hnsw
-                ON knowledge.note_chunks
-                USING hnsw (embedding public.vector_cosine_ops)
-                WITH (m = 12, ef_construction = 64);
+                EXECUTE format(
+                    'CREATE INDEX IF NOT EXISTS ix_note_chunks_embedding_hnsw '
+                    'ON knowledge.note_chunks '
+                    'USING hnsw (embedding %I.vector_cosine_ops) '
+                    'WITH (m = 12, ef_construction = 64)',
+                    extension_schema
+                );
 
-                CREATE INDEX IF NOT EXISTS ix_global_note_chunks_embedding_hnsw
-                ON knowledge.global_note_chunks
-                USING hnsw (embedding public.vector_cosine_ops)
-                WITH (m = 12, ef_construction = 64);
+                EXECUTE format(
+                    'CREATE INDEX IF NOT EXISTS ix_global_note_chunks_embedding_hnsw '
+                    'ON knowledge.global_note_chunks '
+                    'USING hnsw (embedding %I.vector_cosine_ops) '
+                    'WITH (m = 12, ef_construction = 64)',
+                    extension_schema
+                );
             END IF;
         END
         $$;
