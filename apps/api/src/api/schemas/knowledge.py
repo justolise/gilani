@@ -74,6 +74,14 @@ class RAGCitation(BaseModel):
     source_attribution: str | None = None
     license_name: str | None = None
     license_url: str | None = None
+    jurisdiction: str | None = None
+    awarding_body: str | None = None
+    qualification: str | None = None
+    pathway: str | None = None
+    assessment_type: str | None = None
+    learning_outcome: str | None = None
+    syllabus_edition: str | None = None
+    effective_date: str | None = None
 
 
 class RAGContext(BaseModel):
