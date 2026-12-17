@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 
 from api.core.config import settings
+from api.core.http_client import get_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -80,8 +81,8 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
         return "", []
 
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(
+        client = get_http_client()
+        resp = await client.post(
                 "https://api.tavily.com/search",
                 json={
                     "api_key": api_key,
@@ -90,6 +91,7 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
                     "include_answer": True,
                     "max_results": max_results,
                 },
+                timeout=8.0,
             )
             if resp.status_code != 200:
                 logger.warning("[grounding] Tavily HTTP %s: %s", resp.status_code, resp.text)
@@ -129,14 +131,15 @@ async def _execute_piston(code: str, language: str = "python") -> str:
     }
     p_lang, p_ver = lang_map.get(language.lower(), ("python", "3.10.0"))
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            resp = await client.post(
+        client = get_http_client()
+        resp = await client.post(
                 "https://emkc.org/api/v2/piston/execute",
                 json={
                     "language": p_lang,
                     "version": p_ver,
                     "files": [{"content": code}],
                 },
+                timeout=12.0,
             )
             if resp.status_code not in (200, 201):
                 logger.warning("[grounding] Piston HTTP %s: %s", resp.status_code, resp.text[:200])
@@ -163,11 +166,12 @@ async def _execute_e2b(code: str, language: str = "python") -> str:
     if not e2b_key:
         return ""
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            create_resp = await client.post(
+        client = get_http_client()
+        create_resp = await client.post(
                 "https://api.e2b.dev/sandboxes",
                 headers={"X-API-Key": e2b_key, "Content-Type": "application/json"},
                 json={"templateID": "code-interpreter-v1", "timeout": 30},
+                timeout=15.0,
             )
             if create_resp.status_code not in (200, 201):
                 logger.warning("[grounding] E2B create HTTP %s", create_resp.status_code)
@@ -181,6 +185,7 @@ async def _execute_e2b(code: str, language: str = "python") -> str:
                 exec_resp = await client.post(
                     f"https://49999-{sbx_id}.{domain}/execute",
                     json={"code": code, "language": language.lower()},
+                    timeout=20.0,
                 )
                 if exec_resp.status_code not in (200, 201):
                     return ""
@@ -241,8 +246,8 @@ async def execute_code_sandboxed(code: str, language: str = "python") -> str:
     lang_id = language_ids.get(language.lower(), 71)
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(
+        client = get_http_client()
+        resp = await client.post(
                 "https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true",
                 headers={
                     "Content-Type": "application/json",
@@ -254,6 +259,7 @@ async def execute_code_sandboxed(code: str, language: str = "python") -> str:
                     "language_id": lang_id,
                     "stdin": "",
                 },
+                timeout=10.0,
             )
             if resp.status_code not in (200, 201):
                 logger.warning("[grounding] Judge0 HTTP %s: %s", resp.status_code, resp.text)
