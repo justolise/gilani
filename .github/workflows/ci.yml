@@ -9,7 +9,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not let the release-versioning workflow's follow-up push cancel validation.
+  cancel-in-progress: false
 
 jobs:
   # ─── JavaScript / TypeScript ─────────────────────────────────────────────
