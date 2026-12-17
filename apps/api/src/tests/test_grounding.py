@@ -38,6 +38,7 @@ async def test_execute_web_search_with_mock_tavily():
     ):
         text, sources = await execute_web_search("What are the KCSE 2024 dates?")
         assert "KCSE 2024 took place" in text
+        assert "[W1]" in text
         assert len(sources) == 1
         assert sources[0]["url"] == "https://knec.ac.ke/timetable-2024"
 
