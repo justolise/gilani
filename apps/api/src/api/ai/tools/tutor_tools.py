@@ -327,9 +327,7 @@ def build_tutor_tools(
                             return value
                         return 1
 
-                    def parse_group(
-                        closing: str | None = None, depth: int = 0
-                    ) -> dict[str, int]:
+                    def parse_group(closing: str | None = None, depth: int = 0) -> dict[str, int]:
                         nonlocal index
                         if depth > 20:
                             raise ValueError("Chemical formula nesting is too deep.")
@@ -338,9 +336,7 @@ def build_tutor_tools(
                             token = tokens[index]
                             if token in (")", "]"):
                                 if token != closing:
-                                    raise ValueError(
-                                        f"Unmatched bracket in formula: {component}"
-                                    )
+                                    raise ValueError(f"Unmatched bracket in formula: {component}")
                                 index += 1
                                 if not group:
                                     raise ValueError(
