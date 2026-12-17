@@ -573,3 +573,35 @@ async def test_upload_note_rejects_invalid_docx_archive():
             content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             data=b"PK\\x03\\x04not-a-real-docx",
         )
+
+
+@pytest.mark.asyncio
+async def test_upload_note_cleans_storage_when_database_persist_fails():
+    from api.services.knowledge_service import KnowledgeService
+
+    session = MagicMock(spec=AsyncSession)
+    session.commit = AsyncMock(side_effect=RuntimeError("database unavailable"))
+    session.rollback = AsyncMock()
+    service = KnowledgeService(session)
+    service._repo.create_note = AsyncMock()
+    storage = MagicMock()
+    storage.put_object = AsyncMock(
+        return_value=StoredObject(
+            key="notes/test/upload.pdf",
+            content_type="application/pdf",
+            size_bytes=20,
+        )
+    )
+    storage.delete_object = AsyncMock()
+
+    with patch("api.storage.factory.get_storage_adapter", return_value=storage):
+        with pytest.raises(RuntimeError, match="database unavailable"):
+            await service.upload_note(
+                user_id=USER_ID,
+                filename="lesson.pdf",
+                content_type="application/pdf",
+                data=b"%PDF-1.7 sample document",
+            )
+
+    session.rollback.assert_awaited_once()
+    storage.delete_object.assert_awaited_once()
