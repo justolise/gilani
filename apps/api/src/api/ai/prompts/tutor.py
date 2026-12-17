@@ -149,7 +149,10 @@ def education_level_filters(
                 stage = "tvet"
             elif re.search(r"\b(college|certificate)\b", grade):
                 stage = "college"
-            elif re.search(r"\b(university|degree|undergraduate|postgraduate|bachelor|bsc|msc|phd|semester)\b", grade):
+            elif re.search(
+                r"\b(university|degree|undergraduate|postgraduate|bachelor|bsc|msc|phd|semester)\b",
+                grade,
+            ):
                 stage = "university"
     elif normalized == "igcse":
         match = re.search(r"(?:year|grade)\s*(\d+)", grade)
