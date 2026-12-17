@@ -533,3 +533,25 @@ class TestPromptBuilder:
         earlier = [m for m in result if m.role == "user" and "Explain osmosis" in m.content]
         if earlier:
             assert "student_notes" not in earlier[0].content
+
+
+class TestChatAttachmentValidation:
+    def test_chat_attachment_rejects_mismatched_content_signature(self):
+        client = _make_client()
+        response = client.post(
+            "/v1/chat/attachments/upload",
+            headers={"Authorization": "Bearer tok"},
+            files={"file": ("notes.pdf", b"not-a-pdf", "application/pdf")},
+        )
+        assert response.status_code == 422
+        assert "contents do not match" in response.json()["error"]["message"]
+
+    def test_chat_attachment_rejects_mismatched_filename_extension(self):
+        client = _make_client()
+        response = client.post(
+            "/v1/chat/attachments/upload",
+            headers={"Authorization": "Bearer tok"},
+            files={"file": ("notes.txt", b"%PDF-1.7 valid PDF", "application/pdf")},
+        )
+        assert response.status_code == 422
+        assert "extension does not match" in response.json()["error"]["message"]
