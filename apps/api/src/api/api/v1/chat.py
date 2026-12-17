@@ -184,7 +184,30 @@ def _sse_activity(activity_id: str, label: str, status: str) -> str:
 
 
 def _sse_done() -> str:
-    return "data: [DONE]\n\n"
+    return "data: [DONE]\\n\\n"
+
+
+_CITATION_ID_PATTERN = re.compile(r"\\[((?:P|C|A|W)\\d+)\\]")
+
+
+def _audit_citation_ids(
+    answer: str,
+    citation_records: list[dict[str, object]],
+) -> dict[str, list[str] | bool]:
+    """Check that citation markers in an answer resolve to retrieved source IDs."""
+    available = {
+        str(record["citation_id"])
+        for record in citation_records
+        if isinstance(record.get("citation_id"), str)
+    }
+    cited = set(_CITATION_ID_PATTERN.findall(answer))
+    return {
+        "available_ids": sorted(available),
+        "cited_ids": sorted(cited & available),
+        "unknown_ids": sorted(cited - available),
+        "uncited_ids": sorted(available - cited),
+        "has_unknown_ids": bool(cited - available),
+    }
 
 
 async def _enqueue_thread_title(
@@ -674,15 +697,18 @@ async def _stream_chat(
     prompt_tokens = usage_metrics.get("prompt_token_count", 0)
     cached_tokens = usage_metrics.get("cached_content_token_count", 0)
     cache_hit_ratio = cached_tokens / prompt_tokens if prompt_tokens else 0.0
+    citation_records: list[dict[str, object]] = [
+        *[citation.model_dump(mode="json") for citation in rag_ctx.citations],
+        *web_citations,
+    ]
+    citation_audit = _audit_citation_ids(safe_response, citation_records)
     usage_record = {
         "total_tokens": total_tokens,
         "model": model,
         "provider": settings.llm_provider,
         "prompt_version": PROMPT_VERSION,
-        "citations": [
-            *[citation.model_dump(mode="json") for citation in rag_ctx.citations],
-            *web_citations,
-        ],
+        "citations": citation_records,
+        "citation_audit": citation_audit,
         **usage_metrics,
     }
     try:
@@ -711,6 +737,7 @@ async def _stream_chat(
                     "response_length": len(safe_response),
                     "finish_reason": final_finish_reason,
                     "continuation_count": continuation_count,
+                    "citation_audit": citation_audit,
                 },
                 created_at=datetime.now(UTC),
             )
@@ -718,6 +745,12 @@ async def _stream_chat(
         await db.commit()
         # Send message ID annotation so the client can link feedback
         yield _sse_message_id(str(msg.id))
+        yield _sse_data(
+            {
+                "type": "message-annotations",
+                "annotations": [{"citationAudit": citation_audit}],
+            }
+        )
 
         # 7. Queue title generation outside the response stream. A deterministic
         # fallback is used only if Redis cannot accept the durable job.
