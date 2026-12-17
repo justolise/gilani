@@ -344,7 +344,7 @@ class TestChatStream:
             mock_repo = MagicMock()
             mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum=None))
             mock_repo.get_last_message = AsyncMock(return_value=None)
-            mock_repo.list_messages = AsyncMock(return_value=[])
+            mock_repo.list_recent_messages = AsyncMock(return_value=[])
             mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
             mock_repo.delete_message = AsyncMock()
             mock_repo_cls.return_value = mock_repo
@@ -362,6 +362,41 @@ class TestChatStream:
         body = resp.text
         assert "text-delta" in body
         assert "[DONE]" in body
+
+    def test_retry_rejects_content_that_does_not_match_persisted_user_turn(self):
+        from types import SimpleNamespace
+
+        client = _make_client()
+        with (
+            patch("api.api.v1.chat.get_llm_provider") as mock_factory,
+            patch("api.api.v1.chat.LearningRepository") as mock_repo_cls,
+        ):
+            mock_repo = MagicMock()
+            mock_repo.get_thread = AsyncMock(
+                return_value=MagicMock(curriculum=None, subject=None)
+            )
+            mock_repo.get_last_user_message = AsyncMock(
+                return_value=SimpleNamespace(content="The persisted question")
+            )
+            mock_repo.get_last_message = AsyncMock(
+                return_value=SimpleNamespace(role="assistant", id=MSG_ID)
+            )
+            mock_repo.delete_message = AsyncMock()
+            mock_repo_cls.return_value = mock_repo
+
+            response = client.post(
+                f"/v1/chat/{THREAD_ID}/message",
+                headers={"Authorization": "Bearer tok"},
+                json={
+                    "messages": [{"role": "user", "content": "A different question"}],
+                    "is_retry": True,
+                },
+            )
+
+        assert response.status_code == 200
+        assert "Retry must match the most recent persisted user message." in response.text
+        mock_repo.delete_message.assert_not_awaited()
+        mock_factory.assert_not_called()
 
     def test_send_message_thread_not_found_returns_sse_error(self):
         client = _make_client()
@@ -418,7 +453,7 @@ class TestChatStream:
             mock_repo = MagicMock()
             mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum=None))
             mock_repo.get_last_message = AsyncMock(return_value=None)
-            mock_repo.list_messages = AsyncMock(return_value=[])
+            mock_repo.list_recent_messages = AsyncMock(return_value=[])
             mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
             mock_repo_cls.return_value = mock_repo
 
