@@ -1,10 +1,11 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.db.models.identity import User, UserProfile, UserRole, UserSettings
+from api.db.models.identity import User, UserIdentity, UserProfile, UserRole, UserSettings
 
 
 class IdentityRepository:
@@ -23,6 +24,19 @@ class IdentityRepository:
     async def get_user_by_email(self, email: str) -> User | None:
         stmt = select(User).where(User.email == email.strip().lower())
         return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def revoke_sessions(self, *, issuer: str, subject: str) -> bool:
+        """Invalidate every previously issued access token for one external identity."""
+        user_id_stmt = select(UserIdentity.user_id).where(
+            UserIdentity.issuer == issuer,
+            UserIdentity.subject == subject,
+        )
+        result = await self._session.execute(
+            update(User)
+            .where(User.id == user_id_stmt.scalar_subquery())
+            .values(tokens_valid_after=datetime.now(UTC))
+        )
+        return bool(result.rowcount)
 
     async def get_profile(self, user_id: uuid.UUID) -> UserProfile | None:
         stmt = select(UserProfile).where(UserProfile.user_id == user_id)
