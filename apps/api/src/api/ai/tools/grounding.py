@@ -101,13 +101,18 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
         sources: list[dict[str, str]] = []
         formatted_chunks: list[str] = []
 
-        for r in results:
-            title = r.get("title", "Untitled")
-            url = r.get("url", "")
-            snippet = (r.get("content") or "")[:400]
-            if url:
-                sources.append({"title": title, "url": url})
-            formatted_chunks.append(f"• **{title}** ({url}):\n{snippet}")
+        for result in results:
+            title = result.get("title", "Untitled")
+            url = result.get("url", "")
+            snippet = (result.get("content") or "")[:400]
+            if isinstance(url, str) and url.startswith(("https://", "http://")):
+                source_id = f"W{len(sources) + 1}"
+                sources.append({"title": str(title), "url": url})
+                formatted_chunks.append(
+                    f"• [{source_id}] **{title}** ({url}):\n{snippet}"
+                )
+            else:
+                formatted_chunks.append(f"• **{title}** (URL unavailable):\n{snippet}")
 
         output = ""
         if answer:
