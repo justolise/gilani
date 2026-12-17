@@ -23,6 +23,7 @@ type Theme = "system" | "light" | "dark";
 
 export const SettingsPage: React.FC = () => {
   const { user, signOut, api } = useAuth();
+  const isStudent = user?.role === "student";
   const { theme, setTheme } = useTheme();
   const toast = useToast();
   const [tutorTone, setTutorTone] = useState("encouraging");
@@ -44,7 +45,7 @@ export const SettingsPage: React.FC = () => {
     async function loadSettings() {
       try {
         const res = await api.getSettings();
-        if (!ignore && res?.pedagogy) {
+        if (!ignore && isStudent && res?.pedagogy) {
           setTutorTone(res.pedagogy.tutor_tone || "encouraging");
           setTutorStyle(res.pedagogy.tutor_style || "socratic");
           setTutorDepth(res.pedagogy.tutor_depth || "standard");
@@ -60,7 +61,7 @@ export const SettingsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api]);
+  }, [api, isStudent]);
 
   const handleRevisionRemindersChange = async (enabled: boolean) => {
     const previous = revisionRemindersEnabled;
@@ -207,7 +208,7 @@ export const SettingsPage: React.FC = () => {
             <dt className="text-foreground-muted">Account role</dt>
             <dd className="font-semibold capitalize text-foreground">{user?.role}</dd>
           </div>
-          {user?.curriculum && (
+          {isStudent && user?.curriculum && (
             <div className="flex justify-between">
               <dt className="text-foreground-muted">Curriculum</dt>
               <dd className="font-medium text-foreground">{user.curriculum}</dd>
@@ -235,6 +236,7 @@ export const SettingsPage: React.FC = () => {
         </Button>
       </Card>
 
+      {isStudent && (
       {/* AI Tutor Preferences */}
       <Card>
         <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
@@ -300,6 +302,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         </form>
       </Card>
+      )}
 
       {/* Appearance */}
       <Card>
