@@ -127,6 +127,95 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
 
 # ---------------------------------------------------------------------------
+async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, object]) -> None:
+    """Index a catalogue resource into GlobalNoteChunk for curriculum RAG."""
+    from sqlalchemy import delete
+
+    from api.core.config import settings
+    from api.db.models.knowledge import GlobalNote, GlobalNoteChunk
+    from api.db.session import async_session_factory
+    from api.services.knowledge_service import EmbeddingQuotaExceededError
+    from api.storage.factory import get_storage_adapter
+
+    try:
+        resource_id = uuid.UUID(str(payload["resource_id"]))
+    except (KeyError, ValueError, TypeError) as exc:
+        raise ValueError("Invalid global resource ingestion payload.") from exc
+
+    async with async_session_factory() as session:
+        try:
+            async with session.begin():
+                resource = await session.get(GlobalNote, resource_id)
+                if resource is None:
+                    logger.info("Global resource deleted before ingestion id=%s", resource_id)
+                    return
+                metadata = dict(resource.metadata_ or {})
+                metadata["_ingestion_status"] = "processing"
+                metadata.pop("_ingestion_error", None)
+                resource.metadata_ = metadata
+                storage_key = resource.storage_key
+
+            if not storage_key:
+                raise ValueError("Global resource has no storage key.")
+
+            raw = await _download(get_storage_adapter(), storage_key)
+            text = _parse_text(raw, storage_key=storage_key)
+            if not text.strip():
+                raise ValueError("Parsed global resource is empty.")
+
+            chunk_texts = _chunk_text(
+                text,
+                size=settings.document_chunk_size,
+                overlap=settings.document_chunk_overlap,
+            )
+            embeddings = await _embed_all(chunk_texts, settings=settings)
+            if len(embeddings) != len(chunk_texts) or any(item is None for item in embeddings):
+                raise RuntimeError("Embedding generation did not return every resource chunk.")
+
+            chunks = [
+                GlobalNoteChunk(
+                    id=uuid.uuid4(),
+                    global_note_id=resource_id,
+                    chunk_index=index,
+                    content=chunk_text,
+                    embedding=embedding,
+                )
+                for index, (chunk_text, embedding) in enumerate(
+                    zip(chunk_texts, embeddings, strict=True)
+                )
+            ]
+
+            async with session.begin():
+                resource = await session.get(GlobalNote, resource_id)
+                if resource is None:
+                    return
+                await session.execute(
+                    delete(GlobalNoteChunk).where(GlobalNoteChunk.global_note_id == resource_id)
+                )
+                session.add_all(chunks)
+                metadata = dict(resource.metadata_ or {})
+                metadata["_ingestion_status"] = "ready"
+                metadata.pop("_ingestion_error", None)
+                resource.metadata_ = metadata
+
+            logger.info("Global resource indexed id=%s chunks=%d", resource_id, len(chunks))
+        except Exception as exc:
+            logger.exception("Global resource ingestion failed id=%s", resource_id)
+            try:
+                async with session.begin():
+                    resource = await session.get(GlobalNote, resource_id)
+                    if resource is not None:
+                        metadata = dict(resource.metadata_ or {})
+                        metadata["_ingestion_status"] = "failed"
+                        metadata["_ingestion_error"] = str(exc)[:500]
+                        resource.metadata_ = metadata
+            except Exception:
+                logger.exception("Could not persist failed global resource status id=%s", resource_id)
+
+            if isinstance(exc, EmbeddingQuotaExceededError):
+                return
+            raise
+
 # Helpers
 # ---------------------------------------------------------------------------
 
