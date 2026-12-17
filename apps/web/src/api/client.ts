@@ -535,12 +535,39 @@ export class ApiClientError extends Error {
 // ─── SSE streaming types ─────────────────────────────────────────────────────
 
 export type SseDeltaChunk = { type: "text-delta"; textDelta: string };
+export interface CitationSource {
+  id?: string;
+  citation_id?: string;
+  title: string;
+  url?: string;
+  sourceType?: string;
+  source_type?: string;
+  sourceId?: string;
+  source_id?: string;
+  chunkId?: string;
+  chunk_id?: string;
+  chunkIndex?: number;
+  chunk_index?: number;
+  score?: number;
+  curriculum?: string | null;
+  subject?: string | null;
+  level?: string | null;
+  resourceType?: string | null;
+  sourceClass?: string | null;
+  academicYear?: number | null;
+  language?: string | null;
+  pageNumbers?: number[];
+  attribution?: string | null;
+  license?: string | null;
+  licenseUrl?: string | null;
+}
+
 export type SseAnnotationChunk = {
   type: "message-annotations";
   annotations: {
     messageId?: string;
     threadTitle?: string;
-    sources?: { title: string; url: string }[];
+    sources?: CitationSource[];
   }[];
 };
 export type SseStepStartChunk = { type: "step-start"; step: number };
@@ -580,6 +607,7 @@ export interface StreamCallbacks {
   onChunk: (text: string) => void;
   onMessageId?: (id: string) => void;
   onThreadTitle?: (title: string) => void;
+  onSources?: (sources: CitationSource[]) => void;
   onStepStart?: (step: number) => void;
   onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
   onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
@@ -1493,6 +1521,7 @@ export class GilaniApiClient {
             const first = chunk.annotations[0];
             if (first?.messageId) callbacks.onMessageId?.(first.messageId);
             if (first?.threadTitle) callbacks.onThreadTitle?.(first.threadTitle);
+            if (first?.sources?.length) callbacks.onSources?.(first.sources);
           } else if (chunk.type === "error") {
             callbacks.onError?.(chunk.error);
           }
