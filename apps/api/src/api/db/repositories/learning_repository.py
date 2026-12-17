@@ -290,10 +290,13 @@ class LearningRepository:
         status_filter: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        include_assigned_to_others: bool = False,
     ) -> list[Escalation]:
-        stmt = select(Escalation).where(
-            (Escalation.reviewer_id == teacher_id) | (Escalation.reviewer_id.is_(None))
-        )
+        stmt = select(Escalation)
+        if not include_assigned_to_others:
+            stmt = stmt.where(
+                (Escalation.reviewer_id == teacher_id) | (Escalation.reviewer_id.is_(None))
+            )
         if status_filter == "pending":
             stmt = stmt.where(Escalation.status == "open")
         elif status_filter == "reviewed":
@@ -313,16 +316,21 @@ class LearningRepository:
         *,
         reviewer_id: uuid.UUID,
         status: str,
+        can_take_over: bool = False,
     ) -> Escalation | None:
         """Atomically claim an unassigned escalation or update one already assigned to us."""
+        predicates = [
+            Escalation.id == escalation_id,
+            Escalation.status.in_(["open", "in_review"]),
+        ]
+        if not can_take_over:
+            predicates.append(
+                (Escalation.reviewer_id.is_(None))
+                | (Escalation.reviewer_id == reviewer_id)
+            )
         stmt = (
             update(Escalation)
-            .where(
-                Escalation.id == escalation_id,
-                Escalation.status.in_(["open", "in_review"]),
-                (Escalation.reviewer_id.is_(None))
-                | (Escalation.reviewer_id == reviewer_id),
-            )
+            .where(*predicates)
             .values(
                 status=status,
                 reviewer_id=reviewer_id,
