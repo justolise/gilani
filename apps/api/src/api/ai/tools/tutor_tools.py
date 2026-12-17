@@ -107,33 +107,34 @@ def build_tutor_tools(
             handler=_search_web,
         )
 
-    async def _evaluate_code(code: str, language: str = "python") -> dict[str, Any]:
-        output = await execute_code_sandboxed(code, language=language)
-        return {"output": output or "Execution returned no output."}
+    if settings.e2b_api_key.strip() or settings.judge0_api_key.strip():
+        async def _evaluate_code(code: str, language: str = "python") -> dict[str, Any]:
+            output = await execute_code_sandboxed(code, language=language)
+            return {"output": output or "Execution returned no output."}
 
-    tools["evaluateCode"] = ToolDefinition(
-        name="evaluateCode",
-        description=(
-            "Execute Python or JavaScript code in a sandbox to compute exact mathematical "
-            "answers or verify code snippets before explaining them."
-        ),
-        parameters={
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string",
-                    "description": "Source code to run.",
+        tools["evaluateCode"] = ToolDefinition(
+            name="evaluateCode",
+            description=(
+                "Execute Python or JavaScript code in a sandbox to compute exact mathematical "
+                "answers or verify code snippets before explaining them."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Source code to run.",
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": ["python", "javascript"],
+                        "description": "Runtime language ('python' or 'javascript').",
+                    },
                 },
-                "language": {
-                    "type": "string",
-                    "enum": ["python", "javascript"],
-                    "description": "Runtime language ('python' or 'javascript').",
-                },
+                "required": ["code"],
             },
-            "required": ["code"],
-        },
-        handler=_evaluate_code,
-    )
+            handler=_evaluate_code,
+        )
 
     async def _solve_symbolic_math(expression: str, task: str = "simplify") -> dict[str, Any]:
         """Evaluate a bounded mathematical AST; never eval/sympify model-controlled source."""
