@@ -32,7 +32,7 @@ import {
 } from "../features/tutor/MessageBubble";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { ThreadResponse } from "../api/client";
+import type { CitationSource, ThreadResponse } from "../api/client";
 import { trackFirstTutorMessage } from "../lib/analytics";
 
 type StreamPhase =
@@ -210,6 +210,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              citations: m.citations as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
                   ? ("up" as const)
@@ -436,6 +437,13 @@ export const TutorPage: React.FC = () => {
           onThreadTitle: (newTitle) => {
             setThreads((prev) =>
               prev.map((t) => (t.id === threadId ? { ...t, title: newTitle } : t)),
+            );
+          },
+          onSources: (sources) => {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === currentAssistantId ? { ...msg, citations: sources } : msg,
+              ),
             );
           },
           onError: (errMessage) => {
