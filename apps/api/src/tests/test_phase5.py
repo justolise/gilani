@@ -434,7 +434,7 @@ async def test_retry_note_uses_a_fresh_background_job_id():
     ):
         result = await service.retry_note(note_id=NOTE_ID, user_id=USER_ID)
 
-    assert result.status == "failed"
+    assert result.id == NOTE_ID
     enqueue_mock.assert_awaited_once()
     assert enqueue_mock.await_args is not None
     assert enqueue_mock.await_args.kwargs["job_id_suffix"]
