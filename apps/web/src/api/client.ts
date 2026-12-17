@@ -594,12 +594,21 @@ export interface CitationSource {
   licenseUrl?: string | null;
 }
 
+export interface CitationAudit {
+  available_ids: string[];
+  cited_ids: string[];
+  unknown_ids: string[];
+  uncited_ids: string[];
+  has_unknown_ids: boolean;
+}
+
 export type SseAnnotationChunk = {
   type: "message-annotations";
   annotations: {
     messageId?: string;
     threadTitle?: string;
     sources?: CitationSource[];
+    citationAudit?: CitationAudit;
   }[];
 };
 export type SseStepStartChunk = { type: "step-start"; step: number };
@@ -640,6 +649,7 @@ export interface StreamCallbacks {
   onMessageId?: (id: string) => void;
   onThreadTitle?: (title: string) => void;
   onSources?: (sources: CitationSource[]) => void;
+  onCitationAudit?: (audit: CitationAudit) => void;
   onStepStart?: (step: number) => void;
   onToolCall?: (call: { toolCallId: string; toolName: string }) => void;
   onToolResult?: (result: { toolCallId: string; toolName: string; ok?: boolean }) => void;
@@ -1561,6 +1571,7 @@ export class GilaniApiClient {
             if (first?.messageId) callbacks.onMessageId?.(first.messageId);
             if (first?.threadTitle) callbacks.onThreadTitle?.(first.threadTitle);
             if (first?.sources?.length) callbacks.onSources?.(first.sources);
+            if (first?.citationAudit) callbacks.onCitationAudit?.(first.citationAudit);
           } else if (chunk.type === "error") {
             callbacks.onError?.(chunk.error);
           }
