@@ -250,6 +250,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               const resourceType = source.resourceType ?? source.resource_type;
               const sourceClass = source.sourceClass ?? source.source_class;
               const academicYear = source.academicYear ?? source.academic_year;
+              const qualificationDetails = [
+                source.jurisdiction,
+                source.awardingBody,
+                source.qualification,
+                source.pathway,
+                source.assessmentType,
+                source.learningOutcome,
+                source.syllabusEdition,
+                source.effectiveDate,
+              ].filter(Boolean);
               const attribution = source.attribution ?? source.source_attribution;
               const license = source.license ?? source.license_name;
               return (
@@ -282,6 +292,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     {attribution ? ` · ${attribution}` : ""}
                     {license ? ` · ${license}` : ""}
                   </p>
+                  {qualificationDetails.length > 0 && (
+                    <p className="mt-1 pl-1.5">
+                      {qualificationDetails.join(" · ")}
+                    </p>
+                  )}
                 </li>
               );
             })}
