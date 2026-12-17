@@ -34,9 +34,7 @@ def upgrade() -> None:
             sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
             schema="commerce",
         )
-    indexes = {
-        index["name"] for index in inspector.get_indexes("outbox_events", schema="commerce")
-    }
+    indexes = {index["name"] for index in inspector.get_indexes("outbox_events", schema="commerce")}
     if "ix_commerce_outbox_pending_retry" not in indexes:
         op.create_index(
             "ix_commerce_outbox_pending_retry",
