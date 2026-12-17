@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.token_verifier import TokenClaims
-from api.core.errors import ForbiddenError
+from api.core.errors import ForbiddenError, UnauthorizedError
 from api.db.models.identity import Role, User, UserIdentity, UserProfile, UserRole
 from api.db.session import set_rls_user_context
 
@@ -129,6 +129,11 @@ async def provision_or_resolve_user(
 
     if user.status != "active":
         raise ForbiddenError("Account is not active.")
+
+    if user.tokens_valid_after is not None:
+        token_issued_at = datetime.fromtimestamp(claims.issued_at, UTC)
+        if token_issued_at <= user.tokens_valid_after:
+            raise UnauthorizedError("This session has been revoked. Please sign in again.")
 
     # Load active roles; only assign default student role if NO role exists at all.
     roles_stmt = select(UserRole.role_key).where(
