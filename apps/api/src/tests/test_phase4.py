@@ -572,6 +572,12 @@ def test_message_response_restores_citations_from_persisted_usage():
         "subject": "Physics",
         "level": "Form 3",
     }
+    web_citation = {
+        "citation_id": "W1",
+        "source_type": "public_web_source",
+        "title": "KNEC",
+        "source_url": "https://www.knec.ac.ke",
+    }
     stored_message = SimpleNamespace(
         id=MSG_ID,
         conversation_id=THREAD_ID,
@@ -580,9 +586,9 @@ def test_message_response_restores_citations_from_persisted_usage():
         parts=[],
         status="complete",
         created_at=_NOW,
-        usage={"citations": [citation]},
+        usage={"citations": [citation, web_citation]},
     )
 
     response = MessageResponse.model_validate(stored_message)
 
-    assert response.citations == [citation]
+    assert response.citations == [citation, web_citation]
