@@ -113,11 +113,13 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
 
     mock_title_gen = AsyncMock(return_value="Enzymes in Human Digestion")
     insert_mock = "api.db.repositories.learning_repository.LearningRepository.insert_message"
-    title_mock = "api.ai.title_generator.generate_thread_title"
 
     with (
         patch("api.api.v1.chat.get_llm_provider", return_value=mock_provider),
-        patch(title_mock, new=mock_title_gen),
+        patch(
+            "api.api.v1.chat._enqueue_thread_title",
+            new=AsyncMock(return_value="Enzymes in Human Digestion"),
+        ),
         patch(insert_mock, return_value=mock_msg),
     ):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
