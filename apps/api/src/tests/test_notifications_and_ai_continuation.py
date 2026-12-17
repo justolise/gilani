@@ -273,7 +273,7 @@ def test_chat_stream_auto_continues_on_max_tokens():
         )
     )
     mock_repo.insert_message = AsyncMock(side_effect=fake_insert_message)
-    mock_repo.list_messages = AsyncMock(return_value=[])
+    mock_repo.list_recent_messages = AsyncMock(return_value=[])
     mock_repo.update_thread_title = AsyncMock()
 
     mock_identity_repo = MagicMock()
