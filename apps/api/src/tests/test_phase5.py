@@ -541,12 +541,18 @@ def test_oversized_note_upload_refunds_consumed_quota(monkeypatch):
 
     with (
         patch("api.api.v1.notes.RateLimiterService", return_value=limiter),
-        patch(\n            "api.api.v1.notes.resolve_user_plan_key",\n            new_callable=AsyncMock,\n            return_value="free",\n        ),
+        patch(
+            "api.api.v1.notes.resolve_user_plan_key",
+            new_callable=AsyncMock,
+            return_value="free",
+        ),
         patch("api.api.v1.notes.settings.note_max_upload_bytes", 8),
     ):
         response = client.post(
             "/v1/notes/upload",
-            files={\n                "file": ("large.pdf", io.BytesIO(b"%PDF-1.7 larger than limit"), "application/pdf")\n            },
+            files={
+                "file": ("large.pdf", io.BytesIO(b"%PDF-1.7 larger than limit"), "application/pdf")
+            },
         )
 
     assert response.status_code == 413
