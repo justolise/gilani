@@ -35,8 +35,9 @@ class IdentityRepository:
             update(User)
             .where(User.id == user_id_stmt.scalar_subquery())
             .values(tokens_valid_after=datetime.now(UTC))
+            .returning(User.id)
         )
-        return bool(result.rowcount)
+        return result.scalar_one_or_none() is not None
 
     async def get_profile(self, user_id: uuid.UUID) -> UserProfile | None:
         stmt = select(UserProfile).where(UserProfile.user_id == user_id)
