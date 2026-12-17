@@ -229,6 +229,7 @@ class KnowledgeService:
         limit: int = 5,
         curriculum: str | None = None,
         subject: str | None = None,
+        level: str | None = None,
     ) -> RAGContext:
         """
         Retrieve private learner notes and, when scope is known, published public
@@ -284,6 +285,7 @@ class KnowledgeService:
                 curriculum=curriculum,
                 subject=subject,
                 embedding=embedding,
+                level=level,
                 limit=limit,
             )
             if global_pairs:
