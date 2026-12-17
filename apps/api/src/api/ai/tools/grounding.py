@@ -327,6 +327,14 @@ async def fetch_url_text(url: str, max_chars: int = 6000) -> str:
         return "Failed to fetch URL."
 
 
+def should_pre_search_web(user_prompt: str) -> bool:
+    """Return True if pre-stream web search will trigger for this prompt."""
+    prompt_clean = user_prompt.strip()
+    return bool(settings.tavily_api_key.strip()) and any(
+        re.search(pat, prompt_clean, re.IGNORECASE) for pat in _SEARCH_TRIGGER_PATTERNS
+    )
+
+
 async def run_pre_stream_grounding(
     *,
     user_prompt: str,

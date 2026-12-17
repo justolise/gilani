@@ -194,7 +194,7 @@ async def _stream_chat(
         await db.commit()
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
-    from api.ai.tools.grounding import run_pre_stream_grounding
+    from api.ai.tools.grounding import run_pre_stream_grounding, should_pre_search_web
 
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
@@ -207,6 +207,17 @@ async def _stream_chat(
     )
     student_name = profile.display_name if profile else None
 
+    pre_search_id: str | None = None
+    if should_pre_search_web(last_user_text):
+        pre_search_id = f"pre_search_{uuid.uuid4().hex[:8]}"
+        yield _sse_data(
+            {
+                "type": "tool-call",
+                "toolCallId": pre_search_id,
+                "toolName": "searchWeb",
+            }
+        )
+
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
     grounding = await run_pre_stream_grounding(
         user_prompt=last_user_text,
@@ -214,6 +225,15 @@ async def _stream_chat(
         attachment_url=payload.attachment_url,
         rag_context=rag_ctx.formatted if rag_ctx else "",
     )
+    if pre_search_id is not None:
+        yield _sse_data(
+            {
+                "type": "tool-result",
+                "toolCallId": pre_search_id,
+                "toolName": "searchWeb",
+                "ok": bool(grounding.sources),
+            }
+        )
     grounded_context = grounding.formatted_context()
 
     # If web search grounding produced verified sources, emit SSE message-annotations
