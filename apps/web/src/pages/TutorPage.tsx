@@ -46,7 +46,6 @@ type TutorActivityStep = {
 const TOOL_STATUS_LABELS: Record<string, string> = {
   searchCurriculumNotes: "Checking your curriculum notes…",
   searchWeb: "Searching verified web sources…",
-  fetchUrl: "Reading webpage…",
   evaluateCode: "Verifying calculation…",
   solveSymbolicMath: "Solving math…",
 };
@@ -94,6 +93,10 @@ export const TutorPage: React.FC = () => {
 
   const abortRef = useRef<AbortController | null>(null);
   const streamFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
+  }, []);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
