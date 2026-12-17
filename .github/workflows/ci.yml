@@ -177,31 +177,31 @@ jobs:
           SELECT set_config(
             'app.user_id', '10000000-0000-4000-8000-000000000001', true
           );
-          DO $
+          DO $rls$
           BEGIN
             IF (SELECT count(*) FROM learning.conversations) <> 1 THEN
               RAISE EXCEPTION 'RLS failed to isolate user A conversations';
             END IF;
-          END $;
+          END $rls$;
           SELECT set_config(
             'app.user_id', '10000000-0000-4000-8000-000000000002', true
           );
-          DO $
+          DO $rls$
           BEGIN
             IF (SELECT count(*) FROM learning.conversations) <> 1 THEN
               RAISE EXCEPTION 'RLS failed to isolate user B conversations';
             END IF;
-          END $;
+          END $rls$;
           COMMIT;
 
           BEGIN;
           SET LOCAL ROLE gilani_runtime;
-          DO $
+          DO $rls$
           BEGIN
             IF (SELECT count(*) FROM learning.conversations) <> 0 THEN
               RAISE EXCEPTION 'RLS user context leaked across transactions';
             END IF;
-          END $;
+          END $rls$;
           COMMIT;
 
           DELETE FROM learning.conversations
