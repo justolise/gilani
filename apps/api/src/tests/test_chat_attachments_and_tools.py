@@ -303,6 +303,13 @@ class TestChatSseAttachmentsAndTools:
         assert any(
             e.get("type") == "message-annotations"
             and e["annotations"][0].get("sources")
-            == [{"title": "KNEC", "url": "https://knec.ac.ke"}]
+            == [
+                {
+                    "id": "W1",
+                    "title": "KNEC",
+                    "sourceType": "public_web_source",
+                    "url": "https://knec.ac.ke",
+                }
+            ]
             for e in events
         )
