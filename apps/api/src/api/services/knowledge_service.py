@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
+from api.ai.prompts.tutor import education_level_filters
 from api.db.models.knowledge import Note
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -299,7 +300,7 @@ class KnowledgeService:
                 curriculum=curriculum,
                 subject=subject,
                 embedding=embedding,
-                level=level,
+                level=education_level_filters(curriculum, level) or None,
                 limit=limit,
             )
             if global_pairs:
