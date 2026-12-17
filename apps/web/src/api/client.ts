@@ -544,7 +544,6 @@ export interface CitationSource {
   source_type?: string;
   sourceId?: string;
   source_id?: string;
-  citation_id?: string;
   chunkId?: string;
   chunk_id?: string;
   chunkIndex?: number;
