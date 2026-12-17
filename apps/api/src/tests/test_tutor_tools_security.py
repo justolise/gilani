@@ -134,4 +134,4 @@ async def test_chemical_equation_balancer_rejects_malformed_formulae():
     )
 
     assert "error" in result
-    assert "Invalid chemical formula" in result["error"] or "Unknown chemical element" in result["error"]
+    assert (\n        "Invalid chemical formula" in result["error"]\n        or "Unknown chemical element" in result["error"]\n    )
