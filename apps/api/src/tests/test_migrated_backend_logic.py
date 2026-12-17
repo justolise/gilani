@@ -216,15 +216,27 @@ async def test_teacher_review_escalation_injects_message(teacher_principal: Auth
     )
 
     mock_db = AsyncMock()
-    # Mock queries:
-    # 1. get_escalation_by_id -> mock_esc
-    # 2. teacher profile -> mock_teacher_profile
-    # 3. student user (outbox) -> None
-    # 4. student profile (return response) -> mock_student_profile
+    updated_esc = Escalation(
+        id=esc_id,
+        user_id=student_id,
+        conversation_id=convo_id,
+        reviewer_id=teacher_principal.user_id,
+        status="resolved",
+        reason="Help needed",
+    )
+    # Query order: existing escalation, atomic claim result, teacher profile,
+    # student user, student profile for email, and final response profile.
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
             scalar_one_or_none=MagicMock(
-                side_effect=[mock_esc, mock_teacher_profile, None, mock_student_profile, None]
+                side_effect=[
+                    mock_esc,
+                    updated_esc,
+                    mock_teacher_profile,
+                    None,
+                    mock_student_profile,
+                    mock_student_profile,
+                ]
             )
         )
     )
