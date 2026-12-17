@@ -98,6 +98,62 @@ jobs:
         run: uv run --locked pytest src/tests -q --tb=short
 
 
+  # ─── PostgreSQL / pgvector migration integration ─────────────────────────
+  database:
+    name: PostgreSQL & pgvector Migration Validation
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gilani_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gilani_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv==0.13.4
+
+      - name: Install API Dependencies (locked)
+        run: uv sync --locked
+
+      - name: Apply all Alembic migrations
+        run: uv run --locked alembic upgrade head
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          REDIS_URL: redis://localhost:6379/0
+
+      - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
+        run: |
+          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")" = "1"
+          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname = 'knowledge' AND indexname IN ('ix_note_chunks_embedding_hnsw', 'ix_global_note_chunks_embedding_hnsw')")" = "2"
+          test "$(psql "$DATABASE_MIGRATION_URL" -Atc "SELECT count(*) FROM pg_policies WHERE policyname IN ('teacher_escalation_select', 'teacher_escalation_update', 'teacher_escalation_conversation_read', 'teacher_escalation_message_read', 'teacher_escalation_message_insert', 'teacher_escalation_notification_insert')")" = "6"
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+
   # ─── Pending checks (documented, not yet active) ─────────────────────────
   # The following checks are planned but blocked on Phase 2 work:
   #
