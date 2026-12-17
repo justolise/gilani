@@ -118,6 +118,65 @@ def sanitize_curriculum(curriculum: str | None) -> str | None:
     return raw[:120]
 
 
+def education_level_filters(
+    curriculum: str | None,
+    grade_level: str | None,
+) -> list[str]:
+    """Return exact learner-level and safe stage aliases for curriculum retrieval."""
+    candidates: list[str] = []
+
+    def add(value: str) -> None:
+        cleaned = re.sub(r"\s+", " ", value.strip())
+        if cleaned and cleaned.casefold() not in {item.casefold() for item in candidates}:
+            candidates.append(cleaned)
+
+    if grade_level:
+        add(grade_level)
+
+    normalized = (sanitize_curriculum(curriculum) or "").casefold()
+    grade = (grade_level or "").strip().casefold()
+    stage: str | None = None
+
+    if normalized in {"cbc", "cbe"}:
+        match = re.search(r"(?:grade|standard|class)\s*(\d+)", grade)
+        number = int(match.group(1)) if match else None
+        if number is not None:
+            stage = (
+                "primary" if number <= 6 else
+                "junior_secondary" if number <= 9 else
+                "secondary"
+            )
+        else:
+            stage = "secondary" if re.search(r"form\s*[1-4]", grade) else "primary"
+    elif normalized == "igcse":
+        match = re.search(r"(?:year|grade)\s*(\d+)", grade)
+        number = int(match.group(1)) if match else None
+        stage = "lower_secondary" if number is not None and number <= 9 else "secondary"
+    elif normalized in {"kcse", "a-level", "ib", "8-4-4"}:
+        stage = "secondary"
+    elif normalized == "tvet":
+        stage = "tvet"
+    elif normalized == "college":
+        stage = "college"
+    elif normalized == "university":
+        stage = "university"
+
+    aliases = {
+        "primary": ("primary", "elementary"),
+        "junior_secondary": ("junior_secondary", "junior secondary", "jss"),
+        "lower_secondary": ("lower_secondary", "lower secondary", "junior_secondary"),
+        "secondary": ("secondary", "high_school", "high school"),
+        "tvet": ("tvet", "technical", "vocational"),
+        "college": ("college", "certificate", "diploma"),
+        "university": ("university", "undergraduate", "postgraduate"),
+    }
+    if stage:
+        for alias in aliases.get(stage, (stage,)):
+            add(alias)
+
+    return candidates
+
+
 CURRICULUM_RULES: dict[str, str] = {
     "KCSE": """### KCSE Rules (Kenya National Examinations Council)
 - Exams: KNEC, Form 1–4, Papers 1–3. Textbooks: KLB, Longhorn, Moran.
