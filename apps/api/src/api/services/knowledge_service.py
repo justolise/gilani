@@ -204,24 +204,22 @@ class KnowledgeService:
         user_id: uuid.UUID,
         query: str,
         limit: int = 5,
+        curriculum: str | None = None,
+        subject: str | None = None,
     ) -> RAGContext:
         """
-        Embed *query* and retrieve the most relevant NoteChunk content.
-
-        Returns RAGContext.empty() when embedding is unavailable or no chunks match.
+        Retrieve private learner notes and, when scope is known, published public
+        curriculum resources. The two corpora remain separately labelled.
         """
         embedding = await self._embed(query)
         if embedding is None:
             return RAGContext.empty()
 
-        pairs = await self._vector_repo.search_user_note_chunks(
+        personal_pairs = await self._vector_repo.search_user_note_chunks(
             user_id=user_id,
             embedding=embedding,
             limit=limit,
         )
-        if not pairs:
-            return RAGContext.empty()
-
         chunks = [
             NoteChunkResponse(
                 chunk_id=chunk.id,
@@ -229,10 +227,39 @@ class KnowledgeService:
                 content=chunk.content,
                 score=score,
             )
-            for chunk, score in pairs
+            for chunk, score in personal_pairs
         ]
-        formatted = "\n---\n".join(c.content for c in chunks)
-        return RAGContext(chunks=chunks, formatted=formatted)
+        context_parts: list[str] = []
+        if chunks:
+            context_parts.append(
+                "<private_student_notes>\n"
+                + "\n---\n".join(
+                    f"[Private note chunk {item.chunk_id}; similarity {item.score:.3f}]\n"
+                    f"{item.content}"
+                    for item in chunks
+                )
+                + "\n</private_student_notes>"
+            )
+
+        if curriculum and subject:
+            global_pairs = await self._vector_repo.search_global_note_chunks(
+                curriculum=curriculum,
+                subject=subject,
+                embedding=embedding,
+                limit=limit,
+            )
+            if global_pairs:
+                context_parts.append(
+                    "<published_curriculum_resources>\n"
+                    + "\n---\n".join(
+                        f"[Published resource {chunk.global_note_id}; chunk {chunk.id}; "
+                        f"similarity {score:.3f}]\n{chunk.content}"
+                        for chunk, score in global_pairs
+                    )
+                    + "\n</published_curriculum_resources>"
+                )
+
+        return RAGContext(chunks=chunks, formatted="\n\n".join(context_parts))
 
     # ------------------------------------------------------------------
     # Internal helpers
