@@ -152,3 +152,21 @@ def test_code_execution_tool_is_hidden_without_configured_sandbox(monkeypatch):
     )
 
     assert "evaluateCode" not in tools
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("CBC Kenya", "CBC"),
+        ("Kenya CBE", "CBE"),
+        ("Cambridge IGCSE", "IGCSE"),
+        ("Universities", "University"),
+        ("Colleges", "College"),
+        ("Technical and Vocational Education and Training", "TVET"),
+        ("unrecognized curriculum payload", "General"),
+    ],
+)
+def test_curriculum_labels_are_normalized_to_supported_profiles(raw, expected):
+    from api.ai.prompts.tutor import sanitize_curriculum
+
+    assert sanitize_curriculum(raw) == expected
