@@ -193,7 +193,9 @@ async def test_delete_note(student_principal: AuthenticatedPrincipal):
 
 
 @pytest.mark.asyncio
-async def test_teacher_review_escalation_injects_message(teacher_principal: AuthenticatedPrincipal, monkeypatch):
+async def test_teacher_review_escalation_injects_message(
+    teacher_principal: AuthenticatedPrincipal, monkeypatch
+):
     esc_id = uuid.uuid4()
     student_id = uuid.uuid4()
     convo_id = uuid.uuid4()
