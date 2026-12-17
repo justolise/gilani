@@ -21,6 +21,7 @@ from api.core.config import settings
 from api.db.models.knowledge import Note
 from api.db.session import async_session_factory
 from api.jobs.tasks.document_ingest import ingest_document
+from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 
 
@@ -41,6 +42,11 @@ async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
             "Marked %d stale note ingestions as failed",
             failed_count,
         )
+
+
+async def dispatch_outbox_task(ctx: dict[str, object]) -> None:
+    """Arq entrypoint for durable transactional outbox delivery."""
+    await dispatch_outbox_in_background(limit=50)
 
 
 async def on_startup(ctx: dict[str, object]) -> None:
@@ -64,6 +70,7 @@ class WorkerSettings:
         ingest_document,
         dispatch_due_revision_reminders,
         fail_stale_note_ingestions,
+        dispatch_outbox_task,
     ]
     cron_jobs = [
         cron(
@@ -74,6 +81,11 @@ class WorkerSettings:
         cron(
             fail_stale_note_ingestions,
             minute={0, 15, 30, 45},
+            unique=True,
+        ),
+        cron(
+            dispatch_outbox_task,
+            minute=set(range(60)),
             unique=True,
         ),
     ]
