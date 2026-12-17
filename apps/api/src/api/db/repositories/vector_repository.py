@@ -41,7 +41,7 @@ class VectorRepository:
         user_id: uuid.UUID,
         embedding: list[float],
         limit: int = 5,
-        min_score: float = 0.60,
+        min_score: float = 0.72,
     ) -> list[tuple[NoteChunk, float]]:
         """
         Cosine-similarity search over NoteChunk embeddings belonging to *user_id*.
@@ -67,7 +67,7 @@ class VectorRepository:
         user_id: uuid.UUID,
         embedding: list[float],
         limit: int = 5,
-        min_score: float = 0.60,
+        min_score: float = 0.72,
     ) -> list[tuple[NoteChunk, float, str]]:
         """Retrieve private note chunks with their owning note titles for citations."""
         from api.db.models.knowledge import Note

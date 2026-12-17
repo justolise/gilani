@@ -100,7 +100,9 @@ async def main() -> None:
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://bench") as client:
             results = [
-                await _bench_endpoint(client, "GET", "/healthz", total_requests=300, concurrency=30),
+                await _bench_endpoint(
+                    client, "GET", "/healthz", total_requests=300, concurrency=30
+                ),
                 await _bench_endpoint(client, "GET", "/readyz", total_requests=200, concurrency=25),
                 await _bench_endpoint(
                     client, "GET", "/v1/payments/plans", total_requests=200, concurrency=25

@@ -290,6 +290,7 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
         except Exception as exc:
             logger.warning("AI vision analysis failed for note image: %s", exc)
 
+    # PDF attachments: extract text page by page
     if key_lower.endswith(".pdf"):
         try:
             import fitz  # type: ignore[import-untyped]  # PyMuPDF
@@ -302,11 +303,12 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
         doc = fitz.open(stream=raw, filetype="pdf")
         try:
             return "\n\n".join(
-                f"[PDF page {idx + 1}]\n{doc[idx].get_text()}" for idx in range(doc.page_count)
+                f"[PDF page {idx + 1}]\n{page.get_text()}" for idx, page in enumerate(doc)
             )
         finally:
             doc.close()
 
+    # DOCX attachments: extract paragraph text
     if key_lower.endswith(".docx"):
         try:
             import io

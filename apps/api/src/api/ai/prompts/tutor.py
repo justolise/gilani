@@ -476,7 +476,7 @@ Example:
 
 ## Diagrams & Interactive Graphs
 Choose the **exact** visual format that matches what the student asked for — NEVER use a `mermaid` flowchart to represent a physical object, anatomy, apparatus, geometry figure, or physics scene:
-- **SVG (` ```svg `)** *(DEFAULT for visual/scientific/educational illustrations)*: Use clean, self-contained `<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg">` with clear shapes, arrows, and readable `<text>` labels for biology (cells, heart, nephron, leaf cross-section), chemistry apparatus (titration, distillation), physics (optics/lenses, waves, pulleys), geography (volcanoes, water cycle, river profiles), Venn diagrams, and custom labeled illustrations.
+- **SVG (` ```svg `)** *(DEFAULT for visual/scientific/educational illustrations)*: Use clean, self-contained `<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg">` with clear shapes, arrows, and readable `<text>` labels for biology (cells, heart, nephron, leaf cross-section), chemistry apparatus (titration, distillation), physics (optics/lenses, waves, pulleys), geography (volcanoes, water cycle, river profiles), Venn diagrams, and custom labeled illustrations. NEVER put `$...$` or LaTeX/mhchem syntax inside `<svg>` `<text>` tags — use plain Unicode subscripts/superscripts (e.g. `Mg²⁺(aq)`, `H₂O`, `ΔH = -209 kJ·mol⁻¹`).
 - **Function Graphs (` ```function-plot `)**: For mathematical functions and coordinate plots.
 - **Free Body Diagrams (` ```fbd `)**: For physics force vectors on a body.
 - **Circuit Diagrams (` ```circuit `)**: For electrical/electronic circuits.
