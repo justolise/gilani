@@ -286,61 +286,104 @@ def build_tutor_tools(
                 ).split()
             )
 
-            def parse_formula(formula: str) -> dict[str, int]:
+            def parse_formula(formula: str) -> tuple[dict[str, int], int]:
                 if not formula or len(formula) > 100:
                     raise ValueError("Each chemical formula must contain 1-100 characters.")
-                tokens = re.findall(r"[A-Z][a-z]?|[()\[\]]|\d+", formula)
-                if "".join(tokens) != formula:
+
+                # Explicit charge notation avoids ambiguity with ordinary subscripts:
+                # Fe^3+, SO4^2-, and e^- are supported.
+                charge = 0
+                electron_match = re.fullmatch(r"e\^(\d*)([+-])", formula)
+                if electron_match:
+                    magnitude = int(electron_match.group(1) or "1")
+                    if magnitude < 1 or magnitude > 1000:
+                        raise ValueError("Ion charges must be between 1 and 1000.")
+                    return {}, magnitude if electron_match.group(2) == "+" else -magnitude
+
+                charge_match = re.search(r"\^(\d*)([+-])$", formula)
+                if charge_match:
+                    magnitude = int(charge_match.group(1) or "1")
+                    if magnitude < 1 or magnitude > 1000:
+                        raise ValueError("Ion charges must be between 1 and 1000.")
+                    charge = magnitude if charge_match.group(2) == "+" else -magnitude
+                    formula = formula[: charge_match.start()]
+                if not formula or "^" in formula or "+" in formula or "-" in formula:
                     raise ValueError(f"Invalid chemical formula: {formula}")
 
-                index = 0
+                totals: dict[str, int] = {}
+                # Hydrates use either the middle dot (·) or a plain period.
+                for component in re.split(r"[·.]", formula):
+                    if not component:
+                        raise ValueError(f"Invalid hydrate notation: {formula}")
+                    leading_match = re.match(r"(\d+)(?=[A-Z(\[])", component)
+                    component_multiplier = int(leading_match.group(1)) if leading_match else 1
+                    if component_multiplier < 1 or component_multiplier > 1000:
+                        raise ValueError("Formula coefficients must be between 1 and 1000.")
+                    if leading_match:
+                        component = component[leading_match.end() :]
 
-                def parse_group(closing: str | None = None) -> dict[str, int]:
-                    nonlocal index
-                    group: dict[str, int] = {}
-                    while index < len(tokens):
-                        token = tokens[index]
-                        if token in (")", "]"):
-                            if token != closing:
-                                raise ValueError(f"Unmatched bracket in formula: {formula}")
-                            index += 1
-                            return group
-                        if token in ("(", "["):
-                            expected = ")" if token == "(" else "]"
-                            index += 1
-                            nested = parse_group(expected)
-                            multiplier = read_multiplier()
-                            for element, amount in nested.items():
-                                group[element] = group.get(element, 0) + amount * multiplier
-                            continue
-                        if token[0].isupper():
-                            if token not in elements_allowed:
-                                raise ValueError(f"Unknown chemical element: {token}")
-                            index += 1
-                            group[token] = group.get(token, 0) + read_multiplier()
-                            continue
-                        raise ValueError(f"Unexpected token in chemical formula: {token}")
-                    if closing:
-                        raise ValueError(f"Unclosed bracket in formula: {formula}")
-                    return group
+                    tokens = re.findall(r"[A-Z][a-z]?|[()\[\]]|\d+", component)
+                    if not tokens or "".join(tokens) != component:
+                        raise ValueError(f"Invalid chemical formula: {component}")
 
-                def read_multiplier() -> int:
-                    nonlocal index
-                    if index < len(tokens) and tokens[index].isdigit():
-                        value = int(tokens[index])
-                        index += 1
-                        if value < 1 or value > 1000:
-                            raise ValueError("Formula subscripts must be between 1 and 1000.")
-                        return value
-                    return 1
+                    index = 0
 
-                result = parse_group()
-                if not result:
+                    def read_multiplier() -> int:
+                        nonlocal index
+                        if index < len(tokens) and tokens[index].isdigit():
+                            value = int(tokens[index])
+                            index += 1
+                            if value < 1 or value > 1000:
+                                raise ValueError("Formula subscripts must be between 1 and 1000.")
+                            return value
+                        return 1
+
+                    def parse_group(closing: str | None = None, depth: int = 0) -> dict[str, int]:
+                        nonlocal index
+                        if depth > 20:
+                            raise ValueError("Chemical formula nesting is too deep.")
+                        group: dict[str, int] = {}
+                        while index < len(tokens):
+                            token = tokens[index]
+                            if token in (")", "]"):
+                                if token != closing:
+                                    raise ValueError(f"Unmatched bracket in formula: {component}")
+                                index += 1
+                                if not group:
+                                    raise ValueError("Empty groups are not valid in chemical formulae.")
+                                return group
+                            if token in ("(", "["):
+                                expected = ")" if token == "(" else "]"
+                                index += 1
+                                nested = parse_group(expected, depth + 1)
+                                multiplier = read_multiplier()
+                                for element, amount in nested.items():
+                                    group[element] = group.get(element, 0) + amount * multiplier
+                                continue
+                            if token[0].isupper():
+                                if token not in elements_allowed:
+                                    raise ValueError(f"Unknown chemical element: {token}")
+                                index += 1
+                                group[token] = group.get(token, 0) + read_multiplier()
+                                continue
+                            raise ValueError(f"Unexpected token in chemical formula: {token}")
+                        if closing:
+                            raise ValueError(f"Unclosed bracket in formula: {component}")
+                        if not group:
+                            raise ValueError(f"Invalid chemical formula: {component}")
+                        return group
+
+                    parsed_component = parse_group()
+                    if index != len(tokens):
+                        raise ValueError(f"Unexpected trailing token in formula: {component}")
+                    for element, amount in parsed_component.items():
+                        totals[element] = totals.get(element, 0) + amount * component_multiplier
+
+                if not totals and charge == 0:
                     raise ValueError(f"Invalid chemical formula: {formula}")
-                return result
-
+                return totals, charge
             def split_side(side: str) -> list[str]:
-                terms = [term.strip() for term in side.split("+")]
+                terms = [term.strip() for term in re.split(r"\s+\+\s+", side.strip())]
                 if not side.strip() or any(not term for term in terms) or len(terms) > 10:
                     raise ValueError("Provide 1-10 valid compounds on each side of the equation.")
                 return terms
@@ -348,12 +391,25 @@ def build_tutor_tools(
             reactant_list = split_side(reactants)
             product_list = split_side(products)
             parsed = [parse_formula(item) for item in reactant_list + product_list]
-            elements = sorted({element for formula in parsed for element in formula})
+            element_counts = [formula for formula, _charge in parsed]
+            charges = [charge for _formula, charge in parsed]
+            elements = sorted({element for formula in element_counts for element in formula})
             rows = [
-                [formula.get(element, 0) for formula in parsed[: len(reactant_list)]]
-                + [-formula.get(element, 0) for formula in parsed[len(reactant_list) :]]
+                [
+                    formula.get(element, 0)
+                    for formula in element_counts[: len(reactant_list)]
+                ]
+                + [
+                    -formula.get(element, 0)
+                    for formula in element_counts[len(reactant_list) :]
+                ]
                 for element in elements
             ]
+            if any(charges):
+                rows.append(
+                    charges[: len(reactant_list)]
+                    + [-charge for charge in charges[len(reactant_list) :]]
+                )
             nullspace = sp.Matrix(rows).nullspace()
             if not nullspace:
                 return "Could not balance equation; check that the compounds are correct."
