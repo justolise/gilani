@@ -270,6 +270,7 @@ def test_chat_stream_auto_continues_on_max_tokens():
             user_id=STUDENT_ID,
             title="Quadratic Formula",
             curriculum="CBC",
+            subject="Mathematics",
         )
     )
     mock_repo.insert_message = AsyncMock(side_effect=fake_insert_message)
