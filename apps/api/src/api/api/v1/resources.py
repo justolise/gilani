@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import get_current_principal, get_token_verifier, require_admin
 from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
+from api.ai.prompts.tutor import sanitize_curriculum
 from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import BadRequestError, NotFoundError, RateLimitError, UnprocessableEntityError
@@ -211,7 +212,7 @@ async def list_public_resources(
         GlobalNote.storage_key.is_not(None),
     ]
     if curriculum:
-        filters.append(GlobalNote.curriculum == curriculum)
+        filters.append(GlobalNote.curriculum == (sanitize_curriculum(curriculum) or curriculum))
     if subject:
         filters.append(GlobalNote.subject == subject)
     if topic:
@@ -519,7 +520,7 @@ async def upload_resource(
     resource = GlobalNote(
         id=resource_id,
         title=title.strip(),
-        curriculum=curriculum.strip(),
+        curriculum=sanitize_curriculum(curriculum) or curriculum.strip(),
         subject=subject.strip(),
         level=level.strip() if level else None,
         storage_key=storage_key,
@@ -611,6 +612,8 @@ async def update_resource(
     for required_field in ("title", "curriculum", "subject"):
         if required_field in updates and updates[required_field] is None:
             raise BadRequestError(f"{required_field} cannot be null.")
+    if isinstance(updates.get("curriculum"), str):
+        updates["curriculum"] = sanitize_curriculum(updates["curriculum"]) or updates["curriculum"]
     for key, value in updates.items():
         setattr(resource, key, value)
 
