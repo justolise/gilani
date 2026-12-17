@@ -786,6 +786,7 @@ async def test_global_resource_ingestion_marks_failures_for_admin_retry(monkeypa
     monkeypatch.setattr("api.db.session.async_session_factory", lambda: session)
     async def fail_download(*args, **kwargs):
         raise RuntimeError("storage temporarily unavailable")
+
     monkeypatch.setattr(document_ingest, "_download", fail_download)
     monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: object())
 
