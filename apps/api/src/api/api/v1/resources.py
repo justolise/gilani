@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import uuid
 import zipfile
 from datetime import UTC, datetime
@@ -30,6 +31,8 @@ from api.schemas.resources import (
     ResourceUpdateRequest,
     ResourceUploadResponse,
 )
+
+logger = logging.getLogger(__name__)
 
 resources_router = APIRouter(prefix="/resources", tags=["resources"])
 admin_resources_router = APIRouter(
@@ -65,6 +68,23 @@ async def _optional_principal(
     claims = get_token_verifier().verify(credentials.credentials)
     return await provision_or_resolve_user(db, claims, use_cache=False)
 
+
+async def _enqueue_resource_ingestion(resource_id: uuid.UUID) -> None:
+    from arq import create_pool
+    from arq.connections import RedisSettings
+
+    pool = None
+    try:
+        redis_url = settings.arq_redis_url or settings.redis_url
+        pool = await create_pool(RedisSettings.from_dsn(redis_url))
+        await pool.enqueue_job(
+            "ingest_global_resource",
+            {"resource_id": str(resource_id)},
+            _job_id=f"global-resource-ingest-{resource_id}",
+        )
+    finally:
+        if pool is not None:
+            await pool.aclose()
 
 def _resource_query():
     return select(GlobalNote).where(
@@ -445,12 +465,12 @@ async def upload_resource(
     if not redistribution_allowed:
         access_type = "restricted"
 
-    metadata_values: dict[str, str] = {}
+    metadata_values: dict[str, str] = {"_ingestion_status": "queued"}
     if source_metadata:
         try:
             parsed_metadata = json.loads(source_metadata)
-            metadata_values = ResourceSourceMetadata.model_validate(parsed_metadata).model_dump(
-                exclude_none=True
+            metadata_values.update(
+                ResourceSourceMetadata.model_validate(parsed_metadata).model_dump(exclude_none=True)
             )
         except (ValueError, TypeError) as exc:
             raise BadRequestError("source_metadata must be a valid metadata JSON object.") from exc
@@ -524,10 +544,26 @@ async def upload_resource(
         await storage.delete_object(key=storage_key)
         raise
 
+    ingestion_status = "queued"
+    message = "Resource uploaded as a draft and queued for indexing."
+    try:
+        await _enqueue_resource_ingestion(resource_id)
+    except Exception as exc:
+        logger.exception("Could not enqueue global resource ingestion id=%s", resource_id)
+        metadata = dict(resource.metadata_ or {})
+        metadata["_ingestion_status"] = "failed"
+        metadata["_ingestion_error"] = str(exc)[:500]
+        resource.metadata_ = metadata
+        await db.commit()
+        ingestion_status = "failed"
+        message = "Resource saved as a draft, but indexing could not be queued. Use Retry indexing."
+
     return ResourceUploadResponse(
         id=resource.id,
         title=resource.title,
         publication_status=resource.publication_status,
+        ingestion_status=ingestion_status,
+        message=message,
     )
 
 
