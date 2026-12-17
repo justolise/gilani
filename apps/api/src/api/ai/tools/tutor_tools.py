@@ -354,7 +354,7 @@ def build_tutor_tools(
             divisor = sp.igcd(*coefficients)
             coefficients = [value // divisor for value in coefficients]
             for row in rows:
-                if sum(value * coefficient for value, coefficient in zip(row, coefficients, strict=True)) != 0:
+                conserved = sum(\n                    value * coefficient\n                    for value, coefficient in zip(row, coefficients, strict=True)\n                )\n                if conserved != 0:
                     return "Could not verify atom conservation for this equation."
 
             left_coefficients = coefficients[:len(reactant_list)]
