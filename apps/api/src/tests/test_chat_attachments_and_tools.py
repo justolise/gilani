@@ -271,9 +271,15 @@ class TestChatSseAttachmentsAndTools:
         mock_provider.stream = _mock_stream
 
         mock_repo = MagicMock()
-        mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum="KCSE", subject="Mathematics", title="Math"))
+        mock_repo.get_thread = AsyncMock(
+            return_value=MagicMock(curriculum="KCSE", subject="Mathematics", title="Math")
+        )
         mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
-        mock_repo.list_recent_messages = AsyncMock(return_value=[SimpleNamespace(role="user", content="Solve this diagram", status="complete")])
+        mock_repo.list_recent_messages = AsyncMock(
+            return_value=[
+                SimpleNamespace(role="user", content="Solve this diagram", status="complete")
+            ]
+        )
 
         mock_fetch = AsyncMock(return_value=(b"imgdata", "image/png"))
         with (
