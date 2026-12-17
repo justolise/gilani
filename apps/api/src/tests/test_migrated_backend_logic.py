@@ -193,7 +193,7 @@ async def test_delete_note(student_principal: AuthenticatedPrincipal):
 
 
 @pytest.mark.asyncio
-async def test_teacher_review_escalation_injects_message(teacher_principal: AuthenticatedPrincipal):
+async def test_teacher_review_escalation_injects_message(teacher_principal: AuthenticatedPrincipal, monkeypatch):
     esc_id = uuid.uuid4()
     student_id = uuid.uuid4()
     convo_id = uuid.uuid4()
@@ -216,33 +216,25 @@ async def test_teacher_review_escalation_injects_message(teacher_principal: Auth
     )
 
     mock_db = AsyncMock()
-    updated_esc = Escalation(
-        id=esc_id,
-        user_id=student_id,
-        conversation_id=convo_id,
-        reviewer_id=teacher_principal.user_id,
-        status="resolved",
-        reason="Help needed",
-    )
-    # Query order: existing escalation, atomic claim result, teacher profile,
-    # student user, student profile for email, and final response profile.
-    mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(
-                side_effect=[
-                    mock_esc,
-                    updated_esc,
-                    mock_teacher_profile,
-                    None,
-                    mock_student_profile,
-                    mock_student_profile,
-                ]
-            )
-        )
-    )
     mock_db.add = MagicMock()
     mock_db.commit = AsyncMock()
 
+    learning_repo = MagicMock()
+    learning_repo.get_escalation_by_id = AsyncMock(return_value=mock_esc)
+    learning_repo.claim_escalation_for_review = AsyncMock(return_value=mock_esc)
+
+    identity_repo = MagicMock()
+    identity_repo.get_profile = AsyncMock(side_effect=[mock_teacher_profile, mock_student_profile])
+    identity_repo.get_user_by_id = AsyncMock(return_value=None)
+
+    monkeypatch.setattr(
+        "api.api.v1.teacher_escalations.LearningRepository",
+        lambda _db: learning_repo,
+    )
+    monkeypatch.setattr(
+        "api.api.v1.teacher_escalations.IdentityRepository",
+        lambda _db: identity_repo,
+    )
     app.dependency_overrides[get_current_principal] = lambda: teacher_principal
     app.dependency_overrides[get_db] = lambda: mock_db
 
