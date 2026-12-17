@@ -9,14 +9,18 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  # Do not let the release-versioning workflow's follow-up push cancel validation.
+  # Keep every commit's validation independent, including release-versioning pushes.
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   # ─── JavaScript / TypeScript ─────────────────────────────────────────────
   js:
     name: JavaScript Quality & Builds
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -60,6 +64,7 @@ jobs:
   api:
     name: Python API Validation
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     defaults:
       run:
@@ -103,6 +108,7 @@ jobs:
   database:
     name: PostgreSQL & pgvector Migration Validation
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       postgres:
