@@ -142,8 +142,15 @@ def education_level_filters(
         number = int(match.group(1)) if match else None
         if number is not None:
             stage = "primary" if number <= 6 else "junior_secondary" if number <= 9 else "secondary"
-        else:
-            stage = "secondary" if re.search(r"form\s*[1-4]", grade) else "primary"
+        elif re.search(r"form\s*[1-4]", grade):
+            stage = "secondary"
+        elif normalized == "cbe":
+            if re.search(r"\b(artisan|craft|module|trade|nita|tvet|cdacc)\b", grade):
+                stage = "tvet"
+            elif re.search(r"\b(college|certificate)\b", grade):
+                stage = "college"
+            elif re.search(r"\b(university|degree|undergraduate|postgraduate|bachelor|bsc|msc|phd|semester)\b", grade):
+                stage = "university"
     elif normalized == "igcse":
         match = re.search(r"(?:year|grade)\s*(\d+)", grade)
         number = int(match.group(1)) if match else None
