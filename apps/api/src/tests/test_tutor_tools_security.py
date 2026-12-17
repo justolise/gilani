@@ -103,7 +103,6 @@ def test_chat_request_caps_total_submitted_history_size():
         )
 
 
-
 @pytest.mark.asyncio
 async def test_chemical_equation_balancer_handles_grouped_formulae():
     tools = build_tutor_tools(
