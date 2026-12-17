@@ -328,7 +328,7 @@ def build_tutor_tools(
 
                     index = 0
 
-                    def read_multiplier() -> int:
+                    def read_multiplier(tokens: list[str] = tokens) -> int:
                         nonlocal index
                         if index < len(tokens) and tokens[index].isdigit():
                             value = int(tokens[index])
@@ -338,7 +338,12 @@ def build_tutor_tools(
                             return value
                         return 1
 
-                    def parse_group(closing: str | None = None, depth: int = 0) -> dict[str, int]:
+                    def parse_group(
+                        closing: str | None = None,
+                        depth: int = 0,
+                        tokens: list[str] = tokens,
+                        component: str = component,
+                    ) -> dict[str, int]:
                         nonlocal index
                         if depth > 20:
                             raise ValueError("Chemical formula nesting is too deep.")
