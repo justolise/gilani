@@ -516,3 +516,39 @@ def test_pdf_parser_uses_pymupdf_and_closes_the_document(monkeypatch):
     parsed = _parse_text(b"%PDF-1.7", storage_key="notes/test/lesson.pdf")
     assert parsed == "Extracted PDF study notes"
     assert document.closed
+
+
+    @pytest.mark.asyncio
+    async def test_upload_note_rejects_mismatched_filename_extension(self):
+        from api.core.errors import AppError
+        from api.services.knowledge_service import KnowledgeService
+
+        service = KnowledgeService(MagicMock(spec=AsyncSession))
+        with pytest.raises(AppError, match="extension does not match"):
+            await service.upload_note(
+                user_id=USER_ID,
+                filename="lesson.txt",
+                content_type="application/pdf",
+                data=b"%PDF-1.7 valid signature",
+            )
+
+
+def test_oversized_note_upload_refunds_consumed_quota(monkeypatch):
+    client = _make_client()
+    limiter = MagicMock()
+    limiter.check_and_consume = AsyncMock()
+    limiter.refund = AsyncMock()
+
+    with (
+        patch("api.api.v1.notes.RateLimiterService", return_value=limiter),
+        patch("api.api.v1.notes.resolve_user_plan_key", new_callable=AsyncMock, return_value="free"),
+        patch("api.api.v1.notes.settings.note_max_upload_bytes", 8),
+    ):
+        response = client.post(
+            "/v1/notes/upload",
+            files={"file": ("large.pdf", io.BytesIO(b"%PDF-1.7 larger than limit"), "application/pdf")},
+        )
+
+    assert response.status_code == 413
+    limiter.check_and_consume.assert_awaited_once()
+    limiter.refund.assert_awaited_once_with(USER_ID, "notes")
