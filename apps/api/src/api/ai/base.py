@@ -50,6 +50,16 @@ def resolve_tool_spec(name: str, raw: Any) -> ToolDefinition:
     raise TypeError(f"Unsupported tool definition for {name!r}: {type(raw).__name__}")
 
 
+def build_tool_call_records(
+    calls: list[tuple[str, str, dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Build SSE-ready tool_call records prior to executing tools."""
+    return [
+        {"toolCallId": call_id, "toolName": tool_name, "args": args}
+        for call_id, tool_name, args in calls
+    ]
+
+
 async def execute_tool_calls(
     tools: dict[str, Any],
     calls: list[tuple[str, str, dict[str, Any]]],

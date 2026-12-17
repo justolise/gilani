@@ -545,6 +545,13 @@ export function preprocessLatex(raw: string): string {
     m.includes("\\begin{aligned}") ? m : `\n$$\n\\begin{aligned}\n${body}\\end{aligned}\n$$`,
   );
 
+  // Repair bare aligned blocks that lost their opening $$\begin{aligned}
+  s = s.replace(
+    /(?:^|\n)(?:[ \t]*code[ \t]*\r?\n(?:[ \t]*\r?\n)*)?((?:[^\n]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g,
+    (m, body) =>
+      m.includes("\\begin{aligned}") ? m : `\n$$\n\\begin{aligned}\n${body}\\end{aligned}\n$$`,
+  );
+
   const mathBlocks: string[] = [];
   const storeMathBlock = (value: string) => "\x00MATH_" + (mathBlocks.push(value) - 1) + "\x00";
 

@@ -178,9 +178,11 @@ class TestGeminiToolSteps:
 
         assert step_calls["count"] == 2
         tool_chunks = [c for c in chunks if c.tool_calls]
+        result_chunks = [c for c in chunks if c.tool_results]
         assert len(tool_chunks) == 1
+        assert len(result_chunks) == 1
         assert tool_chunks[0].step == 1
-        assert tool_chunks[0].tool_results[0]["result"] == {"sum": 5}
+        assert result_chunks[0].tool_results[0]["result"] == {"sum": 5}
 
         text_chunks = [c for c in chunks if c.text]
         assert text_chunks[0].text == "The sum is 5."

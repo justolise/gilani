@@ -14,6 +14,7 @@ from api.ai.base import (
     ChatMessage,
     LLMProvider,
     StreamChunk,
+    build_tool_call_records,
     execute_tool_calls,
     resolve_tool_spec,
 )
@@ -216,7 +217,7 @@ class GeminiProvider(LLMProvider):
                     )
 
                 if pending_calls and tools and step < steps_limit:
-                    call_records, result_records = await execute_tool_calls(tools, pending_calls)
+                    call_records = build_tool_call_records(pending_calls)
                     yield StreamChunk(
                         text="",
                         is_final=False,
@@ -224,6 +225,14 @@ class GeminiProvider(LLMProvider):
                         total_tokens=cumulative_tokens,
                         step=step,
                         tool_calls=call_records,
+                    )
+                    _, result_records = await execute_tool_calls(tools, pending_calls)
+                    yield StreamChunk(
+                        text="",
+                        is_final=False,
+                        finish_reason="tool_calls",
+                        total_tokens=cumulative_tokens,
+                        step=step,
                         tool_results=result_records,
                     )
                     contents.append(gtypes.Content(role="model", parts=model_parts))

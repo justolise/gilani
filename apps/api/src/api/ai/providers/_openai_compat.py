@@ -15,7 +15,13 @@ from typing import Any
 
 import httpx
 
-from api.ai.base import ChatMessage, StreamChunk, execute_tool_calls, resolve_tool_spec
+from api.ai.base import (
+    ChatMessage,
+    StreamChunk,
+    build_tool_call_records,
+    execute_tool_calls,
+    resolve_tool_spec,
+)
 from api.core.errors import AppError, RateLimitError
 
 logger = logging.getLogger(__name__)
@@ -213,7 +219,7 @@ async def stream_openai_compatible(
                         }
                     )
 
-                call_records, result_records = await execute_tool_calls(tools, pending_calls)
+                call_records = build_tool_call_records(pending_calls)
                 yield StreamChunk(
                     text="",
                     is_final=False,
@@ -221,6 +227,14 @@ async def stream_openai_compatible(
                     total_tokens=cumulative_tokens,
                     step=step,
                     tool_calls=call_records,
+                )
+                _, result_records = await execute_tool_calls(tools, pending_calls)
+                yield StreamChunk(
+                    text="",
+                    is_final=False,
+                    finish_reason="tool_calls",
+                    total_tokens=cumulative_tokens,
+                    step=step,
                     tool_results=result_records,
                 )
 
