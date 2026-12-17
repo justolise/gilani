@@ -78,6 +78,12 @@ services:
         sync: false
       - key: MPESA_CALLBACK_SECRET
         sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:noreply@gilaniai.site
       - key: MPESA_ALLOWED_IPS
         sync: false
       - key: MPESA_TRUSTED_PROXY_IPS

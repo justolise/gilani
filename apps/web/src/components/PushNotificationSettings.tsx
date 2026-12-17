@@ -42,9 +42,7 @@ export const PushNotificationSettings: React.FC = () => {
 
       try {
         const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = registration
-          ? await registration.pushManager.getSubscription()
-          : null;
+        const subscription = registration ? await registration.pushManager.getSubscription() : null;
         if (!cancelled) {
           setEnabled(Boolean(subscription));
           setStatusText(
@@ -123,9 +121,10 @@ export const PushNotificationSettings: React.FC = () => {
       setStatusText("This browser is registered to receive push notifications.");
       toast.success("Push notifications enabled for this browser.");
     } catch (error: unknown) {
-      const message = error instanceof ApiClientError && error.status === 503
-        ? "The running GilaniAI API does not have both VAPID keys loaded. Confirm VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are set on the API service, then restart or redeploy that service."
-        : getFriendlyErrorMessage(error, "Could not enable push notifications.");
+      const message =
+        error instanceof ApiClientError && error.status === 503
+          ? "Browser push notifications are temporarily unavailable. Please try again later."
+          : getFriendlyErrorMessage(error, "Could not enable push notifications.");
       setStatusText(message);
       toast.error(message);
     } finally {
@@ -170,12 +169,7 @@ export const PushNotificationSettings: React.FC = () => {
           {busy ? "Updating…" : "Turn off"}
         </Button>
       ) : (
-        <Button
-          size="sm"
-          onClick={enablePush}
-          disabled={busy || !supported}
-          className="shrink-0"
-        >
+        <Button size="sm" onClick={enablePush} disabled={busy || !supported} className="shrink-0">
           <BellRing className="size-3.5" />
           {busy ? "Enabling…" : "Enable push"}
         </Button>
