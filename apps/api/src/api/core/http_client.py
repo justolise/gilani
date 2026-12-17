@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
 import httpx
 
 _client: httpx.AsyncClient | None = None
@@ -24,3 +27,9 @@ async def close_http_client() -> None:
     if _client is not None and not _client.is_closed:
         await _client.aclose()
     _client = None
+
+
+@asynccontextmanager
+async def pooled_http_client() -> AsyncIterator[httpx.AsyncClient]:
+    """Yield the shared client without closing it at the end of a request."""
+    yield get_http_client()
