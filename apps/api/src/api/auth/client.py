@@ -157,9 +157,13 @@ class SupabaseAuthClient:
         """Sign out and revoke access token."""
         self._ensure_configured()
         url = f"{self._auth_base_url}/logout"
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with pooled_http_client() as client:
             try:
-                resp = await client.post(url, headers=self._get_headers(access_token), timeout=10.0)
+                resp = await client.post(
+                    url,
+                    headers=self._get_headers(access_token),
+                    timeout=10.0,
+                )
             except httpx.RequestError as exc:
                 logger.error("Supabase sign out request failed: %s", exc)
                 return
