@@ -137,8 +137,14 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-background">
-      {/* Left decorative panel (hidden on mobile) */}
-      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 bg-primary text-primary-foreground relative overflow-hidden">
+      {/* Left hero panel with student study image (desktop) */}
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-12 text-white relative overflow-hidden bg-slate-950">
+        <img
+          src="/images/student-studying.jpg"
+          alt="Student studying with GilaniAI"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-linear-to-t from-slate-950/92 via-slate-950/55 to-slate-950/75" />
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-12">
             <img
@@ -153,38 +159,45 @@ export const LoginPage: React.FC = () => {
           <h1 className="text-4xl font-bold font-serif leading-tight mb-4">
             Your AI Academic Tutor for Every Level of Learning
           </h1>
-          <p className="text-sm text-primary-foreground/80 leading-relaxed max-w-sm">
+          <p className="text-sm text-white/85 leading-relaxed max-w-sm">
             Socratic tutoring from Primary &amp; Secondary through TVET, University, Postgraduate,
             and Professional studies—with step-by-step derivations, formulas, and diagrams.
           </p>
         </div>
         <div className="relative z-10">
-          <p className="text-xs text-primary-foreground/60">
+          <p className="text-xs text-white/75">
             Trusted by students, university learners, and educators across Kenya and beyond.
           </p>
         </div>
-        {/* Decorative background element */}
-        <div className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full bg-primary-foreground/5" />
-        <div className="absolute -right-8 -top-8 w-48 h-48 rounded-full bg-primary-foreground/5" />
       </div>
 
       {/* Right: Auth form */}
       <div className="flex flex-1 flex-col items-center justify-center p-4 sm:p-10">
         <div className="w-full max-w-82.5 sm:max-w-sm space-y-5 sm:space-y-8 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-          {/* Mobile brand mark */}
-          <div className="lg:hidden flex flex-col items-center gap-2">
-            <img
-              src="/icons/icon-192.png"
-              alt="GilaniAI"
-              width={40}
-              height={40}
-              className="h-10 w-10 rounded-xl shadow-xs"
-            />
-            <div className="text-center">
-              <h1 className="text-lg font-serif font-bold text-foreground">GilaniAI</h1>
-              <p className="text-[11px] text-foreground-muted mt-0.5">
-                AI-Powered Study &amp; Research Tutor
-              </p>
+          {/* Mobile hero banner + brand mark */}
+          <div className="lg:hidden space-y-4">
+            <div className="relative h-36 w-full overflow-hidden rounded-xl border border-border bg-slate-950">
+              <img
+                src="/images/student-studying.jpg"
+                alt="Student studying with GilaniAI"
+                className="h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
+              <div className="absolute bottom-2.5 left-3 right-3 flex items-center gap-2.5 text-white">
+                <img
+                  src="/icons/icon-192.png"
+                  alt="GilaniAI"
+                  width={32}
+                  height={32}
+                  className="h-8 w-8 rounded-lg shadow-xs shrink-0"
+                />
+                <div className="min-w-0">
+                  <h1 className="text-sm font-serif font-bold leading-tight">GilaniAI</h1>
+                  <p className="text-[11px] text-white/80 truncate">
+                    AI-Powered Study &amp; Research Tutor
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 
