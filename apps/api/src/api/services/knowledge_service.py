@@ -380,7 +380,9 @@ class KnowledgeService:
                                 if isinstance(source["qualification"], str)
                                 else None
                             ),
-                            pathway=(source["pathway"] if isinstance(source["pathway"], str) else None),
+                            pathway=(
+                                source["pathway"] if isinstance(source["pathway"], str) else None
+                            ),
                             assessment_type=(
                                 source["assessment_type"]
                                 if isinstance(source["assessment_type"], str)
