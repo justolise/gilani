@@ -658,6 +658,7 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
     }
 
+    global_search_mock = AsyncMock(return_value=[(chunk, 0.91, source)])
     with (
         patch.object(service, "_embed", AsyncMock(return_value=[0.1] * 768)),
         patch.object(
@@ -668,7 +669,7 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
         patch.object(
             service._vector_repo,
             "search_global_note_chunks_with_sources",
-            AsyncMock(return_value=[(chunk, 0.91, source)]),
+            new=global_search_mock,
         ),
     ):
         context = await service.retrieve_context(
@@ -679,10 +680,14 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
             level="Form 3",
         )
 
-    service._vector_repo.search_global_note_chunks_with_sources.assert_awaited_once()
-    assert service._vector_repo.search_global_note_chunks_with_sources.await_args.kwargs[
-        "level"
-    ] == ["Form 3", "secondary", "high_school", "high school"]
+    global_search_mock.assert_awaited_once()
+    assert global_search_mock.await_args is not None
+    assert global_search_mock.await_args.kwargs["level"] == [
+        "Form 3",
+        "secondary",
+        "high_school",
+        "high school",
+    ]
     assert f"[{citation_id}]" in context.formatted
     assert len(context.citations) == 1
     citation = context.citations[0]
