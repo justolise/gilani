@@ -112,7 +112,7 @@ export const NotesPage: React.FC = () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [api, noteId, selectedNote?.id, selectedNote?.status]);
+  }, [api, noteId, selectedNote, selectedNote.id, selectedNote.status]);
 
   // Refresh the registry only while at least one note is still processing.
   useEffect(() => {
@@ -432,14 +432,14 @@ export const NotesPage: React.FC = () => {
                     <FileText className="size-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-semibold text-foreground leading-tight break-words sm:truncate group-hover:text-primary transition-colors">
+                    <h4 className="text-sm font-semibold text-foreground leading-tight wrap-break-word sm:truncate group-hover:text-primary transition-colors">
                       {note.title}
                     </h4>
                     {note.summary ? (
                       <StreamingMarkdown
                         content={note.summary}
                         disableLinks
-                        className="mt-0.5 text-xs text-foreground-muted overflow-hidden [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:break-words"
+                        className="mt-0.5 text-xs text-foreground-muted overflow-hidden [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:wrap-break-word"
                       />
                     ) : (
                       <p className="text-xs text-foreground-muted mt-0.5 truncate">
