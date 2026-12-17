@@ -237,6 +237,7 @@ export const SettingsPage: React.FC = () => {
       </Card>
 
       {isStudent && (
+        <>
       {/* AI Tutor Preferences */}
       <Card>
         <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
@@ -302,6 +303,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         </form>
       </Card>
+        </>
       )}
 
       {/* Appearance */}
