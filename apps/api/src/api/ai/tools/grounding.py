@@ -17,9 +17,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-import httpx
-
 from api.core.config import settings
+from api.core.http_client import get_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -80,81 +79,45 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
         return "", []
 
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(
-                "https://api.tavily.com/search",
-                json={
-                    "api_key": api_key,
-                    "query": query,
-                    "search_depth": "advanced",
-                    "include_answer": True,
-                    "max_results": max_results,
-                },
-            )
-            if resp.status_code != 200:
-                logger.warning("[grounding] Tavily HTTP %s: %s", resp.status_code, resp.text)
-                return "", []
+        client = get_http_client()
+        resp = await client.post(
+            "https://api.tavily.com/search",
+            json={
+                "api_key": api_key,
+                "query": query,
+                "search_depth": "advanced",
+                "include_answer": True,
+                "max_results": max_results,
+            },
+        )
+        if resp.status_code != 200:
+            logger.warning("[grounding] Tavily HTTP %s: %s", resp.status_code, resp.text)
+            return "", []
 
-            data = resp.json()
-            answer = (data.get("answer") or "").strip()
-            results = data.get("results") or []
+        data = resp.json()
+        answer = (data.get("answer") or "").strip()
+        results = data.get("results") or []
 
-            sources: list[dict[str, str]] = []
-            formatted_chunks: list[str] = []
+        sources: list[dict[str, str]] = []
+        formatted_chunks: list[str] = []
 
-            for r in results:
-                title = r.get("title", "Untitled")
-                url = r.get("url", "")
-                snippet = (r.get("content") or "")[:400]
-                if url:
-                    sources.append({"title": title, "url": url})
-                formatted_chunks.append(f"• **{title}** ({url}):\n{snippet}")
+        for r in results:
+            title = r.get("title", "Untitled")
+            url = r.get("url", "")
+            snippet = (r.get("content") or "")[:400]
+            if url:
+                sources.append({"title": title, "url": url})
+            formatted_chunks.append(f"• **{title}** ({url}):\n{snippet}")
 
-            output = ""
-            if answer:
-                output += f"Search Summary: {answer}\n\n"
-            output += "\n\n".join(formatted_chunks)
-            return output, sources
+        output = ""
+        if answer:
+            output += f"Search Summary: {answer}\n\n"
+        output += "\n\n".join(formatted_chunks)
+        return output, sources
 
     except Exception as exc:
         logger.warning("[grounding] Tavily web search failed for query %r: %s", query, exc)
         return "", []
-
-
-async def _execute_piston(code: str, language: str = "python") -> str:
-    """Execute code in the free Piston public sandbox (no API key required)."""
-    lang_map = {
-        "python": ("python", "3.10.0"),
-        "javascript": ("javascript", "18.15.0"),
-    }
-    p_lang, p_ver = lang_map.get(language.lower(), ("python", "3.10.0"))
-    try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            resp = await client.post(
-                "https://emkc.org/api/v2/piston/execute",
-                json={
-                    "language": p_lang,
-                    "version": p_ver,
-                    "files": [{"content": code}],
-                },
-            )
-            if resp.status_code not in (200, 201):
-                logger.warning("[grounding] Piston HTTP %s: %s", resp.status_code, resp.text[:200])
-                return ""
-            data = resp.json()
-            run = data.get("run") or {}
-            stdout = (run.get("stdout") or "").strip()
-            stderr = (run.get("stderr") or "").strip()
-            exit_code = run.get("code", 0)
-            lines = [f"Execution Status: {'Accepted' if exit_code == 0 else f'Exit {exit_code}'}"]
-            if stdout:
-                lines.append(f"Standard Output:\n{stdout[:1000]}")
-            if stderr:
-                lines.append(f"Standard Error:\n{stderr[:1000]}")
-            return "\n".join(lines) if (stdout or stderr) else ""
-    except Exception as exc:
-        logger.warning("[grounding] Piston sandbox execution failed: %s", exc)
-        return ""
 
 
 async def _execute_e2b(code: str, language: str = "python") -> str:
@@ -163,72 +126,68 @@ async def _execute_e2b(code: str, language: str = "python") -> str:
     if not e2b_key:
         return ""
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            create_resp = await client.post(
-                "https://api.e2b.dev/sandboxes",
-                headers={"X-API-Key": e2b_key, "Content-Type": "application/json"},
-                json={"templateID": "code-interpreter-v1", "timeout": 30},
+        client = get_http_client()
+        create_resp = await client.post(
+            "https://api.e2b.dev/sandboxes",
+            headers={"X-API-Key": e2b_key, "Content-Type": "application/json"},
+            json={"templateID": "code-interpreter-v1", "timeout": 30},
+        )
+        if create_resp.status_code not in (200, 201):
+            logger.warning("[grounding] E2B create HTTP %s", create_resp.status_code)
+            return ""
+        sbx = create_resp.json()
+        sbx_id = sbx.get("sandboxID")
+        domain = sbx.get("domain") or "e2b.dev"
+        if not sbx_id:
+            return ""
+        try:
+            exec_resp = await client.post(
+                f"https://49999-{sbx_id}.{domain}/execute",
+                json={"code": code, "language": language.lower()},
             )
-            if create_resp.status_code not in (200, 201):
-                logger.warning("[grounding] E2B create HTTP %s", create_resp.status_code)
+            if exec_resp.status_code not in (200, 201):
                 return ""
-            sbx = create_resp.json()
-            sbx_id = sbx.get("sandboxID")
-            domain = sbx.get("domain") or "e2b.dev"
-            if not sbx_id:
+            stdout_parts: list[str] = []
+            stderr_parts: list[str] = []
+            for line in exec_resp.text.splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    evt = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if evt.get("type") == "stdout" and evt.get("text"):
+                    stdout_parts.append(str(evt["text"]))
+                elif evt.get("type") == "stderr" and evt.get("text"):
+                    stderr_parts.append(str(evt["text"]))
+                elif evt.get("type") == "result" and evt.get("text"):
+                    stdout_parts.append(str(evt["text"]))
+            stdout = "".join(stdout_parts).strip()
+            stderr = "".join(stderr_parts).strip()
+            if not stdout and not stderr:
                 return ""
-            try:
-                exec_resp = await client.post(
-                    f"https://49999-{sbx_id}.{domain}/execute",
-                    json={"code": code, "language": language.lower()},
-                )
-                if exec_resp.status_code not in (200, 201):
-                    return ""
-                stdout_parts: list[str] = []
-                stderr_parts: list[str] = []
-                for line in exec_resp.text.splitlines():
-                    if not line.strip():
-                        continue
-                    try:
-                        evt = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if evt.get("type") == "stdout" and evt.get("text"):
-                        stdout_parts.append(str(evt["text"]))
-                    elif evt.get("type") == "stderr" and evt.get("text"):
-                        stderr_parts.append(str(evt["text"]))
-                    elif evt.get("type") == "result" and evt.get("text"):
-                        stdout_parts.append(str(evt["text"]))
-                stdout = "".join(stdout_parts).strip()
-                stderr = "".join(stderr_parts).strip()
-                if not stdout and not stderr:
-                    return ""
-                lines = ["Execution Status: Accepted"]
-                if stdout:
-                    lines.append(f"Standard Output:\n{stdout[:1000]}")
-                if stderr:
-                    lines.append(f"Standard Error:\n{stderr[:1000]}")
-                return "\n".join(lines)
-            finally:
-                await client.delete(
-                    f"https://api.e2b.dev/sandboxes/{sbx_id}",
-                    headers={"X-API-Key": e2b_key},
-                )
+            lines = ["Execution Status: Accepted"]
+            if stdout:
+                lines.append(f"Standard Output:\n{stdout[:1000]}")
+            if stderr:
+                lines.append(f"Standard Error:\n{stderr[:1000]}")
+            return "\n".join(lines)
+        finally:
+            await client.delete(
+                f"https://api.e2b.dev/sandboxes/{sbx_id}",
+                headers={"X-API-Key": e2b_key},
+            )
     except Exception as exc:
         logger.warning("[grounding] E2B sandbox execution failed: %s", exc)
         return ""
 
 
 async def execute_code_sandboxed(code: str, language: str = "python") -> str:
-    """Execute code via E2B (if configured), falling back to Piston, then Judge0."""
+    """Execute code only through an explicitly configured isolated sandbox."""
     if settings.e2b_api_key.strip():
         e2b_out = await _execute_e2b(code, language=language)
         if e2b_out:
             return e2b_out
-
-    piston_out = await _execute_piston(code, language=language)
-    if piston_out:
-        return piston_out
 
     judge0_key = settings.judge0_api_key.strip()
     if not judge0_key:
@@ -241,38 +200,38 @@ async def execute_code_sandboxed(code: str, language: str = "python") -> str:
     lang_id = language_ids.get(language.lower(), 71)
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(
-                "https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true",
-                headers={
-                    "Content-Type": "application/json",
-                    "X-RapidAPI-Key": judge0_key,
-                    "X-RapidAPI-Host": "judge0-ce.p.rapidapi.com",
-                },
-                json={
-                    "source_code": code,
-                    "language_id": lang_id,
-                    "stdin": "",
-                },
-            )
-            if resp.status_code not in (200, 201):
-                logger.warning("[grounding] Judge0 HTTP %s: %s", resp.status_code, resp.text)
-                return ""
+        client = get_http_client()
+        resp = await client.post(
+            "https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true",
+            headers={
+                "Content-Type": "application/json",
+                "X-RapidAPI-Key": judge0_key,
+                "X-RapidAPI-Host": "judge0-ce.p.rapidapi.com",
+            },
+            json={
+                "source_code": code,
+                "language_id": lang_id,
+                "stdin": "",
+            },
+        )
+        if resp.status_code not in (200, 201):
+            logger.warning("[grounding] Judge0 HTTP %s: %s", resp.status_code, resp.text)
+            return ""
 
-            result = resp.json()
-            status_desc = result.get("status", {}).get("description", "Done")
-            stdout = (result.get("stdout") or "").strip()
-            stderr = (result.get("stderr") or "").strip()
-            compile_output = (result.get("compile_output") or "").strip()
+        result = resp.json()
+        status_desc = result.get("status", {}).get("description", "Done")
+        stdout = (result.get("stdout") or "").strip()
+        stderr = (result.get("stderr") or "").strip()
+        compile_output = (result.get("compile_output") or "").strip()
 
-            lines = [f"Execution Status: {status_desc}"]
-            if stdout:
-                lines.append(f"Standard Output:\n{stdout[:1000]}")
-            if stderr:
-                lines.append(f"Standard Error:\n{stderr[:1000]}")
-            if compile_output:
-                lines.append(f"Compilation Output:\n{compile_output[:1000]}")
-            return "\n".join(lines)
+        lines = [f"Execution Status: {status_desc}"]
+        if stdout:
+            lines.append(f"Standard Output:\n{stdout[:1000]}")
+        if stderr:
+            lines.append(f"Standard Error:\n{stderr[:1000]}")
+        if compile_output:
+            lines.append(f"Compilation Output:\n{compile_output[:1000]}")
+        return "\n".join(lines)
 
     except Exception as exc:
         logger.warning("[grounding] Judge0 sandbox execution failed: %s", exc)
