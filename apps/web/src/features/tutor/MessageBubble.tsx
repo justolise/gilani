@@ -243,7 +243,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             {message.citations.map((source, index) => {
               const rawUrl = source.url ?? source.source_url;
               const safeUrl =
-                rawUrl && /^https?:\\/\\//i.test(rawUrl) ? rawUrl : undefined;
+                rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
               const sourceType = source.sourceType ?? source.source_type;
               const sourceId = source.id ?? source.citation_id ?? `S${index + 1}`;
               const pages = source.pageNumbers ?? source.page_numbers ?? [];
