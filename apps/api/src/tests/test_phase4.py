@@ -555,3 +555,34 @@ class TestChatAttachmentValidation:
         )
         assert response.status_code == 422
         assert "extension does not match" in response.json()["error"]["message"]
+
+
+def test_message_response_restores_citations_from_persisted_usage():
+    from types import SimpleNamespace
+
+    citation = {
+        "citation_id": "C1",
+        "source_type": "curriculum_resource",
+        "source_id": str(uuid.uuid4()),
+        "chunk_id": str(uuid.uuid4()),
+        "chunk_index": 2,
+        "title": "KCSE Physics Resource",
+        "score": 0.91,
+        "curriculum": "KCSE",
+        "subject": "Physics",
+        "level": "Form 3",
+    }
+    stored_message = SimpleNamespace(
+        id=MSG_ID,
+        conversation_id=THREAD_ID,
+        role="assistant",
+        content="Force equals mass times acceleration [C1].",
+        parts=[],
+        status="complete",
+        created_at=_NOW,
+        usage={"citations": [citation]},
+    )
+
+    response = MessageResponse.model_validate(stored_message)
+
+    assert response.citations == [citation]
