@@ -188,12 +188,16 @@
 
 /* KaTeX math & mhchem chemistry */
 .markdown-content .katex {
+  position: relative;
   font-size: 1.04em;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   display: inline-block;
   vertical-align: middle;
+}
+.markdown-content .katex .katex-mathml {
+  user-select: none;
 }
 .markdown-content .katex-display {
   margin: 0.9rem 0;

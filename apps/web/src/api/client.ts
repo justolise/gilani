@@ -1397,6 +1397,24 @@ export class GilaniApiClient {
     return this.request<AdminPlatformStats>(API_ENDPOINTS.admin.stats, { method: "GET" });
   }
 
+  getAdminTelemetry(limit = 50): Promise<{
+    sampled_turns: number;
+    total_tokens: number;
+    truncated_turns: number;
+    models: Record<string, number>;
+    recent_turns: Array<{
+      id: string;
+      model: string;
+      total_tokens: number;
+      finish_reason: string;
+      continuation_count: number;
+      response_length: number;
+      created_at: string | null;
+    }>;
+  }> {
+    return this.request(`/v1/admin/telemetry?limit=${limit}`, { method: "GET" });
+  }
+
   listAdminPayments(params?: { limit?: number; offset?: number }): Promise<AdminPaymentItem[]> {
     const qs = new URLSearchParams();
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));

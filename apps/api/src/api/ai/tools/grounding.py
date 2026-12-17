@@ -71,12 +71,47 @@ class GroundingArtifacts:
         return "\n\n".join(parts)
 
 
+async def _search_brave(query: str, max_results: int = 5) -> tuple[str, list[dict[str, str]]]:
+    """Fallback web search via Brave Search API when BRAVE_SEARCH_API_KEY is configured."""
+    brave_key = settings.brave_search_api_key.strip()
+    if not brave_key:
+        return "", []
+    try:
+        client = get_http_client()
+        resp = await client.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            headers={
+                "Accept": "application/json",
+                "X-Subscription-Token": brave_key,
+            },
+            params={"q": query, "count": max_results},
+        )
+        if resp.status_code != 200:
+            logger.warning("[grounding] Brave Search HTTP %s", resp.status_code)
+            return "", []
+        data = resp.json()
+        results = (data.get("web") or {}).get("results") or []
+        sources: list[dict[str, str]] = []
+        formatted_chunks: list[str] = []
+        for result in results[:max_results]:
+            title = str(result.get("title") or "Untitled")
+            url = str(result.get("url") or "")
+            snippet = str(result.get("description") or "")[:400]
+            if url.startswith(("https://", "http://")):
+                source_id = f"W{len(sources) + 1}"
+                sources.append({"title": title, "url": url})
+                formatted_chunks.append(f"• [{source_id}] **{title}** ({url}):\n{snippet}")
+        return "\n\n".join(formatted_chunks), sources
+    except Exception as exc:
+        logger.warning("[grounding] Brave Search failed: %s", exc)
+        return "", []
+
+
 async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, list[dict[str, str]]]:
-    """Execute live web search via Tavily API with timeout and error handling."""
+    """Execute live web search via Tavily API with Brave Search fallback."""
     api_key = settings.tavily_api_key.strip()
     if not api_key:
-        logger.debug("[grounding] Tavily API key not configured; skipping web search")
-        return "", []
+        return await _search_brave(query, max_results=max_results)
 
     try:
         client = get_http_client()
@@ -92,7 +127,7 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
         )
         if resp.status_code != 200:
             logger.warning("[grounding] Tavily HTTP %s: %s", resp.status_code, resp.text)
-            return "", []
+            return await _search_brave(query, max_results=max_results)
 
         data = resp.json()
         answer = (data.get("answer") or "").strip()
@@ -116,11 +151,13 @@ async def execute_web_search(query: str, max_results: int = 5) -> tuple[str, lis
         if answer:
             output += f"Search Summary: {answer}\n\n"
         output += "\n\n".join(formatted_chunks)
+        if not output.strip():
+            return await _search_brave(query, max_results=max_results)
         return output, sources
 
     except Exception as exc:
         logger.warning("[grounding] Tavily web search failed for query %r: %s", query, exc)
-        return "", []
+        return await _search_brave(query, max_results=max_results)
 
 
 async def _execute_e2b(code: str, language: str = "python") -> str:
@@ -244,7 +281,8 @@ async def execute_code_sandboxed(code: str, language: str = "python") -> str:
 def should_pre_search_web(user_prompt: str) -> bool:
     """Return True if pre-stream web search will trigger for this prompt."""
     prompt_clean = user_prompt.strip()
-    return bool(settings.tavily_api_key.strip()) and any(
+    has_key = bool(settings.tavily_api_key.strip() or settings.brave_search_api_key.strip())
+    return has_key and any(
         re.search(pat, prompt_clean, re.IGNORECASE) for pat in _SEARCH_TRIGGER_PATTERNS
     )
 

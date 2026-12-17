@@ -35,6 +35,9 @@ export const AdminDashboard: React.FC = () => {
   const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
+  const [telemetry, setTelemetry] = useState<Awaited<
+    ReturnType<typeof api.getAdminTelemetry>
+  > | null>(null);
   const [stuckResult, setStuckResult] = useState<StuckPaymentsResponse | null>(null);
   const [checkingStuck, setCheckingStuck] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -44,10 +47,11 @@ export const AdminDashboard: React.FC = () => {
     let ignore = false;
     async function loadStats() {
       try {
-        const [usersRes, statsRes, healthRes] = await Promise.allSettled([
+        const [usersRes, statsRes, healthRes, telemetryRes] = await Promise.allSettled([
           api.listAdminUsers({ limit: 50, offset: 0 }),
           api.getAdminStats(),
           api.getHealthDependencies(),
+          api.getAdminTelemetry(50),
         ]);
 
         if (!ignore) {
@@ -65,6 +69,9 @@ export const AdminDashboard: React.FC = () => {
           }
           if (healthRes.status === "fulfilled") {
             setDepsHealth(healthRes.value);
+          }
+          if (telemetryRes.status === "fulfilled") {
+            setTelemetry(telemetryRes.value);
           }
           if (usersRes.status === "rejected" && statsRes.status === "rejected") {
             setError("Unable to load platform administration metrics.");
@@ -391,6 +398,55 @@ export const AdminDashboard: React.FC = () => {
               </Button>
             </div>
           </div>
+        </Card>
+      )}
+
+      {telemetry && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" />
+              <h2 className="text-sm font-semibold text-foreground">AI Telemetry (Recent Turns)</h2>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs text-foreground-muted">
+              <span>Sampled: {telemetry.sampled_turns}</span>
+              <span>· Tokens: {telemetry.total_tokens.toLocaleString()}</span>
+              <span>· Truncated/Continued: {telemetry.truncated_turns}</span>
+            </div>
+          </div>
+          {Object.keys(telemetry.models).length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(telemetry.models).map(([modelName, count]) => (
+                <Badge key={modelName} variant="neutral">
+                  {modelName}: {count}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {telemetry.recent_turns.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border text-foreground-muted">
+                    <th className="py-1.5 pr-3">Model</th>
+                    <th className="py-1.5 pr-3">Tokens</th>
+                    <th className="py-1.5 pr-3">Finish</th>
+                    <th className="py-1.5">Chars</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {telemetry.recent_turns.map((turn) => (
+                    <tr key={turn.id} className="border-b border-border/50 last:border-0">
+                      <td className="py-1.5 pr-3 font-medium text-foreground">{turn.model}</td>
+                      <td className="py-1.5 pr-3">{turn.total_tokens.toLocaleString()}</td>
+                      <td className="py-1.5 pr-3">{turn.finish_reason}</td>
+                      <td className="py-1.5">{turn.response_length.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       )}
 

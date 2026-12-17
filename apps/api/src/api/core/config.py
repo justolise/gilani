@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     # External tool integrations (all optional — gracefully disabled if unset)
     judge0_api_key: str = ""  # Code execution sandbox (evaluateCode tool)
     tavily_api_key: str = ""  # Web search (searchWeb tool)
+    brave_search_api_key: str = ""  # Backup web search (Brave Search API)
 
     # Supabase (initial beta auth/storage; swappable via STORAGE_PROVIDER + AUTH_*)
     supabase_url: str = ""

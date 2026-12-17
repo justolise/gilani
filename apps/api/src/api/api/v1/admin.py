@@ -594,6 +594,58 @@ async def check_stuck_payments(
 
 
 @router.get(
+    "/telemetry",
+    response_model=dict[str, Any],
+    status_code=status.HTTP_200_OK,
+    summary="AI usage and latency telemetry summary (Admin only)",
+)
+async def get_admin_telemetry(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    stmt = (
+        select(AuditLog)
+        .where(AuditLog.action == "tutor.message")
+        .order_by(AuditLog.created_at.desc())
+        .limit(limit)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    total_tokens = 0
+    truncated_turns = 0
+    model_counts: dict[str, int] = {}
+    recent_turns: list[dict[str, Any]] = []
+    for row in rows:
+        meta = row.metadata_ if isinstance(row.metadata_, dict) else {}
+        model_name = str(meta.get("model") or "unknown")
+        tokens = int(meta.get("total_tokens") or 0)
+        finish_reason = str(meta.get("finish_reason") or "stop")
+        continuations = int(meta.get("continuation_count") or 0)
+        total_tokens += tokens
+        if finish_reason == "max_tokens" or continuations > 0:
+            truncated_turns += 1
+        model_counts[model_name] = model_counts.get(model_name, 0) + 1
+        if len(recent_turns) < 12:
+            recent_turns.append(
+                {
+                    "id": str(row.id),
+                    "model": model_name,
+                    "total_tokens": tokens,
+                    "finish_reason": finish_reason,
+                    "continuation_count": continuations,
+                    "response_length": int(meta.get("response_length") or 0),
+                    "created_at": row.created_at.isoformat() if row.created_at else None,
+                }
+            )
+    return {
+        "sampled_turns": len(rows),
+        "total_tokens": total_tokens,
+        "truncated_turns": truncated_turns,
+        "models": model_counts,
+        "recent_turns": recent_turns,
+    }
+
+
+@router.get(
     "/feedback",
     response_model=list[AdminFeedbackItem],
     status_code=status.HTTP_200_OK,

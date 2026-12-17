@@ -74,6 +74,7 @@ export const TutorPage: React.FC = () => {
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [streamPhase, setStreamPhase] = useState<StreamPhase>(null);
   const [activitySteps, setActivitySteps] = useState<TutorActivityStep[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -93,9 +94,12 @@ export const TutorPage: React.FC = () => {
 
   const abortRef = useRef<AbortController | null>(null);
   const streamFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
+    },
+    [],
+  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
@@ -210,7 +214,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
-              citations: m.citations as CitationSource[] | undefined,
+              citations: m.citations as unknown as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
                   ? ("up" as const)
@@ -226,7 +230,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
-              citations: m.citations as CitationSource[] | undefined,
+              citations: m.citations as unknown as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
                   ? ("up" as const)
@@ -429,9 +433,7 @@ export const TutorPage: React.FC = () => {
             currentAssistantId = persistedId;
             setMessages((prev) =>
               prev.map((msg) =>
-                msg.id === prevId
-                  ? { ...msg, id: persistedId, content: fullAssistantText }
-                  : msg,
+                msg.id === prevId ? { ...msg, id: persistedId, content: fullAssistantText } : msg,
               ),
             );
           },
@@ -450,7 +452,11 @@ export const TutorPage: React.FC = () => {
                   ...msg,
                   citations: merged.filter((source) => {
                     const key =
-                      source.id ?? source.citation_id ?? source.url ?? source.source_url ?? source.title;
+                      source.id ??
+                      source.citation_id ??
+                      source.url ??
+                      source.source_url ??
+                      source.title;
                     if (seen.has(key)) return false;
                     seen.add(key);
                     return true;
@@ -461,9 +467,7 @@ export const TutorPage: React.FC = () => {
           },
           onCitationAudit: (citationAudit: CitationAudit) => {
             setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === currentAssistantId ? { ...msg, citationAudit } : msg,
-              ),
+              prev.map((msg) => (msg.id === currentAssistantId ? { ...msg, citationAudit } : msg)),
             );
           },
           onError: (errMessage) => {
@@ -950,17 +954,33 @@ export const TutorPage: React.FC = () => {
           )}
           {streaming && streamPhase?.kind !== "writing" && (
             <div aria-label="Tutor tool activity" aria-live="polite" className="space-y-1.5 py-1">
-              {activitySteps.length > 0 ? (
-                activitySteps.map((step) => (
-                  <div key={step.id} className="flex items-center gap-2 text-xs">
-                    <span className="activity-shimmer font-medium">{step.label}</span>
+              {(activitySteps.length > 0
+                ? activitySteps
+                : [{ id: "thinking", label: "Thinking…", status: "active" as const }]
+              ).map((step) => {
+                const isOpen = expandedStepId === step.id;
+                return (
+                  <div key={step.id} className="text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedStepId((prev) => (prev === step.id ? null : step.id))
+                      }
+                      className="flex items-center gap-1.5 text-left cursor-pointer hover:opacity-85"
+                      aria-expanded={isOpen}
+                    >
+                      <span className="activity-shimmer font-medium">{step.label}</span>
+                    </button>
+                    {isOpen && (
+                      <p className="mt-1 pl-2 text-[11px] text-foreground-muted">
+                        {step.id === "thinking"
+                          ? "Planning the explanation and deciding which curriculum or verification tools to run."
+                          : `Status: ${step.status} — running live verification before streaming the final answer.`}
+                      </p>
+                    )}
                   </div>
-                ))
-              ) : (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="activity-shimmer font-medium">Thinking…</span>
-                </div>
-              )}
+                );
+              })}
             </div>
           )}
           <div ref={messagesEndRef} />
