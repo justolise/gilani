@@ -184,7 +184,7 @@ def _sse_activity(activity_id: str, label: str, status: str) -> str:
 
 
 def _sse_done() -> str:
-    return "data: [DONE]\\n\\n"
+    return "data: [DONE]\n\n"
 
 
 _CITATION_ID_PATTERN = re.compile(r"\[((?:P|C|A|W)\d+)\]")
