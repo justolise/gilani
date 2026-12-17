@@ -12,7 +12,6 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-
 from api.core.config import settings
 from api.core.http_client import pooled_http_client
 
