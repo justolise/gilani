@@ -132,11 +132,28 @@ def _validate_file(filename: str, content_type: str, data: bytes) -> tuple[str, 
             raise UnprocessableEntityError("The uploaded file is not a valid DOCX document.")
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                names = set(archive.namelist())
-                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+                infos = archive.infolist()
+                names = {info.filename for info in infos}
+                total_uncompressed = sum(info.file_size for info in infos)
+                if (
+                    "[Content_Types].xml" not in names
+                    or "word/document.xml" not in names
+                    or len(infos) > 1000
+                    or total_uncompressed > 50 * 1024 * 1024
+                ):
                     raise UnprocessableEntityError(
-                        "The uploaded file is not a valid DOCX document."
+                        "The uploaded file is not a valid or safely sized DOCX document."
                     )
+                for info in infos:
+                    path_parts = PurePosixPath(info.filename).parts
+                    if PurePosixPath(info.filename).is_absolute() or ".." in path_parts:
+                        raise UnprocessableEntityError("DOCX archive contains an unsafe path.")
+                    if info.flag_bits & 0x1:
+                        raise UnprocessableEntityError("Encrypted DOCX archives are not accepted.")
+                    if info.file_size and (
+                        not info.compress_size or info.file_size / info.compress_size > 200
+                    ):
+                        raise UnprocessableEntityError("DOCX archive compression ratio is unsafe.")
         except zipfile.BadZipFile as exc:
             raise UnprocessableEntityError(
                 "The uploaded file is not a valid DOCX document."
