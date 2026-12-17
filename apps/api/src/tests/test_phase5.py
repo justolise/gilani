@@ -622,7 +622,9 @@ async def test_upload_note_cleans_storage_when_database_persist_fails():
     [("official_curriculum", "C1"), ("academic_source", "A1")],
 )
 @pytest.mark.asyncio
-async def test_retrieve_context_returns_citable_curriculum_resource_metadata(source_class, citation_id):
+async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
+    source_class, citation_id
+):
     from api.db.models.knowledge import GlobalNoteChunk
     from api.services.knowledge_service import KnowledgeService
 
