@@ -10,6 +10,7 @@ from __future__ import annotations
 from api.ai.base import ChatMessage
 from api.ai.prompts.tutor import (
     ALLOWED_CURRICULA,
+    CURRICULUM_RULES,
     STATIC_SYSTEM_PROMPT,
     sanitize_untrusted_input,
 )
@@ -53,10 +54,12 @@ def build_context_preamble(
     curr = sanitize_curriculum(curriculum) or "General"
     level_line = f"\nClass / Level: {sanitize_user_input(grade_level)}" if grade_level else ""
     level_ack = f" ({grade_level})" if grade_level else ""
+    curriculum_rules = CURRICULUM_RULES.get(curr, CURRICULUM_RULES["General"])
     preamble = (
         f"[STUDENT CONTEXT — do not quote back]\n"
         f"Name: {name}\nCurriculum: {curr}{level_line}\n"
         f"Tone: {tutor_tone}\nStyle: {tutor_style}\nDepth: {tutor_depth}\n"
+        f"CURRICULUM-SPECIFIC GUIDANCE:\n{curriculum_rules}\n"
         f"MANDATE: State answers with high information density and zero conversational filler. "
         f"Ground every claim strictly in verified syllabus knowledge. Avoid guessing. "
         f"Apply the appropriate curriculum, level, tone, style and depth rules."
