@@ -2,6 +2,8 @@
 
 import os
 
+import pytest
+
 os.environ.setdefault("APP_NAME", "Gilani API Test")
 os.environ.setdefault("APP_VERSION", "0.1.0")
 os.environ.setdefault("ENVIRONMENT", "test")
@@ -21,8 +23,6 @@ os.environ.setdefault("S3_BUCKET", "test-bucket")
 os.environ.setdefault("EMBEDDING_MODEL", "gemini-embedding-001")
 os.environ.setdefault("EMBEDDING_API_KEY", "test-embedding-key")
 
-
-import pytest
 
 
 @pytest.fixture(autouse=True)
