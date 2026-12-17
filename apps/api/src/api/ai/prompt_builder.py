@@ -23,7 +23,7 @@ from api.ai.prompts.tutor import (
 # ---------------------------------------------------------------------------
 # Bump this identifier whenever the canonical tutor instructions materially change.
 # Gemini's implicit context cache benefits from this stable, unchanged system prefix.
-PROMPT_VERSION = "tutor-system-v1"
+PROMPT_VERSION = "tutor-system-v2"
 SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT
 
 # Re-export canonical sanitizers
