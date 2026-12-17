@@ -338,3 +338,15 @@ class TestChatSseAttachmentsAndTools:
             ]
             for e in events
         )
+        assert any(
+            e.get("type") == "message-annotations"
+            and e["annotations"][0].get("citationAudit")
+            == {
+                "available_ids": ["W1"],
+                "cited_ids": [],
+                "unknown_ids": [],
+                "uncited_ids": ["W1"],
+                "has_unknown_ids": False,
+            }
+            for e in events
+        )
