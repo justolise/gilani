@@ -440,6 +440,17 @@ export interface StuckPaymentsResponse {
   payments: StuckPaymentItem[];
 }
 
+export interface ResourceSourceMetadata {
+  jurisdiction?: string;
+  awarding_body?: string;
+  qualification?: string;
+  pathway?: string;
+  assessment_type?: string;
+  learning_outcome?: string;
+  syllabus_edition?: string;
+  effective_date?: string;
+}
+
 export interface LearningResource {
   id: string;
   title: string;
@@ -458,6 +469,7 @@ export interface LearningResource {
   license_name: string | null;
   license_url: string | null;
   source_attribution: string | null;
+  source_metadata: ResourceSourceMetadata;
   file_name: string;
   content_type: string;
   file_size_bytes: number;
@@ -487,6 +499,7 @@ export interface ResourceUploadPayload {
   license_name?: string;
   license_url?: string;
   source_attribution?: string;
+  source_metadata?: ResourceSourceMetadata;
   redistribution_allowed: boolean;
 }
 
@@ -506,6 +519,7 @@ export interface ResourceUpdatePayload {
   license_name?: string | null;
   license_url?: string | null;
   source_attribution?: string | null;
+  source_metadata?: ResourceSourceMetadata;
   redistribution_allowed?: boolean;
 }
 
@@ -1275,7 +1289,14 @@ export class GilaniApiClient {
     const formData = new FormData();
     Object.entries(payload).forEach(([key, value]) => {
       if (value !== undefined && value !== null) {
-        formData.append(key, value instanceof File ? value : String(value));
+        formData.append(
+          key,
+          value instanceof File
+            ? value
+            : key === "source_metadata"
+              ? JSON.stringify(value)
+              : String(value),
+        );
       }
     });
     const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.admin.resources}`, {
