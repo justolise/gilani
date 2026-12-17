@@ -718,9 +718,17 @@ async def test_global_resource_ingestion_creates_citable_vector_chunks(monkeypat
     session = FakeSession()
     monkeypatch.setattr("api.db.session.async_session_factory", lambda: session)
     monkeypatch.setattr(document_ingest, "_download", AsyncMock(return_value=b"file"))
-    monkeypatch.setattr(document_ingest, "_parse_text", lambda *args, **kwargs: "Verified source text")
-    monkeypatch.setattr(document_ingest, "_chunk_text", lambda *args, **kwargs: ["chunk one", "chunk two"])
-    monkeypatch.setattr(document_ingest, "_embed_all", AsyncMock(return_value=[[0.1] * 768, [0.2] * 768]))
+    monkeypatch.setattr(
+        document_ingest, "_parse_text", lambda *args, **kwargs: "Verified source text"
+    )
+    monkeypatch.setattr(
+        document_ingest, "_chunk_text", lambda *args, **kwargs: ["chunk one", "chunk two"]
+    )
+    monkeypatch.setattr(
+        document_ingest,
+        "_embed_all",
+        AsyncMock(return_value=[[0.1] * 768, [0.2] * 768]),
+    )
     monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: object())
 
     await document_ingest.ingest_global_resource({}, {"resource_id": str(uuid.uuid4())})
@@ -764,4 +772,4 @@ async def test_global_resource_ingestion_marks_failures_for_admin_retry(monkeypa
         await document_ingest.ingest_global_resource({}, {"resource_id": str(uuid.uuid4())})
 
     assert resource.metadata_["_ingestion_status"] == "failed"
-    assert "storage temporarily unavailable" in resource.metadata_["_ingestion_error"]
+    assert "storage temporarily unavailable" in resource.metadata_["_ingestion_error"]\n
