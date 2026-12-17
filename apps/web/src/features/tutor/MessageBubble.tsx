@@ -225,6 +225,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const showAssistantActions = isLastAssistant && !isStreaming && message.content.trim().length > 0;
   const citationAudit = message.citationAudit;
+  const hasCitationSection = Boolean(
+    message.citations?.length || citationAudit?.unknown_ids.length,
+  );
   let citationAuditText: string | null = null;
   if (citationAudit) {
     if (citationAudit.has_unknown_ids) {
@@ -242,7 +245,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <StreamingMarkdown content={message.content} isStreaming={isStreaming} />
       </div>
 
-      {(!!message.citations?.length || !!message.citationAudit?.unknown_ids.length) && (
+      {hasCitationSection ? (
         <section
           aria-label="Sources and references"
           className="w-full rounded-xl border border-border bg-surface-muted/40 p-3"
@@ -324,7 +327,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             </p>
           )}
         </section>
-      )}
+      ) : null}
 
       {showAssistantActions && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
