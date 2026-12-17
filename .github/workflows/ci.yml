@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  # Keep every commit's validation independent, including release-versioning pushes.
+  # Every immutable commit gets its own run; newer pushes cannot replace pending checks.
   cancel-in-progress: false
 
 permissions:
