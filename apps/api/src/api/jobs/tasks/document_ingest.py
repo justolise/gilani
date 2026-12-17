@@ -210,7 +210,9 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                         metadata["_ingestion_error"] = str(exc)[:500]
                         resource.metadata_ = metadata
             except Exception:
-                logger.exception("Could not persist failed global resource status id=%s", resource_id)
+                logger.exception(
+                    "Could not persist failed global resource status id=%s", resource_id
+                )
 
             if isinstance(exc, EmbeddingQuotaExceededError):
                 return
