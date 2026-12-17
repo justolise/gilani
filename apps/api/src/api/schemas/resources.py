@@ -21,6 +21,23 @@ PublicationStatus = Literal["draft", "published", "archived"]
 AccessType = Literal["public", "restricted"]
 
 
+
+
+class ResourceSourceMetadata(BaseModel):
+    """Qualification and provenance details used for curriculum-aware retrieval."""
+
+    jurisdiction: str | None = Field(default=None, max_length=80)
+    awarding_body: str | None = Field(default=None, max_length=120)
+    qualification: str | None = Field(default=None, max_length=160)
+    pathway: str | None = Field(default=None, max_length=120)
+    assessment_type: str | None = Field(default=None, max_length=120)
+    learning_outcome: str | None = Field(default=None, max_length=500)
+    syllabus_edition: str | None = Field(default=None, max_length=120)
+    effective_date: str | None = Field(default=None, max_length=32)
+
+    model_config = {"extra": "forbid"}
+
+
 class ResourceResponse(BaseModel):
     id: uuid.UUID
     title: str
@@ -39,12 +56,35 @@ class ResourceResponse(BaseModel):
     license_name: str | None
     license_url: str | None
     source_attribution: str | None
+    source_metadata: ResourceSourceMetadata = Field(default_factory=ResourceSourceMetadata)
     file_name: str
     content_type: str
     file_size_bytes: int
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def hydrate_source_metadata(cls, value):
+        if isinstance(value, dict):
+            data = dict(value)
+            metadata = data.get("metadata_") or {}
+        else:
+            data = {
+                field_name: getattr(value, field_name)
+                for field_name in cls.model_fields
+                if field_name != "source_metadata" and hasattr(value, field_name)
+            }
+            metadata = getattr(value, "metadata_", {}) or {}
+        if isinstance(metadata, dict):
+            allowed = ResourceSourceMetadata.model_fields
+            data["source_metadata"] = {
+                key: metadata[key]
+                for key in allowed
+                if isinstance(metadata.get(key), str)
+            }
+        return data
 
 
 class ResourceListResponse(BaseModel):
@@ -77,6 +117,7 @@ class ResourceUpdateRequest(BaseModel):
     license_name: str | None = Field(default=None, max_length=120)
     license_url: str | None = Field(default=None, max_length=1024)
     source_attribution: str | None = None
+    source_metadata: ResourceSourceMetadata | None = None
     redistribution_allowed: bool | None = None
 
     @model_validator(mode="after")
