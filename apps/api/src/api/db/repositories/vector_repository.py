@@ -152,7 +152,12 @@ class VectorRepository:
                     "source_attribution": row.source_attribution,
                     "license_name": row.license_name,
                     "license_url": row.license_url,
-                    "source_url": (row.metadata_ or {}).get("source_url"),
+                    "source_url": (
+                        (row.metadata_ or {}).get("source_url")
+                        if isinstance((row.metadata_ or {}).get("source_url"), str)
+                        and (row.metadata_ or {}).get("source_url", "").startswith("https://")
+                        else None
+                    ),
                 },
             )
             for row in result
