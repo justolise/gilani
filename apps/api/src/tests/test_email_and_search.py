@@ -306,6 +306,7 @@ async def test_search_service_keyword_and_tenant_isolation():
 
 
 def test_search_requires_authentication():
+    app.dependency_overrides.clear()
     client = TestClient(app)
     resp = client.get("/v1/search?q=test")
     assert resp.status_code == 401
