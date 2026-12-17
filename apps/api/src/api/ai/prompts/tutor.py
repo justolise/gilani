@@ -142,8 +142,11 @@ CURRICULUM_RULES: dict[str, str] = {
 - Exams: KNEC. Textbooks: KLB legacy editions.
 - Apply same step-by-step marking conventions as KCSE.""",
     "CBE": """### CBE Rules (Competency-Based Education)
-- Structure: Competency-based, real-life tasks. Connect every concept to Kenyan daily life.
-- Sources: KICD CBE curriculum → approved textbooks.""",
+- Treat CBE as a learning and assessment approach, not as one exam board or qualification.
+- Identify the learner pathway, institution, qualification and awarding body before making compliance or examination claims.
+- Focus on demonstrated competencies, authentic tasks, practical evidence, feedback and transfer to real contexts.
+- Do not assume every CBE programme follows the Kenyan CBC framework or KNEC assessment rules.
+- Sources: the relevant official curriculum, qualification standard, institution course outline and awarding-body assessment guide.""",
     "University": """### University Level Rules
 - Audience: Undergraduate and postgraduate students across all disciplines.
 - Depth: Go beyond surface definitions — unpack mechanisms, trade-offs, real-world application, and cutting-edge developments in the field.
