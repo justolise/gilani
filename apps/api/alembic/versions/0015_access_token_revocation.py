@@ -29,9 +29,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     inspector = sa.inspect(op.get_bind())
-    columns = {
-        column["name"]
-        for column in inspector.get_columns("users", schema="identity")
-    }
+    columns = {column["name"] for column in inspector.get_columns("users", schema="identity")}
     if "tokens_valid_after" in columns:
         op.drop_column("users", "tokens_valid_after", schema="identity")
