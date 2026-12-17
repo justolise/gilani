@@ -442,9 +442,21 @@ export const TutorPage: React.FC = () => {
           },
           onSources: (sources) => {
             setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === currentAssistantId ? { ...msg, citations: sources } : msg,
-              ),
+              prev.map((msg) => {
+                if (msg.id !== currentAssistantId) return msg;
+                const merged = [...(msg.citations ?? []), ...sources];
+                const seen = new Set<string>();
+                return {
+                  ...msg,
+                  citations: merged.filter((source) => {
+                    const key =
+                      source.id ?? source.citation_id ?? source.url ?? source.source_url ?? source.title;
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                  }),
+                };
+              }),
             );
           },
           onError: (errMessage) => {
