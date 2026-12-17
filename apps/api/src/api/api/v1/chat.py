@@ -838,8 +838,8 @@ async def upload_chat_attachment(
         ),
         "image/gif": raw_content.startswith((b"GIF87a", b"GIF89a")),
         "application/pdf": raw_content.startswith(b"%PDF-"),
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": raw_content.startswith(
-            b"PK"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (
+            raw_content.startswith(b"PK\x03\x04")
         ),
     }
     if content_type in signatures and not signatures[content_type]:
