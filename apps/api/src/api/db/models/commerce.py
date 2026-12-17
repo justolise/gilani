@@ -112,4 +112,6 @@ class OutboxEvent(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default="pending", server_default="pending"
     )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
