@@ -153,6 +153,33 @@ class LearningRepository:
         )
         return (await self._s.execute(stmt)).scalar_one_or_none()
 
+    async def get_last_user_message(self, thread_id: uuid.UUID) -> Message | None:
+        """Return the newest persisted user turn, independent of assistant/tool records."""
+        stmt = (
+            select(Message)
+            .where(
+                Message.conversation_id == thread_id,
+                Message.role == "user",
+            )
+            .order_by(Message.created_at.desc())
+            .limit(1)
+        )
+        return (await self._s.execute(stmt)).scalar_one_or_none()
+
+    async def list_recent_messages(
+        self, thread_id: uuid.UUID, *, limit: int = 100
+    ) -> list[Message]:
+        """Load the newest messages while returning them in chronological order."""
+        stmt = (
+            select(Message)
+            .where(Message.conversation_id == thread_id)
+            .order_by(Message.created_at.desc())
+            .limit(limit)
+        )
+        rows = list((await self._s.execute(stmt)).scalars().all())
+        rows.reverse()
+        return rows
+
     async def insert_message(
         self,
         *,
