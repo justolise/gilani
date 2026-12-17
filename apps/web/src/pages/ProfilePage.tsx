@@ -19,7 +19,7 @@ export const ProfilePage: React.FC = () => {
   const toast = useToast();
 
   const [displayName, setDisplayName] = useState(user?.display_name || "");
-  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum));
+  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum, user?.grade_level));
   const [curriculum, setCurriculum] = useState(user?.curriculum || "");
   const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
@@ -39,7 +39,7 @@ export const ProfilePage: React.FC = () => {
           setDisplayName(me.display_name || "");
           const loadedCurr = me.curriculum || "";
           const loadedGrade = me.grade_level || "";
-          setLevelId(inferLevelFromCurriculum(loadedCurr));
+          setLevelId(inferLevelFromCurriculum(loadedCurr, loadedGrade));
           if (isPresetCurriculum(loadedCurr)) {
             setCurriculum(loadedCurr);
             setCustomCurriculum("");
