@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import io
 import uuid
+import zipfile
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
+from api.api.v1.resources import _validate_file
+from api.core.errors import UnprocessableEntityError
 from api.schemas.resources import ResourceResponse, ResourceSourceMetadata, ResourceUpdateRequest
 
 
@@ -81,3 +85,17 @@ def test_resource_update_accepts_structured_source_metadata():
 def test_resource_source_metadata_rejects_non_https_source_url():
     with pytest.raises(ValidationError):
         ResourceSourceMetadata.model_validate({"source_url": "http://example.test/source"})
+
+
+def test_docx_upload_rejects_suspicious_archive_compression_ratio():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "A" * 2_000_000)
+        archive.writestr("word/document.xml", "<document/>")
+
+    with pytest.raises(UnprocessableEntityError, match="compression ratio"):
+        _validate_file(
+            "lesson.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            buffer.getvalue(),
+        )
