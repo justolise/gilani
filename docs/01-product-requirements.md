@@ -105,11 +105,15 @@ Acceptance:
 
 ### 4.4 Curriculum knowledge and RAG
 
+- Supported education contexts include CBC, CBE, KCSE, IGCSE, TVET, colleges and universities; A-Level, IB and legacy 8-4-4 may remain available where resources exist.
+- CBC and CBE are distinct concepts: CBC identifies the Kenyan basic-education curriculum context; CBE describes a competency-based learning/assessment approach and requires a specific qualification or awarding body for compliance claims.
+- Learner and resource metadata should identify jurisdiction, curriculum/framework, awarding or examination body, qualification/programme, level, subject/trade, topic, learning outcome, assessment type, academic year and syllabus edition where applicable.
 - Approved global curriculum resources are available to learners as read-only retrieval material.
-- Admins manage global resources.
-- Personal notes remain private to their owner.
-- Retrieval filters personal content by user ID.
-- Global content is filtered by approved curriculum/subject/level metadata where available.
+- Admins manage global resources and record source attribution, source URL, edition, licence and redistribution permissions.
+- Personal notes remain private to their owner and are labelled as learner-provided evidence, never as official curriculum authority.
+- Retrieval filters personal content by user ID and global content by curriculum, subject and learner level before vector ranking.
+- Every retrieved chunk carries parent-resource and chunk identifiers; answers expose source annotations and persist citation metadata with the message.
+- Citation IDs must resolve to retrieved source records. The tutor must not invent URLs, titles, page numbers, editions or references.
 - Initial embedding dimension remains 768 until a separately tested embedding migration is approved.
 
 ### 4.5 Quizzes
