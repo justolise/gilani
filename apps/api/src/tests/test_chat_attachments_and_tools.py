@@ -315,9 +315,9 @@ class TestChatSseAttachmentsAndTools:
         ]
 
         events = [
-            json.loads(line[6:])
+            json.loads(line[6:].strip())
             for line in resp.text.splitlines()
-            if line.startswith("data: ") and line != "data: [DONE]"
+            if line.startswith("data: ") and line[6:].strip() not in {"", "[DONE]"}
         ]
         event_types = [e.get("type") for e in events]
         assert "step-start" in event_types
