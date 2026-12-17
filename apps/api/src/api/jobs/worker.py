@@ -20,7 +20,7 @@ from sqlalchemy import update
 from api.core.config import settings
 from api.db.models.knowledge import Note
 from api.db.session import async_session_factory
-from api.jobs.tasks.document_ingest import ingest_document
+from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 from api.jobs.tasks.thread_title import generate_thread_title_task
@@ -69,6 +69,7 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
     functions = [
         ingest_document,
+        ingest_global_resource,
         dispatch_due_revision_reminders,
         fail_stale_note_ingestions,
         dispatch_outbox_task,
