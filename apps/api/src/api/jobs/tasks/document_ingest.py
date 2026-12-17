@@ -218,6 +218,7 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                 return
             raise
 
+
 # Helpers
 # ---------------------------------------------------------------------------
 
