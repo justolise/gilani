@@ -165,11 +165,7 @@ jobs:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
   # ─── Pending checks (documented, not yet active) ─────────────────────────
-  # The following checks are planned but blocked on Phase 2 work:
-  #
-  # integration-db:
-  #   - PostgreSQL/pgvector integration tests
-  #   - Requires Alembic baseline (Phase 2 gate)
+  # The following checks remain planned:
   #
   # integration-redis:
   #   - Redis integration tests
