@@ -279,9 +279,9 @@ class KnowledgeService:
         signatures = {
             "application/pdf": data.startswith(b"%PDF-"),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                data.startswith(b"PK\\x03\\x04"),
-            "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
-            "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                data.startswith(b"PK\x03\x04"),
+            "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+            "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
             "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
         }
         if content_type in signatures and not signatures[content_type]:
