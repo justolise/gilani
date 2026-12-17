@@ -372,9 +372,7 @@ class TestChatStream:
             patch("api.api.v1.chat.LearningRepository") as mock_repo_cls,
         ):
             mock_repo = MagicMock()
-            mock_repo.get_thread = AsyncMock(
-                return_value=MagicMock(curriculum=None, subject=None)
-            )
+            mock_repo.get_thread = AsyncMock(return_value=MagicMock(curriculum=None, subject=None))
             mock_repo.get_last_user_message = AsyncMock(
                 return_value=SimpleNamespace(content="The persisted question")
             )
