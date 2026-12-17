@@ -268,7 +268,7 @@ class KnowledgeService:
                     title=title,
                     score=score,
                     page_numbers=sorted(
-                        {int(page) for page in re.findall(r"\\[PDF page (\\d+)\\]", chunk.content)}
+                        {int(page) for page in re.findall(r"[PDF page (d+)]", chunk.content)}
                     ),
                 )
             )
@@ -293,9 +293,8 @@ class KnowledgeService:
             )
             if global_pairs:
                 global_context: list[str] = []
-                offset = len(citations)
                 for index, (chunk, score, source) in enumerate(global_pairs, start=1):
-                    citation_id = f"C{offset + index}"
+                    citation_id = f"C{index}"
                     citations.append(
                         RAGCitation(
                             citation_id=citation_id,
@@ -332,7 +331,7 @@ class KnowledgeService:
                                 {
                                     int(page)
                                     for page in re.findall(
-                                        r"\\[PDF page (\\d+)\\]", chunk.content
+                                        r"[PDF page (d+)]", chunk.content
                                     )
                                 }
                             ),
