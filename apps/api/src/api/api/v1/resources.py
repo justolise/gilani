@@ -88,7 +88,6 @@ async def _enqueue_resource_ingestion(resource_id: uuid.UUID) -> None:
             await pool.aclose()
 
 
-
 def _resource_query():
     return select(GlobalNote).where(
         GlobalNote.file_name.is_not(None),
