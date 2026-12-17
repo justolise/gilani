@@ -32,7 +32,7 @@ import {
 } from "../features/tutor/MessageBubble";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { CitationSource, ThreadResponse } from "../api/client";
+import type { CitationAudit, CitationSource, ThreadResponse } from "../api/client";
 import { trackFirstTutorMessage } from "../lib/analytics";
 
 type StreamPhase =
@@ -457,6 +457,13 @@ export const TutorPage: React.FC = () => {
                   }),
                 };
               }),
+            );
+          },
+          onCitationAudit: (citationAudit: CitationAudit) => {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === currentAssistantId ? { ...msg, citationAudit } : msg,
+              ),
             );
           },
           onError: (errMessage) => {
