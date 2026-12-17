@@ -346,6 +346,8 @@ def build_tutor_tools(
             vector = nullspace[0]
             common_denominator = sp.ilcm(*(sp.denom(value) for value in vector))
             coefficients = [int(value * common_denominator) for value in vector]
+            if all(value < 0 for value in coefficients):
+                coefficients = [-value for value in coefficients]
             if any(value <= 0 for value in coefficients):
                 return "Could not find positive coefficients for this equation."
 
