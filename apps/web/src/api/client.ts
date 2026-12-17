@@ -449,6 +449,8 @@ export interface ResourceSourceMetadata {
   learning_outcome?: string;
   syllabus_edition?: string;
   effective_date?: string;
+  source_class?: "official_curriculum" | "approved_learning_resource" | "academic_source";
+  source_url?: string;
 }
 
 export interface LearningResource {
