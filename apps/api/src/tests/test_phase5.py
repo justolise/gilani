@@ -371,6 +371,16 @@ class TestDocumentIngestUtilities:
         assert len(chunks) == 1
         assert chunks[0] == text
 
+    def test_chunk_text_preserves_paragraph_boundaries(self):
+        from api.jobs.tasks.document_ingest import _chunk_text
+
+        text = "First paragraph.\\n\\nSecond paragraph.\\n\\nThird paragraph."
+        chunks = _chunk_text(text, size=35, overlap=5)
+        assert len(chunks) >= 2
+        assert all(len(chunk) <= 35 for chunk in chunks)
+        assert any("First paragraph." in chunk for chunk in chunks)
+        assert any("Second paragraph." in chunk for chunk in chunks)
+
     def test_parse_text_handles_plain_utf8(self):
         from api.jobs.tasks.document_ingest import _parse_text
 
@@ -388,28 +398,53 @@ class TestDocumentIngestUtilities:
 
 
 @pytest.mark.asyncio
-async def test_enqueue_failure_marks_note_failed_and_returns_service_unavailable():
+async def test_enqueue_ingest_uses_durable_arq_job():
     from api.services.knowledge_service import KnowledgeService
 
     mock_session = MagicMock(spec=AsyncSession)
-    mock_session.commit = AsyncMock()
-    mock_session.rollback = AsyncMock()
     service = KnowledgeService(mock_session)
+    mock_pool = AsyncMock()
+    mock_pool.enqueue_job = AsyncMock(return_value=MagicMock())
+    mock_pool.aclose = AsyncMock()
 
-    with patch(
-        "api.jobs.tasks.document_ingest.ingest_document",
-        new_callable=AsyncMock,
-    ) as mock_ingest:
+    with patch("arq.create_pool", new_callable=AsyncMock, return_value=mock_pool):
         await service._enqueue_ingest(
             note_id=NOTE_ID,
             user_id=USER_ID,
             storage_key="notes/test/document.pdf",
             title="document.pdf",
         )
-        import asyncio
 
-        await asyncio.sleep(0)
-        mock_ingest.assert_awaited_once()
+    mock_pool.enqueue_job.assert_awaited_once()
+    args, kwargs = mock_pool.enqueue_job.await_args
+    assert args[0] == "ingest_document"
+    assert args[1]["note_id"] == str(NOTE_ID)
+    assert kwargs["_job_id"] == f"note-ingest-{NOTE_ID}"
+    mock_pool.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_enqueue_ingest_marks_note_failed_when_redis_is_unavailable():
+    from api.core.errors import ServiceUnavailableError
+    from api.services.knowledge_service import KnowledgeService
+
+    mock_session = MagicMock(spec=AsyncSession)
+    mock_session.commit = AsyncMock()
+    mock_session.rollback = AsyncMock()
+    service = KnowledgeService(mock_session)
+    service._repo.set_note_status = AsyncMock()
+
+    with patch("arq.create_pool", new_callable=AsyncMock, side_effect=OSError("Redis down")):
+        with pytest.raises(ServiceUnavailableError):
+            await service._enqueue_ingest(
+                note_id=NOTE_ID,
+                user_id=USER_ID,
+                storage_key="notes/test/document.pdf",
+                title="document.pdf",
+            )
+
+    service._repo.set_note_status.assert_awaited_once_with(note_id=NOTE_ID, status="failed")
+    mock_session.commit.assert_awaited_once()
 
 
 def test_arq_worker_registers_note_ingestion_and_stale_note_recovery():
@@ -418,6 +453,8 @@ def test_arq_worker_registers_note_ingestion_and_stale_note_recovery():
 
     assert ingest_document in WorkerSettings.functions
     assert fail_stale_note_ingestions in WorkerSettings.functions
+    from api.jobs.worker import dispatch_outbox_task
+    assert dispatch_outbox_task in WorkerSettings.functions
     assert WorkerSettings.cron_jobs
 
 
