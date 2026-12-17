@@ -466,6 +466,24 @@ class TestChatStream:
         assert resp.status_code == 200
 
 
+def test_citation_audit_flags_unknown_ids_without_claiming_entailment():
+    from api.api.v1.chat import _audit_citation_ids
+
+    audit = _audit_citation_ids(
+        "Newton's law is supported by [C1]. A nonexistent source [W9] is not valid. H2 is a formula.",
+        [
+            {"citation_id": "C1"},
+            {"citation_id": "W1"},
+        ],
+    )
+
+    assert audit["available_ids"] == ["C1", "W1"]
+    assert audit["cited_ids"] == ["C1"]
+    assert audit["unknown_ids"] == ["W9"]
+    assert audit["uncited_ids"] == ["W1"]
+    assert audit["has_unknown_ids"] is True
+
+
 # ---------------------------------------------------------------------------
 # Prompt builder
 # ---------------------------------------------------------------------------
