@@ -18,11 +18,11 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from api.core.http_client import get_http_client
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.core.errors import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError
+from api.core.http_client import get_http_client
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.commerce import (
     MpesaCallbackPayload,
