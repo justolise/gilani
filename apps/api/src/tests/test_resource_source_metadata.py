@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
+from api.schemas.resources import ResourceResponse, ResourceSourceMetadata, ResourceUpdateRequest
+
+
+def test_resource_response_exposes_qualification_metadata_from_jsonb():
+    resource = SimpleNamespace(
+        id=uuid.uuid4(),
+        title="KCSE Mathematics Paper",
+        description=None,
+        topic="Algebra",
+        module=None,
+        curriculum="KCSE",
+        subject="Mathematics",
+        level="Form 4",
+        resource_type="past_paper",
+        academic_year=2026,
+        language="en",
+        publication_status="published",
+        access_type="restricted",
+        redistribution_allowed=False,
+        license_name=None,
+        license_url=None,
+        source_attribution=None,
+        file_name="paper.pdf",
+        content_type="application/pdf",
+        file_size_bytes=1024,
+        created_at=datetime.now(UTC),
+        metadata_={
+            "jurisdiction": "Kenya",
+            "awarding_body": "KNEC",
+            "qualification": "KCSE",
+            "assessment_type": "Written examination",
+            "syllabus_edition": "2026",
+            "source_class": "official_curriculum",
+        },
+    )
+
+    response = ResourceResponse.model_validate(resource)
+
+    assert response.source_metadata.jurisdiction == "Kenya"
+    assert response.source_metadata.awarding_body == "KNEC"
+    assert response.source_metadata.qualification == "KCSE"
+    assert response.source_metadata.assessment_type == "Written examination"
+    assert response.source_metadata.syllabus_edition == "2026"
+    assert "source_class" not in response.source_metadata.model_dump()
+
+
+def test_resource_source_metadata_rejects_unknown_fields():
+    with pytest.raises(ValidationError):
+        ResourceSourceMetadata.model_validate(
+            {"awarding_body": "KNEC", "invented_authority": "not verified"}
+        )
+
+
+def test_resource_update_accepts_structured_source_metadata():
+    request = ResourceUpdateRequest(
+        source_metadata={
+            "jurisdiction": "Kenya",
+            "awarding_body": "KNEC",
+            "qualification": "KCSE",
+        }
+    )
+
+    assert request.source_metadata is not None
+    assert request.source_metadata.awarding_body == "KNEC"
