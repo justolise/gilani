@@ -1,5 +1,5 @@
 name: CI
-run-name: Validate ${{ github.ref_name }} @ ${{ github.sha }}
+run-name: Test and validate ${{ github.ref_name }} @ ${{ github.sha }}
 
 on:
   push:
