@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
@@ -37,11 +37,19 @@ async def process_outbox_events(
     Fetch and process up to `limit` pending outbox events.
     Returns the count of successfully processed events.
     """
+    now = datetime.now(UTC)
     stmt = (
         select(OutboxEvent)
-        .where(OutboxEvent.status == "pending")
+        .where(
+            OutboxEvent.status == "pending",
+            or_(
+                OutboxEvent.next_attempt_at.is_(None),
+                OutboxEvent.next_attempt_at <= now,
+            ),
+        )
         .order_by(OutboxEvent.created_at.asc())
         .limit(limit)
+        .with_for_update(skip_locked=True)
     )
     events = list((await session.execute(stmt)).scalars().all())
     if not events:
@@ -51,6 +59,7 @@ async def process_outbox_events(
     processed_count = 0
 
     for event in events:
+        event.attempts = (event.attempts or 0) + 1
         try:
             payload = event.payload or {}
             event_type = event.event_type
@@ -181,6 +190,7 @@ async def process_outbox_events(
 
             # Mark processed
             event.status = "processed"
+            event.next_attempt_at = None
             event.processed_at = datetime.now(UTC)
             processed_count += 1
 
@@ -191,7 +201,14 @@ async def process_outbox_events(
                 event.event_type,
                 exc,
             )
-            event.status = "failed"
+            if event.attempts >= 8:
+                event.status = "failed"
+                event.next_attempt_at = None
+            else:
+                # Bounded exponential backoff; the Arq worker retries this event.
+                delay_seconds = min(3600, 30 * (2 ** (event.attempts - 1)))
+                event.status = "pending"
+                event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
 
     await session.commit()
     return processed_count
