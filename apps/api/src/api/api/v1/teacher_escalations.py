@@ -76,6 +76,7 @@ async def list_teacher_escalations(
         status_filter=status_filter,
         limit=limit,
         offset=offset,
+        include_assigned_to_others="admin" in principal.roles,
     )
 
     results: list[TeacherEscalationItemResponse] = []
@@ -118,6 +119,7 @@ async def review_escalation(
         escalation_id,
         status=body.status,
         reviewer_id=principal.user_id,
+        can_take_over="admin" in principal.roles,
     )
     if updated_esc is None:
         raise ConflictError("This escalation is already assigned or is no longer reviewable.")
