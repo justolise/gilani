@@ -47,7 +47,6 @@ class _FakeHTTPClient:
         return self.response
 
 
-
 class TestFetchAttachment:
     @pytest.mark.asyncio
     async def test_rejects_ssrf_foreign_host(self):
