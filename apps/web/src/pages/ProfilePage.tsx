@@ -97,18 +97,21 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const isStudent = user?.role === "student";
   const isTeacher = user?.role === "teacher";
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="border-b border-border pb-5">
         <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
-          {isTeacher ? "Instructor Profile" : "Student Profile"}
+          {isTeacher ? "Instructor Profile" : isStudent ? "Student Profile" : "Administrator Profile"}
         </h1>
         <p className="text-xs text-foreground-muted mt-1">
           {isTeacher
-            ? "Account identity and curriculum specialization displayed on teacher reviews."
-            : "Personal details and curriculum preferences used by the AI Tutor."}
+            ? "Manage your account identity and contact details."
+            : isStudent
+              ? "Personal details and learning preferences used by the AI Tutor."
+              : "Manage your administrator account identity and contact details."}
         </p>
       </div>
 
@@ -139,7 +142,7 @@ export const ProfilePage: React.FC = () => {
           <div className="flex items-center justify-between border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
               <User className="size-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">Learning Preferences</h2>
+              <h2 className="text-sm font-semibold text-foreground">{isStudent ? "Learning Preferences" : "Account Information"}</h2>
             </div>
             <Badge variant="neutral" className="capitalize">
               {user?.role || "student"}
@@ -164,6 +167,7 @@ export const ProfilePage: React.FC = () => {
               maxLength={120}
             />
 
+            {isStudent && (
             <div className="space-y-1.5">
               <label
                 htmlFor="profile-level"
@@ -264,6 +268,8 @@ export const ProfilePage: React.FC = () => {
                 )}
               </div>
             </div>
+
+            )}
 
             <div className="flex justify-end pt-2">
               <Button type="submit" disabled={saving}>
