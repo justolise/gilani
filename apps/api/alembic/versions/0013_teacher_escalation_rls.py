@@ -27,10 +27,15 @@ def upgrade() -> None:
             EXISTS (
                 SELECT 1 FROM identity.user_roles ur
                 WHERE ur.user_id = app.current_user_id()
-                  AND ur.role_key IN ('teacher', 'admin')
+                  AND (
+                      ur.role_key = 'admin'
+                      OR (
+                          ur.role_key = 'teacher'
+                          AND (reviewer_id IS NULL OR reviewer_id = app.current_user_id())
+                      )
+                  )
                   AND ur.revoked_at IS NULL
             )
-            AND (reviewer_id IS NULL OR reviewer_id = app.current_user_id())
         );
 
         CREATE POLICY teacher_escalation_update
@@ -40,19 +45,24 @@ def upgrade() -> None:
             EXISTS (
                 SELECT 1 FROM identity.user_roles ur
                 WHERE ur.user_id = app.current_user_id()
-                  AND ur.role_key IN ('teacher', 'admin')
+                  AND (
+                      ur.role_key = 'admin'
+                      OR (ur.role_key = 'teacher' AND
+                          (reviewer_id IS NULL OR reviewer_id = app.current_user_id()))
+                  )
                   AND ur.revoked_at IS NULL
             )
-            AND (reviewer_id IS NULL OR reviewer_id = app.current_user_id())
         )
         WITH CHECK (
             EXISTS (
                 SELECT 1 FROM identity.user_roles ur
                 WHERE ur.user_id = app.current_user_id()
-                  AND ur.role_key IN ('teacher', 'admin')
+                  AND (
+                      ur.role_key = 'admin'
+                      OR (ur.role_key = 'teacher' AND reviewer_id = app.current_user_id())
+                  )
                   AND ur.revoked_at IS NULL
             )
-            AND reviewer_id = app.current_user_id()
         );
 
         CREATE POLICY teacher_escalation_conversation_read
@@ -67,7 +77,11 @@ def upgrade() -> None:
                  AND ur.role_key IN ('teacher', 'admin')
                  AND ur.revoked_at IS NULL
                 WHERE e.conversation_id = conversations.id
-                  AND (e.reviewer_id IS NULL OR e.reviewer_id = app.current_user_id())
+                  AND (
+                      ur.role_key = 'admin'
+                      OR e.reviewer_id IS NULL
+                      OR e.reviewer_id = app.current_user_id()
+                  )
                   AND e.status IN ('open', 'in_review', 'resolved', 'closed')
             )
         );
@@ -85,7 +99,11 @@ def upgrade() -> None:
                  AND ur.revoked_at IS NULL
                 WHERE e.conversation_id = messages.conversation_id
                   AND e.user_id = messages.user_id
-                  AND (e.reviewer_id IS NULL OR e.reviewer_id = app.current_user_id())
+                  AND (
+                      ur.role_key = 'admin'
+                      OR e.reviewer_id IS NULL
+                      OR e.reviewer_id = app.current_user_id()
+                  )
                   AND e.status IN ('open', 'in_review', 'resolved', 'closed')
             )
         );
@@ -104,7 +122,7 @@ def upgrade() -> None:
                  AND ur.revoked_at IS NULL
                 WHERE e.conversation_id = messages.conversation_id
                   AND e.user_id = messages.user_id
-                  AND e.reviewer_id = app.current_user_id()
+                  AND (ur.role_key = 'admin' OR e.reviewer_id = app.current_user_id())
                   AND e.status = 'resolved'
             )
         );
@@ -122,7 +140,7 @@ def upgrade() -> None:
                  AND ur.role_key IN ('teacher', 'admin')
                  AND ur.revoked_at IS NULL
                 WHERE e.user_id = notifications.user_id
-                  AND e.reviewer_id = app.current_user_id()
+                  AND (ur.role_key = 'admin' OR e.reviewer_id = app.current_user_id())
                   AND e.status = 'resolved'
             )
         );
