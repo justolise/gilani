@@ -23,7 +23,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
@@ -192,7 +192,7 @@ _CITATION_ID_PATTERN = re.compile(r"\[((?:P|C|A|W)\d+)\]")
 
 def _audit_citation_ids(
     answer: str,
-    citation_records: list[dict[str, object]],
+    citation_records: Sequence[Mapping[str, object]],
 ) -> dict[str, list[str] | bool]:
     """Check that citation markers in an answer resolve to retrieved source IDs."""
     available = {
@@ -697,7 +697,7 @@ async def _stream_chat(
     prompt_tokens = usage_metrics.get("prompt_token_count", 0)
     cached_tokens = usage_metrics.get("cached_content_token_count", 0)
     cache_hit_ratio = cached_tokens / prompt_tokens if prompt_tokens else 0.0
-    citation_records: list[dict[str, object]] = [
+    citation_records = [
         *[citation.model_dump(mode="json") for citation in rag_ctx.citations],
         *web_citations,
     ]
