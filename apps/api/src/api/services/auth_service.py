@@ -205,7 +205,10 @@ class AuthService:
         try:
             await self._client.sign_out(access_token)
         except Exception:
-            logger.warning(\n                "External auth sign-out failed after local token revocation",\n                exc_info=True,\n            )
+            logger.warning(
+                "External auth sign-out failed after local token revocation",
+                exc_info=True,
+            )
 
         return AuthMessageResponse(message="Successfully logged out.")
 
