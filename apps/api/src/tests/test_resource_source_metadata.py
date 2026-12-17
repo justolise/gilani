@@ -64,13 +64,13 @@ def test_resource_source_metadata_rejects_unknown_fields():
 
 def test_resource_update_accepts_structured_source_metadata():
     request = ResourceUpdateRequest(
-        source_metadata={
-            "jurisdiction": "Kenya",
-            "awarding_body": "KNEC",
-            "qualification": "KCSE",
-            "source_class": "official_curriculum",
-            "source_url": "https://knec.ac.ke/resources/kcse-mathematics",
-        }
+        source_metadata=ResourceSourceMetadata(
+            jurisdiction="Kenya",
+            awarding_body="KNEC",
+            qualification="KCSE",
+            source_class="official_curriculum",
+            source_url="https://knec.ac.ke/resources/kcse-mathematics",
+        )
     )
 
     assert request.source_metadata is not None
