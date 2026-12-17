@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "GilaniAI",
   webDir: "apps/web/dist",
   server: {
-    url: "https://gilaniai.site",
+    url: "https://app.gilaniai.site",
     cleartext: false,
   },
   plugins: {
