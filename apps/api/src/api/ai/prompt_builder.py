@@ -84,8 +84,8 @@ def build_rag_injection(query_text: str, notes_context: str) -> str:
         "do not invent citations, and state when evidence is insufficient.]\n"
     )
     return (
-        f"{prefix}<retrieved_reference_material>\n{notes_context}\n"
-        f"</retrieved_reference_material>\n\n"
+        f"{prefix}<student_notes>\n{notes_context}\n"
+        f"</student_notes>\n\n"
         f"Student Query:\n{query_text}"
     )
 
