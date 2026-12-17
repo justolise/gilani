@@ -121,13 +121,24 @@ class KnowledgeService:
             content_type=content_type,
         )
 
-        # 2. Persist Note record
-        note = await self._repo.create_note(
-            user_id=user_id,
-            title=safe_filename,
-            storage_key=storage_key,
-        )
-        await self._session.commit()
+        # 2. Persist Note record. If this fails, remove the already-uploaded
+        # object so failed database writes do not leave orphaned storage files.
+        try:
+            note = await self._repo.create_note(
+                user_id=user_id,
+                title=safe_filename,
+                storage_key=storage_key,
+            )
+            await self._session.commit()
+        except Exception:
+            await self._session.rollback()
+            try:
+                await storage.delete_object(key=storage_key)
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Could not clean up orphaned note upload key=%s", storage_key
+                )
+            raise
 
         # 3. Enqueue background ingest job
         await self._enqueue_ingest(
