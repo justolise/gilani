@@ -23,6 +23,7 @@ from api.ai.base import (
     resolve_tool_spec,
 )
 from api.core.errors import AppError, RateLimitError
+from api.core.http_client import pooled_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,7 @@ async def stream_openai_compatible(
     final_step = 1
     last_finish_reason = "stop"
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with pooled_http_client() as client:
         for step in range(1, steps_limit + 1):
             final_step = step
             body: dict[str, Any] = {
@@ -119,7 +120,7 @@ async def stream_openai_compatible(
             tool_acc: dict[int, dict[str, str]] = {}
 
             try:
-                async with client.stream("POST", endpoint, headers=headers, json=body) as resp:
+                async with client.stream("POST", endpoint, headers=headers, json=body, timeout=60.0) as resp:
                     if resp.status_code == 429:
                         raise RateLimitError(f"{provider_name} rate limit exceeded.")
                     if resp.status_code >= 400:
