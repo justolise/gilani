@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import NotFoundError, UnprocessableEntityError
+from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
 from api.db.models.knowledge import Note
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -364,8 +364,9 @@ class KnowledgeService:
         storage_key: str,
         title: str,
     ) -> None:
-        """Run note ingestion in-process (for Render Free Tier without arq worker)."""
-        import asyncio
+        """Durably enqueue note ingestion; never run CPU-heavy parsing in the API process."""
+        from arq import create_pool
+        from arq.connections import RedisSettings
 
         payload = IngestDocumentPayload(
             note_id=note_id,
@@ -373,17 +374,27 @@ class KnowledgeService:
             storage_key=storage_key,
             title=title,
         )
-
-        async def _run_in_process() -> None:
+        pool = None
+        try:
+            redis_url = settings.arq_redis_url or settings.redis_url
+            pool = await create_pool(RedisSettings.from_dsn(redis_url))
+            await pool.enqueue_job(
+                "ingest_document",
+                payload.model_dump(mode="json"),
+                _job_id=f"note-ingest-{note_id}",
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).exception(
+                "Could not enqueue note ingestion note_id=%s", note_id
+            )
             try:
-                from api.jobs.tasks.document_ingest import ingest_document
-
-                await ingest_document({}, payload.model_dump(mode="json"))
+                await self._repo.set_note_status(note_id=note_id, status="failed")
+                await self._session.commit()
             except Exception:
-                logging.getLogger(__name__).exception(
-                    "In-process note ingestion failed note_id=%s",
-                    note_id,
-                )
-
-        _bg_task = asyncio.create_task(_run_in_process())
-        _bg_task.add_done_callback(lambda _: None)
+                await self._session.rollback()
+            raise ServiceUnavailableError(
+                "Document processing is temporarily unavailable. Please retry the upload."
+            ) from exc
+        finally:
+            if pool is not None:
+                await pool.aclose()
