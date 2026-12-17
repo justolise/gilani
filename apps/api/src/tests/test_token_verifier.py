@@ -42,6 +42,7 @@ def test_verify_valid_token():
     assert claims.subject == "11111111-1111-1111-1111-111111111111"
     assert claims.email == "student@example.test"
     assert claims.email_verified is True
+    assert claims.issued_at > 0
 
 
 def test_verify_rejects_expired_token():
