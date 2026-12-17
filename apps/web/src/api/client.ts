@@ -590,14 +590,6 @@ export interface CitationSource {
   attribution?: string | null;
   license?: string | null;
   licenseUrl?: string | null;
-  jurisdiction?: string | null;
-  awardingBody?: string | null;
-  qualification?: string | null;
-  pathway?: string | null;
-  assessmentType?: string | null;
-  learningOutcome?: string | null;
-  syllabusEdition?: string | null;
-  effectiveDate?: string | null;
 }
 
 export type SseAnnotationChunk = {
