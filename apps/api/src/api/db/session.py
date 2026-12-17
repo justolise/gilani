@@ -26,7 +26,7 @@ if ":6543" in settings.database_url:
 
 engine = create_async_engine(
     settings.database_url,
-    pool_pre_ping=False,
+    pool_pre_ping=True,
     pool_recycle=300,
     pool_size=settings.db_pool_size,
     max_overflow=settings.db_max_overflow,
