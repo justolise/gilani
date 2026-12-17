@@ -187,7 +187,7 @@ def _sse_done() -> str:
     return "data: [DONE]\\n\\n"
 
 
-_CITATION_ID_PATTERN = re.compile(r"\\[((?:P|C|A|W)\\d+)\\]")
+_CITATION_ID_PATTERN = re.compile(r"\[((?:P|C|A|W)\d+)\]")
 
 
 def _audit_citation_ids(
