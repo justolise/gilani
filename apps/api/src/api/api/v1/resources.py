@@ -17,9 +17,9 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.ai.prompts.tutor import sanitize_curriculum
 from api.auth.guards import get_current_principal, get_token_verifier, require_admin
 from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_user
-from api.ai.prompts.tutor import sanitize_curriculum
 from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import BadRequestError, NotFoundError, RateLimitError, UnprocessableEntityError
