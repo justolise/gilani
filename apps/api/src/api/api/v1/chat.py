@@ -20,6 +20,7 @@ file — only the LLMProvider protocol and its factory.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
