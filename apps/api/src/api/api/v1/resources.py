@@ -449,9 +449,9 @@ async def upload_resource(
     if source_metadata:
         try:
             parsed_metadata = json.loads(source_metadata)
-            metadata_values = ResourceSourceMetadata.model_validate(
-                parsed_metadata
-            ).model_dump(exclude_none=True)
+            metadata_values = ResourceSourceMetadata.model_validate(parsed_metadata).model_dump(
+                exclude_none=True
+            )
         except (ValueError, TypeError) as exc:
             raise BadRequestError("source_metadata must be a valid metadata JSON object.") from exc
 
