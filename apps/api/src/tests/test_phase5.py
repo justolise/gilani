@@ -374,7 +374,7 @@ class TestDocumentIngestUtilities:
     def test_chunk_text_preserves_paragraph_boundaries(self):
         from api.jobs.tasks.document_ingest import _chunk_text
 
-        text = "First paragraph.\\n\\nSecond paragraph.\\n\\nThird paragraph."
+        text = "First paragraph.\n\nSecond paragraph.\n\nThird paragraph."
         chunks = _chunk_text(text, size=35, overlap=5)
         assert len(chunks) >= 2
         assert all(len(chunk) <= 35 for chunk in chunks)
