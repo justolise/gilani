@@ -21,8 +21,6 @@ PublicationStatus = Literal["draft", "published", "archived"]
 AccessType = Literal["public", "restricted"]
 
 
-
-
 class ResourceSourceMetadata(BaseModel):
     """Qualification and provenance details used for curriculum-aware retrieval."""
 
@@ -34,11 +32,14 @@ class ResourceSourceMetadata(BaseModel):
     learning_outcome: str | None = Field(default=None, max_length=500)
     syllabus_edition: str | None = Field(default=None, max_length=120)
     effective_date: str | None = Field(default=None, max_length=32)
-    source_class: Literal[
-        "official_curriculum",
-        "approved_learning_resource",
-        "academic_source",
-    ] | None = None
+    source_class: (
+        Literal[
+            "official_curriculum",
+            "approved_learning_resource",
+            "academic_source",
+        ]
+        | None
+    ) = None
     source_url: str | None = Field(default=None, max_length=1024)
 
     @field_validator("source_url")
