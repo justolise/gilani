@@ -18,6 +18,9 @@ class User(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class UserIdentity(TimestampMixin, Base):
