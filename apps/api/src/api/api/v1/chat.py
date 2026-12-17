@@ -675,7 +675,10 @@ async def _stream_chat(
         "model": model,
         "provider": settings.llm_provider,
         "prompt_version": PROMPT_VERSION,
-        "citations": [\n            *[citation.model_dump(mode="json") for citation in rag_ctx.citations],\n            *web_citations,\n        ],
+        "citations": [
+            *[citation.model_dump(mode="json") for citation in rag_ctx.citations],
+            *web_citations,
+        ],
         **usage_metrics,
     }
     try:
