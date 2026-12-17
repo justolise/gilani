@@ -23,7 +23,7 @@ The source documentation remains valuable for current-state findings, product be
 
 ## 2. Product and architecture objectives
 
-GilaniAI is an AI tutoring and study-support platform for Kenyan secondary-school learners, with curriculum coverage including KCSE, CBC and IGCSE subject to content coverage and licensing. It supports students, teachers and administrators.
+GilaniAI is an AI tutoring and study-support platform for learners in Kenya from basic education through TVET, colleges and universities. Its target education coverage includes CBC, CBE, KCSE, IGCSE, TVET, colleges and universities, subject to verified content coverage, qualification metadata and licensing. It supports students, teachers and administrators.
 
 The target architecture must:
 
