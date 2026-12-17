@@ -89,7 +89,7 @@ def sanitize_curriculum(curriculum: str | None) -> str | None:
     for allowed in ALLOWED_CURRICULA:
         if allowed.upper() == curriculum_clean:
             return allowed
-    return "General"
+    return raw[:120]
 
 
 CURRICULUM_RULES: dict[str, str] = {
