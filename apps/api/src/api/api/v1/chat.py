@@ -648,7 +648,7 @@ async def upload_chat_attachment(
     Upload a file (image or document) for inclusion in a chat conversation.
     Stores the file via the configured object storage adapter and returns a signed/public URL.
     """
-    raw_content = await file.read()
+    raw_content = await file.read(MAX_CHAT_ATTACHMENT_BYTES + 1)
     size_bytes = len(raw_content)
 
     if size_bytes > MAX_CHAT_ATTACHMENT_BYTES:
