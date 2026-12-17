@@ -294,11 +294,22 @@ async def _stream_chat(
             await repo.delete_message(last_stored.id)
     else:
         safe_content = sanitize_user_input(last_input.content)
+        user_parts: list[dict[str, object]] | None = None
+        if payload.attachment_url:
+            raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
+            user_parts = [
+                {
+                    "type": "attachment",
+                    "url": payload.attachment_url,
+                    "filename": raw_name or "attachment",
+                }
+            ]
         await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
             role="user",
             content=safe_content,
+            parts=user_parts,
         )
     await db.commit()
 

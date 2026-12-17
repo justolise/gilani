@@ -167,23 +167,33 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       href={message.attachment.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block overflow-hidden rounded-xl border border-primary-foreground/20 bg-black/10"
+                      className="group relative block overflow-hidden rounded-xl border border-white/20 bg-black/15 shadow-xs"
                     >
                       <img
                         src={message.attachment.previewUrl || message.attachment.url}
                         alt={message.attachment.filename}
-                        className="max-h-60 w-auto max-w-full object-contain"
+                        className="max-h-64 w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
                       />
+                      <span className="block truncate bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/90">
+                        {message.attachment.filename}
+                      </span>
                     </a>
                   ) : (
                     <a
                       href={message.attachment.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-xl border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-foreground/15 transition-colors max-w-full"
+                      className="inline-flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-primary-foreground hover:bg-white/15 transition-colors max-w-full"
                     >
-                      <FileText className="size-4 shrink-0" />
-                      <span className="truncate">{message.attachment.filename}</span>
+                      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                        <FileText className="size-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{message.attachment.filename}</p>
+                        <p className="text-[10px] uppercase tracking-wider opacity-80">
+                          {message.attachment.filename.split(".").pop() || "Document"}
+                        </p>
+                      </div>
                     </a>
                   )}
                 </div>
@@ -233,9 +243,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     if (citationAudit.has_unknown_ids) {
       citationAuditText = `Unmatched citation IDs: ${citationAudit.unknown_ids.join(", ")}. They do not resolve to sources retrieved for this answer.`;
     } else if (citationAudit.cited_ids.length > 0) {
-      citationAuditText = "Inline citation IDs match retrieved sources. This checks source identity, not whether each source fully supports its claim.";
+      citationAuditText =
+        "Inline citation IDs match retrieved sources. This checks source identity, not whether each source fully supports its claim.";
     } else if (citationAudit.available_ids.length > 0) {
-      citationAuditText = "Sources were retrieved, but no inline citation IDs were used in this answer.";
+      citationAuditText =
+        "Sources were retrieved, but no inline citation IDs were used in this answer.";
     }
   }
 
@@ -257,8 +269,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <ul className="space-y-2">
             {(message.citations ?? []).map((source, index) => {
               const rawUrl = source.url ?? source.source_url;
-              const safeUrl =
-                rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+              const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
               const sourceType = source.sourceType ?? source.source_type;
               const sourceId = source.id ?? source.citation_id ?? `S${index + 1}`;
               const pages = source.pageNumbers ?? source.page_numbers ?? [];
@@ -286,7 +297,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       <span className="font-medium text-foreground">{source.title}</span>
                     )}
                     <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px]">
-                      {sourceType === "private_note" ? "Your note" : sourceClass || sourceType || "Reference"}
+                      {sourceType === "private_note"
+                        ? "Your note"
+                        : sourceClass || sourceType || "Reference"}
                     </span>
                   </div>
                   <p className="mt-1 pl-1.5">

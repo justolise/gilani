@@ -55,6 +55,26 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
   computeNumerical: "Computing statistics…",
 };
 
+function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
+  if (!Array.isArray(parts)) return undefined;
+  for (const part of parts) {
+    if (
+      part &&
+      typeof part === "object" &&
+      (part as { type?: string }).type === "attachment" &&
+      typeof (part as { url?: string }).url === "string"
+    ) {
+      const att = part as { url: string; filename?: string; content_type?: string };
+      return {
+        url: att.url,
+        filename: att.filename || att.url.split("/").pop()?.split("?")[0] || "attachment",
+        contentType: att.content_type,
+      };
+    }
+  }
+  return undefined;
+}
+
 export const TutorPage: React.FC = () => {
   const { threadId: paramThreadId } = useParams<{ threadId?: string }>();
   const [searchParams] = useSearchParams();
@@ -219,6 +239,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              attachment: extractAttachmentFromParts((m as { parts?: unknown }).parts),
               citations: m.citations as unknown as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
@@ -235,6 +256,7 @@ export const TutorPage: React.FC = () => {
               id: m.id,
               role: m.role === "user" ? "user" : "assistant",
               content: m.content,
+              attachment: extractAttachmentFromParts((m as { parts?: unknown }).parts),
               citations: m.citations as unknown as CitationSource[] | undefined,
               feedback:
                 m.feedback_rating === 5
@@ -994,30 +1016,49 @@ export const TutorPage: React.FC = () => {
         {/* Composer */}
         <div className="mt-3 space-y-2">
           {attachment && (
-            <div className="inline-flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground">
+            <div className="flex items-center">
               {attachment.previewUrl ? (
-                <img
-                  src={attachment.previewUrl}
-                  alt={attachment.filename}
-                  className="size-10 rounded-lg object-cover border border-border shrink-0"
-                />
+                <div className="relative group inline-block">
+                  <img
+                    src={attachment.previewUrl}
+                    alt={attachment.filename}
+                    className="size-16 rounded-xl object-cover border border-border shadow-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+                      setAttachment(null);
+                    }}
+                    aria-label="Remove attachment"
+                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-border bg-surface text-foreground shadow-sm hover:bg-danger hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
               ) : (
-                <FileText className="size-4 text-primary shrink-0" />
+                <div className="inline-flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 shadow-xs max-w-full">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <FileText className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate max-w-52 sm:max-w-72 text-xs font-semibold text-foreground">
+                      {attachment.filename}
+                    </p>
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-foreground-muted">
+                      {attachment.filename.split(".").pop() || "Document"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttachment(null)}
+                    aria-label="Remove attachment"
+                    className="rounded-lg p-1 text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
               )}
-              <div className="min-w-0">
-                <p className="truncate max-w-60 font-medium">{attachment.filename}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
-                  setAttachment(null);
-                }}
-                aria-label="Remove attachment"
-                className="rounded p-1 text-foreground-muted hover:text-foreground cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
             </div>
           )}
 

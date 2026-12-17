@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
-import {
-  getAnalyticsConsent,
-  loadGoogleTagManager,
-  setAnalyticsConsent,
-} from "../lib/analytics";
+import { getAnalyticsConsent, loadGoogleTagManager, setAnalyticsConsent } from "../lib/analytics";
 
 export const CookieConsentManager: React.FC = () => {
   const { user, api } = useAuth();
@@ -101,13 +97,14 @@ export const CookieConsentManager: React.FC = () => {
       {consent === null && (
         <section
           aria-label="Cookie consent"
-          className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-3xl rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:inset-x-6 sm:bottom-6 sm:p-5"
+          className="fixed inset-x-3 bottom-3 z-100 mx-auto max-w-3xl rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:inset-x-6 sm:bottom-6 sm:p-5"
         >
           <h2 className="text-sm font-semibold text-foreground">Your privacy matters</h2>
           <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
-            GilaniAI uses essential storage to keep the app working. With your permission, we
-            also use analytics to understand how the service is used and improve it. You can
-            change this choice later in Settings. If you are under 18, ask your parent or legal guardian to make this choice.
+            GilaniAI uses essential storage to keep the app working. With your permission, we also
+            use analytics to understand how the service is used and improve it. You can change this
+            choice later in Settings. If you are under 18, ask your parent or legal guardian to make
+            this choice.
           </p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button
@@ -141,23 +138,9 @@ export const CookieConsentManager: React.FC = () => {
         </section>
       )}
 
-      {consent !== null && !preferencesOpen && (
-        <button
-          type="button"
-          onClick={() => {
-            setAnalyticsEnabled(consent);
-            setPreferencesOpen(true);
-          }}
-          className="fixed bottom-3 right-3 z-[90] rounded-full border border-border bg-surface px-3 py-2 text-[11px] font-semibold text-foreground shadow-lg hover:bg-surface-muted"
-          aria-label="Open cookie settings"
-        >
-          Cookie settings
-        </button>
-      )}
-
       {preferencesOpen && (
         <div
-          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          className="fixed inset-0 z-110 flex items-end justify-center bg-black/50 p-3 sm:items-center"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPreferencesOpen(false);
@@ -180,7 +163,9 @@ export const CookieConsentManager: React.FC = () => {
               <input type="checkbox" checked disabled className="mt-0.5 accent-primary" />
               <span className="text-xs">
                 <strong className="block text-foreground">Essential</strong>
-                <span className="text-foreground-muted">Required for security and app operation.</span>
+                <span className="text-foreground-muted">
+                  Required for security and app operation.
+                </span>
               </span>
             </label>
             <label className="mt-2 flex items-start gap-3 rounded-xl border border-border p-3">
