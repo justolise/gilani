@@ -682,3 +682,86 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
     assert citation.page_numbers == [12]
     assert citation.source_url == source["source_url"]
     assert citation.license_name == "CC BY 4.0"
+
+@pytest.mark.asyncio
+async def test_global_resource_ingestion_creates_citable_vector_chunks(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from api.jobs.tasks import document_ingest
+
+    resource = SimpleNamespace(storage_key="global-resources/test/lesson.pdf", metadata_={})
+
+    class FakeSession:
+        def __init__(self):
+            self.chunks = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        @asynccontextmanager
+        async def begin(self):
+            yield
+
+        async def get(self, model, resource_id):
+            return resource
+
+        async def execute(self, statement):
+            return None
+
+        def add_all(self, chunks):
+            self.chunks.extend(chunks)
+
+    session = FakeSession()
+    monkeypatch.setattr("api.db.session.async_session_factory", lambda: session)
+    monkeypatch.setattr(document_ingest, "_download", AsyncMock(return_value=b"file"))
+    monkeypatch.setattr(document_ingest, "_parse_text", lambda *args, **kwargs: "Verified source text")
+    monkeypatch.setattr(document_ingest, "_chunk_text", lambda *args, **kwargs: ["chunk one", "chunk two"])
+    monkeypatch.setattr(document_ingest, "_embed_all", AsyncMock(return_value=[[0.1] * 768, [0.2] * 768]))
+    monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: object())
+
+    await document_ingest.ingest_global_resource({}, {"resource_id": str(uuid.uuid4())})
+
+    assert resource.metadata_["_ingestion_status"] == "ready"
+    assert len(session.chunks) == 2
+    assert all(chunk.global_note_id for chunk in session.chunks)
+
+
+@pytest.mark.asyncio
+async def test_global_resource_ingestion_marks_failures_for_admin_retry(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from api.jobs.tasks import document_ingest
+
+    resource = SimpleNamespace(storage_key="global-resources/test/lesson.pdf", metadata_={})
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        @asynccontextmanager
+        async def begin(self):
+            yield
+
+        async def get(self, model, resource_id):
+            return resource
+
+    session = FakeSession()
+    monkeypatch.setattr("api.db.session.async_session_factory", lambda: session)
+    async def fail_download(*args, **kwargs):
+        raise RuntimeError("storage temporarily unavailable")
+    monkeypatch.setattr(document_ingest, "_download", fail_download)
+    monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: object())
+
+    with pytest.raises(RuntimeError, match="storage temporarily unavailable"):
+        await document_ingest.ingest_global_resource({}, {"resource_id": str(uuid.uuid4())})
+
+    assert resource.metadata_["_ingestion_status"] == "failed"
+    assert "storage temporarily unavailable" in resource.metadata_["_ingestion_error"]
