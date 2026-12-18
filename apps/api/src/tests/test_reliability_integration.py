@@ -11,9 +11,9 @@ import os
 import uuid
 
 import pytest
-import redis.asyncio
-import sqlalchemy
-import sqlalchemy.ext.asyncio
+from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 pytestmark = pytest.mark.skipif(
@@ -24,10 +24,10 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.asyncio
 async def test_redis_nx_claim_is_atomic_and_shared() -> None:
-    redis = redis.asyncio.Redis.from_url(os.environ["REDIS_URL"])
+    redis_client = Redis.from_url(os.environ["REDIS_URL"])
     key = f"gilani:reliability-test:{uuid.uuid4()}"
     try:
-        assert await redis.ping()
+        assert await redis_client.ping()
         first_claim = await redis.set(key, "worker-a", nx=True, ex=30)
         second_claim = await redis.set(key, "worker-b", nx=True, ex=30)
 
@@ -41,13 +41,15 @@ async def test_redis_nx_claim_is_atomic_and_shared() -> None:
 
 @pytest.mark.asyncio
 async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
-    engine = sqlalchemy.ext.asyncio.create_async_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+    engine = create_async_engine(
+        os.environ["DATABASE_URL"], pool_pre_ping=True
+    )
     table = f"reliability_lock_{uuid.uuid4().hex}"
-    sessions = sqlalchemy.ext.asyncio.async_sessionmaker(engine, expire_on_commit=False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with engine.begin() as connection:
             await connection.execute(
-                sqlalchemy.text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)")
+                text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)")
             )
             await connection.execute(sqlalchemy.text(f"INSERT INTO public.{table} (id) VALUES (1)"))
 
