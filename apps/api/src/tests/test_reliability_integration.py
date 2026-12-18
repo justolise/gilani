@@ -11,9 +11,10 @@ import os
 import uuid
 
 import pytest
-from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from redis.asyncio import Redis
 
 
 pytestmark = pytest.mark.skipif(
