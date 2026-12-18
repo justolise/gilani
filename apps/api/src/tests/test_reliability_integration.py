@@ -11,7 +11,7 @@ import os
 import uuid
 
 import pytest
-from redis.asyncio import Redis
+from redis_client.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -28,15 +28,15 @@ async def test_redis_nx_claim_is_atomic_and_shared() -> None:
     key = f"gilani:reliability-test:{uuid.uuid4()}"
     try:
         assert await redis_client.ping()
-        first_claim = await redis.set(key, "worker-a", nx=True, ex=30)
-        second_claim = await redis.set(key, "worker-b", nx=True, ex=30)
+        first_claim = await redis_client.set(key, "worker-a", nx=True, ex=30)
+        second_claim = await redis_client.set(key, "worker-b", nx=True, ex=30)
 
         assert first_claim is True
         assert second_claim is None
-        assert await redis.get(key) == b"worker-a"
+        assert await redis_client.get(key) == b"worker-a"
     finally:
-        await redis.delete(key)
-        await redis.aclose()
+        await redis_client.delete(key)
+        await redis_client.aclose()
 
 
 @pytest.mark.asyncio
@@ -51,17 +51,17 @@ async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
             await connection.execute(
                 text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)")
             )
-            await connection.execute(sqlalchemy.text(f"INSERT INTO public.{table} (id) VALUES (1)"))
+            await connection.execute(text(f"INSERT INTO public.{table} (id) VALUES (1)"))
 
         async with sessions() as first, sessions() as second:
             await first.begin()
             await second.begin()
             await first.execute(
-                sqlalchemy.text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
+                text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
             )
             waiting_query = asyncio.create_task(
                 second.execute(
-                    sqlalchemy.text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
+                    text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
                 )
             )
             await asyncio.sleep(0.15)
@@ -72,5 +72,5 @@ async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
             await second.commit()
     finally:
         async with engine.begin() as connection:
-            await connection.execute(sqlalchemy.text(f"DROP TABLE IF EXISTS public.{table}"))
+            await connection.execute(text(f"DROP TABLE IF EXISTS public.{table}"))
         await engine.dispose()
