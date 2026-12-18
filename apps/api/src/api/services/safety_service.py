@@ -7,12 +7,11 @@ It is not a substitute for human review or a comprehensive content-moderation mo
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Literal
 
 from api.ai.prompts.tutor import INJECTION_PATTERNS, sanitize_untrusted_input
-
 
 SafetyAction = Literal["allow", "neutralize", "block", "support"]
 
