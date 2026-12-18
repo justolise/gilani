@@ -5,7 +5,7 @@
 **Last Updated:** 18 December 2026
 **Status Key:**
 
-- 🟢 **DONE / VERIFIED** — Implementation complete, automated unit/integration tests passing in CI, zero warnings.
+- 🟢 **DONE / VERIFIED** — Implementation and the stated automated checks are complete; staging and production acceptance are tracked separately.
 - 🟡 **IN PROGRESS** — Active implementation or refactoring in flight.
 - ⚪ **TODO / PLANNED** — Defined in architecture roadmap, pending start.
 - 🔴 **BLOCKED** — Dependent on external live production credential or resource.
@@ -20,8 +20,8 @@
 ├─────────────────────────────────┼─────────────────────────────────┼─────────────────────────────────┤
 │ • Production domain cutover     │ • Staging UI / Android sign-off │ • Monorepo pnpm & Turborepo     │
 │ • External load soak tests      │   alignment with new endpoints  │ • FastAPI production backend    │
-│ • Daraja live Safaricom certs   │ • Production domain / rollback   │ • 8-schema PostgreSQL + pgvector│
-│ • Backup scheduling & restore drill  │                                 │ • 100% passwordless OTP auth    │
+│ • Daraja live Safaricom certs   │ • Deployed domain / rollback checks   │ • 8-schema PostgreSQL + pgvector│
+│ • Backup scheduling & restore drill │                                 │ • 100% passwordless OTP auth    │
 │                                 │                                 │ • Pre-streaming AI & tools      │
 │                                 │                                 │ • M-Pesa STK push & webhooks    │
 │                                 │                                 │ • Clean test suite (0 warnings) │
@@ -59,9 +59,9 @@
 
 | Task ID       | Domain / Module          | Target Description                                                                                                      | Assignee |
 | :------------ | :----------------------- | :---------------------------------------------------------------------------------------------------------------------- | :------- |
-| **FE-MIG-01** | Frontend Web Client Sync | Centralized `GilaniApiClient` + `endpoints.ts` synced across Student, Teacher, and Admin domains.                       | Olise    |
-| **FE-MIG-02** | React Router & UI Parity | All `apps/web` phases (0–8) complete: Student, Teacher, Admin, PWA/Capacitor, lazy-loaded routes, and `docs/frontend/`. | Olise    |
-| **SITE-01**   | Public Marketing Site    | Finalize Astro content collections and SEO canonical tags for CBC revision topics.                                      | Olise    |
+| **FE-MIG-01** | Frontend Web Client Sync | Source migration is present; complete authenticated role smoke tests against staging.                                    | Olise    |
+| **FE-MIG-02** | React Router & UI Parity | Source routes, role guards, PWA and lazy loading are present; staging and Android device regression remain.                 | Olise    |
+| **SITE-01**   | Public Marketing Site    | Content collections and canonical metadata are present; verify active domain, redirects and deployed sitemap.            | Olise    |
 
 ---
 
@@ -71,7 +71,11 @@
 | :-------------- | :------------------- | :-------------------------------------------------------------------------------- | :-------------------- |
 | **PROD-SEC-01** | Webhook IP Allowlist | Configure reverse proxy to enforce Safaricom Daraja IP CIDR filtering.            | Production deployment |
 | **PROD-SOAK**   | Load & Soak Testing  | Execute Locust benchmark simulating 1,000 concurrent students streaming SSE chat. | Staging environment   |
-| **PROD-CUT**    | Production Cutover   | Switch DNS, drain legacy routes, activate final database replication catch-up.    | Staging soak approval |
+| **PROD-BACKUP** | Backup & Restore     | Schedule encrypted backups, configure S3 lifecycle and complete a restore rehearsal. | Bucket, secrets, scheduler |
+| **PROD-STAGING** | Staging Acceptance  | Run end-to-end student, teacher, admin and payment smoke tests on isolated data. | Staging environment |
+| **PROD-ANDROID** | Android Regression  | Validate login, deep links, SSE, uploads, notifications and navigation on devices. | Staging build/devices |
+| **PROD-ROLLBACK** | Rollback Rehearsal | Rehearse application rollback without losing accepted writes or payment idempotency. | Staging rehearsal |
+| **PROD-CUT**    | Production Cutover   | Switch DNS, drain legacy routes, activate final database replication catch-up.    | All prior gates + approval |
 
 ---
 
@@ -105,4 +109,4 @@ See **[PRODUCTION-READINESS.md](PRODUCTION-READINESS.md)** for the authoritative
 | PROD-ROLLBACK | Rehearse application rollback | Not started | Staging rehearsal and evidence required |
 | PROD-CUT | DNS/traffic cutover | Blocked | All prior production gates and explicit approval |
 
-The latest main CI run is [50308673868](https://github.com/justolise/gilani/actions/runs/50308673868): 361 Python tests passed, 3 skipped, 2 PostgreSQL/Redis integration tests passed, and all three CI jobs succeeded. This is not a staging or production sign-off.
+The latest main CI run is [50308673868](https://github.com/justolise/gilani/actions/runs/50308673868): 361 Python tests passed, 3 skipped, 2 PostgreSQL/Redis integration tests passed, and all three CI jobs succeeded. This is not a staging or production sign-off. The staging load and backup scripts added on the readiness branch receive syntax checks in CI, but have not yet been run against external services.

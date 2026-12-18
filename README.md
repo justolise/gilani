@@ -233,6 +233,7 @@ Environment variable names and their purposes are documented in:
 | [docs/12-phase-1-architecture-baseline.md](docs/12-phase-1-architecture-baseline.md)                           | Approved architecture baseline                 |
 | [docs/13-implementation-phase-1-monorepo-foundation.md](docs/13-implementation-phase-1-monorepo-foundation.md) | Phase 1 implementation plan and status         |
 | [docs/06-migration-plan.md](docs/06-migration-plan.md)                                                         | Full migration phase plan                      |
+| [docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md)                                                 | Remaining staging and production acceptance gates |
 
 ---
 
