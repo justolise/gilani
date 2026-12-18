@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import uuid
 from typing import Any
@@ -14,7 +16,7 @@ from api.ai.factory import get_llm_provider
 from api.ai.prompts.quiz import build_quiz_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
-from api.core.errors import AppError, NotFoundError, UnprocessableEntityError
+from api.core.errors import AppError, ConflictError, NotFoundError, UnprocessableEntityError
 from api.db.models.learning import Quiz, QuizAttempt
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
@@ -161,6 +163,68 @@ class QuizService:
 
         return quiz
 
+    async def _claim_answer_selection(
+        self,
+        quiz_id: uuid.UUID,
+        user_id: uuid.UUID,
+        question_id: str,
+        selected_index: int,
+    ) -> None:
+        """Atomically lock a learner's first selection for a quiz question."""
+        if self._redis is None:
+            raise AppError(
+                code="QUIZ_FEEDBACK_UNAVAILABLE",
+                message="Answer feedback is temporarily unavailable. Please try again later.",
+                status_code=503,
+            )
+
+        key = f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
+        try:
+            claimed = await self._redis.set(
+                key,
+                str(selected_index),
+                nx=True,
+                ex=30 * 24 * 60 * 60,
+            )
+            if claimed:
+                return
+
+            previous = await self._redis.get(key)
+            if previous is None:
+                claimed = await self._redis.set(
+                    key,
+                    str(selected_index),
+                    nx=True,
+                    ex=30 * 24 * 60 * 60,
+                )
+                if claimed:
+                    return
+                previous = await self._redis.get(key)
+
+            if previous is None:
+                raise AppError(
+                    code="QUIZ_FEEDBACK_UNAVAILABLE",
+                    message="Answer feedback is temporarily unavailable. Please try again later.",
+                    status_code=503,
+                )
+
+            previous_value = (
+                previous.decode("utf-8") if isinstance(previous, bytes) else str(previous)
+            )
+            if previous_value != str(selected_index):
+                raise ConflictError(
+                    "This question has already been answered. Generate a new quiz to retry it."
+                )
+        except (AppError, ConflictError):
+            raise
+        except Exception as exc:
+            logger.exception("Could not enforce one-answer-per-question quiz feedback")
+            raise AppError(
+                code="QUIZ_FEEDBACK_UNAVAILABLE",
+                message="Answer feedback is temporarily unavailable. Please try again later.",
+                status_code=503,
+            ) from exc
+
     async def check_answer(
         self,
         quiz_id: uuid.UUID,
@@ -188,11 +252,19 @@ class QuizService:
             not isinstance(options, list)
             or len(options) != 4
             or not isinstance(correct_index, int)
+            or isinstance(correct_index, bool)
             or not 0 <= correct_index < len(options)
         ):
             raise UnprocessableEntityError("This quiz question has an invalid answer key.")
-        if not isinstance(selected_index, int) or not 0 <= selected_index < len(options):
+        if (
+            not isinstance(selected_index, int)
+            or isinstance(selected_index, bool)
+            or not 0 <= selected_index < len(options)
+        ):
             raise UnprocessableEntityError("Select one of the available answer options.")
+        await self._claim_answer_selection(
+            quiz_id, user_id, question_id, selected_index
+        )
         return {
             "question_id": question_id,
             "selected_index": selected_index,
@@ -214,7 +286,24 @@ class QuizService:
             quiz.questions if isinstance(quiz.questions, list) else []
         )
 
-        question_map = {q.get("id"): q for q in stored_questions if isinstance(q, dict)}
+        question_ids = [
+            question.get("id") for question in stored_questions if isinstance(question, dict)
+        ]
+        if (
+            not stored_questions
+            or len(question_ids) != len(stored_questions)
+            or any(
+                not isinstance(question_id, str) or not question_id
+                for question_id in question_ids
+            )
+            or len(set(question_ids)) != len(question_ids)
+        ):
+            raise UnprocessableEntityError(
+                "This quiz has invalid question identifiers. Please regenerate it."
+            )
+        question_map = {
+            question["id"]: question for question in stored_questions
+        }
 
         evaluated: list[dict[str, Any]] = []
         weak_topics: list[str] = []
@@ -239,8 +328,10 @@ class QuizService:
                 not isinstance(options, list)
                 or len(options) != 4
                 or not isinstance(correct_idx, int)
+                or isinstance(correct_idx, bool)
                 or not 0 <= correct_idx < len(options)
                 or not isinstance(selected_idx, int)
+                or isinstance(selected_idx, bool)
                 or not 0 <= selected_idx < len(options)
             ):
                 raise UnprocessableEntityError("A quiz answer is invalid. Please reload the quiz.")
@@ -252,10 +343,92 @@ class QuizService:
                 {
                     "question_id": qid,
                     "selected_index": selected_idx,
-                    "correct_index": correct_idx,
                     "correct": is_correct,
                     "topic": q_topic,
                 }
+            )
+
+        if seen_question_ids != set(question_map):
+            raise UnprocessableEntityError(
+                "Submit an answer for every question before finishing this quiz."
+            )
+
+        if self._redis is None:
+            raise AppError(
+                code="QUIZ_FEEDBACK_UNAVAILABLE",
+                message="Quiz submission is temporarily unavailable. Please try again later.",
+                status_code=503,
+            )
+
+        # Final grading must use the first selections already checked by the
+        # feedback endpoint; otherwise the score endpoint becomes an answer oracle.
+        for answer in evaluated:
+            answer_key = f"quiz:answer-check:{user_id}:{quiz_id}:{answer['question_id']}"
+            checked_index = await self._redis.get(answer_key)
+            if checked_index is None:
+                raise UnprocessableEntityError(
+                    "Check every question before submitting the quiz."
+                )
+            checked_value = (
+                checked_index.decode("utf-8")
+                if isinstance(checked_index, bytes)
+                else str(checked_index)
+            )
+            if checked_value != str(answer["selected_index"]):
+                raise ConflictError(
+                    "Submitted answers must match the answers checked during the quiz."
+                )
+
+        submitted_selection = [
+            {"question_id": item["question_id"], "selected_index": item["selected_index"]}
+            for item in evaluated
+        ]
+        submission_hash = hashlib.sha256(
+            json.dumps(
+                submitted_selection,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        attempt_key = f"quiz:attempt:{user_id}:{quiz_id}"
+
+        existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
+        if existing_attempt is not None:
+            existing_answers = (
+                existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
+            )
+            if existing_answers.get("submission_hash") == submission_hash:
+                return existing_attempt, list(existing_answers.get("weak_topics") or [])
+            raise ConflictError(
+                "This quiz has already been submitted. Generate a new quiz to retake it."
+            )
+
+        try:
+            claimed = await self._redis.set(
+                attempt_key,
+                submission_hash,
+                nx=True,
+                ex=30 * 24 * 60 * 60,
+            )
+        except Exception as exc:
+            logger.exception("Could not lock final quiz submission")
+            raise AppError(
+                code="QUIZ_SUBMISSION_UNAVAILABLE",
+                message="Quiz submission is temporarily unavailable. Please try again later.",
+                status_code=503,
+            ) from exc
+        if not claimed:
+            existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
+            if existing_attempt is not None:
+                existing_answers = (
+                    existing_attempt.answers
+                    if isinstance(existing_attempt.answers, dict)
+                    else {}
+                )
+                if existing_answers.get("submission_hash") == submission_hash:
+                    return existing_attempt, list(existing_answers.get("weak_topics") or [])
+            raise ConflictError(
+                "This quiz has already been submitted. Generate a new quiz to retake it."
             )
 
         total = len(evaluated)
@@ -267,18 +440,27 @@ class QuizService:
             "evaluated": evaluated,
             "weak_topics": unique_weak,
             "correct_count": correct_count,
+            "submission_hash": submission_hash,
         }
 
-        attempt = await self._quiz_repo.create_attempt(
-            quiz_id=quiz_id,
-            user_id=user_id,
-            answers=attempt_answers,
-            score=score,
-            total=total,
-        )
-        await self._revision_service.record_attempt(user_id, evaluated)
-        await self._s.commit()
-        return attempt, unique_weak
+        try:
+            attempt = await self._quiz_repo.create_attempt(
+                quiz_id=quiz_id,
+                user_id=user_id,
+                answers=attempt_answers,
+                score=score,
+                total=total,
+            )
+            await self._revision_service.record_attempt(user_id, evaluated)
+            await self._s.commit()
+            return attempt, unique_weak
+        except Exception:
+            await self._s.rollback()
+            try:
+                await self._redis.delete(attempt_key)
+            except Exception:
+                logger.exception("Could not release failed quiz submission lock")
+            raise
 
     def _build_quiz_prompt(
         self,

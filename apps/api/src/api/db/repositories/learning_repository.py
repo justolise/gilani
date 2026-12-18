@@ -207,6 +207,27 @@ class LearningRepository:
         await self._s.flush()
         return msg
 
+    async def update_message_state(
+        self,
+        message_id: uuid.UUID,
+        *,
+        content: str,
+        status: str,
+        usage: dict[str, Any] | None = None,
+    ) -> Message | None:
+        """Update a streamed assistant message without creating a duplicate row."""
+        msg = await self.get_message(message_id)
+        if msg is None:
+            return None
+        msg.content = content
+        msg.parts = [{"type": "text", "text": content}]
+        msg.status = status
+        if usage is not None:
+            msg.usage = usage
+        msg.updated_at = datetime.now(UTC)
+        await self._s.flush()
+        return msg
+
     async def delete_message(self, message_id: uuid.UUID) -> bool:
         msg = await self.get_message(message_id)
         if msg is None:

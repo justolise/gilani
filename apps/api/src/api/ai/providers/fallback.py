@@ -1,11 +1,9 @@
 """
 Multi-Provider Resilient Fallback Chain.
 
-Executes streaming generation through a prioritized provider order:
-  1. Google Gemini (primary)
-  2. Groq (ultra-low latency LLaMA-3.3-70b fallback)
-  3. Anthropic (high-reasoning Claude 3.5 Sonnet fallback)
-  4. OpenAI (resilient GPT-4o-mini anchor)
+Executes streaming generation through the configured provider order. When a
+specific model is requested, its owning provider is tried first, followed by
+the remaining configured providers in their normal fallback order.
 
 Seamlessly fails over if an upstream provider fails, times out, or hits a rate limit,
 ensuring uninterrupted streaming responses to students.
@@ -23,6 +21,19 @@ from api.core.errors import AppError, RateLimitError
 logger = logging.getLogger(__name__)
 
 
+def _provider_for_model(model: str) -> str | None:
+    """Return the provider family for a supported model identifier."""
+    if model.startswith("gemini-"):
+        return "gemini"
+    if model.startswith("claude-"):
+        return "anthropic"
+    if model.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-")):
+        return "openai"
+    if model.startswith(("llama-", "mixtral-", "gemma", "qwen/", "openai/")):
+        return "groq"
+    return None
+
+
 class FallbackChainProvider(LLMProvider):
     """
     Iterates through a list of (name, provider) tuples.
@@ -34,6 +45,16 @@ class FallbackChainProvider(LLMProvider):
         if not providers:
             raise ValueError("FallbackChainProvider requires at least one provider.")
         self._providers = providers
+        self._active_provider_name: str | None = None
+        self._active_provider: LLMProvider | None = None
+
+    @property
+    def provider_name(self) -> str | None:
+        return self._active_provider_name
+
+    @property
+    def resolved_model(self) -> str | None:
+        return getattr(self._active_provider, "resolved_model", None)
 
     async def stream(
         self,
@@ -47,14 +68,24 @@ class FallbackChainProvider(LLMProvider):
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         last_error: Exception | None = None
+        preferred = _provider_for_model(model)
+        ordered_providers = self._providers
+        if preferred:
+            ordered_providers = sorted(
+                self._providers,
+                key=lambda item: item[0] != preferred,
+            )
 
-        for name, provider in self._providers:
+        for name, provider in ordered_providers:
             yielded_any = False
             try:
+                self._active_provider_name = name
+                self._active_provider = provider
                 logger.info("Attempting AI generation with provider: %s", name)
+                provider_model = model if name == preferred else ""
                 async for chunk in provider.stream(
                     messages,
-                    model=model if name == "gemini" else "",  # pass model or use provider default
+                    model=provider_model,
                     system_prompt=system_prompt,
                     temperature=temperature,
                     max_steps=max_steps,

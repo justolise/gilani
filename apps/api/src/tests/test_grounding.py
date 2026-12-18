@@ -14,6 +14,7 @@ from api.ai.tools.grounding import (
     execute_code_sandboxed,
     execute_web_search,
     run_pre_stream_grounding,
+    should_pre_search_web,
 )
 
 
@@ -100,3 +101,109 @@ async def test_pooled_http_client_does_not_close_shared_client():
         async with pooled_http_client() as client:
             assert client is shared_client
     shared_client.aclose.assert_not_called()
+
+
+def test_brave_key_alone_enables_pre_search():
+    with (
+        patch("api.core.config.settings.tavily_api_key", ""),
+        patch("api.core.config.settings.brave_search_api_key", "brave-test-key"),
+    ):
+        assert should_pre_search_web("What is the latest KCSE timetable?")
+
+
+@pytest.mark.asyncio
+async def test_run_pre_stream_grounding_uses_brave_when_tavily_is_not_configured():
+    mock_results = (
+        "Verified results from Brave Search.",
+        [{"title": "KNEC", "url": "https://knec.ac.ke"}],
+    )
+    mock_search = AsyncMock(return_value=mock_results)
+    with (
+        patch("api.core.config.settings.tavily_api_key", ""),
+        patch("api.core.config.settings.brave_search_api_key", "brave-test-key"),
+        patch("api.ai.tools.grounding.execute_web_search", new=mock_search),
+    ):
+        artifacts = await run_pre_stream_grounding(
+            user_prompt="What is the latest KCSE timetable?",
+            user_id=uuid.uuid4(),
+        )
+
+    mock_search.assert_awaited_once()
+    assert artifacts.web_results == "Verified results from Brave Search."
+    assert artifacts.sources[0]["title"] == "KNEC"
+
+
+@pytest.mark.asyncio
+async def test_tavily_failure_falls_back_to_brave_search():
+    from unittest.mock import MagicMock
+
+    tavily_response = MagicMock()
+    tavily_response.status_code = 503
+    tavily_response.text = "temporarily unavailable"
+
+    brave_response = MagicMock()
+    brave_response.status_code = 200
+    brave_response.json.return_value = {
+        "web": {
+            "results": [
+                {
+                    "title": "KNEC official",
+                    "url": "https://knec.ac.ke",
+                    "description": "Official examination information.",
+                }
+            ]
+        }
+    }
+
+    client = MagicMock()
+    client.post = AsyncMock(return_value=tavily_response)
+    client.get = AsyncMock(return_value=brave_response)
+
+    with (
+        patch("api.core.config.settings.tavily_api_key", "tavily-test-key"),
+        patch("api.core.config.settings.brave_search_api_key", "brave-test-key"),
+        patch("api.ai.tools.grounding.get_http_client", return_value=client),
+    ):
+        text, sources = await execute_web_search("latest KCSE timetable")
+
+    client.post.assert_awaited_once()
+    client.get.assert_awaited_once()
+    assert "KNEC official" in text
+    assert sources == [{"title": "KNEC official", "url": "https://knec.ac.ke"}]
+
+
+@pytest.mark.asyncio
+async def test_empty_tavily_results_fall_back_to_brave_search():
+    from unittest.mock import MagicMock
+
+    tavily_response = MagicMock()
+    tavily_response.status_code = 200
+    tavily_response.json.return_value = {"answer": "", "results": []}
+
+    brave_response = MagicMock()
+    brave_response.status_code = 200
+    brave_response.json.return_value = {
+        "web": {
+            "results": [
+                {
+                    "title": "Kenya National Bureau of Statistics",
+                    "url": "https://knbs.or.ke",
+                    "description": "Official statistics.",
+                }
+            ]
+        }
+    }
+
+    client = MagicMock()
+    client.post = AsyncMock(return_value=tavily_response)
+    client.get = AsyncMock(return_value=brave_response)
+
+    with (
+        patch("api.core.config.settings.tavily_api_key", "tavily-test-key"),
+        patch("api.core.config.settings.brave_search_api_key", "brave-test-key"),
+        patch("api.ai.tools.grounding.get_http_client", return_value=client),
+    ):
+        text, sources = await execute_web_search("latest KNBS statistics")
+
+    assert "Kenya National Bureau" in text
+    assert sources[0]["url"] == "https://knbs.or.ke"

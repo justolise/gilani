@@ -75,6 +75,7 @@ class AnthropicProvider(LLMProvider):
             raise ValueError("ANTHROPIC_API_KEY must not be empty.")
         self._api_key = api_key
         self._default_model = default_model
+        self._resolved_model = default_model
         self._endpoint = "https://api.anthropic.com/v1/messages"
 
     async def stream(
@@ -89,6 +90,7 @@ class AnthropicProvider(LLMProvider):
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         resolved_model = model if model.startswith("claude-") else self._default_model
+        self._resolved_model = resolved_model
         formatted_messages = _encode_anthropic_messages(messages)
 
         headers = {

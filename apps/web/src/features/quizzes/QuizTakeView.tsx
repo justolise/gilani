@@ -236,12 +236,10 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
                   {currentFeedback.correct ? "Correct answer" : "Not quite — here's the correct answer"}
                 </h3>
               </div>
-              {!currentFeedback.correct && (
-                <div className="text-sm text-foreground">
-                  <span className="font-semibold">Correct answer: </span>
-                  <StreamingMarkdown content={currentFeedback.correct_answer} className="inline [&_p]:inline" />
-                </div>
-              )}
+              <div className="text-sm text-foreground">
+                <span className="font-semibold">Correct answer: </span>
+                <StreamingMarkdown content={currentFeedback.correct_answer} className="inline [&_p]:inline" />
+              </div>
               <div className="flex items-start gap-2">
                 <Lightbulb className="size-4 text-primary shrink-0 mt-0.5" />
                 <div className="min-w-0">

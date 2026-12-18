@@ -275,6 +275,7 @@ class TestChatSseAttachmentsAndTools:
             return_value=MagicMock(curriculum="KCSE", subject="Mathematics", title="Math")
         )
         mock_repo.insert_message = AsyncMock(return_value=MagicMock(id=MSG_ID))
+        mock_repo.update_message_state = AsyncMock(return_value=MagicMock(id=MSG_ID))
         mock_repo.list_recent_messages = AsyncMock(
             return_value=[
                 SimpleNamespace(role="user", content="Solve this diagram", status="complete")

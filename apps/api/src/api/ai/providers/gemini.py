@@ -86,6 +86,7 @@ class GeminiProvider(LLMProvider):
             raise ValueError("GEMINI_API_KEY must not be empty.")
         self._api_key = api_key
         self._default_model = default_model
+        self._resolved_model = default_model
 
     async def stream(
         self,
@@ -108,6 +109,7 @@ class GeminiProvider(LLMProvider):
 
         client = genai.Client(api_key=self._api_key)
         resolved_model = model if model.startswith("gemini-") else self._default_model
+        self._resolved_model = resolved_model
 
         # Build Gemini content list
         contents: list[gtypes.Content] = []

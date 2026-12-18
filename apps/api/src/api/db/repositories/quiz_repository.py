@@ -76,6 +76,20 @@ class QuizRepository:
         await self._s.flush()
         return True
 
+    async def get_latest_attempt(
+        self, quiz_id: uuid.UUID, user_id: uuid.UUID
+    ) -> QuizAttempt | None:
+        stmt = (
+            select(QuizAttempt)
+            .where(
+                QuizAttempt.quiz_id == quiz_id,
+                QuizAttempt.user_id == user_id,
+            )
+            .order_by(QuizAttempt.created_at.desc())
+            .limit(1)
+        )
+        return (await self._s.execute(stmt)).scalars().first()
+
     async def create_attempt(
         self,
         *,

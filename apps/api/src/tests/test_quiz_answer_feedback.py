@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from api.core.errors import UnprocessableEntityError
 from api.schemas.learning import QuizAnswerCheckRequest, QuizResponse
 
 
@@ -19,6 +20,9 @@ def test_quiz_response_does_not_expose_answer_key() -> None:
                 "options": ["3", "4", "5", "6"],
                 "correct_index": 1,
                 "explanation": "Two plus two equals four.",
+                "correct_answer": "4",
+                "answer": "4",
+                "correctIndex": 1,
                 "topic": "Addition",
             }
         ],
@@ -37,3 +41,259 @@ def test_quiz_response_does_not_expose_answer_key() -> None:
 def test_answer_check_rejects_option_index_outside_four_choice_contract() -> None:
     with pytest.raises(ValidationError):
         QuizAnswerCheckRequest(question_id="q1", selected_index=4)
+
+
+@pytest.mark.asyncio
+async def test_submit_attempt_rejects_missing_question_answers() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.services.quiz_service import QuizService
+
+    quiz = SimpleNamespace(
+        id=uuid4(),
+        topic="Algebra",
+        questions=[
+            {"id": "q1", "options": ["A", "B", "C", "D"], "correct_index": 1, "topic": "Addition"},
+            {
+                "id": "q2",
+                "options": ["A", "B", "C", "D"],
+                "correct_index": 2,
+                "topic": "Subtraction",
+            },
+        ],
+    )
+    db = MagicMock()
+    db.commit = AsyncMock()
+    service = QuizService(db)
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.create_attempt = AsyncMock()
+    service._revision_service.record_attempt = AsyncMock()
+
+    with pytest.raises(UnprocessableEntityError, match="every question"):
+        await service.submit_attempt(
+            quiz.id,
+            uuid4(),
+            [{"question_id": "q1", "selected_index": 1}],
+        )
+
+    service._quiz_repo.create_attempt.assert_not_awaited()
+    service._revision_service.record_attempt.assert_not_awaited()
+
+
+def test_answer_check_rejects_boolean_as_an_option_index() -> None:
+    with pytest.raises(ValidationError):
+        QuizAnswerCheckRequest(question_id="q1", selected_index=True)
+
+
+@pytest.mark.asyncio
+async def test_submit_attempt_rejects_duplicate_question_ids_in_stored_quiz() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.services.quiz_service import QuizService
+
+    quiz = SimpleNamespace(
+        id=uuid4(),
+        topic="Algebra",
+        questions=[
+            {"id": "q1", "options": ["A", "B", "C", "D"], "correct_index": 1},
+            {"id": "q1", "options": ["A", "B", "C", "D"], "correct_index": 2},
+        ],
+    )
+    service = QuizService(MagicMock())
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.create_attempt = AsyncMock()
+
+    with pytest.raises(UnprocessableEntityError, match="invalid question identifiers"):
+        await service.submit_attempt(
+            quiz.id,
+            uuid4(),
+            [{"question_id": "q1", "selected_index": 1}],
+        )
+
+    service._quiz_repo.create_attempt.assert_not_awaited()
+
+
+def test_quiz_attempt_response_does_not_expose_correct_indices_or_hashes() -> None:
+    from api.schemas.learning import QuizAttemptResponse
+
+    attempt = QuizAttemptResponse(
+        id=uuid4(),
+        quiz_id=uuid4(),
+        user_id=uuid4(),
+        score=50,
+        total=2,
+        answers={
+            "correct_count": 1,
+            "weak_topics": ["Algebra"],
+            "submission_hash": "private-hash",
+            "evaluated": [
+                {
+                    "question_id": "q1",
+                    "selected_index": 1,
+                    "correct_index": 1,
+                    "correct": True,
+                    "correct_answer": "B",
+                    "explanation": "Because...",
+                    "topic": "Algebra",
+                }
+            ],
+        },
+    )
+    assert attempt.answers == {
+        "correct_count": 1,
+        "weak_topics": ["Algebra"],
+        "evaluated": [
+            {
+                "question_id": "q1",
+                "selected_index": 1,
+                "correct": True,
+                "topic": "Algebra",
+            }
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_check_answer_allows_same_selection_but_rejects_changed_selection() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.core.errors import ConflictError
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["3", "4", "5", "6"],
+                "correct_index": 1,
+                "explanation": "Two plus two equals four.",
+            }
+        ],
+    )
+    redis = MagicMock()
+    redis.set = AsyncMock(return_value=False)
+    redis.get = AsyncMock(return_value=b"1")
+    service = QuizService(MagicMock(), redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+
+    same_answer = await service.check_answer(
+        quiz_id, user_id, question_id="q1", selected_index=1
+    )
+    assert same_answer["correct"] is True
+
+    with pytest.raises(ConflictError, match="already been answered"):
+        await service.check_answer(
+            quiz_id, user_id, question_id="q1", selected_index=2
+        )
+
+
+@pytest.mark.asyncio
+async def test_submit_attempt_requires_checked_answers_before_final_grading() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.core.errors import UnprocessableEntityError
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["3", "4", "5", "6"],
+                "correct_index": 1,
+                "topic": "Addition",
+            }
+        ],
+    )
+    redis = MagicMock()
+    redis.get = AsyncMock(return_value=None)
+    service = QuizService(MagicMock(), redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.create_attempt = AsyncMock()
+
+    with pytest.raises(UnprocessableEntityError, match="Check every question"):
+        await service.submit_attempt(
+            quiz_id,
+            user_id,
+            [{"question_id": "q1", "selected_index": 1}],
+        )
+
+    service._quiz_repo.create_attempt.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["3", "4", "5", "6"],
+                "correct_index": 1,
+                "topic": "Addition",
+            }
+        ],
+    )
+    attempt = SimpleNamespace(
+        answers={
+            "evaluated": [
+                {
+                    "question_id": "q1",
+                    "selected_index": 1,
+                    "correct": True,
+                    "topic": "Addition",
+                }
+            ],
+            "weak_topics": [],
+            "correct_count": 1,
+            "submission_hash": "private-hash",
+        },
+        score=100,
+        total=1,
+    )
+
+    redis = MagicMock()
+    redis.get = AsyncMock(return_value=b"1")
+    redis.set = AsyncMock(return_value=True)
+    redis.delete = AsyncMock()
+
+    db = MagicMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+
+    service = QuizService(db, redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_latest_attempt = AsyncMock(side_effect=[None, attempt])
+    service._quiz_repo.create_attempt = AsyncMock(return_value=attempt)
+    service._revision_service.record_attempt = AsyncMock()
+
+    answers = [{"question_id": "q1", "selected_index": 1}]
+    first, first_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
+    second, second_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
+
+    assert first is second is attempt
+    assert first_weak_topics == second_weak_topics == []
+    assert first.answers["evaluated"][0]["correct"] is True
+    assert "correct_index" not in first.answers["evaluated"][0]
+    assert "correct_answer" not in first.answers["evaluated"][0]
+    service._quiz_repo.create_attempt.assert_awaited_once()
+    redis.set.assert_awaited_once()

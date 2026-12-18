@@ -30,6 +30,7 @@ class QuizQuestionSchema(BaseModel):
         ...,
         ge=0,
         le=3,
+        strict=True,
         description="Index of the single correct option (0 to 3).",
     )
     explanation: str = Field(

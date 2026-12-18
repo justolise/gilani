@@ -259,7 +259,10 @@ def test_chat_stream_auto_continues_on_max_tokens():
     persisted_messages: list[str] = []
 
     async def fake_insert_message(**kwargs):
-        if kwargs.get("role") == "assistant":
+        return SimpleNamespace(id=uuid.uuid4())
+
+    async def fake_update_message_state(_message_id, **kwargs):
+        if kwargs.get("status") == "complete":
             persisted_messages.append(kwargs["content"])
         return SimpleNamespace(id=uuid.uuid4())
 
@@ -274,6 +277,7 @@ def test_chat_stream_auto_continues_on_max_tokens():
         )
     )
     mock_repo.insert_message = AsyncMock(side_effect=fake_insert_message)
+    mock_repo.update_message_state = AsyncMock(side_effect=fake_update_message_state)
     mock_repo.list_recent_messages = AsyncMock(return_value=[])
     mock_repo.update_thread_title = AsyncMock()
 

@@ -6,8 +6,8 @@ Architecture:
   2. Persist user message to DB (pre-stream)
   3. Load profile + run RAG using a request-scoped async database session
   4. Build prompt via prompt_builder.build_chat_messages
-  5. Stream via LLMProvider.stream() → yield SSE lines
-  6. Persist assistant message + AuditLog post-stream (best-effort)
+  5. Create an assistant row and persist stream checkpoints
+  6. Finalize the assistant message + AuditLog after generation
 
 SSE wire format is compatible with the Vercel AI SDK useChat() hook:
   data: <json>\n\n
@@ -19,6 +19,7 @@ file — only the LLMProvider protocol and its factory.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -51,9 +52,14 @@ from api.core.http_client import get_http_client
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
-from api.schemas.learning import ChatAttachmentUploadResponse, SendMessageRequest
+from api.schemas.learning import (
+    ChatAttachmentUploadResponse,
+    EscalationRequest,
+    SendMessageRequest,
+)
 from api.services.knowledge_service import KnowledgeService
 from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
+from api.services.safety_service import SafetyService
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -69,6 +75,7 @@ _ALLOWED_MODELS: frozenset[str] = frozenset(
         # Groq
         "llama-3.3-70b-versatile",
         "llama-3.1-8b-instant",
+        "openai/gpt-oss-120b",
         "mixtral-8x7b-32768",
         # Anthropic
         "claude-3-5-sonnet-20241022",
@@ -82,6 +89,44 @@ _ALLOWED_MODELS: frozenset[str] = frozenset(
     }
 )
 _DEFAULT_MODEL = "gemini-2.5-flash"
+
+
+def _resolve_chat_model(requested_model: str | None) -> str:
+    """Resolve a whitelisted model only within the configured provider family."""
+    requested = requested_model if requested_model in _ALLOWED_MODELS else None
+    provider = settings.llm_provider.lower()
+
+    if provider == "fallback":
+        return requested or settings.gemini_model or _DEFAULT_MODEL
+
+    if provider == "groq" and settings.groq_api_key:
+        prefixes = ("llama-", "mixtral-", "gemma", "qwen/", "openai/")
+        return (
+            requested
+            if requested and requested.startswith(prefixes)
+            else settings.groq_model
+        )
+    if provider == "anthropic" and settings.anthropic_api_key:
+        return (
+            requested
+            if requested and requested.startswith("claude-")
+            else settings.anthropic_model
+        )
+    if provider == "openai" and settings.openai_api_key:
+        prefixes = ("gpt-", "o1", "o3", "o4", "chatgpt-")
+        return (
+            requested
+            if requested and requested.startswith(prefixes)
+            else settings.openai_model
+        )
+
+    # The factory falls back to Gemini when a named provider has no configured key.
+    return (
+        requested
+        if requested and requested.startswith("gemini-")
+        else settings.gemini_model or _DEFAULT_MODEL
+    )
+
 
 # 15 MB max file attachment limit for chat
 MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
@@ -267,11 +312,11 @@ async def _stream_chat(
         return
 
     # 2. Determine model (whitelist-enforced)
-    requested_model = payload.model or _DEFAULT_MODEL
-    model = requested_model if requested_model in _ALLOWED_MODELS else _DEFAULT_MODEL
+    model = _resolve_chat_model(payload.model)
 
     # 3. Persist user message (pre-stream, best-effort on retry)
     last_input = payload.messages[-1]
+    safety_assessment = SafetyService().assess(last_input.content)
     if last_input.role != "user":
         yield _sse_error("The final chat message must be a user message.")
         yield _sse_done()
@@ -281,7 +326,7 @@ async def _stream_chat(
         # A retry must repeat the exact newest persisted user turn. The browser
         # cannot replace an earlier turn by submitting a different transcript.
         persisted_user = await repo.get_last_user_message(thread_id)
-        requested_content = sanitize_user_input(last_input.content)
+        requested_content = safety_assessment.sanitized_text
         if (
             persisted_user is None
             or sanitize_user_input(persisted_user.content) != requested_content
@@ -293,7 +338,7 @@ async def _stream_chat(
         if last_stored and last_stored.role == "assistant":
             await repo.delete_message(last_stored.id)
     else:
-        safe_content = sanitize_user_input(last_input.content)
+        safe_content = safety_assessment.sanitized_text
         user_parts: list[dict[str, object]] | None = None
         if payload.attachment_url:
             raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
@@ -313,12 +358,50 @@ async def _stream_chat(
         )
     await db.commit()
 
+    # Stop generation for clear high-risk content. Safety-related disclosures
+    # also create a private teacher-review escalation with a generic reason.
+    if safety_assessment.action in {"support", "block"}:
+        if safety_assessment.escalation_required:
+            try:
+                from api.services.learning_service import LearningService
+
+                await LearningService(db).create_escalation(
+                    principal,
+                    thread_id,
+                    EscalationRequest(
+                        reason="Safety-related conversation flagged for teacher review."
+                    ),
+                )
+            except Exception:
+                await db.rollback()
+                logger.exception("[safety] Could not create teacher-review escalation")
+        safe_response = safety_assessment.response or (
+            "I can help with a safe, educational alternative."
+        )
+        safety_message = await repo.insert_message(
+            thread_id=thread_id,
+            user_id=principal.user_id,
+            role="assistant",
+            content=safe_response,
+            status="complete",
+            usage={
+                "provider": "gilaniai-safety",
+                "model": "safety-service",
+                "safety_category": safety_assessment.category,
+            },
+        )
+        await db.commit()
+        yield _sse_message_id(str(safety_message.id))
+        yield _sse_text_delta(safe_response)
+        yield _sse_done()
+        return
+
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
     from api.ai.tools.grounding import run_pre_stream_grounding, should_pre_search_web
 
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
-    last_user_text = sanitize_user_input(last_input.content)
+    last_user_text = safety_assessment.sanitized_text
 
     # AsyncSession is not safe for concurrent use. Keep these database
     # operations sequential on this request session.
@@ -518,7 +601,6 @@ async def _stream_chat(
     from api.ai.tools.tutor_tools import build_tutor_tools
     from api.core.bulkhead import chat_bulkhead
 
-    provider = get_llm_provider(redis_client=redis)
     tutor_tools = build_tutor_tools(
         user_id=principal.user_id,
         knowledge_svc=knowledge_svc,
@@ -532,7 +614,22 @@ async def _stream_chat(
     continuation_count = 0
     seen_source_urls = {s.get("url", "") for s in grounding.sources}
 
+    # Create the assistant row before generation so the browser can identify it
+    # immediately and interrupted output can be recovered from the database.
+    assistant_msg = await repo.insert_message(
+        thread_id=thread_id,
+        user_id=principal.user_id,
+        role="assistant",
+        content="",
+        status="streaming",
+    )
+    await db.commit()
+    last_checkpoint_length = 0
+    provider = None
+
     try:
+        yield _sse_message_id(str(assistant_msg.id))
+        provider = get_llm_provider(redis_client=redis)
         async with chat_bulkhead.acquire():
             async for chunk in provider.stream(
                 final_messages,
@@ -547,6 +644,12 @@ async def _stream_chat(
                     yield _sse_data({"type": "step-start", "step": active_step})
                 if chunk.text:
                     full_text += chunk.text
+                    if len(full_text) - last_checkpoint_length >= 1200:
+                        await repo.update_message_state(
+                            assistant_msg.id, content=full_text, status="streaming"
+                        )
+                        await db.commit()
+                        last_checkpoint_length = len(full_text)
                     yield _sse_text_delta(chunk.text)
                 for tc in chunk.tool_calls:
                     yield _sse_data(
@@ -676,6 +779,12 @@ async def _stream_chat(
                 ):
                     if cont_chunk.text:
                         full_text += cont_chunk.text
+                        if len(full_text) - last_checkpoint_length >= 1200:
+                            await repo.update_message_state(
+                                assistant_msg.id, content=full_text, status="streaming"
+                            )
+                            await db.commit()
+                            last_checkpoint_length = len(full_text)
                         yield _sse_text_delta(cont_chunk.text)
                     if cont_chunk.is_final:
                         total_tokens += cont_chunk.total_tokens
@@ -692,7 +801,47 @@ async def _stream_chat(
                     }
                 )
                 active_step = None
+    except (asyncio.CancelledError, GeneratorExit):
+        # The client disconnected. Preserve everything generated so far.
+        try:
+            await db.rollback()
+            await repo.update_message_state(
+                assistant_msg.id,
+                content=full_text,
+                status="interrupted" if full_text.strip() else "failed",
+                usage={
+                    "model": model,
+                    "provider": (
+                        getattr(provider, "provider_name", None)
+                        if isinstance(getattr(provider, "provider_name", None), str)
+                        else settings.llm_provider
+                    ),
+                    "finish_reason": "cancelled",
+                },
+            )
+            await db.commit()
+        except Exception:
+            logger.exception("[chat] Could not persist cancelled partial response")
+        raise
     except Exception as exc:
+        try:
+            await db.rollback()
+            provider_name = getattr(provider, "provider_name", None)
+            if not isinstance(provider_name, str):
+                provider_name = settings.llm_provider
+            await repo.update_message_state(
+                assistant_msg.id,
+                content=full_text,
+                status="interrupted" if full_text.strip() else "failed",
+                usage={
+                    "model": model,
+                    "provider": provider_name,
+                    "finish_reason": "error",
+                },
+            )
+            await db.commit()
+        except Exception:
+            logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)
         if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
             yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
@@ -705,6 +854,12 @@ async def _stream_chat(
     safe_response = (
         full_text.strip() or "Sorry, I couldn't generate a response right now. Please try again."
     )
+    actual_provider = getattr(provider, "provider_name", None)
+    if not isinstance(actual_provider, str):
+        actual_provider = settings.llm_provider
+    actual_model = getattr(provider, "resolved_model", None)
+    if not isinstance(actual_model, str) or not actual_model:
+        actual_model = model
     prompt_tokens = usage_metrics.get("prompt_token_count", 0)
     cached_tokens = usage_metrics.get("cached_content_token_count", 0)
     cache_hit_ratio = cached_tokens / prompt_tokens if prompt_tokens else 0.0
@@ -715,21 +870,22 @@ async def _stream_chat(
     citation_audit = _audit_citation_ids(safe_response, citation_records)
     usage_record = {
         "total_tokens": total_tokens,
-        "model": model,
-        "provider": settings.llm_provider,
+        "model": actual_model,
+        "provider": actual_provider,
         "prompt_version": PROMPT_VERSION,
         "citations": citation_records,
         "citation_audit": citation_audit,
         **usage_metrics,
     }
     try:
-        msg = await repo.insert_message(
-            thread_id=thread_id,
-            user_id=principal.user_id,
-            role="assistant",
+        msg = await repo.update_message_state(
+            assistant_msg.id,
             content=safe_response,
+            status="complete",
             usage=usage_record,
         )
+        if msg is None:
+            raise RuntimeError("Assistant message disappeared before completion could be saved.")
         db.add(
             AuditLog(
                 id=uuid.uuid4(),
@@ -739,9 +895,9 @@ async def _stream_chat(
                 request_id=request_id_ctx.get() or None,
                 metadata_={
                     "thread_id": str(thread_id),
-                    "model": model,
+                    "model": actual_model,
                     "total_tokens": total_tokens,
-                    "provider": settings.llm_provider,
+                    "provider": actual_provider,
                     "prompt_version": PROMPT_VERSION,
                     **usage_metrics,
                     "cached_token_ratio": round(cache_hit_ratio, 4),
@@ -754,8 +910,7 @@ async def _stream_chat(
             )
         )
         await db.commit()
-        # Send message ID annotation so the client can link feedback
-        yield _sse_message_id(str(msg.id))
+        # The message ID was sent before generation so interrupted turns remain addressable.
         yield _sse_data(
             {
                 "type": "message-annotations",
@@ -778,7 +933,7 @@ async def _stream_chat(
                 user_id=principal.user_id,
                 message_id=msg.id,
                 prompt=last_user_text,
-                model=model,
+                model=actual_model,
                 repo=repo,
             )
             if fallback_title:

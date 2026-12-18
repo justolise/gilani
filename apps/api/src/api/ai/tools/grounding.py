@@ -337,7 +337,10 @@ async def run_pre_stream_grounding(
         re.search(pat, prompt_clean, re.IGNORECASE) for pat in _SEARCH_TRIGGER_PATTERNS
     )
 
-    if should_search_web and settings.tavily_api_key:
+    has_search_provider = bool(
+        settings.tavily_api_key.strip() or settings.brave_search_api_key.strip()
+    )
+    if should_search_web and has_search_provider:
         tasks.append(asyncio.create_task(execute_web_search(prompt_clean)))
     else:
         tasks.append(asyncio.create_task(asyncio.sleep(0, result=("", []))))

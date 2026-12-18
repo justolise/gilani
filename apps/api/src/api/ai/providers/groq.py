@@ -26,6 +26,7 @@ class GroqProvider(LLMProvider):
             raise ValueError("GROQ_API_KEY must not be empty.")
         self._api_key = api_key
         self._default_model = default_model
+        self._resolved_model = default_model
         self._endpoint = "https://api.groq.com/openai/v1/chat/completions"
 
     async def stream(
@@ -39,15 +40,17 @@ class GroqProvider(LLMProvider):
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
+        resolved_model = (
+            model
+            if model.startswith(("llama-", "mixtral-", "gemma", "qwen/", "openai/"))
+            else self._default_model
+        )
+        self._resolved_model = resolved_model
         async for chunk in stream_openai_compatible(
             provider_name="Groq",
             endpoint=self._endpoint,
             api_key=self._api_key,
-            model=(
-                model
-                if model.startswith(("llama-", "mixtral-", "gemma", "qwen/"))
-                else self._default_model
-            ),
+            model=resolved_model,
             messages=messages,
             system_prompt=system_prompt,
             temperature=temperature,

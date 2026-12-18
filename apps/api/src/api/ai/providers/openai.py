@@ -26,6 +26,7 @@ class OpenAIProvider(LLMProvider):
             raise ValueError("OPENAI_API_KEY must not be empty.")
         self._api_key = api_key
         self._default_model = default_model
+        self._resolved_model = default_model
         self._endpoint = "https://api.openai.com/v1/chat/completions"
 
     async def stream(
@@ -39,15 +40,17 @@ class OpenAIProvider(LLMProvider):
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
+        resolved_model = (
+            model
+            if model.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-"))
+            else self._default_model
+        )
+        self._resolved_model = resolved_model
         async for chunk in stream_openai_compatible(
             provider_name="OpenAI",
             endpoint=self._endpoint,
             api_key=self._api_key,
-            model=(
-                model
-                if model.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-"))
-                else self._default_model
-            ),
+            model=resolved_model,
             messages=messages,
             system_prompt=system_prompt,
             temperature=temperature,

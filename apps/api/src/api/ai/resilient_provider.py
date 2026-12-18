@@ -39,6 +39,14 @@ class ResilientLLMProvider(LLMProvider):
             recovery_timeout=settings.ai_circuit_breaker_recovery_seconds,
         )
 
+    @property
+    def provider_name(self) -> str:
+        return self._name
+
+    @property
+    def resolved_model(self) -> str | None:
+        return getattr(self._inner, "_resolved_model", None)
+
     async def stream(
         self,
         messages: list[ChatMessage],

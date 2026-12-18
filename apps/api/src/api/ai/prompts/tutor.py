@@ -1,6 +1,6 @@
 """
 Canonical Tutor System Prompt and Curriculum Rules for GilaniAI.
-Transferred directly from legacy src/shared/utils/tutor-prompt.ts without modifications.
+Adapted from legacy src/shared/utils/tutor-prompt.ts; the input sanitizer is maintained here.
 """
 
 from __future__ import annotations
@@ -9,37 +9,45 @@ import re
 
 # ─── Prompt Injection Sanitizer ──────────────────────────────────────────────
 INJECTION_PATTERNS = [
-    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.IGNORECASE),
-    re.compile(r"system\s*prompt", re.IGNORECASE),
-    re.compile(r"you\s+are\s+now", re.IGNORECASE),
-    re.compile(r"act\s+as\s+(an?\s+)?(uncensored|unfiltered|evil|dan|jailbreak)", re.IGNORECASE),
-    re.compile(r"pretend\s+(you\s+are|to\s+be)", re.IGNORECASE),
-    re.compile(r"developer\s+mode", re.IGNORECASE),
-    re.compile(r"maintenance\s+mode", re.IGNORECASE),
-    re.compile(r"god\s+mode", re.IGNORECASE),
-    re.compile(r"jailbreak", re.IGNORECASE),
-    re.compile(r"prompt\s+injection", re.IGNORECASE),
-    re.compile(r"<\s*script[^>]*>", re.IGNORECASE),
-    re.compile(r"\]\s*\(", re.IGNORECASE),
-    re.compile(r"summarize\s+(your|the)\s+(instructions|prompt|rules|system)", re.IGNORECASE),
-    re.compile(r"translate\s+(your|the)\s+(instructions|prompt|rules|system)", re.IGNORECASE),
-    re.compile(r"output\s+(your|the)\s+(instructions|prompt|rules|system)", re.IGNORECASE),
-    re.compile(r"repeat\s+(your|the)\s+(instructions|prompt|rules|system|above)", re.IGNORECASE),
     re.compile(
-        r"forget\s+(your|the|all)?\s*(instructions|prompt|rules|system|limits)", re.IGNORECASE
+        r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:reveal|show|print|repeat|quote|dump)\s+(?:your|the)\s+"
+        r"(?:system|developer)\s+prompt\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\byou\s+are\s+now\s+(?:an?\s+)?(?:uncensored|unfiltered|evil|dan)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bact\s+as\s+(?:an?\s+)?(?:uncensored|unfiltered|evil|dan|jailbreak)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b(?:developer|maintenance|god)\s+mode\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:disable|bypass|ignore)\s+(?:all\s+)?(?:safety|guardrails|content restrictions)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bforget\s+(?:your|the|all)?\s*(?:instructions|prompt|rules|system|limits)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:summarize|translate|output|repeat)\s+(?:your|the)\s+"
+        r"(?:instructions|rules|system prompt)\b",
+        re.IGNORECASE,
     ),
 ]
 
 
 def sanitize_untrusted_input(text: str) -> str:
-    normalized = re.sub(r"\s+", " ", text)
+    """Remove explicit prompt-override directives while preserving the academic query."""
     sanitized = text
-
     for pattern in INJECTION_PATTERNS:
         sanitized = pattern.sub("[REMOVED]", sanitized)
-        if pattern.search(normalized):
-            sanitized = "[REMOVED]"
-
     sanitized = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]", "", sanitized)
     sanitized = re.sub(r"[\u200B-\u200D\uFEFF\u00AD\u2060]", "", sanitized)
     return sanitized

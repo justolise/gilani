@@ -171,7 +171,7 @@ class QuizQuestionItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     question: str = Field(min_length=5, max_length=1000)
     options: list[str] = Field(min_length=4, max_length=4)
-    correct_index: int = Field(ge=0, le=3)
+    correct_index: int = Field(ge=0, le=3, strict=True)
     explanation: str = Field(min_length=5, max_length=2000)
     difficulty: str = Field(default="medium")
     topic: str = Field(min_length=1, max_length=200)
@@ -204,7 +204,7 @@ class QuizResponse(BaseModel):
                 {
                     key: item
                     for key, item in question.items()
-                    if key not in {"correct_index", "explanation"}
+                    if key in {"id", "question", "options", "difficulty", "topic"}
                 }
                 if isinstance(question, dict)
                 else question
@@ -214,8 +214,8 @@ class QuizResponse(BaseModel):
 
 
 class QuizAnswerCheckRequest(BaseModel):
-    question_id: str = Field(min_length=1, max_length=64)
-    selected_index: int = Field(ge=0, le=3)
+    question_id: str = Field(min_length=1, max_length=64, strict=True)
+    selected_index: int = Field(ge=0, le=3, strict=True)
 
 
 class QuizAnswerCheckResponse(BaseModel):
@@ -234,13 +234,13 @@ class QuizListResponse(BaseModel):
 
 
 class QuizAnswerItem(BaseModel):
-    question_id: str
-    selected_index: int = Field(ge=0, le=3)
+    question_id: str = Field(min_length=1, max_length=64, strict=True)
+    selected_index: int = Field(ge=0, le=3, strict=True)
     topic: str | None = None
 
 
 class SubmitQuizAttemptRequest(BaseModel):
-    answers: list[QuizAnswerItem]
+    answers: list[QuizAnswerItem] = Field(min_length=1, max_length=20)
 
 
 class QuizAttemptResponse(BaseModel):
@@ -253,6 +253,35 @@ class QuizAttemptResponse(BaseModel):
     total: int
     answers: dict[str, Any]
     created_at: datetime | None = None
+
+    @field_validator("answers", mode="before")
+    @classmethod
+    def _hide_attempt_answer_key(cls, value: Any) -> Any:
+        """Remove answer-key material from public attempt responses, including old rows."""
+        if isinstance(value, list):
+            evaluated = value
+            safe: dict[str, Any] = {}
+        elif isinstance(value, dict):
+            safe = {
+                key: value[key]
+                for key in ("weak_topics", "correct_count")
+                if key in value
+            }
+            evaluated = value.get("evaluated")
+        else:
+            return {}
+
+        if isinstance(evaluated, list):
+            safe["evaluated"] = [
+                {
+                    key: item[key]
+                    for key in ("question_id", "selected_index", "correct", "topic")
+                    if key in item
+                }
+                for item in evaluated
+                if isinstance(item, dict)
+            ]
+        return safe
 
 
 class QuizTopicProgressResponse(BaseModel):
