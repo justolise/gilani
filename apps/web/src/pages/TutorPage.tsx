@@ -21,6 +21,9 @@ import {
   X,
   Image as ImageIcon,
   Camera,
+  Mic,
+  MicOff,
+  Download,
 } from "lucide-react";
 import { Button, Input, Modal, Drawer, Loader, Badge } from "../components/ui";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -42,6 +45,28 @@ type TutorActivityStep = {
   label: string;
   status: "waiting" | "active" | "completed" | "error";
 };
+
+interface SpeechRecognitionResultEvent {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      [index: number]: { transcript?: string };
+    };
+  };
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 const TOOL_STATUS_LABELS: Record<string, string> = {
   searchCurriculumNotes: "Checking your curriculum notes…",
@@ -132,7 +157,35 @@ export const TutorPage: React.FC = () => {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickSearchQuery, setQuickSearchQuery] = useState("");
+
+  useEffect(() => {
+    const el = textInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (input) {
+      el.style.height = `${Math.min(el.scrollHeight, 176)}px`;
+    }
+  }, [input]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickSearchQuery("");
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      recognitionRef.current?.stop();
+    };
+  }, []);
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
 
@@ -546,11 +599,7 @@ export const TutorPage: React.FC = () => {
     }
   };
 
-  const handleAttachmentSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
+  const uploadAttachmentFile = async (file: File) => {
     setUploadingAttachment(true);
     try {
       const uploaded = await api.uploadChatAttachment(file);
@@ -568,6 +617,131 @@ export const TutorPage: React.FC = () => {
     } finally {
       setUploadingAttachment(false);
     }
+  };
+
+  const handleAttachmentSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await uploadAttachmentFile(file);
+  };
+
+  const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (streaming || !threadId || uploadingAttachment || messagesQuotaReached) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          const ext = file.type.split("/")[1] || "png";
+          const namedFile =
+            file.name && file.name !== "image.png"
+              ? file
+              : new File([file], `pasted-image-${Date.now()}.${ext}`, { type: file.type });
+          void uploadAttachmentFile(namedFile);
+          return;
+        }
+      }
+    }
+  };
+
+  const speechRecognitionCtor =
+    typeof window !== "undefined"
+      ? (
+          window as unknown as {
+            SpeechRecognition?: new () => SpeechRecognitionInstance;
+            webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+          }
+        ).SpeechRecognition ||
+        (
+          window as unknown as {
+            webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+          }
+        ).webkitSpeechRecognition
+      : undefined;
+
+  const toggleDictation = () => {
+    if (!speechRecognitionCtor) {
+      toast.error("Voice dictation is not supported in this browser.");
+      return;
+    }
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    try {
+      const recognition = new speechRecognitionCtor();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = "en-US";
+      recognition.onresult = (event: SpeechRecognitionResultEvent) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i]?.isFinal) {
+            transcript += event.results[i][0]?.transcript ?? "";
+          }
+        }
+        const cleaned = transcript.trim();
+        if (cleaned) {
+          setInput((prev) => (prev ? `${prev.trimEnd()} ${cleaned}` : cleaned));
+        }
+      };
+      recognition.onerror = () => {
+        setListening(false);
+      };
+      recognition.onend = () => {
+        setListening(false);
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      toast.error("Could not start microphone dictation.");
+    }
+  };
+
+  const handleExportSession = () => {
+    if (!threadId || messages.length === 0) return;
+    const title = activeThread?.title || "GilaniAI Study Session";
+    const lines: string[] = [
+      `# ${title}`,
+      "",
+      activeThread?.subject ? `- **Subject:** ${activeThread.subject}` : "",
+      activeThread?.curriculum ? `- **Curriculum:** ${activeThread.curriculum}` : "",
+      `- **Exported:** ${new Date().toLocaleString()}`,
+      "",
+      "---",
+      "",
+    ].filter(Boolean);
+
+    for (const msg of messages) {
+      const speaker = msg.role === "user" ? "Student" : "GilaniAI";
+      lines.push(`### ${speaker}`);
+      if (msg.attachment?.filename) {
+        lines.push(`_Attachment: ${msg.attachment.filename}_`);
+      }
+      lines.push(msg.content || "");
+      lines.push("");
+    }
+
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    a.href = url;
+    a.download = `${slug || "gilani-study-session"}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success("Study session exported as Markdown.");
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -874,6 +1048,30 @@ export const TutorPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickSearchQuery("");
+                setQuickSearchOpen(true);
+              }}
+              aria-label="Quick search conversations (Ctrl+K)"
+              title="Quick search conversations (Ctrl+K)"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground-muted hover:text-foreground cursor-pointer"
+            >
+              <Search className="size-3.5" />
+              <kbd className="text-[10px] font-mono opacity-75">Ctrl+K</kbd>
+            </button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportSession}
+              disabled={!threadId || messages.length === 0}
+              aria-label="Export study session"
+              title="Export study session as Markdown"
+            >
+              <Download className="size-3.5" />
+              <span className="hidden md:inline">Export</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -1103,11 +1301,8 @@ export const TutorPage: React.FC = () => {
                 messages.length === 0 ? "How can I help you study today?" : "Reply to Gilani..."
               }
               value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                e.target.style.height = "auto";
-                e.target.style.height = `${Math.min(e.target.scrollHeight, 176)}px`;
-              }}
+              onChange={(e) => setInput(e.target.value)}
+              onPaste={handleComposerPaste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -1119,7 +1314,6 @@ export const TutorPage: React.FC = () => {
                     !messagesQuotaReached
                   ) {
                     e.currentTarget.form?.requestSubmit();
-                    e.currentTarget.style.height = "auto";
                   }
                 }
               }}
@@ -1189,6 +1383,23 @@ export const TutorPage: React.FC = () => {
                     )}
                   </button>
                 </div>
+                {speechRecognitionCtor && (
+                  <button
+                    type="button"
+                    onClick={toggleDictation}
+                    disabled={streaming || !threadId || messagesQuotaReached}
+                    aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
+                    title={listening ? "Stop voice dictation" : "Voice dictation"}
+                    className={cn(
+                      "inline-flex items-center justify-center rounded-lg p-2 transition-colors cursor-pointer disabled:opacity-50",
+                      listening
+                        ? "bg-danger/15 text-danger animate-pulse"
+                        : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
+                    )}
+                  >
+                    {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                  </button>
+                )}
                 <span className="hidden sm:inline text-[11px] text-foreground-muted/70">
                   Enter to send · Shift+Enter for new line
                 </span>
@@ -1222,6 +1433,16 @@ export const TutorPage: React.FC = () => {
               )}
             </div>
           </form>
+          <p className="text-center text-[11px] text-foreground-muted">
+            <a
+              href="https://gilaniai.site/faq/#can-the-ai-make-mistakes"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground underline-offset-2 hover:underline transition-colors"
+            >
+              GilaniAI can make mistakes. Always verify important formulas and exam answers.
+            </a>
+          </p>
         </div>
       </div>
 
@@ -1341,6 +1562,73 @@ export const TutorPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        title="Jump to Conversation"
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="size-4 text-foreground-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              autoFocus
+              type="search"
+              placeholder="Search study sessions..."
+              value={quickSearchQuery}
+              onChange={(e) => setQuickSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const firstMatch = threads.find((t) =>
+                    (t.title || "New Study Session")
+                      .toLowerCase()
+                      .includes(quickSearchQuery.trim().toLowerCase()),
+                  );
+                  if (firstMatch) {
+                    setThreadId(firstMatch.id);
+                    setQuickSearchOpen(false);
+                    navigate(`/app/chat/${firstMatch.id}`);
+                  }
+                }
+              }}
+              className="pl-9"
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto space-y-1">
+            {threads
+              .filter((t) =>
+                (t.title || "New Study Session")
+                  .toLowerCase()
+                  .includes(quickSearchQuery.trim().toLowerCase()),
+              )
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setThreadId(t.id);
+                    setQuickSearchOpen(false);
+                    navigate(`/app/chat/${t.id}`);
+                  }}
+                  className={cn(
+                    "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs text-left transition-colors cursor-pointer",
+                    t.id === threadId
+                      ? "bg-primary text-primary-foreground font-semibold"
+                      : "hover:bg-surface-muted text-foreground",
+                  )}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <MessageSquare className="size-3.5 shrink-0 opacity-80" />
+                    <span className="truncate">{t.title || "New Study Session"}</span>
+                  </span>
+                  {t.subject && (
+                    <span className="text-[10px] opacity-75 shrink-0">{t.subject}</span>
+                  )}
+                </button>
+              ))}
+          </div>
+        </div>
       </Modal>
     </div>
   );

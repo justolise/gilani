@@ -36,9 +36,15 @@ import { FAQ_CATEGORIES } from "../data/faq";
           <div class="faq-category space-y-3">
             <h2 class="font-serif text-xl font-bold text-foreground">{cat.category}</h2>
             <div class="space-y-3">
-              {cat.items.map((item) => (
+              {cat.items.map((item) => {
+                const slug = item.q
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-|-$/g, "");
+                return (
                 <details
-                  class="faq-item rounded-2xl border border-border bg-surface p-4 sm:p-5 group"
+                  id={slug}
+                  class="faq-item rounded-2xl border border-border bg-surface p-4 sm:p-5 group scroll-mt-24"
                   data-search={`${cat.category} ${item.q} ${item.a}`.toLowerCase()}
                 >
                   <summary class="cursor-pointer list-none font-semibold text-sm text-foreground flex items-center justify-between gap-3">
@@ -51,7 +57,8 @@ import { FAQ_CATEGORIES } from "../data/faq";
                     {item.a}
                   </p>
                 </details>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))
@@ -92,5 +99,17 @@ import { FAQ_CATEGORIES } from "../data/faq";
 
       empty.toggleAttribute("hidden", totalVisible > 0);
     });
+
+    const openTargetFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (!hash) return;
+      const target = document.getElementById(hash);
+      if (target && target.tagName === "DETAILS") {
+        target.setAttribute("open", "");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
+    openTargetFromHash();
+    window.addEventListener("hashchange", openTargetFromHash);
   })();
 </script>
