@@ -2,7 +2,7 @@
 
 Track migration progress according to the approved migration plan.
 
-**Branch:** `migration/monorepo-foundation`  
+**Branch:** `chore/complete-migration-readiness`  
 **Status values:** `not started`, `in progress`, `ported`, `verified`, `blocked`
 
 | ID            | Area                                   | Old location                         | New location                                   | Status   | Tests                                                                                                                   | Owner | Notes                                                                                             |
@@ -39,4 +39,11 @@ Track migration progress according to the approved migration plan.
 | PHASE8-SRCH   | Universal Scoped Search API            | `src/client/components/layout/`      | apps/api/src/api/api/v1/search.py              | verified | GET /v1/search across threads, messages, notes, quizzes, study plans; keyword, subject, curriculum filters              | Olise | Strictly tenant-isolated; case-insensitive ILIKE; 126 tests passing                               |
 | PHASE8-NOTIF  | Refactored Notifications & Digest API  | `src/server/notification-digest`     | apps/api/src/api/api/v1/notifications.py       | verified | Clean service separation (`notification_service.py`), in-app feed, web push, weekly digest cron, targeted email         | Olise | Guarded by `verify_cron_secret`, transactional templates, role guards                             |
 | PHASE8-PARITY | Stuck Payments, Events & SMS/Zapier    | `src/server/sms.server.ts`, zapier   | apps/api/src/api/services/sms_service.py       | verified | Stuck payments check, consent-aware settings events, AT SMS normalization, HMAC Zapier webhook dispatch                 | Olise | 10 new parity unit tests passing in `test_parity_services.py`                                     |
-| TEST-SUITE    | Zero-Warning Quality Gate Verification | apps/api/src/tests                   | apps/api/src/tests                             | verified | 178 passed, 1 skipped, 0 warnings; ruff & pyright completely clean                                                      | Olise | Filtered 3rd-party deprecations, resolved unawaited mock coroutines, updated 422 constants        |
+| TEST-SUITE    | Zero-Warning Quality Gate Verification | apps/api/src/tests                   | apps/api/src/tests                             | verified | Latest main CI run 50308673868: 361 passed, 3 skipped; 2 PostgreSQL/Redis integration tests; all 3 CI jobs successful; Ruff and Pyright clean                                                      | Olise | Filtered 3rd-party deprecations, resolved unawaited mock coroutines, updated 422 constants        |
+
+
+## Phase 9–10 and production readiness reconciliation
+
+The frontend migration phase ledgers and current source show that the centralized API client, role-based student/teacher/admin routes, lazy loading, Capacitor configuration, Astro content collections and canonical SEO metadata have been ported. Automated CI passed on main commit `2f03871bb49dfaf909d6a248aece6d28f15923a1` (run 50308673868). This does not replace staging role smoke tests or Android device regression.
+
+The remaining production gates and the repository-side preparation are tracked in [Production Readiness](PRODUCTION-READINESS.md). In particular, live Supabase schema reconciliation, live Daraja certification, staging soak execution, backup scheduling and restore rehearsal, Android sign-off, rollback rehearsal and production cutover remain incomplete until their stated evidence is recorded.

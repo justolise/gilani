@@ -1,0 +1,148 @@
+# GilaniAI Production Readiness
+
+**Last reconciled:** 18 December 2026  
+**Repository:** `justolise/gilani`  
+**Baseline main commit:** `2f03871bb49dfaf909d6a248aece6d28f15923a1`  
+**Working branch for this readiness work:** `chore/complete-migration-readiness`
+
+This document is the authoritative list of work still required before a production cutover. It distinguishes source-code implementation from staging verification and external production acceptance. A feature is not production-ready merely because its unit tests pass.
+
+## Verified baseline
+
+The latest main CI run before this branch was [run 50308673868](https://github.com/justolise/gilani/actions/runs/50308673868), completed successfully on 18 December 2026:
+
+- JavaScript quality and builds: passed (TypeScript, ESLint, rendering tests, Astro build, sitemap validation and Vite build).
+- Python API: 361 passed, 3 skipped; Ruff and Pyright passed.
+- PostgreSQL/pgvector and Redis integration: 2 passed; Alembic migrations and RLS/pgvector checks passed.
+- All three CI jobs concluded successfully.
+
+The workflow log still reports upstream Node.js 20 deprecation warnings from older GitHub Actions versions. They are warnings, not failed checks; this branch updates the affected action major versions.
+
+## Reconciliation of the previous board
+
+| Workstream | Repository evidence | Current status |
+|---|---|---|
+| FE-MIG-01 — centralized web API client | `apps/web/src/api/client.ts` and `endpoints.ts`; frontend parity document states all browser requests use the client | Ported; live role smoke checks still required |
+| FE-MIG-02 — student, teacher and admin UI | Role-protected React Router routes, lazy-loaded pages, PWA assets, Capacitor config and `docs/frontend/` checklists exist | Ported; staging and Android regression still required |
+| SITE-01 — Astro content and SEO | Astro content collections, `SEOHead.astro`, canonical URL helpers, JSON-LD and sitemap validation are present | Ported; verify deployed domain/redirects after staging |
+| PROD-SEC-01 — Daraja callback IP controls | API callback supports `MPESA_ALLOWED_IPS` and `MPESA_TRUSTED_PROXY_IPS`; no CIDR values should be guessed | Code support present; proxy/provider configuration blocked |
+| PROD-SOAK — 1,000-user SSE load test | Staging-only Locust harness is added in this branch | Harness added; execution pending staging and synthetic accounts |
+| PROD-BACKUP — scheduled backups | Encrypted PostgreSQL backup and guarded restore-drill scripts are added in this branch | Scripts added; scheduler, bucket lifecycle and successful restore drill pending |
+| PROD-DB-SNAPSHOT — live Supabase schema reconciliation | Local Alembic baseline and RLS checks exist; live `pg_catalog` snapshot is not in repository | Blocked on read-only production DB access |
+| PROD-DARAJA — live Safaricom certification | Sandbox/mock tests exist; no live certification evidence is available | Blocked on Safaricom approval and production credentials |
+| PROD-STAGING — full end-to-end validation | Automated CI is green; no signed-off staging acceptance record is present | Not verified |
+| PROD-ANDROID — Android regression | Capacitor configuration and frontend checklist exist | Manual device regression pending |
+| PROD-ROLLBACK — rollback rehearsal | Rollback procedure is documented; no rehearsal evidence is present | Not started |
+| PROD-CUT — DNS and production cutover | Deployment/domain assignment and data reconciliation gates remain | Blocked by the prerequisites below |
+
+## Repository-side additions in this branch
+
+### 1. Staging SSE load harness
+
+Files:
+
+- `tests/load/locustfile.py`
+- `tests/load/requirements.txt`
+
+The harness requires all of the following before it will run:
+
+- `GILANI_LOAD_TEST_CONFIRM=STAGING`
+- `GILANI_LOAD_TEST_ALLOWED_HOST` set to the exact staging API origin
+- `--host` exactly matching that origin and using HTTPS
+- `GILANI_LOAD_TEST_TOKENS_FILE` pointing to a protected file containing one unique synthetic staging student JWT per line
+- `GILANI_LOAD_TEST_EXPECTED_USERS` matching the Locust user count (default: `1000`)
+
+Each virtual user creates a thread and sends one chat turn. The test records full stream duration and a separate first-text-delta timing metric. It does not disable rate limits or safety checks.
+
+Example:
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r tests/load/requirements.txt
+
+export GILANI_LOAD_TEST_CONFIRM=STAGING
+export GILANI_LOAD_TEST_ALLOWED_HOST=https://<staging-api-origin>
+export GILANI_LOAD_TEST_TOKENS_FILE=/secure/path/staging-student-jwts.txt
+export GILANI_LOAD_TEST_EXPECTED_USERS=1000
+
+locust -f tests/load/locustfile.py \
+  --host "$GILANI_LOAD_TEST_ALLOWED_HOST" \
+  --headless -u 1000 -r 50 \
+  --run-time 10m \
+  --csv results/gilani-staging-1000
+```
+
+Use at least 1,000 distinct synthetic student accounts/JWTs for a 1,000-user run; keep the token file outside the repository with restrictive file permissions. Use sufficient test quotas and an AI provider budget approved for load testing. Do not run this against production. Before calling the soak gate passed, retain the Locust report and correlate API p95/p99 latency, time-to-first-token, error rate, DB pool saturation, Redis latency, queue depth and provider throttling. Agree the pass thresholds before execution.
+
+### 2. Encrypted PostgreSQL backup and restore drill
+
+Files:
+
+- `scripts/backup-postgres.sh`
+- `scripts/restore-postgres-drill.sh`
+
+The backup script uses `pg_dump` custom format, encrypts the dump with GPG AES-256 before persistent storage, writes a SHA-256 checksum, uploads the encrypted artifacts to a private S3 URI with server-side encryption, and prunes local backups by retention age.
+
+Required environment:
+
+- `DATABASE_MIGRATION_URL`
+- `BACKUP_ENCRYPTION_KEY_FILE` — secret-managed, readable only by the backup identity
+- `BACKUP_S3_URI` — private S3 bucket/prefix
+- Optional: `BACKUP_LOCAL_DIR` (default `/var/backups/gilaniai`)
+- Optional: `BACKUP_RETENTION_DAYS` (default `14`)
+
+Example scheduler command (run only after provisioning the host, secret file and bucket):
+
+```cron
+17 2 * * * /opt/gilaniai/scripts/backup-postgres.sh >> /var/log/gilaniai-backup.log 2>&1
+```
+
+Configure an S3 lifecycle policy separately to expire old remote backup objects. Use an IAM role or workload identity for S3 access; do not place cloud credentials in the script or repository.
+
+For a restore drill, download both the encrypted dump and its `.sha256` file, provision an empty disposable PostgreSQL database with the required extensions, then run:
+
+```bash
+BACKUP_FILE=/secure/path/gilani-postgres-<timestamp>.dump.gpg \
+BACKUP_ENCRYPTION_KEY_FILE=/secure/path/backup-passphrase \
+RESTORE_DATABASE_URL='postgresql://<restore-user>:<password>@<restore-host>/<empty-db>' \
+RESTORE_TARGET_CONFIRM=EMPTY_DISPOSABLE_DATABASE \
+  scripts/restore-postgres-drill.sh
+```
+
+The restore script refuses to run without explicit confirmation, a matching checksum and an empty target database. It does not restore cluster-wide roles or passwords; provision least-privilege roles and grants through the approved infrastructure process. Record restore duration, recovery point, table counts, extensions, RLS checks and application smoke-test results. Do not mark backup readiness complete until both scheduled backup and restore rehearsal succeed.
+
+### 3. Daraja callback IP configuration
+
+The callback handler already supports source allowlisting and trusted-proxy parsing. Configure the values only after obtaining the current official Safaricom callback ranges and the actual hosting reverse-proxy peer ranges:
+
+- `MPESA_ALLOWED_IPS`: comma-separated Safaricom source IPs/CIDRs.
+- `MPESA_TRUSTED_PROXY_IPS`: comma-separated immediate proxy peer IPs/CIDRs.
+
+Apply the allowlist at the reverse proxy/firewall as well as retaining application-level validation. Never trust arbitrary `X-Forwarded-For` values and never populate either variable with guessed CIDRs. The callback secret remains independently required in production.
+
+## External gates still requiring owner/provider action
+
+1. **Live database snapshot:** grant read-only access to the production Supabase database long enough to export schemas, extensions, roles, grants, RLS policies, triggers, functions, views and scheduled jobs. Reconcile every difference against the local Alembic baseline, especially `message_feedback`.
+2. **Safaricom production certification:** obtain production Daraja credentials, confirm callback registration and complete provider certification. Verify callback replay and transaction-status reconciliation with real provider responses.
+3. **Staging environment:** provision isolated PostgreSQL/pgvector, Redis, storage, auth, email/SMS and AI credentials. Use synthetic data only.
+4. **Production backup operation:** provision the secret file, private bucket, IAM identity and lifecycle policy; run scheduled backups and a restore rehearsal.
+5. **Android:** install the staging build on supported Android versions and test login/deep links, API origin, file upload, SSE lifecycle, back navigation, notifications and logout.
+6. **Rollback:** rehearse reverting web/API/site to the previous known-good deployment while preserving database writes and payment idempotency.
+7. **Cutover:** only after all above gates pass, approve DNS changes, traffic draining, final replication/catch-up, smoke tests and monitoring.
+
+## Cutover acceptance checklist
+
+- [ ] Production schema snapshot reconciled and approved.
+- [ ] Staging end-to-end tests pass for student, teacher and admin roles.
+- [ ] 1,000-user SSE load/soak report meets agreed latency and error thresholds.
+- [ ] Backup schedule is active and encrypted off-host backups are verified.
+- [ ] Restore drill passes, with measured RPO/RTO and RLS/pgvector validation.
+- [ ] Daraja production certification and callback allowlisting are complete.
+- [ ] Android regression sign-off recorded.
+- [ ] Rollback rehearsal passes.
+- [ ] Vercel/hosting deployment aliases, custom domains, TLS, redirects and API origins are verified against the actual active deployments.
+- [ ] Payment reconciliation, support ownership and monitoring/alerting are ready.
+- [ ] Explicit production cutover approval is recorded.
+
+**No production deployment, DNS change, credential change, database migration or cutover is performed by this branch.**
