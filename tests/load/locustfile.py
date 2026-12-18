@@ -7,14 +7,20 @@ from __future__ import annotations
 
 import json
 import os
-import random
+from itertools import count
+from pathlib import Path
 import time
 from urllib.parse import urlparse
 
 from locust import HttpUser, between, events, task
 from locust.exception import StopUser
 
-TOKENS = [value.strip() for value in os.getenv("GILANI_LOAD_TEST_TOKENS", "").split(",") if value.strip()]
+TOKEN_FILE = os.getenv("GILANI_LOAD_TEST_TOKENS_FILE", "")
+try:
+    TOKENS = [value.strip() for value in Path(TOKEN_FILE).read_text(encoding="utf-8").splitlines() if value.strip()]
+except OSError:
+    TOKENS = []
+TOKEN_SEQUENCE = count()
 CONFIRMATION = "STAGING"
 
 
@@ -41,12 +47,21 @@ class GilaniChatUser(HttpUser):
                 "and use HTTPS. Set it to the staging API origin only."
             )
 
-        if not TOKENS:
+        expected_users = int(os.getenv("GILANI_LOAD_TEST_EXPECTED_USERS", "1000"))
+        if expected_users < 1 or len(TOKENS) < expected_users:
             self.environment.runner.quit()
-            raise StopUser("GILANI_LOAD_TEST_TOKENS must contain synthetic staging JWTs.")
+            raise StopUser(
+                "Provide at least GILANI_LOAD_TEST_EXPECTED_USERS unique synthetic JWTs "
+                "in GILANI_LOAD_TEST_TOKENS_FILE."
+            )
+
+        token_index = next(TOKEN_SEQUENCE)
+        if token_index >= len(TOKENS):
+            self.environment.runner.quit()
+            raise StopUser("The synthetic JWT token pool was exhausted.")
 
         self.headers = {
-            "Authorization": f"Bearer {random.choice(TOKENS)}",
+            "Authorization": f"Bearer {TOKENS[token_index]}",
             "Accept": "application/json",
         }
         with self.client.post(

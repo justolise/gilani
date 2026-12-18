@@ -49,7 +49,8 @@ The harness requires all of the following before it will run:
 - `GILANI_LOAD_TEST_CONFIRM=STAGING`
 - `GILANI_LOAD_TEST_ALLOWED_HOST` set to the exact staging API origin
 - `--host` exactly matching that origin and using HTTPS
-- `GILANI_LOAD_TEST_TOKENS` containing synthetic staging student JWTs
+- `GILANI_LOAD_TEST_TOKENS_FILE` pointing to a protected file containing one unique synthetic staging student JWT per line
+- `GILANI_LOAD_TEST_EXPECTED_USERS` matching the Locust user count (default: `1000`)
 
 Each virtual user creates a thread and sends one chat turn. The test records full stream duration and a separate first-text-delta timing metric. It does not disable rate limits or safety checks.
 
@@ -62,7 +63,8 @@ pip install -r tests/load/requirements.txt
 
 export GILANI_LOAD_TEST_CONFIRM=STAGING
 export GILANI_LOAD_TEST_ALLOWED_HOST=https://<staging-api-origin>
-export GILANI_LOAD_TEST_TOKENS='<comma-separated-synthetic-student-jwts>'
+export GILANI_LOAD_TEST_TOKENS_FILE=/secure/path/staging-student-jwts.txt
+export GILANI_LOAD_TEST_EXPECTED_USERS=1000
 
 locust -f tests/load/locustfile.py \
   --host "$GILANI_LOAD_TEST_ALLOWED_HOST" \
@@ -71,7 +73,7 @@ locust -f tests/load/locustfile.py \
   --csv results/gilani-staging-1000
 ```
 
-Use synthetic accounts with sufficient test quotas and an AI provider budget approved for load testing. Do not run this against production. Before calling the soak gate passed, retain the Locust report and correlate API p95/p99 latency, time-to-first-token, error rate, DB pool saturation, Redis latency, queue depth and provider throttling. Agree the pass thresholds before execution.
+Use at least 1,000 distinct synthetic student accounts/JWTs for a 1,000-user run; keep the token file outside the repository with restrictive file permissions. Use sufficient test quotas and an AI provider budget approved for load testing. Do not run this against production. Before calling the soak gate passed, retain the Locust report and correlate API p95/p99 latency, time-to-first-token, error rate, DB pool saturation, Redis latency, queue depth and provider throttling. Agree the pass thresholds before execution.
 
 ### 2. Encrypted PostgreSQL backup and restore drill
 
