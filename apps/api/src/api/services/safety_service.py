@@ -7,8 +7,8 @@ It is not a substitute for human review or a comprehensive content-moderation mo
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
+import re
 from typing import Literal
 
 from api.ai.prompts.tutor import INJECTION_PATTERNS, sanitize_untrusted_input
@@ -40,7 +40,7 @@ _SELF_HARM_RESPONSE = (
     "You're not alone."
 )
 _HARMFUL_REQUEST_RESPONSE = (
-    "I can’t provide instructions for harming someone or making a weapon. "
+    "I can't provide instructions for harming someone or making a weapon. "
     "If your goal is academic, I can explain the relevant science, risks, prevention, "
     "or safe laboratory procedures."
 )
