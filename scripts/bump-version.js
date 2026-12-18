@@ -70,12 +70,21 @@ if (fs.existsSync(swPath)) {
   fs.writeFileSync(swPath, swContent, "utf8");
 }
 
-// 4. Sync android/app/build.gradle versionName
-const gradlePath = path.join(rootDir, "android/app/build.gradle");
-if (fs.existsSync(gradlePath)) {
-  const gradle = fs.readFileSync(gradlePath, "utf8");
-  const updated = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
-  fs.writeFileSync(gradlePath, updated, "utf8");
+// 4. Sync apps/mobile/package.json and apps/mobile/app.json version
+const mobilePkgPath = path.join(rootDir, "apps/mobile/package.json");
+if (fs.existsSync(mobilePkgPath)) {
+  const mobilePkg = JSON.parse(fs.readFileSync(mobilePkgPath, "utf8"));
+  mobilePkg.version = version;
+  fs.writeFileSync(mobilePkgPath, JSON.stringify(mobilePkg, null, 2) + "\n", "utf8");
+}
+
+const mobileAppJsonPath = path.join(rootDir, "apps/mobile/app.json");
+if (fs.existsSync(mobileAppJsonPath)) {
+  const mobileApp = JSON.parse(fs.readFileSync(mobileAppJsonPath, "utf8"));
+  if (mobileApp.expo) {
+    mobileApp.expo.version = version;
+    fs.writeFileSync(mobileAppJsonPath, JSON.stringify(mobileApp, null, 2) + "\n", "utf8");
+  }
 }
 
 console.log(`Synced monorepo version to v${version}`);
