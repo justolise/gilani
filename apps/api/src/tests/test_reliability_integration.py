@@ -49,17 +49,17 @@ async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
             await connection.execute(
                 sqlalchemy.text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)")
             )
-            await connection.execute(text(f"INSERT INTO public.{table} (id) VALUES (1)"))
+            await connection.execute(sqlalchemy.text(f"INSERT INTO public.{table} (id) VALUES (1)"))
 
         async with sessions() as first, sessions() as second:
             await first.begin()
             await second.begin()
             await first.execute(
-                text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
+                sqlalchemy.text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
             )
             waiting_query = asyncio.create_task(
                 second.execute(
-                    text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
+                    sqlalchemy.text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
                 )
             )
             await asyncio.sleep(0.15)
@@ -70,5 +70,5 @@ async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
             await second.commit()
     finally:
         async with engine.begin() as connection:
-            await connection.execute(text(f"DROP TABLE IF EXISTS public.{table}"))
+            await connection.execute(sqlalchemy.text(f"DROP TABLE IF EXISTS public.{table}"))
         await engine.dispose()
