@@ -11,18 +11,11 @@
     "format": "prettier --write .",
     "release": "release-it",
     "prepare": "husky",
-    "cap:sync": "npx cap sync",
-    "cap:open": "npx cap open android",
-    "cap:build": "npx cap build android",
-    "android:prepare": "node scripts/sync-android-version.cjs && npx cap sync android"
+    "mobile:start": "pnpm --filter @gilani/mobile start",
+    "mobile:typecheck": "pnpm --filter @gilani/mobile typecheck"
   },
-  "dependencies": {
-    "@capacitor/android": "^8.5.2",
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/core": "^8.5.2"
-  },
+  "dependencies": {},
   "devDependencies": {
-    "@capacitor/cli": "^8.5.2",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.16.5",
     "eslint": "^10.8.1",

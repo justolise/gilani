@@ -40,6 +40,7 @@ dist-ssr/
 !.env.example
 !.env.local.example
 !apps/api/.env.example
+!apps/mobile/.env.example
 
 # ─── Misc ─────────────────────────────────────────────────────────────────────
 *.local

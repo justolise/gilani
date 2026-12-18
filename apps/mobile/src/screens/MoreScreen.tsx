@@ -1,0 +1,1042 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as WebBrowser from "expo-web-browser";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  EscalationItem,
+  MeProfile,
+  mobileApi,
+  NotificationItem,
+  PlanDetailsResponse,
+  ThreadSummary,
+  WalletBalanceResponse,
+} from "../api/client";
+import { SITE_LINKS } from "../config/siteLinks";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import { scheduleDailyRevisionReminder } from "../lib/notifications";
+import { COLORS } from "../theme/colors";
+
+export type MoreSection =
+  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher" | "support";
+
+interface MoreScreenProps {
+  accessToken: string;
+  profile: MeProfile | null;
+  initialSection?: MoreSection;
+  onProfileUpdated: (profile: MeProfile) => void;
+  onSignOut: () => void;
+}
+
+export function MoreScreen({
+  accessToken,
+  profile,
+  initialSection = "menu",
+  onProfileUpdated,
+  onSignOut,
+}: MoreScreenProps) {
+  const [section, setSection] = useState<MoreSection>(initialSection);
+
+  // Billing
+  const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
+  const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [mpesaPhone, setMpesaPhone] = useState("");
+  const [mpesaPlan, setMpesaPlan] = useState<"pro" | "topup">("pro");
+  const [topupAmount, setTopupAmount] = useState("100");
+  const [paying, setPaying] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  const paymentPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Student escalations
+  const [studentThreads, setStudentThreads] = useState<ThreadSummary[]>([]);
+  const [selectedStudentThreadId, setSelectedStudentThreadId] = useState<string>("");
+  const [studentTeacherEmail, setStudentTeacherEmail] = useState("");
+  const [studentReason, setStudentReason] = useState("");
+  const [submittingEscalation, setSubmittingEscalation] = useState(false);
+  const [submittedEscalationMsg, setSubmittedEscalationMsg] = useState<string | null>(null);
+
+  // Notifications
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  // Settings / Profile
+  const [displayName, setDisplayName] = useState(profile?.display_name || "");
+  const [curriculum, setCurriculum] = useState(profile?.curriculum || "");
+  const [gradeLevel, setGradeLevel] = useState(profile?.grade_level || "");
+  const [tutorTone, setTutorTone] = useState("encouraging");
+  const [tutorStyle, setTutorStyle] = useState("step_by_step");
+  const [tutorDepth, setTutorDepth] = useState("balanced");
+  const [latexAutoRender, setLatexAutoRender] = useState(true);
+  const [codeExecutionEnabled, setCodeExecutionEnabled] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Teacher dashboard & escalations
+  const [escalations, setEscalations] = useState<EscalationItem[]>([]);
+  const [escalationFilter, setEscalationFilter] = useState<
+    "all" | "pending" | "in_review" | "resolved"
+  >("all");
+  const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
+  const [threadPreview, setThreadPreview] = useState<Array<{
+    role: string;
+    content: string;
+  }> | null>(null);
+
+  // Support
+  const [contactSubject, setContactSubject] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [sendingSupport, setSendingSupport] = useState(false);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
+
+  const loadBilling = useCallback(async () => {
+    const [w, p] = await Promise.allSettled([
+      mobileApi.getWallet(accessToken),
+      mobileApi.listPlans(accessToken),
+    ]);
+    if (w.status === "fulfilled") setWallet(w.value);
+    if (p.status === "fulfilled") setPlans(p.value.plans || []);
+  }, [accessToken]);
+
+  const loadNotifications = useCallback(async () => {
+    const res = await mobileApi.listNotifications(accessToken);
+    setNotifications(res.items || []);
+  }, [accessToken]);
+
+  const loadSettings = useCallback(async () => {
+    const res = await mobileApi.getSettings(accessToken);
+    if (res.pedagogy?.tutor_tone) setTutorTone(res.pedagogy.tutor_tone);
+    if (res.pedagogy?.tutor_style) setTutorStyle(res.pedagogy.tutor_style);
+    if (res.pedagogy?.tutor_depth) setTutorDepth(res.pedagogy.tutor_depth);
+    if (typeof res.pedagogy?.latex_auto_render === "boolean") {
+      setLatexAutoRender(res.pedagogy.latex_auto_render);
+    }
+    if (typeof res.pedagogy?.code_execution_enabled === "boolean") {
+      setCodeExecutionEnabled(res.pedagogy.code_execution_enabled);
+    }
+  }, [accessToken]);
+
+  const loadTeacherQueue = useCallback(async () => {
+    const res = await mobileApi.listTeacherEscalations(accessToken, escalationFilter);
+    setEscalations(res.items || []);
+  }, [accessToken, escalationFilter]);
+
+  useEffect(() => {
+    if (section === "billing") loadBilling().catch(() => {});
+    else if (section === "notifications") loadNotifications().catch(() => {});
+    else if (section === "settings") loadSettings().catch(() => {});
+    else if (section === "teacher") loadTeacherQueue().catch(() => {});
+    else if (section === "studentEscalations") {
+      mobileApi
+        .listThreads(accessToken, 20)
+        .then((res) => {
+          const items = res.items || [];
+          setStudentThreads(items);
+          if (items.length > 0 && !selectedStudentThreadId) {
+            setSelectedStudentThreadId(items[0].id);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [
+    section,
+    accessToken,
+    selectedStudentThreadId,
+    loadBilling,
+    loadNotifications,
+    loadSettings,
+    loadTeacherQueue,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (paymentPollRef.current) clearInterval(paymentPollRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (threadPreview) {
+        setThreadPreview(null);
+        return true;
+      }
+      if (section !== "menu") {
+        setSection("menu");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [section, threadPreview]);
+
+  const handleMpesaPay = async () => {
+    if (!mpesaPhone.trim()) {
+      Alert.alert("Phone required", "Enter your Safaricom M-Pesa phone number.");
+      return;
+    }
+    if (paymentPollRef.current) {
+      clearInterval(paymentPollRef.current);
+      paymentPollRef.current = null;
+    }
+    setPaying(true);
+    setPaymentMessage(null);
+    try {
+      const res = await mobileApi.initiateMpesaPayment(accessToken, {
+        phone: mpesaPhone.trim(),
+        plan: mpesaPlan,
+        amount: mpesaPlan === "topup" ? Number(topupAmount) || 100 : undefined,
+        idempotency_key: `mob-${Date.now()}`,
+      });
+      setPaymentMessage(res.customer_message || "Check your phone for the M-Pesa PIN prompt.");
+      let attempts = 0;
+      paymentPollRef.current = setInterval(() => {
+        attempts += 1;
+        mobileApi
+          .getPaymentStatus(accessToken, res.payment_id)
+          .then((st) => {
+            setPaymentMessage(`Payment status: ${st.status}`);
+            if (
+              st.status === "completed" ||
+              st.status === "failed" ||
+              st.status === "cancelled" ||
+              attempts >= 15
+            ) {
+              if (paymentPollRef.current) {
+                clearInterval(paymentPollRef.current);
+                paymentPollRef.current = null;
+              }
+              loadBilling();
+            }
+          })
+          .catch(() => {});
+      }, 4000);
+    } catch (err) {
+      Alert.alert("M-Pesa Error", getFriendlyErrorMessage(err));
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
+
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    try {
+      const updated = await mobileApi.updateMe(accessToken, {
+        display_name: displayName.trim() || undefined,
+        ...(isTeacherOrAdmin
+          ? {}
+          : {
+              curriculum: curriculum.trim() || undefined,
+              grade_level: gradeLevel.trim() || undefined,
+            }),
+      });
+      if (!isTeacherOrAdmin) {
+        await mobileApi.updateSettings(accessToken, {
+          pedagogy: {
+            tutor_tone: tutorTone,
+            tutor_style: tutorStyle,
+            tutor_depth: tutorDepth,
+            latex_auto_render: latexAutoRender,
+            code_execution_enabled: codeExecutionEnabled,
+          },
+        });
+      }
+      onProfileUpdated(updated);
+      Alert.alert(
+        "Saved",
+        isTeacherOrAdmin
+          ? "Your teacher profile has been updated."
+          : "Your profile and tutor preferences are updated.",
+      );
+    } catch (err) {
+      Alert.alert("Error", getFriendlyErrorMessage(err));
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    try {
+      const data = await mobileApi.exportUserData(accessToken);
+      await Share.share({
+        title: "GilaniAI Account Export",
+        message: JSON.stringify(data, null, 2),
+      });
+    } catch (err) {
+      Alert.alert("Export failed", getFriendlyErrorMessage(err));
+    }
+  };
+
+  const handleSendSupport = async () => {
+    if (!contactSubject.trim() || !contactMessage.trim()) return;
+    setSendingSupport(true);
+    try {
+      await mobileApi.submitContactMessage({
+        name: profile?.display_name || "Mobile User",
+        email: profile?.email || "user@gilaniai.site",
+        subject: contactSubject.trim(),
+        message: contactMessage.trim(),
+      });
+      setContactSubject("");
+      setContactMessage("");
+      Alert.alert("Sent", "Support message received. We will reply by email.");
+    } catch (err) {
+      Alert.alert("Error", getFriendlyErrorMessage(err));
+    } finally {
+      setSendingSupport(false);
+    }
+  };
+
+  if (section !== "menu") {
+    const pendingCount = escalations.filter((e) => e.status === "pending").length;
+    const resolvedCount = escalations.filter((e) => e.status === "resolved").length;
+
+    return (
+      <View style={styles.root}>
+        <Pressable onPress={() => setSection("menu")} style={styles.backBar}>
+          <Ionicons name="arrow-back" size={18} color={COLORS.primary} />
+          <Text style={styles.backText}>Back to More</Text>
+        </Pressable>
+
+        <ScrollView contentContainerStyle={styles.content}>
+          {section === "billing" && !isTeacherOrAdmin && (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Wallet & Plan</Text>
+                <Text style={styles.bigValue}>{(wallet?.active_plan || "free").toUpperCase()}</Text>
+                <Text style={styles.cardSub}>
+                  Token Balance: {wallet?.balance_tokens ?? 0} tokens
+                </Text>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Pay with M-Pesa STK Push</Text>
+                <View style={styles.row}>
+                  {(["pro", "topup"] as const).map((p) => (
+                    <Pressable
+                      key={p}
+                      onPress={() => setMpesaPlan(p)}
+                      style={[styles.chip, mpesaPlan === p && styles.chipActive]}
+                    >
+                      <Text style={styles.chipText}>
+                        {p === "pro" ? "Pro Plan" : "Token Top-Up"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {mpesaPlan === "topup" && (
+                  <TextInput
+                    value={topupAmount}
+                    onChangeText={setTopupAmount}
+                    keyboardType="number-pad"
+                    placeholder="Amount in KES (min 50)"
+                    placeholderTextColor="#94a3b8"
+                    style={styles.input}
+                  />
+                )}
+                <TextInput
+                  value={mpesaPhone}
+                  onChangeText={setMpesaPhone}
+                  keyboardType="phone-pad"
+                  placeholder="254712345678"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                />
+                {paymentMessage ? <Text style={styles.infoBanner}>{paymentMessage}</Text> : null}
+                <Pressable onPress={handleMpesaPay} disabled={paying} style={styles.primaryBtn}>
+                  {paying ? (
+                    <ActivityIndicator color={COLORS.white} />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Send M-Pesa Prompt</Text>
+                  )}
+                </Pressable>
+              </View>
+
+              {plans.map((pl) => (
+                <View key={pl.id} style={styles.card}>
+                  <Text style={styles.cardTitle}>
+                    {pl.label} — KES {pl.price_kes}
+                  </Text>
+                  <Text style={styles.cardSub}>{pl.description}</Text>
+                </View>
+              ))}
+              <Pressable
+                onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.pricing)}
+                style={styles.outlineBtn}
+              >
+                <Text style={styles.outlineBtnText}>
+                  Compare Full Plan Details on gilaniai.site
+                </Text>
+              </Pressable>
+            </>
+          )}
+
+          {section === "notifications" && (
+            <>
+              {!isTeacherOrAdmin && (
+                <Pressable
+                  onPress={async () => {
+                    const ok = await scheduleDailyRevisionReminder(19, 0);
+                    Alert.alert(
+                      ok ? "Reminder Enabled" : "Permission Needed",
+                      ok
+                        ? "Daily 7:00 PM revision reminder scheduled on this device."
+                        : "Enable notifications in device settings to receive daily reminders.",
+                    );
+                  }}
+                  style={styles.primaryBtn}
+                >
+                  <Text style={styles.primaryBtnText}>Enable Daily 7:00 PM Revision Reminder</Text>
+                </Pressable>
+              )}
+              <View style={styles.rowBetween}>
+                <Pressable
+                  onPress={() =>
+                    mobileApi.markNotificationsRead(accessToken).then(loadNotifications)
+                  }
+                >
+                  <Text style={styles.linkText}>Mark all read</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => mobileApi.clearNotifications(accessToken).then(loadNotifications)}
+                >
+                  <Text style={[styles.linkText, { color: COLORS.danger }]}>Clear all</Text>
+                </Pressable>
+              </View>
+              {notifications.length === 0 ? (
+                <Text style={styles.emptyText}>No notifications yet.</Text>
+              ) : (
+                notifications.map((n) => (
+                  <View key={n.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>{n.title}</Text>
+                      <Pressable
+                        onPress={() =>
+                          mobileApi.deleteNotification(accessToken, n.id).then(loadNotifications)
+                        }
+                      >
+                        <Ionicons name="trash-outline" size={15} color={COLORS.danger} />
+                      </Pressable>
+                    </View>
+                    <Text style={styles.cardSub}>{n.message}</Text>
+                  </View>
+                ))
+              )}
+            </>
+          )}
+
+          {section === "settings" && (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Profile & Tutor Preferences</Text>
+                <TextInput
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  placeholder="Display name"
+                  placeholderTextColor="#94a3b8"
+                  style={styles.input}
+                />
+                {!isTeacherOrAdmin && (
+                  <>
+                    <TextInput
+                      value={curriculum}
+                      onChangeText={setCurriculum}
+                      placeholder="Curriculum (e.g. KNEC KCSE)"
+                      placeholderTextColor="#94a3b8"
+                      style={styles.input}
+                    />
+                    <TextInput
+                      value={gradeLevel}
+                      onChangeText={setGradeLevel}
+                      placeholder="Grade / Form"
+                      placeholderTextColor="#94a3b8"
+                      style={styles.input}
+                    />
+                    <Text style={styles.subLabel}>Tutor Tone</Text>
+                    <View style={styles.row}>
+                      {["encouraging", "concise", "socratic"].map((tone) => (
+                        <Pressable
+                          key={tone}
+                          onPress={() => setTutorTone(tone)}
+                          style={[styles.chip, tutorTone === tone && styles.chipActive]}
+                        >
+                          <Text style={styles.chipText}>{tone}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Text style={styles.subLabel}>Explanation Style</Text>
+                    <View style={styles.row}>
+                      {["step_by_step", "exam_focused", "conceptual"].map((st) => (
+                        <Pressable
+                          key={st}
+                          onPress={() => setTutorStyle(st)}
+                          style={[styles.chip, tutorStyle === st && styles.chipActive]}
+                        >
+                          <Text style={styles.chipText}>{st.replace(/_/g, " ")}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Text style={styles.subLabel}>Depth</Text>
+                    <View style={styles.row}>
+                      {["brief", "balanced", "deep"].map((dp) => (
+                        <Pressable
+                          key={dp}
+                          onPress={() => setTutorDepth(dp)}
+                          style={[styles.chip, tutorDepth === dp && styles.chipActive]}
+                        >
+                          <Text style={styles.chipText}>{dp}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.cardSub}>Render Math & Chemistry</Text>
+                      <Switch
+                        value={latexAutoRender}
+                        onValueChange={setLatexAutoRender}
+                        trackColor={{ true: COLORS.primary }}
+                      />
+                    </View>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.cardSub}>Code & SymPy Verification</Text>
+                      <Switch
+                        value={codeExecutionEnabled}
+                        onValueChange={setCodeExecutionEnabled}
+                        trackColor={{ true: COLORS.primary }}
+                      />
+                    </View>
+                  </>
+                )}
+                <Pressable
+                  onPress={handleSaveSettings}
+                  disabled={savingSettings}
+                  style={styles.primaryBtn}
+                >
+                  <Text style={styles.primaryBtnText}>
+                    {savingSettings
+                      ? "Saving…"
+                      : isTeacherOrAdmin
+                        ? "Save Profile"
+                        : "Save Preferences"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Data & Privacy</Text>
+                <Pressable onPress={handleExportData} style={styles.outlineBtn}>
+                  <Text style={styles.outlineBtnText}>Export My Data</Text>
+                </Pressable>
+                {!isTeacherOrAdmin && (
+                  <Pressable
+                    onPress={() =>
+                      Alert.alert("Clear Chat History", "Delete all AI study conversations?", [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Clear",
+                          style: "destructive",
+                          onPress: () => mobileApi.clearChatHistory(accessToken),
+                        },
+                      ])
+                    }
+                    style={styles.dangerBtn}
+                  >
+                    <Text style={styles.dangerBtnText}>Clear Chat History</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() =>
+                    Alert.alert("Delete Account", "Request permanent account deletion?", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Request Deletion",
+                        style: "destructive",
+                        onPress: async () => {
+                          try {
+                            await mobileApi.requestAccountDeletion(accessToken);
+                            Alert.alert(
+                              "Requested",
+                              "Check your email to confirm account deletion.",
+                            );
+                          } catch (err) {
+                            Alert.alert("Error", getFriendlyErrorMessage(err));
+                          }
+                        },
+                      },
+                    ])
+                  }
+                  style={styles.dangerBtn}
+                >
+                  <Text style={styles.dangerBtnText}>Request Account Deletion</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+
+          {section === "teacher" && isTeacherOrAdmin && (
+            <>
+              <View style={styles.statsRow}>
+                <View style={styles.miniStat}>
+                  <Text style={styles.bigValue}>{pendingCount}</Text>
+                  <Text style={styles.cardSub}>Pending</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={styles.bigValue}>{resolvedCount}</Text>
+                  <Text style={styles.cardSub}>Resolved</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={styles.bigValue}>{escalations.length}</Text>
+                  <Text style={styles.cardSub}>Total</Text>
+                </View>
+              </View>
+
+              <View style={styles.row}>
+                {(["all", "pending", "in_review", "resolved"] as const).map((f) => (
+                  <Pressable
+                    key={f}
+                    onPress={() => setEscalationFilter(f)}
+                    style={[styles.chip, escalationFilter === f && styles.chipActive]}
+                  >
+                    <Text style={styles.chipText}>{f.replace(/_/g, " ")}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {escalations.length === 0 ? (
+                <Text style={styles.emptyText}>No student escalations in this queue.</Text>
+              ) : (
+                escalations.map((esc) => (
+                  <View key={esc.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>Status: {esc.status}</Text>
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            const msgs = await mobileApi.listMessages(
+                              accessToken,
+                              esc.thread_id,
+                              20,
+                              0,
+                            );
+                            setThreadPreview(
+                              (msgs.items || []).map((m) => ({
+                                role: String(m.role || "assistant"),
+                                content: String(m.content || ""),
+                              })),
+                            );
+                          } catch (err) {
+                            Alert.alert("Error", getFriendlyErrorMessage(err));
+                          }
+                        }}
+                      >
+                        <Text style={styles.linkText}>Inspect Chat</Text>
+                      </Pressable>
+                    </View>
+                    {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
+                    <TextInput
+                      value={resolutionNotes[esc.id] || ""}
+                      onChangeText={(txt) => setResolutionNotes((p) => ({ ...p, [esc.id]: txt }))}
+                      placeholder="Write teacher guidance..."
+                      placeholderTextColor="#94a3b8"
+                      style={styles.input}
+                    />
+                    <Pressable
+                      onPress={() =>
+                        mobileApi
+                          .reviewTeacherEscalation(
+                            accessToken,
+                            esc.id,
+                            resolutionNotes[esc.id] || "Reviewed",
+                          )
+                          .then(loadTeacherQueue)
+                          .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                      }
+                      style={styles.primaryBtn}
+                    >
+                      <Text style={styles.primaryBtnText}>Resolve</Text>
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </>
+          )}
+
+          {section === "studentEscalations" && !isTeacherOrAdmin && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Request Teacher Review</Text>
+              <Text style={styles.cardSub}>
+                Select a study conversation and send it to a verified teacher for guidance.
+              </Text>
+              {submittedEscalationMsg ? (
+                <Text style={styles.infoBanner}>{submittedEscalationMsg}</Text>
+              ) : null}
+              <Text style={styles.subLabel}>Study Conversation</Text>
+              <View style={styles.row}>
+                {studentThreads.slice(0, 6).map((t) => (
+                  <Pressable
+                    key={t.id}
+                    onPress={() => setSelectedStudentThreadId(t.id)}
+                    style={[styles.chip, selectedStudentThreadId === t.id && styles.chipActive]}
+                  >
+                    <Text style={styles.chipText} numberOfLines={1}>
+                      {t.title || "Study Session"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <TextInput
+                value={studentTeacherEmail}
+                onChangeText={setStudentTeacherEmail}
+                placeholder="Teacher email (optional)"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+              <TextInput
+                value={studentReason}
+                onChangeText={setStudentReason}
+                placeholder="Where did you get stuck?"
+                placeholderTextColor="#94a3b8"
+                multiline
+                style={[styles.input, { minHeight: 80 }]}
+              />
+              <Pressable
+                onPress={async () => {
+                  if (!selectedStudentThreadId) return;
+                  setSubmittingEscalation(true);
+                  setSubmittedEscalationMsg(null);
+                  try {
+                    await mobileApi.escalateThread(accessToken, selectedStudentThreadId, {
+                      teacher_email: studentTeacherEmail.trim() || undefined,
+                      reason: studentReason.trim() || undefined,
+                    });
+                    setStudentReason("");
+                    setSubmittedEscalationMsg(
+                      "Your conversation has been sent to the teacher queue.",
+                    );
+                  } catch (err) {
+                    Alert.alert("Error", getFriendlyErrorMessage(err));
+                  } finally {
+                    setSubmittingEscalation(false);
+                  }
+                }}
+                disabled={submittingEscalation || !selectedStudentThreadId}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {submittingEscalation ? "Submitting…" : "Submit for Teacher Review"}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          {section === "support" && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Contact GilaniAI Support</Text>
+              <TextInput
+                value={contactSubject}
+                onChangeText={setContactSubject}
+                placeholder="Subject"
+                placeholderTextColor="#94a3b8"
+                style={styles.input}
+              />
+              <TextInput
+                value={contactMessage}
+                onChangeText={setContactMessage}
+                placeholder="How can we help?"
+                placeholderTextColor="#94a3b8"
+                multiline
+                style={[styles.input, { minHeight: 90 }]}
+              />
+              <Pressable
+                onPress={handleSendSupport}
+                disabled={sendingSupport}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {sendingSupport ? "Sending…" : "Send Message"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.faq)}
+                style={styles.outlineBtn}
+              >
+                <Text style={styles.outlineBtnText}>Browse FAQ & Help Center</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+
+        <Modal
+          visible={Boolean(threadPreview)}
+          animationType="slide"
+          onRequestClose={() => setThreadPreview(null)}
+        >
+          <View style={styles.modalWrap}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.cardTitle}>Conversation Transcript</Text>
+              <Pressable onPress={() => setThreadPreview(null)}>
+                <Ionicons name="close" size={24} color={COLORS.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 10, paddingVertical: 12 }}>
+              {(threadPreview || []).map((m, idx) => (
+                <View key={idx} style={styles.card}>
+                  <Text style={styles.subLabel}>{m.role.toUpperCase()}</Text>
+                  <Text style={styles.cardSub}>{m.content}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <View style={styles.profileCard}>
+        <Text style={styles.profileName}>
+          {profile?.display_name || (isTeacherOrAdmin ? "GilaniAI Teacher" : "GilaniAI Learner")}
+        </Text>
+        <Text style={styles.profileEmail}>{profile?.email || ""}</Text>
+      </View>
+
+      {[
+        ...(!isTeacherOrAdmin
+          ? [
+              { key: "billing", icon: "card-outline", label: "Billing & M-Pesa" },
+              {
+                key: "studentEscalations",
+                icon: "school-outline",
+                label: "Ask a Teacher",
+              },
+            ]
+          : []),
+        {
+          key: "notifications",
+          icon: "notifications-outline",
+          label: "Notifications",
+        },
+        {
+          key: "settings",
+          icon: "settings-outline",
+          label: "Profile & Settings",
+        },
+        ...(isTeacherOrAdmin
+          ? [
+              {
+                key: "teacher",
+                icon: "school-outline",
+                label: "Teacher Dashboard & Queue",
+              },
+            ]
+          : []),
+        {
+          key: "support",
+          icon: "help-circle-outline",
+          label: "Contact Support",
+        },
+      ].map((item) => (
+        <Pressable
+          key={item.key}
+          onPress={() => setSection(item.key as MoreSection)}
+          style={styles.menuItem}
+        >
+          <Ionicons
+            name={item.icon as keyof typeof Ionicons.glyphMap}
+            size={20}
+            color={COLORS.primary}
+          />
+          <Text style={styles.menuLabel}>{item.label}</Text>
+          <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+        </Pressable>
+      ))}
+
+      <Text style={styles.groupTitle}>GilaniAI Website</Text>
+      {[
+        { label: "GilaniAI Home", url: SITE_LINKS.home },
+        { label: "Pricing & Plans", url: SITE_LINKS.pricing },
+        { label: "FAQ & Help Center", url: SITE_LINKS.faq },
+        { label: "Terms of Service", url: SITE_LINKS.terms },
+        { label: "Privacy Policy", url: SITE_LINKS.privacy },
+      ].map((link) => (
+        <Pressable
+          key={link.url}
+          onPress={() => WebBrowser.openBrowserAsync(link.url)}
+          style={styles.menuItem}
+        >
+          <Ionicons name="globe-outline" size={18} color={COLORS.textSecondary} />
+          <Text style={styles.menuLabel}>{link.label}</Text>
+          <Ionicons name="open-outline" size={15} color={COLORS.textMuted} />
+        </Pressable>
+      ))}
+
+      <Pressable onPress={onSignOut} style={styles.signOutBtn}>
+        <Text style={styles.signOutText}>Sign Out</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  content: { padding: 16, gap: 10, paddingBottom: 32 },
+  backBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  backText: { fontSize: 14, fontWeight: "700", color: COLORS.primary },
+  profileCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 4,
+  },
+  profileName: { fontSize: 17, fontWeight: "800", color: COLORS.text },
+  profileEmail: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
+  },
+  menuLabel: { flex: 1, fontSize: 14, fontWeight: "600", color: COLORS.text },
+  groupTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textMuted,
+    marginTop: 10,
+    marginBottom: 2,
+  },
+  signOutBtn: {
+    marginTop: 12,
+    backgroundColor: COLORS.dangerSoft,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  signOutText: { fontSize: 14, fontWeight: "700", color: COLORS.danger },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  cardTitle: { fontSize: 14, fontWeight: "700", color: COLORS.text },
+  cardSub: { fontSize: 12, color: COLORS.textSecondary },
+  subLabel: { fontSize: 11, fontWeight: "700", color: COLORS.textMuted },
+  bigValue: { fontSize: 22, fontWeight: "800", color: COLORS.primary },
+  statsRow: { flexDirection: "row", gap: 10 },
+  miniStat: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 10,
+    alignItems: "center",
+  },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  rowBetween: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  linkText: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
+  chip: {
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  chipActive: {
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primary,
+  },
+  chipText: { fontSize: 12, fontWeight: "600", color: COLORS.text },
+  input: {
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bg,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  primaryBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  primaryBtnText: { color: COLORS.white, fontSize: 13, fontWeight: "700" },
+  outlineBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  outlineBtnText: { fontSize: 13, fontWeight: "700", color: COLORS.text },
+  dangerBtn: {
+    backgroundColor: COLORS.dangerSoft,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  dangerBtnText: { color: COLORS.danger, fontSize: 13, fontWeight: "700" },
+  infoBanner: {
+    backgroundColor: COLORS.primarySoft,
+    color: COLORS.primaryDark,
+    fontSize: 12,
+    padding: 10,
+    borderRadius: 10,
+  },
+  emptyText: {
+    textAlign: "center",
+    fontSize: 13,
+    color: COLORS.textMuted,
+    marginTop: 24,
+  },
+  modalWrap: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+    padding: 16,
+    paddingTop: 48,
+  },
+});

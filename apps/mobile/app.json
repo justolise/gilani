@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "GilaniAI",
+    "slug": "gilaniai",
+    "version": "4.2.0",
+    "orientation": "portrait",
+    "scheme": ["com.gilaniai.app", "gilaniai"],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#fbfaf7"
+    },
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gilaniai.app"
+    },
+    "android": {
+      "package": "com.gilaniai.app",
+      "versionCode": 10,
+      "adaptiveIcon": {
+        "backgroundColor": "#fbfaf7",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "gilaniai.site",
+              "pathPrefix": "/callback"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "bb4c543a-46db-4023-9a5a-db4ea206313b"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/bb4c543a-46db-4023-9a5a-db4ea206313b"
+    },
+    "owner": "onunga"
+  }
+}
