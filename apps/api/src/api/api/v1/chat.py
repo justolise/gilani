@@ -796,7 +796,8 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
-            await repo.update_message_state(assistant_msg,
+            await repo.update_message_state(
+                assistant_msg,
                 content=full_text,
                 status="interrupted" if full_text.strip() else "failed",
                 usage={
@@ -820,7 +821,8 @@ async def _stream_chat(
             provider_name = getattr(provider, "provider_name", None)
             if not isinstance(provider_name, str):
                 provider_name = settings.llm_provider
-            await repo.update_message_state(assistant_msg,
+            await repo.update_message_state(
+                assistant_msg,
                 content=full_text,
                 status="interrupted" if full_text.strip() else "failed",
                 usage={
@@ -868,7 +870,8 @@ async def _stream_chat(
         **usage_metrics,
     }
     try:
-        msg = await repo.update_message_state(assistant_msg,
+        msg = await repo.update_message_state(
+            assistant_msg,
             content=safe_response,
             status="complete",
             usage=usage_record,
