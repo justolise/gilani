@@ -4,6 +4,8 @@ These tests are skipped during the fast unit-test job. The dedicated CI job
 provides isolated PostgreSQL and Redis service containers.
 """
 
+# ruff: noqa: I001  # isort misclassifies the async Redis import in this integration-only test
+
 from __future__ import annotations
 
 import asyncio
