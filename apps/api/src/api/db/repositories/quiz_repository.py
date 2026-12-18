@@ -84,9 +84,7 @@ class QuizRepository:
         # rolls back, so a process crash cannot strand the learner behind an expired
         # or orphaned submission claim.
         await self._s.execute(
-            select(Quiz.id)
-            .where(Quiz.id == quiz_id, Quiz.user_id == user_id)
-            .with_for_update()
+            select(Quiz.id).where(Quiz.id == quiz_id, Quiz.user_id == user_id).with_for_update()
         )
         stmt = (
             select(QuizAttempt)
