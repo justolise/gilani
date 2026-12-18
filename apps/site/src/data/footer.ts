@@ -12,7 +12,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Features", href: "/features/" },
       { label: "How It Works", href: "/how-it-works/" },
       { label: "Pricing", href: "/pricing/" },
-      { label: "Android App (APK)", href: "/app/" },
+      { label: "Android App (APK)", href: "/download/" },
       { label: "Get Started", href: SITE_CONFIG.getStartedUrl, external: true },
     ],
   },
