@@ -386,6 +386,7 @@ class QuizService:
         # get_latest_attempt acquires a transaction-scoped row lock on the parent
         # quiz. This is the durable idempotency boundary; Redis is only used for
         # locking each learner's first checked answer, not final submission.
+        existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
         if existing_attempt is not None:
             existing_answers = (
                 existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
