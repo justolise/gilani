@@ -170,8 +170,8 @@ class EscalationResponse(BaseModel):
 class QuizQuestionItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     question: str = Field(min_length=5, max_length=1000)
-    options: list[str] = Field(min_length=2, max_length=6)
-    correct_index: int = Field(ge=0, le=5)
+    options: list[str] = Field(min_length=4, max_length=4)
+    correct_index: int = Field(ge=0, le=3)
     explanation: str = Field(min_length=5, max_length=2000)
     difficulty: str = Field(default="medium")
     topic: str = Field(min_length=1, max_length=200)
@@ -193,6 +193,34 @@ class QuizResponse(BaseModel):
     questions: list[dict[str, Any]]
     created_at: datetime | None = None
 
+    @field_validator("questions", mode="before")
+    @classmethod
+    def _hide_answer_key(cls, value: Any) -> Any:
+        """Never expose correct answers in quiz list/detail/generation responses."""
+        if not isinstance(value, list):
+            return value
+        return [
+            {key: item for key, item in question.items() if key not in {"correct_index", "explanation"}}
+            if isinstance(question, dict)
+            else question
+            for question in value
+        ]
+
+
+class QuizAnswerCheckRequest(BaseModel):
+    question_id: str = Field(min_length=1, max_length=64)
+    selected_index: int = Field(ge=0, le=3)
+
+
+class QuizAnswerCheckResponse(BaseModel):
+    question_id: str
+    selected_index: int
+    correct_index: int
+    correct: bool
+    correct_answer: str
+    explanation: str
+    topic: str
+
 
 class QuizListResponse(BaseModel):
     quizzes: list[QuizResponse]
@@ -201,7 +229,7 @@ class QuizListResponse(BaseModel):
 
 class QuizAnswerItem(BaseModel):
     question_id: str
-    selected_index: int = Field(ge=0, le=5)
+    selected_index: int = Field(ge=0, le=3)
     topic: str | None = None
 
 

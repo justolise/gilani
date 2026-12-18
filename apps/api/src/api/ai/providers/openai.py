@@ -43,7 +43,7 @@ class OpenAIProvider(LLMProvider):
             provider_name="OpenAI",
             endpoint=self._endpoint,
             api_key=self._api_key,
-            model=model or self._default_model,
+            model=model if model.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-")) else self._default_model,
             messages=messages,
             system_prompt=system_prompt,
             temperature=temperature,

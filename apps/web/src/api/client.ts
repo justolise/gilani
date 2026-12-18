@@ -81,10 +81,18 @@ export interface QuizQuestionItem {
   id: string;
   question: string;
   options: string[];
-  correct_index?: number;
-  explanation?: string;
   difficulty?: string;
   topic?: string;
+}
+
+export interface QuizAnswerFeedback {
+  question_id: string;
+  selected_index: number;
+  correct_index: number;
+  correct: boolean;
+  correct_answer: string;
+  explanation: string;
+  topic: string;
 }
 
 export interface QuizResponse {
@@ -1017,6 +1025,16 @@ export class GilaniApiClient {
 
   getQuiz(quizId: string): Promise<QuizResponse> {
     return this.request<QuizResponse>(API_ENDPOINTS.quizzes.get(quizId), { method: "GET" });
+  }
+
+  checkQuizAnswer(
+    quizId: string,
+    payload: { question_id: string; selected_index: number },
+  ): Promise<QuizAnswerFeedback> {
+    return this.request<QuizAnswerFeedback>(API_ENDPOINTS.quizzes.checkAnswer(quizId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
   submitQuizAttempt(

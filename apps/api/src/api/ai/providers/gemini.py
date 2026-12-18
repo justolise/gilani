@@ -107,7 +107,7 @@ class GeminiProvider(LLMProvider):
             ) from exc
 
         client = genai.Client(api_key=self._api_key)
-        resolved_model = model or self._default_model
+        resolved_model = model if model.startswith("gemini-") else self._default_model
 
         # Build Gemini content list
         contents: list[gtypes.Content] = []

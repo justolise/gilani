@@ -12,6 +12,8 @@ from api.core.cache import CacheService
 from api.core.dependencies import get_current_user_id, get_db, get_redis
 from api.schemas.learning import (
     GenerateQuizRequest,
+    QuizAnswerCheckRequest,
+    QuizAnswerCheckResponse,
     QuizAttemptResponse,
     QuizFormOptionsResponse,
     QuizListResponse,
@@ -117,6 +119,23 @@ async def delete_quiz(
     service: QuizService = Depends(_get_quiz_service),
 ) -> None:
     await service.delete_quiz(quiz_id, user_id)
+
+
+@router.post("/{quiz_id}/answers/check", response_model=QuizAnswerCheckResponse)
+async def check_quiz_answer(
+    quiz_id: uuid.UUID,
+    body: QuizAnswerCheckRequest,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    service: QuizService = Depends(_get_quiz_service),
+) -> QuizAnswerCheckResponse:
+    """Check one learner response and return its correct answer and explanation."""
+    result = await service.check_answer(
+        quiz_id=quiz_id,
+        user_id=user_id,
+        question_id=body.question_id,
+        selected_index=body.selected_index,
+    )
+    return QuizAnswerCheckResponse.model_validate(result)
 
 
 @router.post(

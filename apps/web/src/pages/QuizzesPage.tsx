@@ -135,6 +135,12 @@ export const QuizzesPage: React.FC = () => {
         topic={activeQuiz.topic}
         difficulty={activeQuiz.difficulty}
         questions={activeQuiz.questions || []}
+        onCheck={(questionId, selectedIndex) =>
+          api.checkQuizAnswer(activeQuiz.id, {
+            question_id: questionId,
+            selected_index: selectedIndex,
+          })
+        }
         onSubmit={(answers) => api.submitQuizAttempt(activeQuiz.id, { answers })}
         onClose={() => navigate("/app/quizzes")}
       />

@@ -143,9 +143,10 @@ class QuizService:
             ) from exc
 
         questions = self._parse_quiz_json(collected_text, default_topic=topic)
-        if not questions:
+        if len(questions) != question_count:
             raise UnprocessableEntityError(
-                "AI returned an invalid quiz structure. Please try again."
+                f"AI returned {len(questions)} valid questions; {question_count} were requested. "
+                "Please generate the quiz again."
             )
 
         quiz = await self._quiz_repo.create_quiz(
@@ -160,6 +161,44 @@ class QuizService:
             await self._cache.set_json(cache_key, {"quiz_id": str(quiz.id)}, ttl_seconds=300)
 
         return quiz
+
+    async def check_answer(
+        self,
+        quiz_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        question_id: str,
+        selected_index: int,
+    ) -> dict[str, Any]:
+        """Grade one answer and reveal its explanation immediately after selection."""
+        quiz = await self.get_quiz(quiz_id, user_id)
+        questions = quiz.questions if isinstance(quiz.questions, list) else []
+        question = next(
+            (item for item in questions if isinstance(item, dict) and item.get("id") == question_id),
+            None,
+        )
+        if question is None:
+            raise NotFoundError("Quiz question not found.")
+        options = question.get("options")
+        correct_index = question.get("correct_index")
+        if (
+            not isinstance(options, list)
+            or len(options) != 4
+            or not isinstance(correct_index, int)
+            or not 0 <= correct_index < len(options)
+        ):
+            raise UnprocessableEntityError("This quiz question has an invalid answer key.")
+        if not isinstance(selected_index, int) or not 0 <= selected_index < len(options):
+            raise UnprocessableEntityError("Select one of the available answer options.")
+        return {
+            "question_id": question_id,
+            "selected_index": selected_index,
+            "correct_index": correct_index,
+            "correct": selected_index == correct_index,
+            "correct_answer": str(options[correct_index]),
+            "explanation": str(question.get("explanation") or "Review the concept and try again."),
+            "topic": str(question.get("topic") or quiz.topic),
+        }
 
     async def submit_attempt(
         self,
@@ -177,18 +216,33 @@ class QuizService:
         evaluated: list[dict[str, Any]] = []
         weak_topics: list[str] = []
 
+        if not answers:
+            raise UnprocessableEntityError("Submit at least one quiz answer.")
+        seen_question_ids: set[str] = set()
         for ans in answers:
             qid = ans.get("question_id")
             selected_idx = ans.get("selected_index", -1)
-            q = question_map.get(qid)
-            correct_idx = q.get("correct_index", 0) if q else 0
+            if not isinstance(qid, str) or qid in seen_question_ids:
+                raise UnprocessableEntityError("Quiz answers contain a missing or duplicate question.")
+            seen_question_ids.add(qid)
+            question = question_map.get(qid)
+            if question is None:
+                raise UnprocessableEntityError("A submitted question does not belong to this quiz.")
+            options = question.get("options")
+            correct_idx = question.get("correct_index")
+            if (
+                not isinstance(options, list)
+                or len(options) != 4
+                or not isinstance(correct_idx, int)
+                or not 0 <= correct_idx < len(options)
+                or not isinstance(selected_idx, int)
+                or not 0 <= selected_idx < len(options)
+            ):
+                raise UnprocessableEntityError("A quiz answer is invalid. Please reload the quiz.")
             is_correct = selected_idx == correct_idx
-            # Topic attribution must come from the stored quiz question, not the client.
-            q_topic = q.get("topic") if q else "General"
-
+            q_topic = question.get("topic") or quiz.topic
             if not is_correct and q_topic:
                 weak_topics.append(str(q_topic))
-
             evaluated.append(
                 {
                     "question_id": qid,
@@ -257,6 +311,7 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
         return prompt_body + json_contract
 
     def _parse_quiz_json(self, raw_text: str, default_topic: str) -> list[dict[str, Any]]:
+        """Accept only the structured quiz contract; never coerce malformed answer keys."""
         clean_text = raw_text.strip()
         if clean_text.startswith("```json"):
             clean_text = clean_text[7:]
@@ -265,47 +320,20 @@ DO NOT include markdown code fences (```json). Output raw JSON only."""
         if clean_text.endswith("```"):
             clean_text = clean_text[:-3]
         clean_text = clean_text.strip()
-
         try:
             parsed_contract = QuizGenerationSchema.model_validate_json(clean_text)
-            return [
-                {
-                    "id": str(uuid.uuid4()),
-                    "question": question.question,
-                    "options": question.options,
-                    "correct_index": question.correct_index,
-                    "explanation": question.explanation,
-                    "difficulty": question.difficulty,
-                    "topic": question.topic or default_topic,
-                }
-                for question in parsed_contract.questions
-            ]
-        except Exception:
-            pass
-
-        try:
-            parsed = json.loads(clean_text)
-            questions_list = parsed.get("questions") if isinstance(parsed, dict) else parsed
-            if not isinstance(questions_list, list):
-                return []
-            validated = []
-            for item in questions_list:
-                if not isinstance(item, dict):
-                    continue
-                validated.append(
-                    {
-                        "id": str(uuid.uuid4()),
-                        "question": str(item.get("question", "")),
-                        "options": [str(option) for option in item.get("options", [])],
-                        "correct_index": int(item.get("correct_index", 0)),
-                        "explanation": str(item.get("explanation", "")),
-                        "difficulty": str(item.get("difficulty", "medium")),
-                        "topic": str(item.get("topic", default_topic)),
-                    }
-                )
-            return validated
         except Exception as exc:
-            logger.warning(
-                "Failed to parse AI quiz response as JSON: %s\nRaw: %s", exc, raw_text[:200]
-            )
+            logger.warning("AI returned an invalid quiz contract: %s", exc)
             return []
+        return [
+            {
+                "id": str(uuid.uuid4()),
+                "question": question.question,
+                "options": question.options,
+                "correct_index": question.correct_index,
+                "explanation": question.explanation,
+                "difficulty": question.difficulty,
+                "topic": question.topic or default_topic,
+            }
+            for question in parsed_contract.questions
+        ]

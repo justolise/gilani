@@ -88,7 +88,7 @@ class AnthropicProvider(LLMProvider):
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
-        resolved_model = model or self._default_model
+        resolved_model = model if model.startswith("claude-") else self._default_model
         formatted_messages = _encode_anthropic_messages(messages)
 
         headers = {
