@@ -41,9 +41,7 @@ async def test_redis_nx_claim_is_atomic_and_shared() -> None:
 
 @pytest.mark.asyncio
 async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
-    engine = create_async_engine(
-        os.environ["DATABASE_URL"], pool_pre_ping=True
-    )
+    engine = create_async_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
     table = f"reliability_lock_{uuid.uuid4().hex}"
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
