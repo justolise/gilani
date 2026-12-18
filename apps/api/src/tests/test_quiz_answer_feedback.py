@@ -249,23 +249,19 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
             }
         ],
     )
-    attempt = SimpleNamespace(
-        answers={
-            "evaluated": [
-                {
-                    "question_id": "q1",
-                    "selected_index": 1,
-                    "correct": True,
-                    "topic": "Addition",
-                }
-            ],
-            "weak_topics": [],
-            "correct_count": 1,
-            "submission_hash": "private-hash",
-        },
-        score=100,
-        total=1,
-    )
+    attempts = []
+
+    async def get_latest_attempt(*_args):
+        return attempts[-1] if attempts else None
+
+    async def create_attempt(**kwargs):
+        attempt = SimpleNamespace(
+            answers=kwargs["answers"],
+            score=kwargs["score"],
+            total=kwargs["total"],
+        )
+        attempts.append(attempt)
+        return attempt
 
     redis = MagicMock()
     redis.get = AsyncMock(return_value=b"1")
@@ -278,8 +274,8 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
 
     service = QuizService(db, redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
-    service._quiz_repo.get_latest_attempt = AsyncMock(side_effect=[None, attempt])
-    service._quiz_repo.create_attempt = AsyncMock(return_value=attempt)
+    service._quiz_repo.get_latest_attempt = AsyncMock(side_effect=get_latest_attempt)
+    service._quiz_repo.create_attempt = AsyncMock(side_effect=create_attempt)
     service._revision_service.record_attempt = AsyncMock()
 
     answers = [{"question_id": "q1", "selected_index": 1}]

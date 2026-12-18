@@ -794,6 +794,7 @@ async def _stream_chat(
     except (asyncio.CancelledError, GeneratorExit):
         # The client disconnected. Preserve everything generated so far.
         try:
+            repo.evict_message(assistant_msg.id)
             await db.rollback()
             await repo.update_message_state(
                 assistant_msg.id,
@@ -815,6 +816,7 @@ async def _stream_chat(
         raise
     except Exception as exc:
         try:
+            repo.evict_message(assistant_msg.id)
             await db.rollback()
             provider_name = getattr(provider, "provider_name", None)
             if not isinstance(provider_name, str):

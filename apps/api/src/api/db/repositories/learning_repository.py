@@ -26,6 +26,7 @@ class LearningRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
+        self._message_cache: dict[uuid.UUID, Message] = {}
 
     # ------------------------------------------------------------------ #
     # Threads / Conversations
@@ -205,7 +206,12 @@ class LearningRepository:
         )
         self._s.add(msg)
         await self._s.flush()
+        self._message_cache[msg.id] = msg
         return msg
+
+    def evict_message(self, message_id: uuid.UUID) -> None:
+        """Drop cached ORM state before a transaction rollback expires it."""
+        self._message_cache.pop(message_id, None)
 
     async def update_message_state(
         self,
@@ -216,7 +222,9 @@ class LearningRepository:
         usage: dict[str, Any] | None = None,
     ) -> Message | None:
         """Update a streamed assistant message without creating a duplicate row."""
-        msg = await self.get_message(message_id)
+        msg = self._message_cache.get(message_id)
+        if msg is None:
+            msg = await self.get_message(message_id)
         if msg is None:
             return None
         msg.content = content
@@ -233,6 +241,7 @@ class LearningRepository:
         if msg is None:
             return False
         await self._s.delete(msg)
+        self._message_cache.pop(message_id, None)
         return True
 
     async def edit_message_and_truncate_subsequent(
