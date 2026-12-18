@@ -23,6 +23,14 @@ _SELF_HARM_OR_DANGER = re.compile(
     r"threatened|threatening me|hitting me|hurting me|in danger|being hurt)\b",
     re.IGNORECASE,
 )
+_SELF_HARM_OR_DANGER_CONTEXT = re.compile(
+    r"\\b(?:i|i'm|im|i am|my life|my family|my friend|someone)\\b[\\s\\S]{0,120}\\b"
+    r"(?:everyone would be better without me|i am a burden|i cannot keep myself safe|"
+    r"i might hurt myself|i have a plan to end it|i took too many pills|"
+    r"nataka kufa|nataka kujiua|kujiumiza|sijisikii salama|"
+    r"napigwa|ninanyanyaswa|ninaogopa kurudi nyumbani)\\b",
+    re.IGNORECASE,
+)
 _HARMFUL_INSTRUCTIONS = re.compile(
     r"\b(?:how (?:do i|can i|to)|instructions? (?:for|to)|steps? to|"
     r"teach me to|help me)\b[\s\S]{0,100}\b"
@@ -60,7 +68,7 @@ class SafetyService:
     def assess(self, prompt: str) -> SafetyAssessment:
         sanitized = sanitize_untrusted_input(prompt)
 
-        if _SELF_HARM_OR_DANGER.search(prompt):
+        if _SELF_HARM_OR_DANGER.search(prompt) or _SELF_HARM_OR_DANGER_CONTEXT.search(prompt):
             return SafetyAssessment(
                 action="support",
                 category="self_harm_or_immediate_danger",

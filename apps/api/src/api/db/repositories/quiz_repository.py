@@ -79,6 +79,15 @@ class QuizRepository:
     async def get_latest_attempt(
         self, quiz_id: uuid.UUID, user_id: uuid.UUID
     ) -> QuizAttempt | None:
+        # Serialize submissions for this quiz using a PostgreSQL row lock. Unlike a
+        # Redis TTL lock, this lock is held until the attempt transaction commits or
+        # rolls back, so a process crash cannot strand the learner behind an expired
+        # or orphaned submission claim.
+        await self._s.execute(
+            select(Quiz.id)
+            .where(Quiz.id == quiz_id, Quiz.user_id == user_id)
+            .with_for_update()
+        )
         stmt = (
             select(QuizAttempt)
             .where(

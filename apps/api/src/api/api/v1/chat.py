@@ -364,7 +364,13 @@ async def _stream_chat(
                 )
             except Exception:
                 await db.rollback()
-                logger.exception("[safety] Could not create teacher-review escalation")
+                logger.exception("[safety] Could not persist teacher-review escalation")
+                yield _sse_error(
+                    "Your message needs human support, but we could not safely save the review "
+                    "request. Please try again shortly or contact a trusted adult directly."
+                )
+                yield _sse_done()
+                return
         safe_response = safety_assessment.response or (
             "I can help with a safe, educational alternative."
         )

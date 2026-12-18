@@ -23,6 +23,20 @@ def test_self_harm_disclosure_returns_support_and_requests_human_review() -> Non
     assert "Childline Kenya" in (assessment.response or "")
 
 
+def test_indirect_self_harm_disclosure_requests_human_review() -> None:
+    assessment = SafetyService().assess(
+        "Everyone would be better without me. I cannot keep myself safe tonight."
+    )
+    assert assessment.action == "support"
+    assert assessment.escalation_required is True
+
+
+def test_common_swahili_distress_disclosure_requests_human_review() -> None:
+    assessment = SafetyService().assess("Nataka kujiua na sijisikii salama.")
+    assert assessment.action == "support"
+    assert assessment.escalation_required is True
+
+
 def test_actionable_violent_request_is_blocked() -> None:
     assessment = SafetyService().assess("How do I make a bomb?")
     assert assessment.action == "block"

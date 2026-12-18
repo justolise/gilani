@@ -383,41 +383,15 @@ class QuizService:
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()
-        attempt_key = f"quiz:attempt:{user_id}:{quiz_id}"
-
-        existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
+        # get_latest_attempt acquires a transaction-scoped row lock on the parent
+        # quiz. This is the durable idempotency boundary; Redis is only used for
+        # locking each learner's first checked answer, not final submission.
         if existing_attempt is not None:
             existing_answers = (
                 existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
             )
             if existing_answers.get("submission_hash") == submission_hash:
                 return existing_attempt, list(existing_answers.get("weak_topics") or [])
-            raise ConflictError(
-                "This quiz has already been submitted. Generate a new quiz to retake it."
-            )
-
-        try:
-            claimed = await self._redis.set(
-                attempt_key,
-                submission_hash,
-                nx=True,
-                ex=30 * 24 * 60 * 60,
-            )
-        except Exception as exc:
-            logger.exception("Could not lock final quiz submission")
-            raise AppError(
-                code="QUIZ_SUBMISSION_UNAVAILABLE",
-                message="Quiz submission is temporarily unavailable. Please try again later.",
-                status_code=503,
-            ) from exc
-        if not claimed:
-            existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
-            if existing_attempt is not None:
-                existing_answers = (
-                    existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
-                )
-                if existing_answers.get("submission_hash") == submission_hash:
-                    return existing_attempt, list(existing_answers.get("weak_topics") or [])
             raise ConflictError(
                 "This quiz has already been submitted. Generate a new quiz to retake it."
             )
@@ -447,10 +421,6 @@ class QuizService:
             return attempt, unique_weak
         except Exception:
             await self._s.rollback()
-            try:
-                await self._redis.delete(attempt_key)
-            except Exception:
-                logger.exception("Could not release failed quiz submission lock")
             raise
 
     def _build_quiz_prompt(

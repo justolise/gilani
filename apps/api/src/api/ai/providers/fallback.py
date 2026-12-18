@@ -94,6 +94,13 @@ class FallbackChainProvider(LLMProvider):
                 ):
                     yielded_any = True
                     yield chunk
+                # Some providers can return HTTP 200 with an empty body. Treat that
+                # as a transient provider failure and try the next configured provider.
+                if not yielded_any:
+                    last_error = RuntimeError(f"Provider {name} returned an empty stream.")
+                    logger.warning("%s", last_error)
+                    continue
+
                 # If we completed the stream successfully, stop fallback loop
                 return
             except Exception as exc:

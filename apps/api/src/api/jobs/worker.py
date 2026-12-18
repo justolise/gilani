@@ -19,6 +19,7 @@ from sqlalchemy import update
 
 from api.core.config import settings
 from api.db.models.knowledge import Note
+from api.db.models.learning import Message
 from api.db.session import async_session_factory
 from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
@@ -42,6 +43,33 @@ async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
         logging.getLogger(__name__).warning(
             "Marked %d stale note ingestions as failed",
             failed_count,
+        )
+
+
+async def recover_stale_chat_streams(ctx: dict[str, object]) -> None:
+    """Mark abandoned assistant streams interrupted while preserving checkpointed text.
+
+    A 20-minute cutoff avoids racing normal requests while ensuring crashed workers
+    do not leave messages in the streaming state indefinitely.
+    """
+    cutoff = datetime.now(UTC) - timedelta(minutes=20)
+    async with async_session_factory() as session:
+        async with session.begin():
+            result = await session.execute(
+                update(Message)
+                .where(
+                    Message.role == "assistant",
+                    Message.status == "streaming",
+                    Message.updated_at < cutoff,
+                )
+                .values(status="interrupted", updated_at=datetime.now(UTC))
+                .returning(Message.id)
+            )
+            recovered_count = len(result.scalars().all())
+    if recovered_count:
+        logging.getLogger(__name__).warning(
+            "Marked %d stale assistant streams interrupted",
+            recovered_count,
         )
 
 
@@ -72,6 +100,7 @@ class WorkerSettings:
         ingest_global_resource,
         dispatch_due_revision_reminders,
         fail_stale_note_ingestions,
+        recover_stale_chat_streams,
         dispatch_outbox_task,
         generate_thread_title_task,
     ]
@@ -84,6 +113,11 @@ class WorkerSettings:
         cron(
             fail_stale_note_ingestions,
             minute={0, 15, 30, 45},
+            unique=True,
+        ),
+        cron(
+            recover_stale_chat_streams,
+            minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
             unique=True,
         ),
         cron(

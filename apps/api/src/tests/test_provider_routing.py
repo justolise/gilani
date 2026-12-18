@@ -69,6 +69,40 @@ async def test_fallback_chain_routes_requested_model_to_its_provider_first() -> 
     assert chain.resolved_model == "llama-3.3-70b-versatile"
 
 
+class _EmptyProvider(_StubProvider):
+    async def stream(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str,
+        system_prompt: str = "",
+        temperature: float = 0.2,
+        max_steps: int = 10,
+        tools=None,
+        response_schema=None,
+    ) -> AsyncIterator[StreamChunk]:
+        self.received_model = model
+        if False:
+            yield StreamChunk(text="")
+
+
+@pytest.mark.asyncio
+async def test_fallback_chain_uses_next_provider_when_preferred_returns_empty_stream() -> None:
+    empty = _EmptyProvider(fail=False, name="gemini", resolved_model="gemini-2.5-flash")
+    groq = _StubProvider(fail=False, name="groq", resolved_model="llama-3.3-70b-versatile")
+    chain = FallbackChainProvider([("gemini", empty), ("groq", groq)])
+
+    chunks = [
+        chunk
+        async for chunk in chain.stream(
+            [ChatMessage(role="user", content="hello")],
+            model="gemini-2.5-flash",
+        )
+    ]
+    assert chunks[-1].is_final
+    assert chain.provider_name == "groq"
+
+
 @pytest.mark.asyncio
 async def test_fallback_chain_uses_next_provider_when_preferred_provider_fails() -> None:
     gemini = _StubProvider(fail=True, name="gemini", resolved_model="gemini-2.5-flash")

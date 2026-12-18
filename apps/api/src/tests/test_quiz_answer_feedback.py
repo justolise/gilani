@@ -288,4 +288,5 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
     assert "correct_index" not in first.answers["evaluated"][0]
     assert "correct_answer" not in first.answers["evaluated"][0]
     service._quiz_repo.create_attempt.assert_awaited_once()
-    redis.set.assert_awaited_once()
+    # Final submission idempotency is protected by a database row lock, not a TTL lock.
+    redis.set.assert_not_awaited()
