@@ -424,7 +424,7 @@ export const TutorPage: React.FC = () => {
             );
             setStreamPhase({ kind: "thinking" });
           },
-          onToolStatus: ({ toolName, status, message }) => {
+          onToolStatus: ({ toolName, status }) => {
             if (status === "unavailable") {
               const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
               setActivitySteps((prev) => {
@@ -441,7 +441,6 @@ export const TutorPage: React.FC = () => {
                   .reverse();
               });
             }
-            toast.warning(message);
           },
           onChunk: (delta) => {
             setStreamPhase({ kind: "writing" });

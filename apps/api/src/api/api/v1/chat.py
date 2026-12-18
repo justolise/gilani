@@ -187,6 +187,11 @@ _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
         "Code verification is temporarily unavailable; verify numerical steps carefully."
     ),
     "searchCurriculumNotes": "Could not search your uploaded notes right now.",
+    "solveSymbolicMath": "Symbolic math verification failed for that expression.",
+    "balanceChemicalEquation": "Chemical equation balancing tool could not verify that equation.",
+    "searchWikipedia": "Wikipedia lookup was unavailable.",
+    "convertUnits": "Unit conversion tool could not verify that unit.",
+    "computeNumerical": "Numerical statistics tool was unavailable.",
 }
 
 
@@ -668,8 +673,16 @@ async def _stream_chat(
                         }
                     )
                     if has_error:
+                        err_detail = (
+                            result_obj.get("error") if isinstance(result_obj, dict) else "unknown"
+                        )
+                        logger.warning(
+                            "[chat] tool_unavailable tool=%s error=%s",
+                            tool_name or "unknown",
+                            err_detail,
+                        )
                         fallback_msg = (
-                            "A verification tool was unavailable; the tutor will not guess."
+                            f"Verification tool '{tool_name or 'unknown'}' was unavailable."
                         )
                         yield _sse_data(
                             {
