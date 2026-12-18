@@ -262,11 +262,7 @@ class QuizAttemptResponse(BaseModel):
             evaluated = value
             safe: dict[str, Any] = {}
         elif isinstance(value, dict):
-            safe = {
-                key: value[key]
-                for key in ("weak_topics", "correct_count")
-                if key in value
-            }
+            safe = {key: value[key] for key in ("weak_topics", "correct_count") if key in value}
             evaluated = value.get("evaluated")
         else:
             return {}

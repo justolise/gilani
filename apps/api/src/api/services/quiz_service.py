@@ -262,9 +262,7 @@ class QuizService:
             or not 0 <= selected_index < len(options)
         ):
             raise UnprocessableEntityError("Select one of the available answer options.")
-        await self._claim_answer_selection(
-            quiz_id, user_id, question_id, selected_index
-        )
+        await self._claim_answer_selection(quiz_id, user_id, question_id, selected_index)
         return {
             "question_id": question_id,
             "selected_index": selected_index,
@@ -293,17 +291,14 @@ class QuizService:
             not stored_questions
             or len(question_ids) != len(stored_questions)
             or any(
-                not isinstance(question_id, str) or not question_id
-                for question_id in question_ids
+                not isinstance(question_id, str) or not question_id for question_id in question_ids
             )
             or len(set(question_ids)) != len(question_ids)
         ):
             raise UnprocessableEntityError(
                 "This quiz has invalid question identifiers. Please regenerate it."
             )
-        question_map = {
-            question["id"]: question for question in stored_questions
-        }
+        question_map = {question["id"]: question for question in stored_questions}
 
         evaluated: list[dict[str, Any]] = []
         weak_topics: list[str] = []
@@ -366,9 +361,7 @@ class QuizService:
             answer_key = f"quiz:answer-check:{user_id}:{quiz_id}:{answer['question_id']}"
             checked_index = await self._redis.get(answer_key)
             if checked_index is None:
-                raise UnprocessableEntityError(
-                    "Check every question before submitting the quiz."
-                )
+                raise UnprocessableEntityError("Check every question before submitting the quiz.")
             checked_value = (
                 checked_index.decode("utf-8")
                 if isinstance(checked_index, bytes)
@@ -421,9 +414,7 @@ class QuizService:
             existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
             if existing_attempt is not None:
                 existing_answers = (
-                    existing_attempt.answers
-                    if isinstance(existing_attempt.answers, dict)
-                    else {}
+                    existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
                 )
                 if existing_answers.get("submission_hash") == submission_hash:
                     return existing_attempt, list(existing_answers.get("weak_topics") or [])

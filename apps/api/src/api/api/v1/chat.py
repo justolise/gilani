@@ -101,24 +101,14 @@ def _resolve_chat_model(requested_model: str | None) -> str:
 
     if provider == "groq" and settings.groq_api_key:
         prefixes = ("llama-", "mixtral-", "gemma", "qwen/", "openai/")
-        return (
-            requested
-            if requested and requested.startswith(prefixes)
-            else settings.groq_model
-        )
+        return requested if requested and requested.startswith(prefixes) else settings.groq_model
     if provider == "anthropic" and settings.anthropic_api_key:
         return (
-            requested
-            if requested and requested.startswith("claude-")
-            else settings.anthropic_model
+            requested if requested and requested.startswith("claude-") else settings.anthropic_model
         )
     if provider == "openai" and settings.openai_api_key:
         prefixes = ("gpt-", "o1", "o3", "o4", "chatgpt-")
-        return (
-            requested
-            if requested and requested.startswith(prefixes)
-            else settings.openai_model
-        )
+        return requested if requested and requested.startswith(prefixes) else settings.openai_model
 
     # The factory falls back to Gemini when a named provider has no configured key.
     return (

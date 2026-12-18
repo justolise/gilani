@@ -183,15 +183,11 @@ async def test_check_answer_allows_same_selection_but_rejects_changed_selection(
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
 
-    same_answer = await service.check_answer(
-        quiz_id, user_id, question_id="q1", selected_index=1
-    )
+    same_answer = await service.check_answer(quiz_id, user_id, question_id="q1", selected_index=1)
     assert same_answer["correct"] is True
 
     with pytest.raises(ConflictError, match="already been answered"):
-        await service.check_answer(
-            quiz_id, user_id, question_id="q1", selected_index=2
-        )
+        await service.check_answer(quiz_id, user_id, question_id="q1", selected_index=2)
 
 
 @pytest.mark.asyncio
