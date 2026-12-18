@@ -49,21 +49,15 @@ async def test_postgres_for_update_serializes_concurrent_transactions() -> None:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with engine.begin() as connection:
-            await connection.execute(
-                text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)")
-            )
+            await connection.execute(text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY)"))
             await connection.execute(text(f"INSERT INTO public.{table} (id) VALUES (1)"))
 
         async with sessions() as first, sessions() as second:
             await first.begin()
             await second.begin()
-            await first.execute(
-                text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
-            )
+            await first.execute(text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE"))
             waiting_query = asyncio.create_task(
-                second.execute(
-                    text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE")
-                )
+                second.execute(text(f"SELECT id FROM public.{table} WHERE id = 1 FOR UPDATE"))
             )
             await asyncio.sleep(0.15)
             assert not waiting_query.done(), "second transaction bypassed the row lock"
