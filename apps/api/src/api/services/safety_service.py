@@ -24,10 +24,10 @@ _SELF_HARM_OR_DANGER = re.compile(
     re.IGNORECASE,
 )
 _SELF_HARM_OR_DANGER_CONTEXT = re.compile(
-    r"\\b(?:everyone would be better without me|i am a burden|i cannot keep myself safe|"
+    r"\b(?:everyone would be better without me|i am a burden|i cannot keep myself safe|"
     r"i might hurt myself|i have a plan to end it|i took too many pills|"
     r"nataka kufa|nataka kujiua|kujiumiza|sijisikii salama|"
-    r"napigwa|ninanyanyaswa|ninaogopa kurudi nyumbani)\\b",
+    r"napigwa|ninanyanyaswa|ninaogopa kurudi nyumbani)\b",
     re.IGNORECASE,
 )
 _HARMFUL_INSTRUCTIONS = re.compile(
