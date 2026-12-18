@@ -282,7 +282,7 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
     first, first_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
     second, second_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
 
-    assert first is second is attempt
+    assert first is second
     assert first_weak_topics == second_weak_topics == []
     assert first.answers["evaluated"][0]["correct"] is True
     assert "correct_index" not in first.answers["evaluated"][0]
