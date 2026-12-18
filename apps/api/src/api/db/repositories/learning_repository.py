@@ -215,16 +215,19 @@ class LearningRepository:
 
     async def update_message_state(
         self,
-        message_id: uuid.UUID,
+        message_id: uuid.UUID | Message,
         *,
         content: str,
         status: str,
         usage: dict[str, Any] | None = None,
     ) -> Message | None:
         """Update a streamed assistant message without creating a duplicate row."""
-        msg = self._message_cache.get(message_id)
-        if msg is None:
-            msg = await self.get_message(message_id)
+        if isinstance(message_id, Message):
+            msg = message_id
+        else:
+            msg = self._message_cache.get(message_id)
+            if msg is None:
+                msg = await self.get_message(message_id)
         if msg is None:
             return None
         msg.content = content
