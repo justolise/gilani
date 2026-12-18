@@ -13,6 +13,7 @@ export const MAIN_NAV_LINKS: NavLink[] = [
   { label: "For Educators", href: "/educators/" },
   { label: "Resources", href: "/resources/" },
   { label: "Pricing", href: "/pricing/" },
+  { label: "Android App", href: "/app/" },
   { label: "About", href: "/about/" },
 ];
 
