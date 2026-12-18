@@ -43,7 +43,11 @@ class GroqProvider(LLMProvider):
             provider_name="Groq",
             endpoint=self._endpoint,
             api_key=self._api_key,
-            model=model if model.startswith(("llama-", "mixtral-", "gemma", "qwen/")) else self._default_model,
+            model=(
+                model
+                if model.startswith(("llama-", "mixtral-", "gemma", "qwen/"))
+                else self._default_model
+            ),
             messages=messages,
             system_prompt=system_prompt,
             temperature=temperature,

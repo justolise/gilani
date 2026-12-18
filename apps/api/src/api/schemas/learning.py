@@ -200,9 +200,15 @@ class QuizResponse(BaseModel):
         if not isinstance(value, list):
             return value
         return [
-            {key: item for key, item in question.items() if key not in {"correct_index", "explanation"}}
-            if isinstance(question, dict)
-            else question
+            (
+                {
+                    key: item
+                    for key, item in question.items()
+                    if key not in {"correct_index", "explanation"}
+                }
+                if isinstance(question, dict)
+                else question
+            )
             for question in value
         ]
 

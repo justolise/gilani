@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from typing import Any
@@ -174,7 +173,11 @@ class QuizService:
         quiz = await self.get_quiz(quiz_id, user_id)
         questions = quiz.questions if isinstance(quiz.questions, list) else []
         question = next(
-            (item for item in questions if isinstance(item, dict) and item.get("id") == question_id),
+            (
+                item
+                for item in questions
+                if isinstance(item, dict) and item.get("id") == question_id
+            ),
             None,
         )
         if question is None:
@@ -223,7 +226,9 @@ class QuizService:
             qid = ans.get("question_id")
             selected_idx = ans.get("selected_index", -1)
             if not isinstance(qid, str) or qid in seen_question_ids:
-                raise UnprocessableEntityError("Quiz answers contain a missing or duplicate question.")
+                raise UnprocessableEntityError(
+                    "Quiz answers contain a missing or duplicate question."
+                )
             seen_question_ids.add(qid)
             question = question_map.get(qid)
             if question is None:
