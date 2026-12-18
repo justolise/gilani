@@ -2,9 +2,12 @@
   "expo": {
     "name": "GilaniAI",
     "slug": "gilaniai",
-    "version": "4.2.0",
+    "version": "4.2.1",
     "orientation": "portrait",
-    "scheme": ["com.gilaniai.app", "gilaniai"],
+    "scheme": [
+      "com.gilaniai.app",
+      "gilaniai"
+    ],
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -34,7 +37,10 @@
               "pathPrefix": "/callback"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "predictiveBackGestureEnabled": false
