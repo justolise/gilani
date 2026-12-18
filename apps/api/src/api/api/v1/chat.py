@@ -635,7 +635,8 @@ async def _stream_chat(
                 if chunk.text:
                     full_text += chunk.text
                     if len(full_text) - last_checkpoint_length >= 1200:
-                        await repo.update_message_state(assistant_msg, content=full_text, status="streaming"
+                        await repo.update_message_state(
+                            assistant_msg, content=full_text, status="streaming"
                         )
                         await db.commit()
                         last_checkpoint_length = len(full_text)
@@ -769,7 +770,8 @@ async def _stream_chat(
                     if cont_chunk.text:
                         full_text += cont_chunk.text
                         if len(full_text) - last_checkpoint_length >= 1200:
-                            await repo.update_message_state(assistant_msg, content=full_text, status="streaming"
+                            await repo.update_message_state(
+                                assistant_msg, content=full_text, status="streaming"
                             )
                             await db.commit()
                             last_checkpoint_length = len(full_text)
