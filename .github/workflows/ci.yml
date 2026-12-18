@@ -125,6 +125,16 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli -a test ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+        command: ["redis-server", "--requirepass", "test"]
 
     defaults:
       run:
@@ -153,6 +163,17 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
           REDIS_URL: redis://localhost:6379/0
+
+
+      - name: Run PostgreSQL and Redis reliability integration tests
+        run: uv run --locked pytest src/tests/test_reliability_integration.py -q --tb=short
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          REDIS_URL: redis://:test@localhost:6380/0
+          RUN_RELIABILITY_INTEGRATION: "1"
 
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
