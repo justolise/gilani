@@ -3,6 +3,7 @@ import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } fro
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
+import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { MeProfile, mobileApi, setOnUnauthorizedHandler } from "./src/api/client";
@@ -74,6 +75,27 @@ function InnerApp() {
     });
     return () => sub.remove();
   }, [token, needsOnboarding, tabHistory, tab, profile]);
+
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let active = true;
+    (async () => {
+      try {
+        const result = await Updates.checkForUpdateAsync();
+        if (result.isAvailable && active) {
+          await Updates.fetchUpdateAsync();
+          if (active) {
+            await Updates.reloadAsync();
+          }
+        }
+      } catch {
+        // Silently ignore offline or transient OTA check errors
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     setOnUnauthorizedHandler(() => {

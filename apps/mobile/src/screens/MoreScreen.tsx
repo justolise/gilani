@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -52,6 +53,40 @@ export function MoreScreen({
   onUnreadCountChange,
   onSignOut,
 }: MoreScreenProps) {
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckForUpdates = async () => {
+    if (__DEV__ || !Updates.isEnabled) {
+      Alert.alert(
+        "App Updates",
+        `OTA updates are only active in installed preview/production builds.\nChannel: ${Updates.channel || "none"}\nRuntime: ${Updates.runtimeVersion || "unknown"}`,
+      );
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        Alert.alert(
+          "Up to date",
+          `You are on the latest update.\nChannel: ${Updates.channel || "default"}\nRuntime: ${Updates.runtimeVersion || "unknown"}`,
+        );
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      Alert.alert("Update downloaded", "Restarting GilaniAI to apply the latest update…", [
+        { text: "Restart now", onPress: () => void Updates.reloadAsync() },
+      ]);
+    } catch (err) {
+      Alert.alert(
+        "Update check failed",
+        getFriendlyErrorMessage(err, "Could not check for updates."),
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const { colors, mode, setMode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -463,6 +498,23 @@ export function MoreScreen({
 
             {section === "settings" && (
               <>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>App Updates</Text>
+                  <Text style={styles.cardSub}>
+                    Channel: {Updates.channel || "local"} · Runtime:{" "}
+                    {Updates.runtimeVersion || "dev"}
+                  </Text>
+                  <Pressable
+                    onPress={handleCheckForUpdates}
+                    disabled={checkingUpdate}
+                    style={[styles.outlineBtn, checkingUpdate && { opacity: 0.6 }]}
+                  >
+                    <Text style={styles.outlineBtnText}>
+                      {checkingUpdate ? "Checking…" : "Check for Updates"}
+                    </Text>
+                  </Pressable>
+                </View>
+
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>Appearance</Text>
                   <Text style={styles.cardSub}>Defaults to your phone&apos;s system theme.</Text>
