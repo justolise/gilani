@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { COLORS } from "../theme/colors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface DiagramWebCardProps {
   kind: "math" | "mermaid" | "svg";
@@ -16,11 +17,16 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function buildHtml(kind: "math" | "mermaid" | "svg", source: string): string {
+function buildHtml(
+  kind: "math" | "mermaid" | "svg",
+  source: string,
+  colors: ThemeColors,
+  isDark: boolean,
+): string {
   if (kind === "svg") {
     return `<!DOCTYPE html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<style>body{margin:0;padding:8px;background:${COLORS.surface};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
+<style>body{margin:0;padding:8px;background:${colors.surface};color:${colors.text};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
 </head><body>${source}</body></html>`;
   }
 
@@ -28,19 +34,18 @@ function buildHtml(kind: "math" | "mermaid" | "svg", source: string): string {
     return `<!DOCTYPE html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
-<style>body{margin:0;padding:10px;background:${COLORS.surface};font-family:sans-serif;}</style>
+<style>body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};font-family:sans-serif;}</style>
 </head><body><div class="mermaid">${escapeHtml(source)}</div>
-<script>mermaid.initialize({startOnLoad:true,theme:"neutral"});</script>
+<script>mermaid.initialize({startOnLoad:true,theme:${isDark ? '"dark"' : '"neutral"'}});</script>
 </body></html>`;
   }
 
-  // KaTeX math block
   return `<!DOCTYPE html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/contrib/mhchem.min.js"></script>
-<style>body{margin:0;padding:8px 10px;background:${COLORS.surfaceMuted};color:${COLORS.text};display:flex;justify-content:center;overflow-x:auto;}</style>
+<style>body{margin:0;padding:10px 12px;background:${colors.surfaceMuted};color:${colors.text};font-size:17px;display:flex;justify-content:center;overflow-x:auto;}</style>
 </head><body><div id="math"></div>
 <script>
 try {
@@ -52,7 +57,9 @@ try {
 }
 
 export function DiagramWebCard({ kind, source }: DiagramWebCardProps) {
-  const [height, setHeight] = useState(kind === "math" ? 68 : 220);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [height, setHeight] = useState(kind === "math" ? 74 : 220);
 
   if (Platform.OS === "web") {
     return (
@@ -79,7 +86,7 @@ export function DiagramWebCard({ kind, source }: DiagramWebCardProps) {
       </View>
       <WebView
         originWhitelist={["*"]}
-        source={{ html: buildHtml(kind, source) }}
+        source={{ html: buildHtml(kind, source, colors, isDark) }}
         style={{ height, backgroundColor: "transparent" }}
         scrollEnabled={kind !== "math"}
         javaScriptEnabled
@@ -88,38 +95,47 @@ export function DiagramWebCard({ kind, source }: DiagramWebCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    overflow: "hidden",
-    backgroundColor: COLORS.surface,
-    marginVertical: 4,
-  },
-  bar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: COLORS.surfaceMuted,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  barTitle: { fontSize: 10, fontWeight: "700", color: COLORS.textSecondary },
-  resizeLink: { fontSize: 10, fontWeight: "700", color: COLORS.primary },
-  fallback: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 10,
-    padding: 10,
-    marginVertical: 4,
-  },
-  fallbackLabel: { fontSize: 10, fontWeight: "700", color: COLORS.textMuted },
-  fallbackCode: {
-    fontFamily: "monospace",
-    fontSize: 12,
-    color: COLORS.text,
-    marginTop: 4,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    wrap: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      overflow: "hidden",
+      backgroundColor: colors.surface,
+      marginVertical: 4,
+    },
+    bar: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      backgroundColor: colors.surfaceMuted,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    barTitle: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.textSecondary,
+    },
+    resizeLink: { fontSize: 11, fontWeight: "700", color: colors.primary },
+    fallback: {
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: 10,
+      padding: 10,
+      marginVertical: 4,
+    },
+    fallbackLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.textMuted,
+    },
+    fallbackCode: {
+      fontFamily: "monospace",
+      fontSize: 13.5,
+      color: colors.text,
+      marginTop: 4,
+    },
+  });

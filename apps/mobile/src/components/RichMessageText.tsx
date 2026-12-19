@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { COLORS } from "../theme/colors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
 
 interface RichMessageTextProps {
@@ -107,55 +108,54 @@ function autoHealStreamingMarkdown(raw: string): string {
   return raw;
 }
 
-const CALLOUT_STYLES: Record<
-  string,
-  { label: string; bg: string; border: string; titleColor: string }
-> = {
-  DEFINITION: {
-    label: "Definition",
-    bg: COLORS.primarySoft,
-    border: COLORS.primary,
-    titleColor: COLORS.primaryDark,
-  },
-  FORMULA: {
-    label: "Formula",
-    bg: "#f5f2ed",
-    border: "#8c3402",
-    titleColor: "#8c3402",
-  },
-  TIP: {
-    label: "Study Tip",
-    bg: COLORS.successSoft,
-    border: COLORS.success,
-    titleColor: COLORS.success,
-  },
-  EXAMPLE: {
-    label: "Worked Example",
-    bg: COLORS.primarySoft,
-    border: COLORS.primary,
-    titleColor: COLORS.primaryDark,
-  },
-  WARNING: {
-    label: "Watch Out",
-    bg: COLORS.warningSoft,
-    border: COLORS.warning,
-    titleColor: COLORS.warning,
-  },
-  WATCHOUT: {
-    label: "Watch Out",
-    bg: COLORS.warningSoft,
-    border: COLORS.warning,
-    titleColor: COLORS.warning,
-  },
-  NOTE: {
-    label: "Note",
-    bg: COLORS.surfaceMuted,
-    border: COLORS.borderStrong,
-    titleColor: COLORS.textSecondary,
-  },
-};
+function getCalloutStyle(kind: string, colors: ThemeColors) {
+  switch (kind) {
+    case "DEFINITION":
+    case "EXAMPLE":
+      return {
+        label: kind === "DEFINITION" ? "Definition" : "Worked Example",
+        bg: colors.primarySoft,
+        border: colors.primary,
+        titleColor: colors.primaryDark,
+      };
+    case "FORMULA":
+      return {
+        label: "Formula",
+        bg: colors.surfaceMuted,
+        border: colors.primaryDark,
+        titleColor: colors.primaryDark,
+      };
+    case "TIP":
+      return {
+        label: "Study Tip",
+        bg: colors.successSoft,
+        border: colors.success,
+        titleColor: colors.success,
+      };
+    case "WARNING":
+    case "WATCHOUT":
+      return {
+        label: "Watch Out",
+        bg: colors.warningSoft,
+        border: colors.warning,
+        titleColor: colors.warning,
+      };
+    default:
+      return {
+        label: "Note",
+        bg: colors.surfaceMuted,
+        border: colors.borderStrong,
+        titleColor: colors.textSecondary,
+      };
+  }
+}
 
-function renderInlineSpans(text: string, isUser: boolean, keyPrefix: string): React.ReactNode[] {
+function renderInlineSpans(
+  text: string,
+  isUser: boolean,
+  keyPrefix: string,
+  styles: ReturnType<typeof createStyles>,
+): React.ReactNode[] {
   const cleaned = text.replace(/\$\$([\s\S]*?)\$\$|\$([^$]+)\$/g, (_, b, i) =>
     formatMathText(b ?? i ?? ""),
   );
@@ -199,7 +199,17 @@ function renderInlineSpans(text: string, isUser: boolean, keyPrefix: string): Re
   });
 }
 
-function CodeBlockCard({ lang, code }: { lang: string; code: string }) {
+function CodeBlockCard({
+  lang,
+  code,
+  styles,
+  colors,
+}: {
+  lang: string;
+  code: string;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -213,7 +223,11 @@ function CodeBlockCard({ lang, code }: { lang: string; code: string }) {
       <View style={styles.codeHeader}>
         <Text style={styles.codeLang}>{lang || "code"}</Text>
         <Pressable onPress={handleCopy} style={styles.codeCopyBtn}>
-          <Ionicons name={copied ? "checkmark" : "copy-outline"} size={13} color="#fde6d8" />
+          <Ionicons
+            name={copied ? "checkmark" : "copy-outline"}
+            size={14}
+            color={colors.primaryMutedText}
+          />
           <Text style={styles.codeCopyText}>{copied ? "Copied" : "Copy"}</Text>
         </Pressable>
       </View>
@@ -231,8 +245,11 @@ export function RichMessageText({
   isUser = false,
   streaming = false,
 }: RichMessageTextProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   if (!content) {
-    return <Text style={[styles.body, isUser && styles.bodyUser]}>…</Text>;
+    return null;
   }
 
   const normalized = streaming ? autoHealStreamingMarkdown(content) : content;
@@ -256,7 +273,15 @@ export function RichMessageText({
               />
             );
           }
-          return <CodeBlockCard key={`code-${sIdx}`} lang={lang} code={code} />;
+          return (
+            <CodeBlockCard
+              key={`code-${sIdx}`}
+              lang={lang}
+              code={code}
+              styles={styles}
+              colors={colors}
+            />
+          );
         }
 
         const lines = seg.split("\n");
@@ -269,7 +294,7 @@ export function RichMessageText({
           const key = `l-${sIdx}-${i}`;
 
           if (!trimmed) {
-            blocks.push(<View key={key} style={{ height: 4 }} />);
+            blocks.push(<View key={key} style={{ height: 5 }} />);
             i++;
             continue;
           }
@@ -280,7 +305,6 @@ export function RichMessageText({
             continue;
           }
 
-          // Block math $$...$$
           if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length > 4) {
             const latex = trimmed.slice(2, -2).trim();
             if (!streaming) {
@@ -298,7 +322,6 @@ export function RichMessageText({
             continue;
           }
 
-          // Markdown table grouping
           if (/^\|.*\|$/.test(trimmed)) {
             const tableRows: string[][] = [];
             while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) {
@@ -333,7 +356,7 @@ export function RichMessageText({
                             selectable
                             style={[styles.tableCell, rIdx === 0 && styles.tableHeaderText]}
                           >
-                            {renderInlineSpans(cell, false, `${key}-${rIdx}-${cIdx}`)}
+                            {renderInlineSpans(cell, false, `${key}-${rIdx}-${cIdx}`, styles)}
                           </Text>
                         ))}
                       </View>
@@ -345,7 +368,6 @@ export function RichMessageText({
             continue;
           }
 
-          // Callout / blockquote grouping
           if (trimmed.startsWith(">")) {
             const quoteLines: string[] = [];
             while (i < lines.length && lines[i].trim().startsWith(">")) {
@@ -356,7 +378,7 @@ export function RichMessageText({
             const calloutMatch = /^\[!([A-Za-z]+)\]\s*(.*)$/.exec(firstLine);
             if (calloutMatch) {
               const kind = calloutMatch[1].toUpperCase();
-              const styleDef = CALLOUT_STYLES[kind] || CALLOUT_STYLES.NOTE;
+              const styleDef = getCalloutStyle(kind, colors);
               const bodyLines = [
                 ...(calloutMatch[2] ? [calloutMatch[2]] : []),
                 ...quoteLines.slice(1),
@@ -377,7 +399,7 @@ export function RichMessageText({
                   </Text>
                   {bodyLines.map((bl, bIdx) => (
                     <Text key={`${key}-cb-${bIdx}`} selectable style={styles.body}>
-                      {renderInlineSpans(bl, false, `${key}-cb-${bIdx}`)}
+                      {renderInlineSpans(bl, false, `${key}-cb-${bIdx}`, styles)}
                     </Text>
                   ))}
                 </View>,
@@ -386,7 +408,7 @@ export function RichMessageText({
               blocks.push(
                 <View key={key} style={styles.quoteBox}>
                   <Text selectable style={[styles.body, isUser && styles.bodyUser]}>
-                    {renderInlineSpans(quoteLines.join("\n"), isUser, key)}
+                    {renderInlineSpans(quoteLines.join("\n"), isUser, key, styles)}
                   </Text>
                 </View>,
               );
@@ -397,7 +419,7 @@ export function RichMessageText({
           if (trimmed.startsWith("### ")) {
             blocks.push(
               <Text key={key} selectable style={[styles.h3, isUser && styles.bodyUser]}>
-                {renderInlineSpans(trimmed.slice(4), isUser, key)}
+                {renderInlineSpans(trimmed.slice(4), isUser, key, styles)}
               </Text>,
             );
             i++;
@@ -408,7 +430,7 @@ export function RichMessageText({
             const offset = trimmed.startsWith("## ") ? 3 : 2;
             blocks.push(
               <Text key={key} selectable style={[styles.h2, isUser && styles.bodyUser]}>
-                {renderInlineSpans(trimmed.slice(offset), isUser, key)}
+                {renderInlineSpans(trimmed.slice(offset), isUser, key, styles)}
               </Text>,
             );
             i++;
@@ -420,7 +442,7 @@ export function RichMessageText({
               <View key={key} style={styles.bulletRow}>
                 <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>•</Text>
                 <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                  {renderInlineSpans(trimmed.replace(/^[-*]\s+/, ""), isUser, key)}
+                  {renderInlineSpans(trimmed.replace(/^[-*]\s+/, ""), isUser, key, styles)}
                 </Text>
               </View>,
             );
@@ -434,7 +456,7 @@ export function RichMessageText({
               <View key={key} style={styles.bulletRow}>
                 <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>{numMatch[1]}</Text>
                 <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                  {renderInlineSpans(numMatch[2], isUser, key)}
+                  {renderInlineSpans(numMatch[2], isUser, key, styles)}
                 </Text>
               </View>,
             );
@@ -444,7 +466,7 @@ export function RichMessageText({
 
           blocks.push(
             <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
-              {renderInlineSpans(line, isUser, key)}
+              {renderInlineSpans(line, isUser, key, styles)}
             </Text>,
           );
           i++;
@@ -456,113 +478,141 @@ export function RichMessageText({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: 3 },
-  flex1: { flex: 1 },
-  body: { fontSize: 14, lineHeight: 21, color: COLORS.text },
-  bodyUser: { color: COLORS.white },
-  bold: { fontWeight: "700" },
-  italic: { fontStyle: "italic" },
-  link: {
-    color: COLORS.primary,
-    textDecorationLine: "underline",
-    fontWeight: "600",
-  },
-  linkUser: { color: COLORS.white },
-  h2: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginTop: 4 },
-  h3: { fontSize: 15, fontWeight: "700", color: COLORS.text, marginTop: 3 },
-  hr: { height: 1, backgroundColor: COLORS.border, marginVertical: 6 },
-  inlineCode: {
-    fontFamily: "monospace",
-    backgroundColor: COLORS.surfaceMuted,
-    color: COLORS.primaryDark,
-    fontSize: 13,
-  },
-  inlineCodeUser: {
-    backgroundColor: "rgba(255,255,255,0.2)",
-    color: COLORS.white,
-  },
-  codeBlock: {
-    backgroundColor: "#1f1914",
-    borderRadius: 10,
-    padding: 10,
-    marginVertical: 4,
-    gap: 6,
-  },
-  codeHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.12)",
-    paddingBottom: 4,
-  },
-  codeLang: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#d5ccc0",
-    textTransform: "uppercase",
-  },
-  codeCopyBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  codeCopyText: { fontSize: 10, fontWeight: "700", color: "#fde6d8" },
-  codeText: {
-    fontFamily: "monospace",
-    fontSize: 12,
-    lineHeight: 18,
-    color: "#fbfaf7",
-  },
-  mathBlock: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginVertical: 4,
-    alignItems: "center",
-  },
-  mathBlockText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.text,
-    textAlign: "center",
-  },
-  calloutCard: {
-    borderLeftWidth: 3,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginVertical: 4,
-    gap: 4,
-  },
-  calloutTitle: { fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  quoteBox: {
-    borderLeftWidth: 3,
-    borderLeftColor: COLORS.primary,
-    paddingLeft: 10,
-    marginVertical: 2,
-  },
-  bulletRow: { flexDirection: "row", gap: 6, paddingLeft: 4 },
-  bulletDot: { fontSize: 14, fontWeight: "700", color: COLORS.primary },
-  tableScroll: { marginVertical: 4 },
-  tableWrap: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  tableRow: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  tableHeaderRow: { backgroundColor: COLORS.surfaceMuted },
-  tableCell: {
-    minWidth: 96,
-    maxWidth: 180,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.text,
-  },
-  tableHeaderText: { fontWeight: "700", color: COLORS.text },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1 },
+    flex1: { flex: 1, minWidth: 0, flexShrink: 1 },
+    body: { fontSize: 16, lineHeight: 24, color: colors.text, flexShrink: 1 },
+    bodyUser: { color: colors.white },
+    bold: { fontWeight: "700" },
+    italic: { fontStyle: "italic" },
+    link: {
+      color: colors.primary,
+      textDecorationLine: "underline",
+      fontWeight: "600",
+    },
+    linkUser: { color: colors.white },
+    h2: { fontSize: 19, fontWeight: "800", color: colors.text, marginTop: 6 },
+    h3: { fontSize: 17, fontWeight: "700", color: colors.text, marginTop: 4 },
+    hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
+    inlineCode: {
+      fontFamily: "monospace",
+      backgroundColor: colors.surfaceMuted,
+      color: colors.primaryDark,
+      fontSize: 14.5,
+    },
+    inlineCodeUser: {
+      backgroundColor: "rgba(255,255,255,0.2)",
+      color: colors.white,
+    },
+    codeBlock: {
+      backgroundColor: colors.codeBg,
+      borderRadius: 10,
+      padding: 12,
+      marginVertical: 4,
+      gap: 6,
+    },
+    codeHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      borderBottomWidth: 1,
+      borderBottomColor: "rgba(255,255,255,0.12)",
+      paddingBottom: 4,
+    },
+    codeLang: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.borderStrong,
+      textTransform: "uppercase",
+    },
+    codeCopyBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    codeCopyText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.primaryMutedText,
+    },
+    codeText: {
+      fontFamily: "monospace",
+      fontSize: 13.5,
+      lineHeight: 20,
+      color: colors.codeText,
+    },
+    mathBlock: {
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginVertical: 4,
+      alignItems: "center",
+    },
+    mathBlockText: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: colors.text,
+      textAlign: "center",
+    },
+    calloutCard: {
+      borderLeftWidth: 3,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginVertical: 4,
+      gap: 4,
+      width: "100%",
+      minWidth: 0,
+      flexShrink: 1,
+    },
+    calloutTitle: {
+      fontSize: 12,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      flexShrink: 1,
+    },
+    quoteBox: {
+      borderLeftWidth: 3,
+      borderLeftColor: colors.primary,
+      paddingLeft: 10,
+      marginVertical: 3,
+      width: "100%",
+      minWidth: 0,
+      flexShrink: 1,
+    },
+    bulletRow: {
+      flexDirection: "row",
+      gap: 8,
+      paddingLeft: 4,
+      width: "100%",
+      minWidth: 0,
+      flexShrink: 1,
+    },
+    bulletDot: {
+      fontSize: 16,
+      lineHeight: 24,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    tableScroll: { marginVertical: 4 },
+    tableWrap: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      overflow: "hidden",
+    },
+    tableRow: {
+      flexDirection: "row",
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    tableHeaderRow: { backgroundColor: colors.surfaceMuted },
+    tableCell: {
+      minWidth: 104,
+      maxWidth: 200,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: colors.text,
+    },
+    tableHeaderText: { fontWeight: "700", color: colors.text },
+  });

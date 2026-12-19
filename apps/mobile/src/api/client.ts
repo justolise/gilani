@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
 
@@ -21,9 +22,42 @@ export interface ThreadSummary {
 
 export interface CitationSource {
   id?: string;
+  citation_id?: string;
   title?: string;
   url?: string;
+  source_url?: string;
   source_type?: string;
+  sourceType?: string;
+  source_class?: string;
+  sourceClass?: string;
+  curriculum?: string;
+  subject?: string;
+  level?: string;
+  resource_type?: string;
+  resourceType?: string;
+  academic_year?: string | number;
+  academicYear?: string | number;
+  page_numbers?: number[];
+  pageNumbers?: number[];
+  attribution?: string;
+  source_attribution?: string;
+  license?: string;
+  license_name?: string;
+}
+
+export interface CitationAudit {
+  available_ids: string[];
+  cited_ids: string[];
+  unknown_ids: string[];
+  has_unknown_ids: boolean;
+}
+
+export interface TutorActivityStep {
+  id: string;
+  toolName: string;
+  label: string;
+  status: "active" | "completed" | "error";
+  detail?: string;
 }
 
 export interface MessageAttachment {
@@ -38,7 +72,9 @@ export interface ChatMessageItem {
   content: string;
   attachment?: MessageAttachment;
   sources?: CitationSource[];
+  citationAudit?: CitationAudit;
   thinking?: string;
+  activitySteps?: TutorActivityStep[];
   feedback?: "up" | "down" | null;
 }
 
@@ -213,10 +249,19 @@ export interface EscalationItem {
 
 export type StreamEvent =
   | { type: "text-delta"; textDelta: string }
-  | { type: "tool-status"; toolName?: string; message?: string }
-  | { type: "step-start"; toolName?: string }
+  | { type: "step-start"; step?: string }
+  | { type: "tool-call"; toolCallId: string; toolName: string }
+  | { type: "tool-result"; toolCallId: string; toolName: string; ok?: boolean }
+  | { type: "tool-status"; toolName?: string; status?: string; message?: string }
+  | { type: "activity"; activityId?: string; label?: string; status?: string }
   | { type: "reasoning"; text?: string }
-  | { type: "sources"; sources: CitationSource[] }
+  | {
+      type: "annotations";
+      messageId?: string;
+      threadTitle?: string;
+      sources?: CitationSource[];
+      citationAudit?: CitationAudit;
+    }
   | { type: "error"; errorText?: string }
   | { type: "done" };
 
@@ -340,11 +385,14 @@ export const mobileApi = {
   },
 
   // ── Threads & Tutor Chat ───────────────────────────────────────────────────
-  listThreads(token: string, limit = 30) {
-    return requestJson<{ items: ThreadSummary[]; total?: number }>(
-      `/v1/threads?limit=${limit}`,
-      token,
-    );
+  async listThreads(token: string, limit = 30, offset = 0) {
+    const raw = await requestJson<{
+      threads?: ThreadSummary[];
+      items?: ThreadSummary[];
+      total?: number;
+    }>(`/v1/threads?limit=${limit}&offset=${offset}`, token);
+    const list = raw?.threads ?? raw?.items ?? [];
+    return { threads: list, total: raw?.total ?? list.length };
   },
 
   createThread(
@@ -380,11 +428,14 @@ export const mobileApi = {
     });
   },
 
-  listMessages(token: string, threadId: string, limit = 40, offset = 0) {
-    return requestJson<{
-      items: Array<Record<string, unknown>>;
+  async listMessages(token: string, threadId: string, limit = 50, offset = 0) {
+    const raw = await requestJson<{
+      messages?: Array<Record<string, unknown>>;
+      items?: Array<Record<string, unknown>>;
       total?: number;
     }>(`/v1/threads/${threadId}/messages?limit=${limit}&offset=${offset}`, token);
+    const list = raw?.messages ?? raw?.items ?? [];
+    return { messages: list, total: raw?.total ?? list.length };
   },
 
   editMessage(token: string, threadId: string, messageId: string, content: string) {
@@ -407,7 +458,7 @@ export const mobileApi = {
   sendFeedback(token: string, threadId: string, messageId: string, rating: "up" | "down") {
     return requestJson<void>(`/v1/threads/${threadId}/messages/${messageId}/feedback`, token, {
       method: "POST",
-      body: JSON.stringify({ rating }),
+      body: JSON.stringify({ rating: rating === "up" ? 5 : 1 }),
     });
   },
 
@@ -444,130 +495,154 @@ export const mobileApi = {
   streamChatMessage(
     token: string,
     threadId: string,
-    content: string,
+    payload: {
+      messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
+      is_retry?: boolean;
+      attachment_url?: string | null;
+    },
     onEvent: (event: StreamEvent) => void,
-    attachment?: MessageAttachment,
   ): () => void {
-    const xhr = new XMLHttpRequest();
-    let processedLength = 0;
-    let buffer = "";
+    const controller = new AbortController();
 
-    const flushBuffer = (chunk: string) => {
-      buffer += chunk;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === "[DONE]") {
-          if (payload === "[DONE]") onEvent({ type: "done" });
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(payload) as Record<string, unknown>;
-          const type = String(parsed.type ?? "");
-          if (type === "text-delta" && typeof parsed.textDelta === "string") {
-            onEvent({ type: "text-delta", textDelta: parsed.textDelta });
-          } else if (type === "tool-status") {
-            onEvent({
-              type: "tool-status",
-              toolName: typeof parsed.toolName === "string" ? parsed.toolName : undefined,
-              message: typeof parsed.message === "string" ? parsed.message : undefined,
-            });
-          } else if (type === "step-start") {
-            onEvent({
-              type: "step-start",
-              toolName: typeof parsed.toolName === "string" ? parsed.toolName : undefined,
-            });
-          } else if (type === "reasoning" && typeof parsed.text === "string") {
-            onEvent({ type: "reasoning", text: parsed.text });
-          } else if (type === "message-annotations" && Array.isArray(parsed.annotations)) {
-            const sources: CitationSource[] = [];
-            for (const ann of parsed.annotations) {
-              if (
-                ann &&
-                typeof ann === "object" &&
-                Array.isArray((ann as Record<string, unknown>).sources)
-              ) {
-                for (const s of (ann as { sources: CitationSource[] }).sources) {
-                  sources.push(s);
-                }
-              }
-            }
-            if (sources.length > 0) {
-              onEvent({ type: "sources", sources });
-            }
-          } else if (type === "error") {
-            onEvent({
-              type: "error",
-              errorText:
-                typeof parsed.errorText === "string" ? parsed.errorText : "Tutor stream failed.",
-            });
-          }
-        } catch {
-          // Ignore keepalive or partial frames.
-        }
-      }
-    };
-
-    xhr.open("POST", `${ENV.apiBaseUrl}/v1/chat/${threadId}/message`);
-    xhr.setRequestHeader("Content-Type", "application/json");
-    xhr.setRequestHeader("Accept", "text/event-stream");
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-
-    xhr.onprogress = () => {
-      const nextText = xhr.responseText.slice(processedLength);
-      processedLength = xhr.responseText.length;
-      if (nextText) flushBuffer(nextText);
-    };
-
-    xhr.onload = () => {
-      const remaining = xhr.responseText.slice(processedLength);
-      if (remaining) flushBuffer(remaining);
-      if (xhr.status === 401 && onUnauthorizedHandler) {
-        onUnauthorizedHandler();
-      }
-      if (xhr.status >= 400) {
-        onEvent({
-          type: "error",
-          errorText:
-            xhr.status === 429
-              ? "Daily message limit reached. Upgrade or try again later."
-              : "Could not get a response from GilaniAI.",
+    (async () => {
+      try {
+        const res = await expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
         });
-      } else {
+
+        if (res.status === 401 && onUnauthorizedHandler) {
+          onUnauthorizedHandler();
+        }
+
+        if (!res.ok || !res.body) {
+          onEvent({
+            type: "error",
+            errorText:
+              res.status === 429
+                ? "Daily message limit reached. Upgrade or try again later."
+                : "Could not get a response from GilaniAI.",
+          });
+          onEvent({ type: "done" });
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith("data:")) continue;
+            const rawPayload = line.slice(5).trim();
+            if (!rawPayload) continue;
+            if (rawPayload === "[DONE]") {
+              onEvent({ type: "done" });
+              return;
+            }
+            try {
+              const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+              const type = String(parsed.type ?? "");
+
+              if (type === "text-delta" && typeof parsed.textDelta === "string") {
+                onEvent({ type: "text-delta", textDelta: parsed.textDelta });
+              } else if (type === "step-start") {
+                onEvent({
+                  type: "step-start",
+                  step: typeof parsed.step === "string" ? parsed.step : undefined,
+                });
+              } else if (type === "tool-call") {
+                onEvent({
+                  type: "tool-call",
+                  toolCallId: String(parsed.toolCallId ?? Date.now()),
+                  toolName: String(parsed.toolName ?? "tool"),
+                });
+              } else if (type === "tool-result") {
+                onEvent({
+                  type: "tool-result",
+                  toolCallId: String(parsed.toolCallId ?? ""),
+                  toolName: String(parsed.toolName ?? "tool"),
+                  ok: typeof parsed.ok === "boolean" ? parsed.ok : true,
+                });
+              } else if (type === "tool-status") {
+                onEvent({
+                  type: "tool-status",
+                  toolName: typeof parsed.toolName === "string" ? parsed.toolName : undefined,
+                  status: typeof parsed.status === "string" ? parsed.status : undefined,
+                  message: typeof parsed.message === "string" ? parsed.message : undefined,
+                });
+              } else if (type === "activity") {
+                onEvent({
+                  type: "activity",
+                  activityId: typeof parsed.activityId === "string" ? parsed.activityId : undefined,
+                  label: typeof parsed.label === "string" ? parsed.label : undefined,
+                  status: typeof parsed.status === "string" ? parsed.status : undefined,
+                });
+              } else if (type === "reasoning" && typeof parsed.text === "string") {
+                onEvent({ type: "reasoning", text: parsed.text });
+              } else if (type === "message-annotations" && Array.isArray(parsed.annotations)) {
+                const first = parsed.annotations[0] as Record<string, unknown> | undefined;
+                if (first) {
+                  onEvent({
+                    type: "annotations",
+                    messageId: typeof first.messageId === "string" ? first.messageId : undefined,
+                    threadTitle:
+                      typeof first.threadTitle === "string" ? first.threadTitle : undefined,
+                    sources: Array.isArray(first.sources)
+                      ? (first.sources as CitationSource[])
+                      : undefined,
+                    citationAudit:
+                      first.citationAudit && typeof first.citationAudit === "object"
+                        ? (first.citationAudit as CitationAudit)
+                        : undefined,
+                  });
+                }
+              } else if (type === "error") {
+                onEvent({
+                  type: "error",
+                  errorText:
+                    typeof parsed.error === "string"
+                      ? parsed.error
+                      : typeof parsed.errorText === "string"
+                        ? parsed.errorText
+                        : "Tutor stream failed.",
+                });
+              }
+            } catch {
+              // Ignore malformed/keepalive frames.
+            }
+          }
+        }
+        onEvent({ type: "done" });
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          onEvent({
+            type: "error",
+            errorText:
+              err instanceof Error && err.message
+                ? err.message
+                : "Unable to reach GilaniAI right now.",
+          });
+        }
         onEvent({ type: "done" });
       }
-    };
-
-    xhr.onerror = () => {
-      onEvent({
-        type: "error",
-        errorText: "Unable to reach GilaniAI right now. Check your connection.",
-      });
-    };
-
-    const parts: Array<Record<string, unknown>> = [];
-    if (content) parts.push({ type: "text", text: content });
-    if (attachment) {
-      parts.push({
-        type: "file",
-        filename: attachment.filename,
-        url: attachment.url,
-        contentType: attachment.contentType || "application/octet-stream",
-      });
-    }
-
-    xhr.send(
-      JSON.stringify({
-        messages: [{ role: "user", content, parts }],
-      }),
-    );
+    })();
 
     return () => {
-      xhr.abort();
+      controller.abort();
     };
   },
 
@@ -662,7 +737,12 @@ export const mobileApi = {
 
   generateStudyPlan(
     token: string,
-    payload: { goal: string; subjects?: string[]; daily_hours?: number },
+    payload: {
+      goal: string;
+      exam_date?: string | null;
+      subjects?: string[];
+      daily_hours?: number;
+    },
   ) {
     return requestJson<StudyPlanResponse>("/v1/study-plans", token, {
       method: "POST",
@@ -688,10 +768,15 @@ export const mobileApi = {
   },
 
   // ── Resources Library ──────────────────────────────────────────────────────
-  listResources(token: string, search?: string) {
-    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  listResources(token: string, search?: string, curriculum?: string) {
+    const qs = new URLSearchParams();
+    if (search?.trim()) qs.set("search", search.trim());
+    if (curriculum?.trim() && curriculum !== "All") {
+      qs.set("curriculum", curriculum.trim());
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return requestJson<{ items: LearningResourceItem[]; total?: number }>(
-      `/v1/resources${qs}`,
+      `/v1/resources${suffix}`,
       token,
     );
   },

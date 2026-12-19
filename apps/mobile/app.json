@@ -2,7 +2,7 @@
   "expo": {
     "name": "GilaniAI",
     "slug": "gilaniai",
-    "version": "4.2.1",
+    "version": "4.3.0",
     "orientation": "portrait",
     "scheme": [
       "com.gilaniai.app",
@@ -21,7 +21,8 @@
     },
     "android": {
       "package": "com.gilaniai.app",
-      "versionCode": 10,
+      "versionCode": 11,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#fbfaf7",
         "foregroundImage": "./assets/android-icon-foreground.png"

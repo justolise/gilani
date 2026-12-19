@@ -1,8 +1,9 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Dimensions, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { COLORS } from "../theme/colors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface WelcomeScreenProps {
   onDone: () => void;
@@ -32,6 +33,9 @@ const SLIDES = [
 const SCREEN_WIDTH = Dimensions.get("window").width;
 
 export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<(typeof SLIDES)[number]> | null>(null);
 
@@ -68,7 +72,7 @@ export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
         renderItem={({ item }) => (
           <View style={[styles.slide, { width: SCREEN_WIDTH }]}>
             <View style={styles.iconCircle}>
-              <Ionicons name={item.icon} size={42} color={COLORS.primary} />
+              <Ionicons name={item.icon} size={42} color={colors.primary} />
             </View>
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.body}>{item.body}</Text>
@@ -85,81 +89,82 @@ export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
 
         <Pressable onPress={handleNext} style={styles.ctaBtn}>
           <Text style={styles.ctaText}>{index === SLIDES.length - 1 ? "Get Started" : "Next"}</Text>
-          <Ionicons name="arrow-forward" size={18} color={COLORS.white} />
+          <Ionicons name="arrow-forward" size={18} color={colors.white} />
         </Pressable>
       </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-  topBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-  },
-  brand: { fontSize: 20, fontWeight: "800", color: COLORS.text },
-  skipText: { fontSize: 14, fontWeight: "600", color: COLORS.textMuted },
-  slide: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    gap: 16,
-  },
-  iconCircle: {
-    width: 92,
-    height: 92,
-    borderRadius: 28,
-    backgroundColor: COLORS.primarySoft,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.text,
-    textAlign: "center",
-  },
-  body: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-    maxWidth: 320,
-  },
-  footer: {
-    paddingHorizontal: 24,
-    paddingBottom: 28,
-    gap: 20,
-  },
-  dots: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 8,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: COLORS.borderStrong,
-  },
-  dotActive: {
-    width: 24,
-    backgroundColor: COLORS.primary,
-  },
-  ctaBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 14,
-    paddingVertical: 15,
-  },
-  ctaText: { fontSize: 16, fontWeight: "700", color: COLORS.white },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.bg },
+    topBar: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 22,
+      paddingVertical: 14,
+    },
+    brand: { fontSize: 20, fontWeight: "800", color: colors.text },
+    skipText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
+    slide: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 32,
+      gap: 16,
+    },
+    iconCircle: {
+      width: 92,
+      height: 92,
+      borderRadius: 28,
+      backgroundColor: colors.primarySoft,
+      justifyContent: "center",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    title: {
+      fontSize: 24,
+      fontWeight: "800",
+      color: colors.text,
+      textAlign: "center",
+    },
+    body: {
+      fontSize: 15,
+      lineHeight: 23,
+      color: colors.textSecondary,
+      textAlign: "center",
+      maxWidth: 320,
+    },
+    footer: {
+      paddingHorizontal: 24,
+      paddingBottom: 28,
+      gap: 20,
+    },
+    dots: {
+      flexDirection: "row",
+      justifyContent: "center",
+      gap: 8,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 999,
+      backgroundColor: colors.borderStrong,
+    },
+    dotActive: {
+      width: 24,
+      backgroundColor: colors.primary,
+    },
+    ctaBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: 14,
+      paddingVertical: 15,
+    },
+    ctaText: { fontSize: 16, fontWeight: "700", color: colors.white },
+  });

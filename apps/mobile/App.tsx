@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { MeProfile, mobileApi, setOnUnauthorizedHandler } from "./src/api/client";
+import { extractAccessTokenFromUrl } from "./src/lib/oauth";
 import {
   clearStoredToken,
   getHasSeenWelcome,
@@ -18,11 +21,15 @@ import { OnboardingScreen } from "./src/screens/OnboardingScreen";
 import { StudyScreen, StudySubTab } from "./src/screens/StudyScreen";
 import { TutorScreen } from "./src/screens/TutorScreen";
 import { WelcomeScreen } from "./src/screens/WelcomeScreen";
-import { COLORS } from "./src/theme/colors";
+import { ThemeColors } from "./src/theme/colors";
+import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 
 type MainTab = "home" | "tutor" | "study" | "more" | "teacher";
 
-export default function App() {
+function InnerApp() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [token, setToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<MeProfile | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
@@ -34,6 +41,7 @@ export default function App() {
   const [tutorPrefillPrompt, setTutorPrefillPrompt] = useState<string | null>(null);
   const [studySubTab, setStudySubTab] = useState<StudySubTab>("notes");
   const [moreSection, setMoreSection] = useState<MoreSection>("menu");
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const navigateToTab = (next: MainTab) => {
     setTab((current) => {
@@ -79,6 +87,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handleIncomingUrl = (url: string | null) => {
+      if (!url) return;
+      const incomingToken = extractAccessTokenFromUrl(url);
+      if (incomingToken) {
+        WebBrowser.dismissAuthSession();
+        void handleAuthenticated(incomingToken, false);
+      }
+    };
+
+    Linking.getInitialURL()
+      .then(handleIncomingUrl)
+      .catch(() => {});
+    const sub = Linking.addEventListener("url", (event) => {
+      handleIncomingUrl(event.url);
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     let active = true;
     (async () => {
       const [saved, seen] = await Promise.all([getStoredToken(), getHasSeenWelcome()]);
@@ -90,6 +117,12 @@ export default function App() {
           if (!active) return;
           setToken(saved);
           setProfile(me);
+          mobileApi
+            .listNotifications(saved)
+            .then((n) => {
+              if (active) setUnreadCount(n.unread_count ?? 0);
+            })
+            .catch(() => {});
         } catch {
           await clearStoredToken();
         }
@@ -108,6 +141,10 @@ export default function App() {
       const me = await mobileApi.getMe(accessToken);
       setProfile(me);
       setNeedsOnboarding(Boolean(isNewUser || !me.display_name));
+      mobileApi
+        .listNotifications(accessToken)
+        .then((n) => setUnreadCount(n.unread_count ?? 0))
+        .catch(() => {});
     } catch {
       setNeedsOnboarding(Boolean(isNewUser));
     }
@@ -121,6 +158,7 @@ export default function App() {
     setToken(null);
     setProfile(null);
     setNeedsOnboarding(false);
+    setUnreadCount(0);
     setTab("home");
   };
 
@@ -130,12 +168,14 @@ export default function App() {
     navigateToTab("tutor");
   };
 
+  const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
+
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
       {initializing ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : !token ? (
         !hasSeenWelcome ? (
@@ -160,72 +200,67 @@ export default function App() {
       ) : (
         <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
           <View style={styles.body}>
-            {!profile?.roles?.includes("teacher") &&
-              !profile?.roles?.includes("admin") &&
-              tab === "home" && (
-                <DashboardScreen
-                  accessToken={token}
-                  profile={profile}
-                  onOpenTutor={(threadId) => {
-                    setSelectedThreadId(threadId ?? null);
-                    navigateToTab("tutor");
-                  }}
-                  onOpenStudyTab={(sub) => {
-                    setStudySubTab(sub);
-                    navigateToTab("study");
-                  }}
-                  onOpenMoreTab={(sec) => {
-                    setMoreSection(sec);
-                    navigateToTab("more");
-                  }}
-                />
-              )}
-            {!profile?.roles?.includes("teacher") &&
-              !profile?.roles?.includes("admin") &&
-              tab === "tutor" && (
-                <TutorScreen
-                  accessToken={token}
-                  initialThreadId={selectedThreadId}
-                  prefillPrompt={tutorPrefillPrompt}
-                  onConsumedPrefill={() => setTutorPrefillPrompt(null)}
-                  onOpenBilling={() => {
-                    setMoreSection("billing");
-                    navigateToTab("more");
-                  }}
-                />
-              )}
-            {!profile?.roles?.includes("teacher") &&
-              !profile?.roles?.includes("admin") &&
-              tab === "study" && (
-                <StudyScreen
-                  accessToken={token}
-                  initialSubTab={studySubTab}
-                  onAskTutor={handleAskTutorWithPrompt}
-                />
-              )}
-            {(profile?.roles?.includes("teacher") || profile?.roles?.includes("admin")) &&
-              (tab === "home" || tab === "teacher") && (
-                <MoreScreen
-                  accessToken={token}
-                  profile={profile}
-                  initialSection="teacher"
-                  onProfileUpdated={setProfile}
-                  onSignOut={handleSignOut}
-                />
-              )}
+            {!isTeacherOrAdmin && tab === "home" && (
+              <DashboardScreen
+                accessToken={token}
+                profile={profile}
+                onOpenTutor={(threadId) => {
+                  setSelectedThreadId(threadId ?? null);
+                  navigateToTab("tutor");
+                }}
+                onOpenStudyTab={(sub) => {
+                  setStudySubTab(sub);
+                  navigateToTab("study");
+                }}
+                onOpenMoreTab={(sec) => {
+                  setMoreSection(sec);
+                  navigateToTab("more");
+                }}
+              />
+            )}
+            {!isTeacherOrAdmin && tab === "tutor" && (
+              <TutorScreen
+                accessToken={token}
+                initialThreadId={selectedThreadId}
+                prefillPrompt={tutorPrefillPrompt}
+                onConsumedPrefill={() => setTutorPrefillPrompt(null)}
+                onOpenBilling={() => {
+                  setMoreSection("billing");
+                  navigateToTab("more");
+                }}
+              />
+            )}
+            {!isTeacherOrAdmin && tab === "study" && (
+              <StudyScreen
+                accessToken={token}
+                initialSubTab={studySubTab}
+                onAskTutor={handleAskTutorWithPrompt}
+              />
+            )}
+            {isTeacherOrAdmin && (tab === "home" || tab === "teacher") && (
+              <MoreScreen
+                accessToken={token}
+                profile={profile}
+                initialSection="teacher"
+                onProfileUpdated={setProfile}
+                onUnreadCountChange={setUnreadCount}
+                onSignOut={handleSignOut}
+              />
+            )}
             {tab === "more" && (
               <MoreScreen
                 accessToken={token}
                 profile={profile}
                 initialSection={moreSection}
                 onProfileUpdated={setProfile}
+                onUnreadCountChange={setUnreadCount}
                 onSignOut={handleSignOut}
               />
             )}
           </View>
 
           <View style={styles.tabBar}>
-            {(profile?.roles?.includes("teacher") || profile?.roles?.includes("admin")
+            {(isTeacherOrAdmin
               ? ([
                   ["teacher", "Queue", "school-outline", "school"],
                   ["more", "Account", "grid-outline", "grid"],
@@ -247,11 +282,14 @@ export default function App() {
                   }}
                   style={styles.tabItem}
                 >
-                  <Ionicons
-                    name={active ? iconOn : iconOff}
-                    size={20}
-                    color={active ? COLORS.primary : COLORS.textMuted}
-                  />
+                  <View style={styles.iconWrap}>
+                    <Ionicons
+                      name={active ? iconOn : iconOff}
+                      size={20}
+                      color={active ? colors.primary : colors.textMuted}
+                    />
+                    {key === "more" && unreadCount > 0 && <View style={styles.unreadDot} />}
+                  </View>
                   <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
                 </Pressable>
               );
@@ -263,18 +301,42 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.surface },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  body: { flex: 1, backgroundColor: COLORS.bg },
-  tabBar: {
-    flexDirection: "row",
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingVertical: 6,
-  },
-  tabItem: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 4 },
-  tabLabel: { fontSize: 11, fontWeight: "600", color: COLORS.textMuted },
-  tabLabelActive: { color: COLORS.primary, fontWeight: "700" },
-});
+export default function App() {
+  return (
+    <ThemeProvider>
+      <InnerApp />
+    </ThemeProvider>
+  );
+}
+
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.surface },
+    center: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: colors.bg,
+    },
+    body: { flex: 1, backgroundColor: colors.bg },
+    tabBar: {
+      flexDirection: "row",
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingVertical: 6,
+    },
+    tabItem: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 4 },
+    iconWrap: { position: "relative" },
+    unreadDot: {
+      position: "absolute",
+      top: -2,
+      right: -4,
+      width: 8,
+      height: 8,
+      borderRadius: 999,
+      backgroundColor: colors.primary,
+    },
+    tabLabel: { fontSize: 11, fontWeight: "600", color: colors.textMuted },
+    tabLabelActive: { color: colors.primary, fontWeight: "700" },
+  });

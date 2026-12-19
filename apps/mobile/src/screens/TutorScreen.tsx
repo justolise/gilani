@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   BackHandler,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -20,11 +22,20 @@ import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { ChatMessageItem, MessageAttachment, mobileApi, ThreadSummary } from "../api/client";
+import {
+  ChatMessageItem,
+  CitationAudit,
+  CitationSource,
+  MessageAttachment,
+  mobileApi,
+  ThreadSummary,
+  TutorActivityStep,
+} from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { SITE_LINKS } from "../config/siteLinks";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { COLORS } from "../theme/colors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface TutorScreenProps {
   accessToken: string;
@@ -35,9 +46,9 @@ interface TutorScreenProps {
 }
 
 const TOOL_LABELS: Record<string, string> = {
-  searchCurriculumNotes: "Checking curriculum notes…",
+  searchCurriculumNotes: "Checking your curriculum notes…",
   searchWeb: "Searching verified web sources…",
-  searchWikipedia: "Checking encyclopedia…",
+  searchWikipedia: "Checking reference encyclopedia…",
   fetchUrl: "Reading webpage…",
   evaluateCode: "Verifying calculation…",
   solveSymbolicMath: "Verifying math with SymPy…",
@@ -46,27 +57,55 @@ const TOOL_LABELS: Record<string, string> = {
   computeNumerical: "Computing statistics…",
 };
 
-function parseApiMessage(raw: Record<string, unknown>, idx: number): ChatMessageItem {
-  const parts = Array.isArray(raw.parts) ? raw.parts : [];
-  let attachment: MessageAttachment | undefined;
+const TOOL_DETAILS: Record<string, string> = {
+  searchCurriculumNotes: "Searching your uploaded notes and approved syllabus corpus.",
+  searchWeb: "Querying live educational web sources for verified facts.",
+  searchWikipedia: "Checking encyclopedia definitions and background.",
+  fetchUrl: "Reading the full webpage content for grounding.",
+  evaluateCode: "Running isolated sandbox verification for accuracy.",
+  solveSymbolicMath: "Solving and checking algebra/calculus with SymPy.",
+  balanceChemicalEquation: "Verifying stoichiometry and balanced atoms.",
+  convertUnits: "Verifying dimensional analysis and unit conversions.",
+  computeNumerical: "Computing numerical statistics and datasets.",
+};
+
+function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
+  if (!Array.isArray(parts)) return undefined;
   for (const p of parts) {
     if (p && typeof p === "object") {
       const part = p as Record<string, unknown>;
-      if (part.type === "file" && typeof part.url === "string") {
-        attachment = {
-          filename: String(part.filename || "attachment"),
+      if ((part.type === "file" || part.type === "attachment") && typeof part.url === "string") {
+        return {
+          filename: String(
+            part.filename || part.url.split("/").pop()?.split("?")[0] || "attachment",
+          ),
           url: part.url,
-          contentType: typeof part.contentType === "string" ? part.contentType : undefined,
+          contentType:
+            typeof part.contentType === "string"
+              ? part.contentType
+              : typeof part.content_type === "string"
+                ? part.content_type
+                : undefined,
         };
-        break;
       }
     }
   }
+  return undefined;
+}
+
+function parseApiMessage(raw: Record<string, unknown>, idx: number): ChatMessageItem {
+  const rating = raw.feedback_rating;
   return {
     id: String(raw.id || `msg-${idx}`),
     role: raw.role === "user" || raw.role === "system" ? raw.role : "assistant",
     content: String(raw.content || ""),
-    attachment,
+    attachment: extractAttachmentFromParts(raw.parts),
+    sources: Array.isArray(raw.citations) ? (raw.citations as CitationSource[]) : undefined,
+    citationAudit:
+      raw.citation_audit && typeof raw.citation_audit === "object"
+        ? (raw.citation_audit as CitationAudit)
+        : undefined,
+    feedback: rating === 5 ? "up" : rating === 1 ? "down" : null,
   };
 }
 
@@ -77,7 +116,12 @@ export function TutorScreen({
   onConsumedPrefill,
   onOpenBilling,
 }: TutorScreenProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [threadsTotal, setThreadsTotal] = useState(0);
+  const [loadingMoreThreads, setLoadingMoreThreads] = useState(false);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId ?? null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [totalMessages, setTotalMessages] = useState(0);
@@ -87,7 +131,6 @@ export function TutorScreen({
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [streaming, setStreaming] = useState(false);
-  const [toolStatus, setToolStatus] = useState<string | null>(null);
   const [quotaError, setQuotaError] = useState<string | null>(null);
   const [threadsModalOpen, setThreadsModalOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
@@ -101,11 +144,18 @@ export function TutorScreen({
   const [teacherEmail, setTeacherEmail] = useState("");
   const [escalating, setEscalating] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
+  const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
+
   const abortRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const composerInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const flatListRef = useRef<FlatList<ChatMessageItem> | null>(null);
+  const streamTargetIdRef = useRef<string | null>(null);
+  const pendingQueueRef = useRef<string>("");
+  const streamDoneRef = useRef<boolean>(false);
+  const dripTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (initialThreadId) setActiveThreadId(initialThreadId);
@@ -135,6 +185,15 @@ export function TutorScreen({
   }, [threadsModalOpen, renameOpen, editingMessageId, escalateOpen]);
 
   useEffect(() => {
+    const kbSub = Keyboard.addListener("keyboardDidShow", () => {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    });
+    return () => kbSub.remove();
+  }, []);
+
+  useEffect(() => {
     if (prefillPrompt) {
       setInput(prefillPrompt);
       onConsumedPrefill?.();
@@ -145,9 +204,10 @@ export function TutorScreen({
     let active = true;
     (async () => {
       try {
-        const res = await mobileApi.listThreads(accessToken);
+        const res = await mobileApi.listThreads(accessToken, 30, 0);
         if (!active) return;
-        const items = res.items || [];
+        const items = res.threads || [];
+        setThreadsTotal(res.total);
         if (items.length > 0) {
           setThreads(items);
           setActiveThreadId((prev) => prev || items[0].id);
@@ -157,6 +217,7 @@ export function TutorScreen({
           });
           if (!active) return;
           setThreads([created]);
+          setThreadsTotal(1);
           setActiveThreadId(created.id);
         }
       } catch (err) {
@@ -172,6 +233,7 @@ export function TutorScreen({
       abortRef.current?.();
       recognitionRef.current?.stop();
       Speech.stop();
+      if (dripTimerRef.current) clearInterval(dripTimerRef.current);
     };
   }, [accessToken]);
 
@@ -179,12 +241,15 @@ export function TutorScreen({
     if (!activeThreadId) return;
     let active = true;
     mobileApi
-      .listMessages(accessToken, activeThreadId, 40, 0)
+      .listMessages(accessToken, activeThreadId, 50, 0)
       .then((res) => {
         if (!active) return;
-        const items = (res.items || []).map(parseApiMessage);
+        const items = (res.messages || []).map(parseApiMessage);
         setMessages(items);
-        setTotalMessages(res.total ?? items.length);
+        setTotalMessages(res.total);
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: false });
+        }, 80);
       })
       .catch(() => {
         if (active) {
@@ -197,12 +262,27 @@ export function TutorScreen({
     };
   }, [accessToken, activeThreadId]);
 
+  const handleLoadMoreThreads = async () => {
+    if (loadingMoreThreads || threads.length >= threadsTotal) return;
+    setLoadingMoreThreads(true);
+    try {
+      const res = await mobileApi.listThreads(accessToken, 30, threads.length);
+      setThreads((prev) => {
+        const seen = new Set(prev.map((t) => t.id));
+        return [...prev, ...res.threads.filter((t) => !seen.has(t.id))];
+      });
+      setThreadsTotal(res.total);
+    } finally {
+      setLoadingMoreThreads(false);
+    }
+  };
+
   const handleLoadOlder = async () => {
     if (!activeThreadId || loadingOlder || messages.length >= totalMessages) return;
     setLoadingOlder(true);
     try {
-      const res = await mobileApi.listMessages(accessToken, activeThreadId, 40, messages.length);
-      const older = (res.items || []).map(parseApiMessage);
+      const res = await mobileApi.listMessages(accessToken, activeThreadId, 50, messages.length);
+      const older = (res.messages || []).map(parseApiMessage);
       setMessages((prev) => [...older, ...prev]);
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -217,6 +297,7 @@ export function TutorScreen({
         title: "New Study Session",
       });
       setThreads((prev) => [created, ...prev]);
+      setThreadsTotal((n) => n + 1);
       setActiveThreadId(created.id);
       setMessages([]);
       setTotalMessages(0);
@@ -237,6 +318,7 @@ export function TutorScreen({
         }
         return next;
       });
+      setThreadsTotal((n) => Math.max(0, n - 1));
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     }
@@ -318,73 +400,225 @@ export function TutorScreen({
     );
   };
 
-  const sendPrompt = (text: string, currentAttachment?: MessageAttachment) => {
-    if (!activeThreadId || streaming) return;
-    const isFirstTurn = messages.length === 0;
-    const userMsg: ChatMessageItem = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: text || (currentAttachment ? `Uploaded ${currentAttachment.filename}` : ""),
-      attachment: currentAttachment,
-    };
-    const assistantId = `assistant-${Date.now()}`;
+  const stopDripTimer = () => {
+    if (dripTimerRef.current) {
+      clearInterval(dripTimerRef.current);
+      dripTimerRef.current = null;
+    }
+  };
 
+  const startDripLoop = () => {
+    if (dripTimerRef.current) return;
+    dripTimerRef.current = setInterval(() => {
+      const pending = pendingQueueRef.current;
+      const targetId = streamTargetIdRef.current;
+      if (!targetId) return;
+
+      if (pending.length > 0) {
+        const takeCount = pending.length > 180 ? 18 : pending.length > 60 ? 8 : 3;
+        const slice = pending.slice(0, takeCount);
+        pendingQueueRef.current = pending.slice(takeCount);
+
+        setMessages((prev) =>
+          prev.map((m) => (m.id === targetId ? { ...m, content: m.content + slice } : m)),
+        );
+        flatListRef.current?.scrollToEnd({ animated: false });
+      } else if (streamDoneRef.current) {
+        stopDripTimer();
+        setStreaming(false);
+      }
+    }, 20);
+  };
+
+  const streamConversation = (
+    history: Array<{ role: "user" | "assistant" | "system"; content: string }>,
+    assistantId: string,
+    isRetry = false,
+    attachmentUrl?: string | null,
+    isFirstTurn = false,
+  ) => {
+    if (!activeThreadId) return;
+    stopDripTimer();
+    pendingQueueRef.current = "";
+    streamDoneRef.current = false;
+    streamTargetIdRef.current = assistantId;
     setQuotaError(null);
-    setMessages((prev) => [
-      ...prev,
-      userMsg,
-      { id: assistantId, role: "assistant", content: "", thinking: "" },
-    ]);
     setStreaming(true);
-    setToolStatus("Thinking…");
+    startDripLoop();
 
     abortRef.current = mobileApi.streamChatMessage(
       accessToken,
       activeThreadId,
-      userMsg.content,
+      {
+        messages: history,
+        is_retry: isRetry,
+        attachment_url: attachmentUrl ?? null,
+      },
       (event) => {
-        if (event.type === "tool-status" || event.type === "step-start") {
-          const label =
-            (event.type === "tool-status" && event.message) ||
-            (event.toolName && TOOL_LABELS[event.toolName]) ||
-            `Running ${event.toolName || "study tool"}…`;
-          setToolStatus(label);
+        const targetId = streamTargetIdRef.current;
+        if (!targetId) return;
+
+        if (event.type === "tool-call") {
+          const label = TOOL_LABELS[event.toolName] || `Running ${event.toolName}…`;
+          const step: TutorActivityStep = {
+            id: `tool-${event.toolCallId}`,
+            toolName: event.toolName,
+            label,
+            status: "active",
+            detail: TOOL_DETAILS[event.toolName] || `Tool: ${event.toolName}`,
+          };
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === targetId
+                ? {
+                    ...m,
+                    activitySteps: [...(m.activitySteps || []), step],
+                  }
+                : m,
+            ),
+          );
+        } else if (event.type === "tool-result") {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === targetId
+                ? {
+                    ...m,
+                    activitySteps: (m.activitySteps || []).map((st) =>
+                      st.id === `tool-${event.toolCallId}`
+                        ? {
+                            ...st,
+                            status: event.ok === false ? "error" : "completed",
+                          }
+                        : st,
+                    ),
+                  }
+                : m,
+            ),
+          );
+        } else if (event.type === "tool-status") {
+          const toolName = event.toolName || "tool";
+          const label = event.message || TOOL_LABELS[toolName] || `Running ${toolName}…`;
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id !== targetId) return m;
+              const existing = m.activitySteps || [];
+              if (event.status === "unavailable") {
+                return {
+                  ...m,
+                  activitySteps: existing.map((st) =>
+                    st.toolName === toolName && st.status === "active"
+                      ? { ...st, status: "error", detail: label }
+                      : st,
+                  ),
+                };
+              }
+              if (existing.some((st) => st.toolName === toolName)) {
+                return m;
+              }
+              return {
+                ...m,
+                activitySteps: [
+                  ...existing,
+                  {
+                    id: `status-${toolName}-${existing.length}`,
+                    toolName,
+                    label,
+                    status: "active",
+                    detail: TOOL_DETAILS[toolName] || label,
+                  },
+                ],
+              };
+            }),
+          );
+        } else if (event.type === "activity" && event.label) {
+          const id = event.activityId || `act-${Date.now()}`;
+          const step: TutorActivityStep = {
+            id,
+            toolName: "activity",
+            label: event.label,
+            status: event.status === "completed" ? "completed" : "active",
+          };
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id !== targetId) return m;
+              const existing = m.activitySteps || [];
+              const idx = existing.findIndex((s) => s.id === id);
+              if (idx >= 0) {
+                return {
+                  ...m,
+                  activitySteps: existing.map((s) => (s.id === id ? { ...s, ...step } : s)),
+                };
+              }
+              return { ...m, activitySteps: [...existing, step] };
+            }),
+          );
         } else if (event.type === "reasoning" && event.text) {
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId ? { ...m, thinking: `${m.thinking || ""}${event.text}` } : m,
+              m.id === targetId ? { ...m, thinking: `${m.thinking || ""}${event.text}` } : m,
             ),
           );
         } else if (event.type === "text-delta") {
-          setToolStatus(null);
+          pendingQueueRef.current += event.textDelta;
+        } else if (event.type === "annotations") {
+          if (event.threadTitle) {
+            setThreads((prev) =>
+              prev.map((t) => (t.id === activeThreadId ? { ...t, title: event.threadTitle } : t)),
+            );
+          }
+          const nextId = event.messageId || targetId;
+          if (event.messageId) {
+            streamTargetIdRef.current = event.messageId;
+          }
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId ? { ...m, content: m.content + event.textDelta } : m,
+              m.id === targetId
+                ? {
+                    ...m,
+                    id: nextId,
+                    sources: event.sources ?? m.sources,
+                    citationAudit: event.citationAudit ?? m.citationAudit,
+                  }
+                : m,
             ),
           );
-        } else if (event.type === "sources") {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, sources: event.sources } : m)),
-          );
         } else if (event.type === "error") {
-          setToolStatus(null);
+          stopDripTimer();
+          const remaining = pendingQueueRef.current;
+          pendingQueueRef.current = "";
+          streamDoneRef.current = true;
           setStreaming(false);
           if (event.errorText?.toLowerCase().includes("limit")) {
             setQuotaError(event.errorText);
           }
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId
+              m.id === targetId
                 ? {
                     ...m,
-                    content: m.content || event.errorText || "Could not reach tutor.",
+                    content: m.content + remaining || event.errorText || "Could not reach tutor.",
                   }
                 : m,
             ),
           );
         } else if (event.type === "done") {
-          setToolStatus(null);
-          setStreaming(false);
+          streamDoneRef.current = true;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === targetId
+                ? {
+                    ...m,
+                    activitySteps: (m.activitySteps || []).map((st) =>
+                      st.status === "active" ? { ...st, status: "completed" } : st,
+                    ),
+                  }
+                : m,
+            ),
+          );
+          if (pendingQueueRef.current.length === 0) {
+            stopDripTimer();
+            setStreaming(false);
+          }
           if (isFirstTurn && activeThreadId) {
             mobileApi
               .generateThreadTitle(accessToken, activeThreadId)
@@ -397,17 +631,88 @@ export function TutorScreen({
           }
         }
       },
-      currentAttachment,
     );
   };
 
   const handleSend = () => {
     const text = input.trim();
     if ((!text && !attachment) || !activeThreadId || streaming || uploading) return;
-    const att = attachment || undefined;
+    const currentAttachment = attachment || undefined;
+    const isFirstTurn = messages.length === 0;
+    const userContent = text || (currentAttachment ? `Uploaded ${currentAttachment.filename}` : "");
+
+    const userMsg: ChatMessageItem = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: userContent,
+      attachment: currentAttachment,
+    };
+    const assistantId = `assistant-${Date.now()}`;
+    const nextHistory = [
+      ...messages.map((m) => ({ role: m.role, content: m.content })),
+      { role: "user" as const, content: userContent },
+    ];
+
     setInput("");
     setAttachment(null);
-    sendPrompt(text, att);
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        thinking: "",
+        activitySteps: [],
+      },
+    ]);
+    setTimeout(() => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    }, 60);
+
+    streamConversation(
+      nextHistory,
+      assistantId,
+      false,
+      currentAttachment?.url ?? null,
+      isFirstTurn,
+    );
+  };
+
+  const handleRegenerate = (assistantMsgId: string) => {
+    if (streaming || !activeThreadId) return;
+    const idx = messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx <= 0) return;
+    const historyUpToUser = messages
+      .slice(0, idx)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const newAssistantId = `assistant-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev.slice(0, idx),
+      {
+        id: newAssistantId,
+        role: "assistant",
+        content: "",
+        thinking: "",
+        activitySteps: [],
+      },
+    ]);
+    streamConversation(historyUpToUser, newAssistantId, true, null, false);
+  };
+
+  const handleStopStreaming = () => {
+    abortRef.current?.();
+    stopDripTimer();
+    const targetId = streamTargetIdRef.current;
+    if (targetId && pendingQueueRef.current) {
+      const rem = pendingQueueRef.current;
+      pendingQueueRef.current = "";
+      setMessages((prev) =>
+        prev.map((m) => (m.id === targetId ? { ...m, content: m.content + rem } : m)),
+      );
+    }
+    streamDoneRef.current = true;
+    setStreaming(false);
   };
 
   const handleFeedback = async (msgId: string, rating: "up" | "down") => {
@@ -424,10 +729,34 @@ export function TutorScreen({
     try {
       await mobileApi.editMessage(accessToken, activeThreadId, msgId, nextContent);
       const idx = messages.findIndex((m) => m.id === msgId);
-      if (idx >= 0) {
-        setMessages((prev) => prev.slice(0, idx));
-      }
-      sendPrompt(nextContent);
+      const prior = idx >= 0 ? messages.slice(0, idx) : messages;
+      const userMsg: ChatMessageItem = {
+        id: msgId,
+        role: "user",
+        content: nextContent,
+      };
+      const assistantId = `assistant-${Date.now()}`;
+      setMessages([
+        ...prior,
+        userMsg,
+        {
+          id: assistantId,
+          role: "assistant",
+          content: "",
+          thinking: "",
+          activitySteps: [],
+        },
+      ]);
+      streamConversation(
+        [
+          ...prior.map((m) => ({ role: m.role, content: m.content })),
+          { role: "user", content: nextContent },
+        ],
+        assistantId,
+        false,
+        null,
+        false,
+      );
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     }
@@ -480,7 +809,7 @@ export function TutorScreen({
     <View style={styles.root}>
       <View style={styles.header}>
         <Pressable onPress={() => setThreadsModalOpen(true)} style={styles.headerLeft}>
-          <Ionicons name="menu" size={20} color={COLORS.text} />
+          <Ionicons name="menu" size={22} color={colors.text} />
           <View style={styles.flex}>
             <Text style={styles.headerTitle} numberOfLines={1}>
               {activeThread?.title || "AI Study Tutor"}
@@ -501,24 +830,24 @@ export function TutorScreen({
             }}
             style={styles.iconBtn}
           >
-            <Ionicons name="pencil-outline" size={17} color={COLORS.textSecondary} />
+            <Ionicons name="pencil-outline" size={18} color={colors.textSecondary} />
           </Pressable>
           <Pressable onPress={handleExport} style={styles.iconBtn}>
-            <Ionicons name="share-outline" size={18} color={COLORS.textSecondary} />
+            <Ionicons name="share-outline" size={19} color={colors.textSecondary} />
           </Pressable>
           <Pressable onPress={() => setEscalateOpen(true)} style={styles.teacherBtn}>
-            <Ionicons name="school-outline" size={15} color={COLORS.primary} />
+            <Ionicons name="school-outline" size={15} color={colors.primary} />
             <Text style={styles.teacherBtnText}>Teacher</Text>
           </Pressable>
           <Pressable onPress={handleNewSession} style={styles.newBtn}>
-            <Ionicons name="add" size={16} color={COLORS.white} />
+            <Ionicons name="add" size={18} color={colors.white} />
           </Pressable>
         </View>
       </View>
 
       {quotaError ? (
         <Pressable onPress={onOpenBilling} style={styles.quotaBanner}>
-          <Ionicons name="alert-circle" size={16} color={COLORS.warning} />
+          <Ionicons name="alert-circle" size={16} color={colors.warning} />
           <Text style={styles.quotaBannerText}>{quotaError}</Text>
           <Text style={styles.quotaUpgrade}>Upgrade</Text>
         </Pressable>
@@ -526,16 +855,19 @@ export function TutorScreen({
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
           style={styles.flex}
         >
           <FlatList
+            ref={flatListRef}
             data={messages}
             keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listContent}
             ListHeaderComponent={
               messages.length < totalMessages ? (
@@ -552,7 +884,7 @@ export function TutorScreen({
             }
             ListEmptyComponent={
               <View style={styles.emptyBox}>
-                <Ionicons name="sparkles" size={32} color={COLORS.primary} />
+                <Ionicons name="sparkles" size={34} color={colors.primary} />
                 <Text style={styles.emptyTitle}>
                   Ready when you are. What concept are we revising?
                 </Text>
@@ -564,6 +896,21 @@ export function TutorScreen({
             renderItem={({ item, index }) => {
               const isLastStreaming = streaming && index === messages.length - 1;
               const isPersisted = !item.id.startsWith("user-") && !item.id.startsWith("assistant-");
+              const steps = item.activitySteps || [];
+              const showInitialThinking =
+                isLastStreaming && item.role === "assistant" && !item.content && steps.length === 0;
+
+              let citationAuditText: string | null = null;
+              if (item.citationAudit) {
+                if (item.citationAudit.has_unknown_ids) {
+                  citationAuditText = `Unmatched citation IDs: ${item.citationAudit.unknown_ids.join(", ")}.`;
+                } else if (item.citationAudit.cited_ids.length > 0) {
+                  citationAuditText = "Inline citation IDs match retrieved sources.";
+                } else if (item.citationAudit.available_ids.length > 0) {
+                  citationAuditText = "Sources were retrieved for this explanation.";
+                }
+              }
+
               return (
                 <View
                   style={[
@@ -575,15 +922,68 @@ export function TutorScreen({
                     <View style={styles.attachChip}>
                       <Ionicons
                         name="attach"
-                        size={13}
-                        color={item.role === "user" ? COLORS.white : COLORS.primary}
+                        size={14}
+                        color={item.role === "user" ? colors.white : colors.primary}
                       />
                       <Text
-                        style={[styles.attachText, item.role === "user" && { color: COLORS.white }]}
+                        style={[styles.attachText, item.role === "user" && { color: colors.white }]}
                         numberOfLines={1}
                       >
                         {item.attachment.filename}
                       </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
+                  {showInitialThinking ? (
+                    <View style={styles.thinkingPillTop}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={styles.thinkingPillText}>Thinking…</Text>
+                    </View>
+                  ) : null}
+
+                  {item.role === "assistant" && steps.length > 0 ? (
+                    <View style={styles.stepsContainer}>
+                      {steps.map((st) => {
+                        const isExpanded = expandedStepId === st.id;
+                        return (
+                          <Pressable
+                            key={st.id}
+                            onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
+                            style={styles.stepPill}
+                          >
+                            <View style={styles.stepRow}>
+                              {st.status === "active" ? (
+                                <ActivityIndicator size="small" color={colors.primary} />
+                              ) : (
+                                <Ionicons
+                                  name={st.status === "error" ? "alert-circle" : "checkmark-circle"}
+                                  size={15}
+                                  color={st.status === "error" ? colors.danger : colors.success}
+                                />
+                              )}
+                              <Text style={styles.stepLabel} numberOfLines={1}>
+                                {st.label}
+                              </Text>
+                              <Ionicons
+                                name={isExpanded ? "chevron-up" : "chevron-down"}
+                                size={14}
+                                color={colors.textMuted}
+                              />
+                            </View>
+                            {isExpanded ? (
+                              <View style={styles.stepDetailBox}>
+                                <Text style={styles.stepDetailTool}>
+                                  Tool: {st.toolName} · Status: {st.status}
+                                </Text>
+                                {st.detail ? (
+                                  <Text style={styles.stepDetailText}>{st.detail}</Text>
+                                ) : null}
+                              </View>
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
                     </View>
                   ) : null}
 
@@ -606,27 +1006,79 @@ export function TutorScreen({
                     </Pressable>
                   ) : null}
 
-                  <RichMessageText
-                    content={item.content}
-                    isUser={item.role === "user"}
-                    streaming={isLastStreaming}
-                  />
+                  {item.content ? (
+                    <RichMessageText
+                      content={item.content}
+                      isUser={item.role === "user"}
+                      streaming={isLastStreaming}
+                    />
+                  ) : null}
 
                   {item.sources && item.sources.length > 0 ? (
                     <View style={styles.sourcesWrap}>
-                      <Text style={styles.sourcesLabel}>Sources</Text>
-                      {item.sources.slice(0, 5).map((s, idx) => (
-                        <Pressable
-                          key={`${item.id}-src-${idx}`}
-                          onPress={() => {
-                            if (s.url) WebBrowser.openBrowserAsync(s.url);
-                          }}
+                      <View style={styles.sourcesHeader}>
+                        <Ionicons name="document-text-outline" size={14} color={colors.text} />
+                        <Text style={styles.sourcesLabel}>Sources & references</Text>
+                      </View>
+                      {item.sources.map((s, idx) => {
+                        const rawUrl = s.url ?? s.source_url;
+                        const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                        const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                        const sourceType = s.sourceType ?? s.source_type;
+                        const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                        const meta = [
+                          s.curriculum,
+                          s.subject,
+                          s.level,
+                          pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+
+                        return (
+                          <Pressable
+                            key={`${item.id}-src-${sourceId}-${idx}`}
+                            onPress={() => {
+                              if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                            }}
+                            style={styles.sourceItem}
+                          >
+                            <View style={styles.sourceTopRow}>
+                              <Text style={styles.sourceId}>[{sourceId}]</Text>
+                              <Text
+                                style={[
+                                  styles.sourceLink,
+                                  !safeUrl && {
+                                    color: colors.text,
+                                    textDecorationLine: "none",
+                                  },
+                                ]}
+                                numberOfLines={2}
+                              >
+                                {s.title || safeUrl || "Curriculum Source"}
+                              </Text>
+                              <Text style={styles.sourceBadge}>
+                                {sourceType === "private_note"
+                                  ? "Your note"
+                                  : s.sourceClass || s.source_class || sourceType || "Reference"}
+                              </Text>
+                            </View>
+                            {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                          </Pressable>
+                        );
+                      })}
+                      {citationAuditText ? (
+                        <Text
+                          style={[
+                            styles.auditText,
+                            item.citationAudit?.has_unknown_ids && {
+                              color: colors.warning,
+                            },
+                          ]}
                         >
-                          <Text style={styles.sourceLink} numberOfLines={1}>
-                            [{idx + 1}] {s.title || s.url || "Curriculum Source"}
-                          </Text>
-                        </Pressable>
-                      ))}
+                          {citationAuditText}
+                        </Text>
+                      ) : null}
                     </View>
                   ) : null}
 
@@ -655,8 +1107,8 @@ export function TutorScreen({
                               ? "volume-mute-outline"
                               : "volume-high-outline"
                           }
-                          size={14}
-                          color={speakingMsgId === item.id ? COLORS.primary : COLORS.textMuted}
+                          size={15}
+                          color={speakingMsgId === item.id ? colors.primary : colors.textMuted}
                         />
                         <Text style={styles.copyText}>
                           {speakingMsgId === item.id ? "Stop" : "Listen"}
@@ -666,8 +1118,24 @@ export function TutorScreen({
                         onPress={() => Clipboard.setStringAsync(item.content)}
                         style={styles.msgActionBtn}
                       >
-                        <Ionicons name="copy-outline" size={13} color={COLORS.textMuted} />
+                        <Ionicons name="copy-outline" size={14} color={colors.textMuted} />
                         <Text style={styles.copyText}>Copy</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          Share.share({
+                            message: `${item.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`,
+                          })
+                        }
+                        style={styles.msgActionBtn}
+                      >
+                        <Ionicons name="share-social-outline" size={14} color={colors.textMuted} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => handleRegenerate(item.id)}
+                        style={styles.msgActionBtn}
+                      >
+                        <Ionicons name="refresh-outline" size={14} color={colors.textMuted} />
                       </Pressable>
                       {isPersisted && (
                         <>
@@ -677,8 +1145,8 @@ export function TutorScreen({
                           >
                             <Ionicons
                               name={item.feedback === "up" ? "thumbs-up" : "thumbs-up-outline"}
-                              size={13}
-                              color={item.feedback === "up" ? COLORS.success : COLORS.textMuted}
+                              size={14}
+                              color={item.feedback === "up" ? colors.success : colors.textMuted}
                             />
                           </Pressable>
                           <Pressable
@@ -689,8 +1157,8 @@ export function TutorScreen({
                               name={
                                 item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
                               }
-                              size={13}
-                              color={item.feedback === "down" ? COLORS.danger : COLORS.textMuted}
+                              size={14}
+                              color={item.feedback === "down" ? colors.danger : colors.textMuted}
                             />
                           </Pressable>
                         </>
@@ -718,21 +1186,14 @@ export function TutorScreen({
             }}
           />
 
-          {toolStatus ? (
-            <View style={styles.statusPill}>
-              <ActivityIndicator size="small" color={COLORS.primary} />
-              <Text style={styles.statusText}>{toolStatus}</Text>
-            </View>
-          ) : null}
-
           {attachment ? (
             <View style={styles.pendingAttachment}>
-              <Ionicons name="document" size={14} color={COLORS.primary} />
+              <Ionicons name="document" size={14} color={colors.primary} />
               <Text style={styles.pendingAttachmentText} numberOfLines={1}>
                 {attachment.filename}
               </Text>
               <Pressable onPress={() => setAttachment(null)}>
-                <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
           ) : null}
@@ -744,9 +1205,9 @@ export function TutorScreen({
               style={styles.attachBtn}
             >
               {uploading ? (
-                <ActivityIndicator size="small" color={COLORS.primary} />
+                <ActivityIndicator size="small" color={colors.primary} />
               ) : (
-                <Ionicons name="attach" size={20} color={COLORS.textSecondary} />
+                <Ionicons name="attach" size={20} color={colors.textSecondary} />
               )}
             </Pressable>
             <Pressable
@@ -754,14 +1215,14 @@ export function TutorScreen({
               disabled={uploading || streaming}
               style={styles.attachBtn}
             >
-              <Ionicons name="image-outline" size={20} color={COLORS.textSecondary} />
+              <Ionicons name="image-outline" size={20} color={colors.textSecondary} />
             </Pressable>
             <Pressable
               onPress={() => handlePickImage(true)}
               disabled={uploading || streaming}
               style={styles.attachBtn}
             >
-              <Ionicons name="camera-outline" size={20} color={COLORS.textSecondary} />
+              <Ionicons name="camera-outline" size={20} color={colors.textSecondary} />
             </Pressable>
             <Pressable
               onPress={() => {
@@ -773,7 +1234,10 @@ export function TutorScreen({
                       onresult:
                         | ((e: {
                             resultIndex: number;
-                            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+                            results: ArrayLike<{
+                              isFinal: boolean;
+                              0: { transcript?: string };
+                            }>;
                           }) => void)
                         | null;
                       onerror: (() => void) | null;
@@ -787,7 +1251,10 @@ export function TutorScreen({
                       onresult:
                         | ((e: {
                             resultIndex: number;
-                            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+                            results: ArrayLike<{
+                              isFinal: boolean;
+                              0: { transcript?: string };
+                            }>;
                           }) => void)
                         | null;
                       onerror: (() => void) | null;
@@ -809,7 +1276,9 @@ export function TutorScreen({
                     rec.onresult = (ev) => {
                       let out = "";
                       for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
-                        if (ev.results[idx]?.isFinal) out += ev.results[idx][0]?.transcript ?? "";
+                        if (ev.results[idx]?.isFinal) {
+                          out += ev.results[idx][0]?.transcript ?? "";
+                        }
                       }
                       const trimmed = out.trim();
                       if (trimmed) {
@@ -836,7 +1305,7 @@ export function TutorScreen({
               <Ionicons
                 name={listening ? "mic-off" : "mic-outline"}
                 size={20}
-                color={listening ? COLORS.danger : COLORS.textSecondary}
+                color={listening ? colors.danger : colors.textSecondary}
               />
             </Pressable>
             <TextInput
@@ -844,12 +1313,12 @@ export function TutorScreen({
               value={input}
               onChangeText={setInput}
               placeholder="Ask GilaniAI..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               multiline
               style={styles.composerInput}
             />
             <Pressable
-              onPress={streaming ? () => abortRef.current?.() : handleSend}
+              onPress={streaming ? handleStopStreaming : handleSend}
               disabled={!streaming && !input.trim() && !attachment}
               style={[
                 styles.sendBtn,
@@ -857,7 +1326,7 @@ export function TutorScreen({
                 !streaming && !input.trim() && !attachment && styles.sendDisabled,
               ]}
             >
-              <Ionicons name={streaming ? "stop" : "send"} size={16} color={COLORS.white} />
+              <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
             </Pressable>
           </View>
 
@@ -878,24 +1347,43 @@ export function TutorScreen({
         animationType="slide"
         onRequestClose={() => setThreadsModalOpen(false)}
       >
-        <View style={styles.modalContainer}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalContainer}
+        >
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Study Conversations</Text>
             <Pressable onPress={() => setThreadsModalOpen(false)}>
-              <Ionicons name="close" size={24} color={COLORS.text} />
+              <Ionicons name="close" size={24} color={colors.text} />
             </Pressable>
           </View>
           <TextInput
             value={threadSearch}
             onChangeText={setThreadSearch}
             placeholder="Search conversations..."
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.textMuted}
             style={styles.searchInput}
           />
           <FlatList
             data={filteredThreads}
             keyExtractor={(t) => t.id}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
+            ListFooterComponent={
+              threads.length < threadsTotal ? (
+                <Pressable
+                  onPress={handleLoadMoreThreads}
+                  disabled={loadingMoreThreads}
+                  style={styles.loadOlderBtn}
+                >
+                  <Text style={styles.loadOlderText}>
+                    {loadingMoreThreads
+                      ? "Loading…"
+                      : `Load more (${threadsTotal - threads.length})`}
+                  </Text>
+                </Pressable>
+              ) : undefined
+            }
             renderItem={({ item }) => (
               <View style={styles.threadRow}>
                 <Pressable
@@ -911,7 +1399,7 @@ export function TutorScreen({
                   <Text
                     style={[
                       styles.threadSelectText,
-                      item.id === activeThreadId && { color: COLORS.primary },
+                      item.id === activeThreadId && { color: colors.primary },
                     ]}
                     numberOfLines={1}
                   >
@@ -922,12 +1410,12 @@ export function TutorScreen({
                   onPress={() => handleDeleteThread(item.id)}
                   style={styles.deleteThreadBtn}
                 >
-                  <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
                 </Pressable>
               </View>
             )}
           />
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Rename / Subject Modal */}
@@ -937,21 +1425,24 @@ export function TutorScreen({
         animationType="fade"
         onRequestClose={() => setRenameOpen(false)}
       >
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.overlay}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Edit Conversation</Text>
             <TextInput
               value={renameTitle}
               onChangeText={setRenameTitle}
               placeholder="Session title"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               style={styles.dialogInput}
             />
             <TextInput
               value={renameSubject}
               onChangeText={setRenameSubject}
               placeholder="Subject (e.g. Chemistry)"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               style={styles.dialogInput}
             />
             <View style={styles.dialogActions}>
@@ -963,7 +1454,7 @@ export function TutorScreen({
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Edit User Message Modal */}
@@ -973,7 +1464,10 @@ export function TutorScreen({
         animationType="fade"
         onRequestClose={() => setEditingMessageId(null)}
       >
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.overlay}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Edit & Resend</Text>
             <TextInput
@@ -991,7 +1485,7 @@ export function TutorScreen({
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Teacher Review Modal */}
@@ -1001,14 +1495,17 @@ export function TutorScreen({
         animationType="fade"
         onRequestClose={() => setEscalateOpen(false)}
       >
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.overlay}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Request Teacher Review</Text>
             <TextInput
               value={teacherEmail}
               onChangeText={setTeacherEmail}
               placeholder="Teacher email (optional)"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               style={styles.dialogInput}
             />
@@ -1016,7 +1513,7 @@ export function TutorScreen({
               value={escalateReason}
               onChangeText={setEscalateReason}
               placeholder="What would you like verified?"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               multiline
               style={[styles.dialogInput, { minHeight: 80 }]}
             />
@@ -1029,292 +1526,380 @@ export function TutorScreen({
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.bg },
-  flex: { flex: 1 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  headerLeft: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginRight: 8,
-  },
-  headerTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
-  headerSub: { fontSize: 11, color: COLORS.textMuted },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-  iconBtn: { padding: 5 },
-  teacherBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  teacherBtnText: { fontSize: 12, fontWeight: "700", color: COLORS.primary },
-  newBtn: { backgroundColor: COLORS.primary, padding: 6, borderRadius: 8 },
-  quotaBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: COLORS.warningSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  quotaBannerText: { flex: 1, fontSize: 12, color: COLORS.text },
-  quotaUpgrade: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
-  listContent: { padding: 14, gap: 12, flexGrow: 1 },
-  loadOlderBtn: {
-    alignSelf: "center",
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    marginBottom: 4,
-  },
-  loadOlderText: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
-  emptyBox: {
-    marginTop: 48,
-    alignItems: "center",
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-    textAlign: "center",
-  },
-  emptySub: { fontSize: 13, color: COLORS.textMuted, textAlign: "center" },
-  bubble: {
-    maxWidth: "90%",
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  userBubble: { alignSelf: "flex-end", backgroundColor: COLORS.primary },
-  aiBubble: {
-    alignSelf: "flex-start",
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  attachChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 6,
-  },
-  attachText: { fontSize: 11, fontWeight: "600", color: COLORS.primary },
-  thinkingBox: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 8,
-    padding: 8,
-    marginBottom: 8,
-  },
-  thinkingToggle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-  },
-  thinkingBody: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
-  sourcesWrap: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    gap: 4,
-  },
-  sourcesLabel: { fontSize: 11, fontWeight: "700", color: COLORS.textMuted },
-  sourceLink: { fontSize: 11, color: COLORS.primary },
-  msgActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 12,
-    marginTop: 8,
-  },
-  msgActionBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  copyText: { fontSize: 11, color: COLORS.textMuted },
-  userActionRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 12,
-    marginTop: 6,
-  },
-  userActionText: {
-    fontSize: 11,
-    color: COLORS.primaryMutedText,
-    fontWeight: "600",
-  },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-start",
-    marginHorizontal: 14,
-    marginBottom: 6,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  statusText: { fontSize: 12, color: COLORS.primaryDark, fontWeight: "600" },
-  pendingAttachment: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 14,
-    marginBottom: 6,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  pendingAttachmentText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.primaryDark,
-  },
-  composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 6,
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-  },
-  attachBtn: { padding: 8 },
-  composerInput: {
-    flex: 1,
-    maxHeight: 110,
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.bg,
-  },
-  sendBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    padding: 10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  stopBtn: { backgroundColor: COLORS.danger },
-  sendDisabled: { opacity: 0.4 },
-  disclaimerWrap: {
-    backgroundColor: COLORS.surface,
-    paddingBottom: 6,
-    alignItems: "center",
-  },
-  disclaimerText: {
-    fontSize: 10,
-    color: COLORS.textMuted,
-    textDecorationLine: "underline",
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-    padding: 16,
-    paddingTop: 48,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text },
-  searchInput: {
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: COLORS.text,
-  },
-  threadRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  threadSelect: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
-  },
-  threadSelectActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primarySoft,
-  },
-  threadSelectText: { fontSize: 14, fontWeight: "600", color: COLORS.text },
-  deleteThreadBtn: { padding: 10 },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(31,25,20,0.5)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  dialog: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 18,
-    gap: 10,
-  },
-  dialogTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text },
-  dialogInput: {
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: COLORS.text,
-  },
-  dialogActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 10,
-    marginTop: 6,
-  },
-  cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },
-  cancelBtnText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
-  submitBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  submitBtnText: { fontSize: 13, fontWeight: "700", color: COLORS.white },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    flex: { flex: 1 },
+    center: { flex: 1, justifyContent: "center", alignItems: "center" },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginRight: 8,
+    },
+    headerTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
+    headerSub: { fontSize: 12, color: colors.textMuted },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+    iconBtn: { padding: 5 },
+    teacherBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      borderRadius: 8,
+    },
+    teacherBtnText: { fontSize: 12, fontWeight: "700", color: colors.primary },
+    newBtn: { backgroundColor: colors.primary, padding: 6, borderRadius: 8 },
+    quotaBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.warningSoft,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    quotaBannerText: { flex: 1, fontSize: 13, color: colors.text },
+    quotaUpgrade: { fontSize: 13, fontWeight: "800", color: colors.primary },
+    listContent: { padding: 14, gap: 12, flexGrow: 1 },
+    loadOlderBtn: {
+      alignSelf: "center",
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      marginBottom: 4,
+    },
+    loadOlderText: { fontSize: 13, fontWeight: "600", color: colors.primary },
+    emptyBox: {
+      marginTop: 48,
+      alignItems: "center",
+      paddingHorizontal: 20,
+      gap: 8,
+    },
+    emptyTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+      textAlign: "center",
+    },
+    emptySub: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+    bubble: {
+      maxWidth: "92%",
+      borderRadius: 16,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      gap: 6,
+      minWidth: 0,
+      flexShrink: 1,
+    },
+    userBubble: { alignSelf: "flex-end", backgroundColor: colors.primary },
+    aiBubble: {
+      alignSelf: "stretch",
+      width: "100%",
+      maxWidth: "100%",
+      minWidth: 0,
+      flexShrink: 1,
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      paddingHorizontal: 6,
+      paddingVertical: 4,
+    },
+    attachChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginBottom: 4,
+    },
+    attachText: { fontSize: 13, fontWeight: "600", color: colors.primary },
+    thinkingPillTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      alignSelf: "flex-start",
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+    },
+    thinkingPillText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.primaryDark,
+    },
+    stepsContainer: { gap: 6, marginBottom: 4 },
+    stepPill: {
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      gap: 6,
+    },
+    stepRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    stepLabel: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    stepDetailBox: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 6,
+      gap: 2,
+    },
+    stepDetailTool: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.textMuted,
+    },
+    stepDetailText: { fontSize: 12, color: colors.textSecondary },
+    thinkingBox: {
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: 10,
+      padding: 9,
+      marginBottom: 4,
+    },
+    thinkingToggle: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.textSecondary,
+    },
+    thinkingBody: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: colors.textMuted,
+      marginTop: 4,
+    },
+    sourcesWrap: {
+      marginTop: 8,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      gap: 8,
+    },
+    sourcesHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+    sourcesLabel: { fontSize: 13, fontWeight: "700", color: colors.text },
+    sourceItem: { gap: 2 },
+    sourceTopRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexWrap: "wrap",
+    },
+    sourceId: {
+      fontFamily: "monospace",
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.text,
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 4,
+    },
+    sourceLink: {
+      flexShrink: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.primary,
+      textDecorationLine: "underline",
+    },
+    sourceBadge: {
+      fontSize: 10,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 999,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+    },
+    sourceMeta: { fontSize: 11, color: colors.textMuted, paddingLeft: 6 },
+    auditText: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+    msgActionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      gap: 14,
+      marginTop: 8,
+    },
+    msgActionBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    copyText: { fontSize: 12, color: colors.textMuted },
+    userActionRow: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: 14,
+      marginTop: 6,
+    },
+    userActionText: {
+      fontSize: 12,
+      color: colors.primaryMutedText,
+      fontWeight: "600",
+    },
+    pendingAttachment: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginHorizontal: 14,
+      marginBottom: 6,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+    },
+    pendingAttachmentText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.primaryDark,
+    },
+    composer: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingTop: 8,
+      paddingBottom: 6,
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    attachBtn: { padding: 8 },
+    composerInput: {
+      flex: 1,
+      maxHeight: 120,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      fontSize: 15,
+      color: colors.text,
+      backgroundColor: colors.bg,
+    },
+    sendBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      padding: 10,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    stopBtn: { backgroundColor: colors.danger },
+    sendDisabled: { opacity: 0.4 },
+    disclaimerWrap: {
+      backgroundColor: colors.surface,
+      paddingBottom: 6,
+      alignItems: "center",
+    },
+    disclaimerText: {
+      fontSize: 11,
+      color: colors.textMuted,
+      textDecorationLine: "underline",
+    },
+    modalContainer: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      padding: 16,
+      paddingTop: 48,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    modalTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+    searchInput: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: colors.text,
+    },
+    threadRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    threadSelect: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      padding: 12,
+    },
+    threadSelectActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    threadSelectText: { fontSize: 15, fontWeight: "600", color: colors.text },
+    deleteThreadBtn: { padding: 10 },
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(15,17,23,0.6)",
+      justifyContent: "center",
+      padding: 20,
+    },
+    dialog: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 18,
+      gap: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    dialogTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
+    dialogInput: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.bg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: colors.text,
+    },
+    dialogActions: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: 10,
+      marginTop: 6,
+    },
+    cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },
+    cancelBtnText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textMuted,
+    },
+    submitBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    submitBtnText: { fontSize: 14, fontWeight: "700", color: colors.white },
+  });

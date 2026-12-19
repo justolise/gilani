@@ -1,6 +1,8 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +12,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MeProfile, mobileApi } from "../api/client";
-import { COLORS } from "../theme/colors";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface OnboardingScreenProps {
   accessToken: string;
@@ -21,6 +25,9 @@ interface OnboardingScreenProps {
 const CURRICULA = ["KNEC KCSE", "CBC", "IGCSE", "University", "KASNEB"];
 
 export function OnboardingScreen({ accessToken, initialName, onCompleted }: OnboardingScreenProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [displayName, setDisplayName] = useState(initialName || "");
   const [role, setRole] = useState<"student" | "teacher">("student");
   const [curriculum, setCurriculum] = useState("KNEC KCSE");
@@ -45,7 +52,7 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
       });
       onCompleted(profile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save your profile.");
+      setError(getFriendlyErrorMessage(err, "Could not save your profile."));
     } finally {
       setSaving(false);
     }
@@ -53,132 +60,155 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Personalize GilaniAI</Text>
-        <Text style={styles.subtitle}>
-          Tell us your curriculum and level so answers, quizzes, and study plans match your
-          syllabus.
-        </Text>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Text style={styles.label}>Full Name</Text>
-        <TextInput
-          value={displayName}
-          onChangeText={setDisplayName}
-          placeholder="e.g. Annie Wanjiku"
-          placeholderTextColor="#94a3b8"
-          style={styles.input}
-        />
-
-        <Text style={styles.label}>I am a</Text>
-        <View style={styles.row}>
-          {(["student", "teacher"] as const).map((r) => (
-            <Pressable
-              key={r}
-              onPress={() => setRole(r)}
-              style={[styles.chip, role === r && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, role === r && styles.chipTextActive]}>
-                {r === "student" ? "Student" : "Teacher"}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {role === "student" && (
-          <>
-            <Text style={styles.label}>Curriculum</Text>
-            <View style={styles.row}>
-              {CURRICULA.map((item) => (
-                <Pressable
-                  key={item}
-                  onPress={() => setCurriculum(item)}
-                  style={[styles.chip, curriculum === item && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
-                    {item}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={styles.label}>Grade / Form / Year</Text>
-            <TextInput
-              value={gradeLevel}
-              onChangeText={setGradeLevel}
-              placeholder="e.g. Form 4, Grade 8, Year 2"
-              placeholderTextColor="#94a3b8"
-              style={styles.input}
-            />
-          </>
-        )}
-
-        <Pressable
-          onPress={handleSubmit}
-          disabled={saving}
-          style={[styles.button, saving && { opacity: 0.7 }]}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
         >
-          {saving ? (
-            <ActivityIndicator color={COLORS.white} />
-          ) : (
-            <Text style={styles.buttonText}>Continue to GilaniAI</Text>
+          <Text style={styles.title}>Personalize GilaniAI</Text>
+          <Text style={styles.subtitle}>
+            Tell us your curriculum and level so answers, quizzes, and study plans match your
+            syllabus.
+          </Text>
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <Text style={styles.label}>Full Name</Text>
+          <TextInput
+            value={displayName}
+            onChangeText={setDisplayName}
+            placeholder="e.g. Annie Wanjiku"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+
+          <Text style={styles.label}>I am a</Text>
+          <View style={styles.row}>
+            {(["student", "teacher"] as const).map((r) => (
+              <Pressable
+                key={r}
+                onPress={() => setRole(r)}
+                style={[styles.chip, role === r && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, role === r && styles.chipTextActive]}>
+                  {r === "student" ? "Student" : "Teacher"}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {role === "student" && (
+            <>
+              <Text style={styles.label}>Curriculum</Text>
+              <View style={styles.row}>
+                {CURRICULA.map((item) => (
+                  <Pressable
+                    key={item}
+                    onPress={() => setCurriculum(item)}
+                    style={[styles.chip, curriculum === item && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
+                      {item}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>Grade / Form / Year</Text>
+              <TextInput
+                value={gradeLevel}
+                onChangeText={setGradeLevel}
+                placeholder="e.g. Form 4, Grade 8, Year 2"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </>
           )}
-        </Pressable>
-      </ScrollView>
+
+          <Pressable
+            onPress={handleSubmit}
+            disabled={saving}
+            style={[styles.button, saving && { opacity: 0.7 }]}
+          >
+            {saving ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <Text style={styles.buttonText}>Continue to GilaniAI</Text>
+            )}
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-  container: { padding: 20, gap: 8 },
-  title: { fontSize: 24, fontWeight: "800", color: COLORS.text, marginTop: 8 },
-  subtitle: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 12 },
-  error: {
-    backgroundColor: COLORS.dangerSoft,
-    color: COLORS.danger,
-    padding: 10,
-    borderRadius: 10,
-    fontSize: 12,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-    marginTop: 10,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: COLORS.text,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: COLORS.borderStrong,
-    backgroundColor: COLORS.surface,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  chipActive: {
-    backgroundColor: COLORS.primarySoft,
-    borderColor: COLORS.primary,
-  },
-  chipText: { fontSize: 13, fontWeight: "600", color: COLORS.textSecondary },
-  chipTextActive: { color: COLORS.primary },
-  button: {
-    marginTop: 24,
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  buttonText: { color: COLORS.white, fontSize: 15, fontWeight: "700" },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.bg },
+    container: { padding: 20, gap: 8, paddingBottom: 40 },
+    title: {
+      fontSize: 24,
+      fontWeight: "800",
+      color: colors.text,
+      marginTop: 8,
+    },
+    subtitle: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      marginBottom: 12,
+    },
+    error: {
+      backgroundColor: colors.dangerSoft,
+      color: colors.danger,
+      padding: 10,
+      borderRadius: 10,
+      fontSize: 13,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.textSecondary,
+      marginTop: 10,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: colors.text,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    chipActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    chipTextActive: { color: colors.primary },
+    button: {
+      marginTop: 24,
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    buttonText: { color: colors.white, fontSize: 15, fontWeight: "700" },
+  });

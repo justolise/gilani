@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -17,14 +17,15 @@ import {
   ThreadSummary,
   WalletBalanceResponse,
 } from "../api/client";
-import { COLORS } from "../theme/colors";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface DashboardScreenProps {
   accessToken: string;
   profile: MeProfile | null;
   onOpenTutor: (threadId?: string) => void;
   onOpenStudyTab: (subTab: "notes" | "quizzes" | "planner" | "library") => void;
-  onOpenMoreTab: (subPage: "billing" | "notifications" | "teacher") => void;
+  onOpenMoreTab: (subPage: "billing" | "notifications") => void;
 }
 
 export function DashboardScreen({
@@ -34,6 +35,9 @@ export function DashboardScreen({
   onOpenStudyTab,
   onOpenMoreTab,
 }: DashboardScreenProps) {
+  const { colors, isDark, mode, setMode } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
@@ -48,14 +52,14 @@ export function DashboardScreen({
       const [w, rl, t, rev, qp, n] = await Promise.allSettled([
         mobileApi.getWallet(accessToken),
         mobileApi.getRateLimits(accessToken),
-        mobileApi.listThreads(accessToken, 5),
+        mobileApi.listThreads(accessToken, 5, 0),
         mobileApi.getRevisionSchedule(accessToken),
         mobileApi.getQuizProgress(accessToken),
         mobileApi.listNotes(accessToken),
       ]);
       if (w.status === "fulfilled") setWallet(w.value);
       if (rl.status === "fulfilled") setRateLimits(rl.value);
-      if (t.status === "fulfilled") setThreads(t.value.items || []);
+      if (t.status === "fulfilled") setThreads(t.value.threads || []);
       if (rev.status === "fulfilled") setDueCount(rev.value.due_count || 0);
       if (qp.status === "fulfilled") setQuizProgress(qp.value);
       if (n.status === "fulfilled") {
@@ -74,7 +78,7 @@ export function DashboardScreen({
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -87,6 +91,12 @@ export function DashboardScreen({
     { label: "Notes Uploads", bucket: rateLimits?.notes },
     { label: "Study Plans", bucket: rateLimits?.planners },
   ].filter((q) => q.bucket && q.bucket.limit > 0);
+
+  const cycleTheme = () => {
+    if (mode === "system") setMode(isDark ? "light" : "dark");
+    else if (mode === "light") setMode("dark");
+    else setMode("system");
+  };
 
   return (
     <ScrollView
@@ -110,9 +120,16 @@ export function DashboardScreen({
             {profile?.grade_level ? ` · ${profile.grade_level}` : ""}
           </Text>
         </View>
-        <Pressable onPress={() => onOpenMoreTab("billing")} style={styles.planBadge}>
-          <Text style={styles.planBadgeText}>{(wallet?.active_plan || "free").toUpperCase()}</Text>
-        </Pressable>
+        <View style={styles.headerRight}>
+          <Pressable onPress={cycleTheme} style={styles.themeBtn}>
+            <Ionicons name={isDark ? "moon" : "sunny-outline"} size={17} color={colors.text} />
+          </Pressable>
+          <Pressable onPress={() => onOpenMoreTab("billing")} style={styles.planBadge}>
+            <Text style={styles.planBadgeText}>
+              {(wallet?.active_plan || "free").toUpperCase()}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.statsGrid}>
@@ -137,25 +154,25 @@ export function DashboardScreen({
       <Text style={styles.sectionTitle}>Quick Actions</Text>
       <View style={styles.actionsGrid}>
         <Pressable onPress={() => onOpenTutor()} style={[styles.actionCard, styles.actionPrimary]}>
-          <Ionicons name="sparkles" size={20} color={COLORS.white} />
+          <Ionicons name="sparkles" size={20} color={colors.white} />
           <Text style={styles.actionPrimaryTitle}>Ask AI Tutor</Text>
           <Text style={styles.actionPrimarySub}>Step-by-step help</Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenStudyTab("quizzes")} style={styles.actionCard}>
-          <Ionicons name="help-buoy" size={20} color={COLORS.primary} />
+          <Ionicons name="help-buoy" size={20} color={colors.primary} />
           <Text style={styles.actionTitle}>Practice Quiz</Text>
           <Text style={styles.actionSub}>Test mastery</Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenStudyTab("notes")} style={styles.actionCard}>
-          <Ionicons name="document-text" size={20} color={COLORS.success} />
+          <Ionicons name="document-text" size={20} color={colors.success} />
           <Text style={styles.actionTitle}>Study Notes</Text>
           <Text style={styles.actionSub}>Upload PDF / photo</Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenStudyTab("planner")} style={styles.actionCard}>
-          <Ionicons name="calendar" size={20} color={COLORS.warning} />
+          <Ionicons name="calendar" size={20} color={colors.warning} />
           <Text style={styles.actionTitle}>Study Planner</Text>
           <Text style={styles.actionSub}>Daily revision</Text>
         </Pressable>
@@ -183,7 +200,7 @@ export function DashboardScreen({
                       styles.progressFill,
                       {
                         width: `${pct}%`,
-                        backgroundColor: tp.needs_review ? COLORS.warning : COLORS.success,
+                        backgroundColor: tp.needs_review ? colors.warning : colors.success,
                       },
                     ]}
                   />
@@ -219,7 +236,7 @@ export function DashboardScreen({
                       styles.progressFill,
                       {
                         width: `${pct}%`,
-                        backgroundColor: pct >= 90 ? COLORS.danger : COLORS.primary,
+                        backgroundColor: pct >= 90 ? colors.danger : colors.primary,
                       },
                     ]}
                   />
@@ -247,14 +264,14 @@ export function DashboardScreen({
         <View style={styles.list}>
           {threads.map((t) => (
             <Pressable key={t.id} onPress={() => onOpenTutor(t.id)} style={styles.threadCard}>
-              <Ionicons name="chatbubble-ellipses-outline" size={18} color={COLORS.primary} />
+              <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
               <View style={styles.threadInfo}>
                 <Text style={styles.threadTitle} numberOfLines={1}>
                   {t.title || "New Study Session"}
                 </Text>
                 {t.subject ? <Text style={styles.threadSub}>{t.subject}</Text> : null}
               </View>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </Pressable>
           ))}
         </View>
@@ -263,142 +280,138 @@ export function DashboardScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 16, paddingBottom: 28, gap: 14 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  flex1: { flex: 1 },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  headerText: { flex: 1, marginRight: 12 },
-  greeting: { fontSize: 21, fontWeight: "800", color: COLORS.text },
-  meta: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
-  planBadge: {
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  planBadgeText: { fontSize: 11, fontWeight: "800", color: COLORS.primary },
-  statsGrid: { flexDirection: "row", gap: 10 },
-  statCard: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 12,
-    alignItems: "center",
-  },
-  statValue: { fontSize: 20, fontWeight: "800", color: COLORS.text },
-  statLabel: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
-  teacherBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: COLORS.primarySoft,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    borderRadius: 14,
-    padding: 12,
-  },
-  teacherTitle: { fontSize: 14, fontWeight: "700", color: COLORS.primaryDark },
-  teacherSub: { fontSize: 11, color: COLORS.textSecondary },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
-  linkText: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
-  actionsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  actionCard: {
-    width: "48.5%",
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 16,
-    padding: 14,
-    gap: 4,
-  },
-  actionPrimary: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  actionPrimaryTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.white,
-    marginTop: 4,
-  },
-  actionPrimarySub: { fontSize: 11, color: COLORS.primaryMutedText },
-  actionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.text,
-    marginTop: 4,
-  },
-  actionSub: { fontSize: 11, color: COLORS.textMuted },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-  },
-  topicRow: { gap: 4 },
-  topicHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  topicName: { flex: 1, fontSize: 12, fontWeight: "600", color: COLORS.text },
-  topicMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  reviewPill: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: COLORS.warning,
-    backgroundColor: COLORS.warningSoft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  topicPct: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary },
-  quotaLabel: { fontSize: 12, color: COLORS.textSecondary },
-  quotaValue: { fontSize: 12, fontWeight: "700", color: COLORS.text },
-  progressTrack: {
-    height: 6,
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  progressFill: { height: 6, borderRadius: 999 },
-  emptyCard: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 16,
-  },
-  emptyText: { fontSize: 13, color: COLORS.textMuted, textAlign: "center" },
-  list: { gap: 8 },
-  threadCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 12,
-  },
-  threadInfo: { flex: 1 },
-  threadTitle: { fontSize: 13, fontWeight: "600", color: COLORS.text },
-  threadSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    content: { padding: 16, paddingBottom: 28, gap: 14 },
+    center: { flex: 1, justifyContent: "center", alignItems: "center" },
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    headerText: { flex: 1, marginRight: 12 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+    themeBtn: {
+      padding: 7,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    greeting: { fontSize: 21, fontWeight: "800", color: colors.text },
+    meta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+    planBadge: {
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+    },
+    planBadgeText: { fontSize: 11, fontWeight: "800", color: colors.primary },
+    statsGrid: { flexDirection: "row", gap: 10 },
+    statCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 12,
+      alignItems: "center",
+    },
+    statValue: { fontSize: 20, fontWeight: "800", color: colors.text },
+    statLabel: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+    sectionHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 4,
+    },
+    sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+    linkText: { fontSize: 12, fontWeight: "600", color: colors.primary },
+    actionsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    actionCard: {
+      width: "48.5%",
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 14,
+      gap: 4,
+    },
+    actionPrimary: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    actionPrimaryTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.white,
+      marginTop: 4,
+    },
+    actionPrimarySub: { fontSize: 11, color: colors.primaryMutedText },
+    actionTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: 4,
+    },
+    actionSub: { fontSize: 11, color: colors.textMuted },
+    card: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 14,
+      gap: 10,
+    },
+    topicRow: { gap: 4 },
+    topicHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8,
+    },
+    topicName: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.text },
+    topicMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
+    reviewPill: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: colors.warning,
+      backgroundColor: colors.warningSoft,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 999,
+    },
+    topicPct: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+    quotaLabel: { fontSize: 12, color: colors.textSecondary },
+    quotaValue: { fontSize: 12, fontWeight: "700", color: colors.text },
+    progressTrack: {
+      height: 6,
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: 999,
+      overflow: "hidden",
+    },
+    progressFill: { height: 6, borderRadius: 999 },
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 16,
+    },
+    emptyText: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
+    list: { gap: 8 },
+    threadCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 12,
+    },
+    threadInfo: { flex: 1 },
+    threadTitle: { fontSize: 14, fontWeight: "600", color: colors.text },
+    threadSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  });
