@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -77,6 +77,7 @@ function InnerApp() {
 
   useEffect(() => {
     setOnUnauthorizedHandler(() => {
+      lastAuthTokenRef.current = null;
       clearStoredToken();
       setToken(null);
       setProfile(null);
@@ -134,7 +135,11 @@ function InnerApp() {
     };
   }, []);
 
+  const lastAuthTokenRef = useRef<string | null>(null);
+
   const handleAuthenticated = async (accessToken: string, isNewUser?: boolean) => {
+    if (lastAuthTokenRef.current === accessToken) return;
+    lastAuthTokenRef.current = accessToken;
     await setStoredToken(accessToken);
     setToken(accessToken);
     try {
@@ -151,6 +156,7 @@ function InnerApp() {
   };
 
   const handleSignOut = async () => {
+    lastAuthTokenRef.current = null;
     if (token) {
       await mobileApi.logout(token).catch(() => {});
     }

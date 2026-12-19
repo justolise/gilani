@@ -1,0 +1,61 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import { SITE_CONFIG } from "../data/site";
+---
+
+<MarketingLayout
+  title={`Returning to ${SITE_CONFIG.name}…`}
+  description="Completing sign-in and returning to the GilaniAI Android app."
+  noindex={true}
+  robots="noindex, nofollow"
+>
+  <section class="mx-auto flex min-h-[60vh] max-w-md items-center justify-center px-4 py-16">
+    <div class="w-full rounded-2xl border border-border bg-surface p-8 text-center shadow-sm space-y-5">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <div class="space-y-2">
+        <h1 id="callback-heading" class="font-serif text-xl font-bold text-foreground">
+          Returning to GilaniAI…
+        </h1>
+        <p id="callback-status" class="text-sm text-foreground-muted leading-relaxed">
+          Your sign-in is complete. If the GilaniAI app does not open automatically, tap the
+          button below.
+        </p>
+      </div>
+      <a
+        id="open-app-btn"
+        href="com.gilaniai.app://callback"
+        class="inline-flex w-full items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+      >
+        Open GilaniAI App
+      </a>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      var search = window.location.search || "";
+      var hash = window.location.hash || "";
+      var appUrl = "com.gilaniai.app://callback" + search + hash;
+      var btn = document.getElementById("open-app-btn");
+      if (btn) {
+        btn.setAttribute("href", appUrl);
+      }
+
+      var params = new URLSearchParams(hash.replace(/^#/, "") || search.replace(/^\?/, ""));
+      var err = params.get("error_description") || params.get("error");
+      if (err) {
+        var heading = document.getElementById("callback-heading");
+        var status = document.getElementById("callback-status");
+        if (heading) heading.textContent = "Sign-in incomplete";
+        if (status) status.textContent = err;
+      }
+
+      // Immediately hand off to the Android app; button above remains as instant fallback.
+      window.location.replace(appUrl);
+    })();
+  </script>
+</MarketingLayout>

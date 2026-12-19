@@ -153,9 +153,10 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     setOauthLoading(true);
     setError(null);
     try {
-      const redirectTo = Linking.createURL("callback");
-      const { url } = await mobileApi.getGoogleOAuthUrl(redirectTo);
-      const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+      const callbackBridgeUrl = "https://gilaniai.site/callback";
+      const appReturnUrl = Linking.createURL("callback");
+      const { url } = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
+      const result = await WebBrowser.openAuthSessionAsync(url, appReturnUrl);
 
       if (result.type === "success" && result.url) {
         const oauthErr = extractOAuthErrorFromUrl(result.url);
