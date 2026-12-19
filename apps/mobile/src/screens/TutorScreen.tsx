@@ -128,6 +128,7 @@ export function TutorScreen({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [streaming, setStreaming] = useState(false);
@@ -1198,136 +1199,193 @@ export function TutorScreen({
             </View>
           ) : null}
 
-          <View style={styles.composer}>
-            <Pressable
-              onPress={handlePickDocument}
-              disabled={uploading || streaming}
-              style={styles.attachBtn}
-            >
-              {uploading ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Ionicons name="attach" size={20} color={colors.textSecondary} />
-              )}
-            </Pressable>
-            <Pressable
-              onPress={() => handlePickImage(false)}
-              disabled={uploading || streaming}
-              style={styles.attachBtn}
-            >
-              <Ionicons name="image-outline" size={20} color={colors.textSecondary} />
-            </Pressable>
-            <Pressable
-              onPress={() => handlePickImage(true)}
-              disabled={uploading || streaming}
-              style={styles.attachBtn}
-            >
-              <Ionicons name="camera-outline" size={20} color={colors.textSecondary} />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                if (Platform.OS === "web" && typeof window !== "undefined") {
-                  const win = window as unknown as {
-                    SpeechRecognition?: new () => {
-                      continuous: boolean;
-                      lang: string;
-                      onresult:
-                        | ((e: {
-                            resultIndex: number;
-                            results: ArrayLike<{
-                              isFinal: boolean;
-                              0: { transcript?: string };
-                            }>;
-                          }) => void)
-                        | null;
-                      onerror: (() => void) | null;
-                      onend: (() => void) | null;
-                      start: () => void;
-                      stop: () => void;
-                    };
-                    webkitSpeechRecognition?: new () => {
-                      continuous: boolean;
-                      lang: string;
-                      onresult:
-                        | ((e: {
-                            resultIndex: number;
-                            results: ArrayLike<{
-                              isFinal: boolean;
-                              0: { transcript?: string };
-                            }>;
-                          }) => void)
-                        | null;
-                      onerror: (() => void) | null;
-                      onend: (() => void) | null;
-                      start: () => void;
-                      stop: () => void;
-                    };
-                  };
-                  const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-                  if (Ctor) {
-                    if (listening) {
-                      recognitionRef.current?.stop();
-                      setListening(false);
-                      return;
-                    }
-                    const rec = new Ctor();
-                    rec.continuous = true;
-                    rec.lang = "en-US";
-                    rec.onresult = (ev) => {
-                      let out = "";
-                      for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
-                        if (ev.results[idx]?.isFinal) {
-                          out += ev.results[idx][0]?.transcript ?? "";
+          <View style={styles.composerOuter}>
+            {attachMenuOpen ? (
+              <View style={styles.attachMenu}>
+                <Pressable
+                  onPress={() => {
+                    setAttachMenuOpen(false);
+                    void handlePickDocument();
+                  }}
+                  style={({ pressed }) => [
+                    styles.attachMenuItem,
+                    pressed && styles.attachMenuItemPressed,
+                  ]}
+                >
+                  <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                  <Text style={styles.attachMenuText}>Document</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setAttachMenuOpen(false);
+                    void handlePickImage(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.attachMenuItem,
+                    pressed && styles.attachMenuItemPressed,
+                  ]}
+                >
+                  <Ionicons name="image-outline" size={18} color={colors.primary} />
+                  <Text style={styles.attachMenuText}>Photo</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setAttachMenuOpen(false);
+                    void handlePickImage(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.attachMenuItem,
+                    pressed && styles.attachMenuItemPressed,
+                  ]}
+                >
+                  <Ionicons name="camera-outline" size={18} color={colors.primary} />
+                  <Text style={styles.attachMenuText}>Camera</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <View style={styles.composerBox}>
+              <TextInput
+                ref={composerInputRef}
+                value={input}
+                onChangeText={setInput}
+                onFocus={() => setAttachMenuOpen(false)}
+                placeholder="Ask GilaniAI..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                style={styles.composerInput}
+              />
+              <View style={styles.composerToolbar}>
+                <View style={styles.composerActions}>
+                  <Pressable
+                    onPress={() => setAttachMenuOpen((prev) => !prev)}
+                    disabled={uploading || streaming}
+                    accessibilityLabel="Attach document, photo, or camera"
+                    style={[
+                      styles.attachBtn,
+                      attachMenuOpen && styles.attachBtnActive,
+                      (uploading || streaming) && styles.sendDisabled,
+                    ]}
+                  >
+                    {uploading ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Ionicons
+                        name="attach"
+                        size={20}
+                        color={attachMenuOpen ? colors.primary : colors.textSecondary}
+                      />
+                    )}
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      if (Platform.OS === "web" && typeof window !== "undefined") {
+                        const win = window as unknown as {
+                          SpeechRecognition?: new () => {
+                            continuous: boolean;
+                            lang: string;
+                            onresult:
+                              | ((e: {
+                                  resultIndex: number;
+                                  results: ArrayLike<{
+                                    isFinal: boolean;
+                                    0: { transcript?: string };
+                                  }>;
+                                }) => void)
+                              | null;
+                            onerror: (() => void) | null;
+                            onend: (() => void) | null;
+                            start: () => void;
+                            stop: () => void;
+                          };
+                          webkitSpeechRecognition?: new () => {
+                            continuous: boolean;
+                            lang: string;
+                            onresult:
+                              | ((e: {
+                                  resultIndex: number;
+                                  results: ArrayLike<{
+                                    isFinal: boolean;
+                                    0: { transcript?: string };
+                                  }>;
+                                }) => void)
+                              | null;
+                            onerror: (() => void) | null;
+                            onend: (() => void) | null;
+                            start: () => void;
+                            stop: () => void;
+                          };
+                        };
+                        const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+                        if (Ctor) {
+                          if (listening) {
+                            recognitionRef.current?.stop();
+                            setListening(false);
+                            return;
+                          }
+                          const rec = new Ctor();
+                          rec.continuous = true;
+                          rec.lang = "en-US";
+                          rec.onresult = (ev) => {
+                            let out = "";
+                            for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
+                              if (ev.results[idx]?.isFinal) {
+                                out += ev.results[idx][0]?.transcript ?? "";
+                              }
+                            }
+                            const trimmed = out.trim();
+                            if (trimmed) {
+                              setInput((prev) => (prev ? `${prev.trimEnd()} ${trimmed}` : trimmed));
+                            }
+                          };
+                          rec.onerror = () => setListening(false);
+                          rec.onend = () => setListening(false);
+                          recognitionRef.current = rec;
+                          rec.start();
+                          setListening(true);
+                          return;
                         }
                       }
-                      const trimmed = out.trim();
-                      if (trimmed) {
-                        setInput((prev) => (prev ? `${prev.trimEnd()} ${trimmed}` : trimmed));
-                      }
-                    };
-                    rec.onerror = () => setListening(false);
-                    rec.onend = () => setListening(false);
-                    recognitionRef.current = rec;
-                    rec.start();
-                    setListening(true);
-                    return;
-                  }
-                }
-                composerInputRef.current?.focus();
-                Alert.alert(
-                  "Voice Dictation",
-                  "Tap the microphone icon on your phone's keyboard to dictate your question.",
-                );
-              }}
-              disabled={streaming}
-              style={styles.attachBtn}
-            >
-              <Ionicons
-                name={listening ? "mic-off" : "mic-outline"}
-                size={20}
-                color={listening ? colors.danger : colors.textSecondary}
-              />
-            </Pressable>
-            <TextInput
-              ref={composerInputRef}
-              value={input}
-              onChangeText={setInput}
-              placeholder="Ask GilaniAI..."
-              placeholderTextColor={colors.textMuted}
-              multiline
-              style={styles.composerInput}
-            />
-            <Pressable
-              onPress={streaming ? handleStopStreaming : handleSend}
-              disabled={!streaming && !input.trim() && !attachment}
-              style={[
-                styles.sendBtn,
-                streaming && styles.stopBtn,
-                !streaming && !input.trim() && !attachment && styles.sendDisabled,
-              ]}
-            >
-              <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
-            </Pressable>
+                      composerInputRef.current?.focus();
+                      Alert.alert(
+                        "Voice Dictation",
+                        "Tap the microphone icon on your phone's keyboard to dictate your question.",
+                      );
+                    }}
+                    disabled={streaming}
+                    accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
+                    style={styles.attachBtn}
+                  >
+                    <Ionicons
+                      name={listening ? "mic-off" : "mic-outline"}
+                      size={20}
+                      color={listening ? colors.danger : colors.textSecondary}
+                    />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  onPress={() => {
+                    setAttachMenuOpen(false);
+                    if (streaming) {
+                      handleStopStreaming();
+                    } else {
+                      void handleSend();
+                    }
+                  }}
+                  disabled={!streaming && !input.trim() && !attachment}
+                  accessibilityLabel={streaming ? "Stop generating" : "Send message"}
+                  style={[
+                    styles.sendBtn,
+                    streaming && styles.stopBtn,
+                    !streaming && !input.trim() && !attachment && styles.sendDisabled,
+                  ]}
+                >
+                  <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
+                </Pressable>
+              </View>
+            </View>
           </View>
 
           <Pressable
@@ -1777,34 +1835,93 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
       color: colors.primaryDark,
     },
-    composer: {
-      flexDirection: "row",
-      alignItems: "flex-end",
-      gap: 6,
-      paddingHorizontal: 10,
+    composerOuter: {
+      position: "relative",
+      paddingHorizontal: 12,
       paddingTop: 8,
-      paddingBottom: 6,
+      paddingBottom: 4,
       backgroundColor: colors.surface,
       borderTopWidth: 1,
       borderTopColor: colors.border,
     },
-    attachBtn: { padding: 8 },
-    composerInput: {
-      flex: 1,
-      maxHeight: 120,
+    attachMenu: {
+      position: "absolute",
+      bottom: "100%",
+      left: 12,
+      marginBottom: 8,
+      width: 180,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.borderStrong,
-      borderRadius: 14,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      fontSize: 15,
+      backgroundColor: colors.surface,
+      padding: 6,
+      shadowColor: "#000",
+      shadowOpacity: 0.14,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 8,
+      zIndex: 30,
+      gap: 2,
+    },
+    attachMenuItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: 10,
+    },
+    attachMenuItemPressed: {
+      backgroundColor: colors.surfaceMuted,
+    },
+    attachMenuText: {
+      fontSize: 14,
+      fontWeight: "600",
       color: colors.text,
+    },
+    composerBox: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 18,
       backgroundColor: colors.bg,
+      paddingHorizontal: 10,
+      paddingTop: 8,
+      paddingBottom: 6,
+    },
+    composerInput: {
+      width: "100%",
+      maxHeight: 132,
+      minHeight: 38,
+      paddingHorizontal: 6,
+      paddingTop: 2,
+      paddingBottom: 6,
+      fontSize: 16,
+      lineHeight: 22,
+      color: colors.text,
+    },
+    composerToolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingTop: 2,
+    },
+    composerActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
+    },
+    attachBtn: {
+      padding: 8,
+      borderRadius: 10,
+    },
+    attachBtnActive: {
+      backgroundColor: colors.surfaceMuted,
     },
     sendBtn: {
       backgroundColor: colors.primary,
       borderRadius: 12,
-      padding: 10,
+      width: 36,
+      height: 36,
       justifyContent: "center",
       alignItems: "center",
     },
