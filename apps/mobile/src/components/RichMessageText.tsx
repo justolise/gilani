@@ -9,6 +9,7 @@ import { healStreamingMarkdown } from "../lib/markdown/streamingAutoHealer";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
+import { EducationalDiagramCard } from "./EducationalDiagramCard";
 
 interface RichMessageTextProps {
   content: string;
@@ -681,6 +682,17 @@ export function RichMessageText({
               ? code
               : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
             return <DiagramWebCard key={`graph-${sIdx}`} kind="graph" source={cleanGraphCode} />;
+          }
+          if (!streaming && ["geometry", "maths:geometry"].includes(lang)) {
+            return (
+              <EducationalDiagramCard key={`geometry-${sIdx}`} kind="geometry" source={code} />
+            );
+          }
+          if (!streaming && ["fbd", "physics:fbd"].includes(lang)) {
+            return <EducationalDiagramCard key={`fbd-${sIdx}`} kind="fbd" source={code} />;
+          }
+          if (!streaming && ["circuit", "physics:circuit"].includes(lang)) {
+            return <EducationalDiagramCard key={`circuit-${sIdx}`} kind="circuit" source={code} />;
           }
           if (!streaming && (lang === "svg" || lang === "diagram" || code.startsWith("<svg"))) {
             return <DiagramWebCard key={`svg-${sIdx}`} kind="svg" source={code} />;
