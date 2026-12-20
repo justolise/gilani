@@ -117,11 +117,18 @@ async def list_messages(
     thread_id: uuid.UUID,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    before_id: uuid.UUID | None = Query(default=None),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> MessageListResponse:
     """List messages in a thread, ordered oldest-first."""
-    return await LearningService(db).list_messages(principal, thread_id, limit=limit, offset=offset)
+    return await LearningService(db).list_messages(
+        principal,
+        thread_id,
+        limit=limit,
+        offset=offset,
+        before_id=before_id,
+    )
 
 
 @router.patch("/threads/{thread_id}/messages/{message_id}", response_model=EditMessageResponse)

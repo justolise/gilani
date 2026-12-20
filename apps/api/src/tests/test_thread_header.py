@@ -14,7 +14,7 @@ from api.ai.base import StreamChunk
 from api.ai.title_generator import clean_generated_title, extract_fallback_title
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.dependencies import get_db
+from api.core.dependencies import get_db, get_redis
 from api.db.models.identity import UserProfile
 from api.db.models.learning import Conversation, Message
 from api.main import app
@@ -103,6 +103,22 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
 
     app.dependency_overrides[get_current_principal] = lambda: principal
     app.dependency_overrides[get_db] = lambda: mock_db
+    mock_redis = MagicMock()
+    mock_lock = MagicMock()
+    mock_lock.acquire = AsyncMock(return_value=True)
+    mock_lock.owned = MagicMock(return_value=True)
+    mock_lock.release = AsyncMock()
+    mock_lock.extend = AsyncMock()
+    mock_redis.lock = MagicMock(return_value=mock_lock)
+    mock_pipe = MagicMock()
+    mock_pipe.__aenter__.return_value = mock_pipe
+    mock_pipe.__aexit__.return_value = False
+    mock_pipe.incrby = MagicMock()
+    mock_pipe.expire = MagicMock()
+    mock_pipe.execute = AsyncMock(return_value=[1, True])
+    mock_redis.pipeline = MagicMock(return_value=mock_pipe)
+    mock_redis.decrby = AsyncMock(return_value=1)
+    app.dependency_overrides[get_redis] = lambda: mock_redis
 
     async def _mock_stream(*args, **kwargs):
         yield StreamChunk(text="Enzymes ")

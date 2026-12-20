@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
+import { parseApiErrorBody, parseSseLine } from "./stream-utils.mjs";
 import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
 export interface MeProfile {
@@ -91,6 +92,8 @@ export interface ChatMessageItem {
   thinking?: string;
   activitySteps?: TutorActivityStep[];
   feedback?: "up" | "down" | null;
+  status?: string | null;
+  errorText?: string;
 }
 
 export interface NoteItem {
@@ -367,12 +370,24 @@ export type StreamEvent =
   | {
       type: "annotations";
       messageId?: string;
+      userMessageId?: string;
       threadTitle?: string;
       sources?: CitationSource[];
       citationAudit?: CitationAudit;
     }
   | { type: "error"; errorText?: string }
   | { type: "done" };
+
+function dispatchSseLine(rawLine: string, onEvent: (event: StreamEvent) => void): boolean {
+  const parsed = parseSseLine(rawLine);
+  if (!parsed) return false;
+  if (parsed.done) {
+    onEvent({ type: "done" });
+    return true;
+  }
+  if (parsed.event) onEvent(parsed.event as StreamEvent);
+  return false;
+}
 
 let onUnauthorizedHandler: (() => void) | null = null;
 let onTokenRefreshedHandler: ((accessToken: string) => void) | null = null;
@@ -434,27 +449,8 @@ function parseApiError(
   raw: string,
   retryAfterHeader?: string | null,
 ): ApiClientError {
-  let msg = raw || `Request failed (${status})`;
-  let code: string | undefined;
-  try {
-    const parsed = JSON.parse(raw) as {
-      detail?: string;
-      message?: string;
-      code?: string;
-    };
-    if (parsed.detail) msg = String(parsed.detail);
-    else if (parsed.message) msg = String(parsed.message);
-    if (parsed.code) code = String(parsed.code);
-  } catch {
-    // keep raw
-  }
-  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
-  return new ApiClientError(
-    status,
-    msg,
-    code,
-    Number.isFinite(retryAfter) ? retryAfter : undefined,
-  );
+  const parsed = parseApiErrorBody(raw, status, retryAfterHeader);
+  return new ApiClientError(status, parsed.message, parsed.code, parsed.retryAfter);
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -798,12 +794,14 @@ export const mobileApi = {
     });
   },
 
-  async listMessages(token: string, threadId: string, limit = 50, offset = 0) {
+  async listMessages(token: string, threadId: string, limit = 50, offset = 0, beforeId?: string) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (beforeId) query.set("before_id", beforeId);
     const raw = await requestJson<{
       messages?: Array<Record<string, unknown>>;
       items?: Array<Record<string, unknown>>;
       total?: number;
-    }>(`/v1/threads/${threadId}/messages?limit=${limit}&offset=${offset}`, token);
+    }>(`/v1/threads/${threadId}/messages?${query.toString()}`, token);
     const list = raw?.messages ?? raw?.items ?? [];
     return { messages: list, total: raw?.total ?? list.length };
   },
@@ -907,14 +905,21 @@ export const mobileApi = {
           }
         }
 
-        if (!res.ok || !res.body) {
+        if (!res.ok) {
+          const rawError = await res.text().catch(() => "");
+          const apiError = parseApiError(res.status, rawError, res.headers.get("Retry-After"));
           onEvent({
             type: "error",
             errorText:
               res.status === 429
                 ? "Daily message limit reached. Upgrade or try again later."
-                : "Could not get a response from GilaniAI.",
+                : apiError.message,
           });
+          onEvent({ type: "done" });
+          return;
+        }
+        if (!res.body) {
+          onEvent({ type: "error", errorText: "The tutor returned an empty response." });
           onEvent({ type: "done" });
           return;
         }
@@ -934,87 +939,11 @@ export const mobileApi = {
           buffer = lines.pop() ?? "";
 
           for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
-            const rawPayload = line.slice(5).trim();
-            if (!rawPayload) continue;
-            if (rawPayload === "[DONE]") {
-              onEvent({ type: "done" });
-              return;
-            }
-            try {
-              const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
-              const type = String(parsed.type ?? "");
-
-              if (type === "text-delta" && typeof parsed.textDelta === "string") {
-                onEvent({ type: "text-delta", textDelta: parsed.textDelta });
-              } else if (type === "step-start") {
-                onEvent({
-                  type: "step-start",
-                  step: typeof parsed.step === "string" ? parsed.step : undefined,
-                });
-              } else if (type === "tool-call") {
-                onEvent({
-                  type: "tool-call",
-                  toolCallId: String(parsed.toolCallId ?? Date.now()),
-                  toolName: String(parsed.toolName ?? "tool"),
-                });
-              } else if (type === "tool-result") {
-                onEvent({
-                  type: "tool-result",
-                  toolCallId: String(parsed.toolCallId ?? ""),
-                  toolName: String(parsed.toolName ?? "tool"),
-                  ok: typeof parsed.ok === "boolean" ? parsed.ok : true,
-                });
-              } else if (type === "tool-status") {
-                onEvent({
-                  type: "tool-status",
-                  toolName: typeof parsed.toolName === "string" ? parsed.toolName : undefined,
-                  status: typeof parsed.status === "string" ? parsed.status : undefined,
-                  message: typeof parsed.message === "string" ? parsed.message : undefined,
-                });
-              } else if (type === "activity") {
-                onEvent({
-                  type: "activity",
-                  activityId: typeof parsed.activityId === "string" ? parsed.activityId : undefined,
-                  label: typeof parsed.label === "string" ? parsed.label : undefined,
-                  status: typeof parsed.status === "string" ? parsed.status : undefined,
-                });
-              } else if (type === "reasoning" && typeof parsed.text === "string") {
-                onEvent({ type: "reasoning", text: parsed.text });
-              } else if (type === "message-annotations" && Array.isArray(parsed.annotations)) {
-                const first = parsed.annotations[0] as Record<string, unknown> | undefined;
-                if (first) {
-                  onEvent({
-                    type: "annotations",
-                    messageId: typeof first.messageId === "string" ? first.messageId : undefined,
-                    threadTitle:
-                      typeof first.threadTitle === "string" ? first.threadTitle : undefined,
-                    sources: Array.isArray(first.sources)
-                      ? (first.sources as CitationSource[])
-                      : undefined,
-                    citationAudit:
-                      first.citationAudit && typeof first.citationAudit === "object"
-                        ? (first.citationAudit as CitationAudit)
-                        : undefined,
-                  });
-                }
-              } else if (type === "error") {
-                onEvent({
-                  type: "error",
-                  errorText:
-                    typeof parsed.error === "string"
-                      ? parsed.error
-                      : typeof parsed.errorText === "string"
-                        ? parsed.errorText
-                        : "Tutor stream failed.",
-                });
-              }
-            } catch {
-              // Ignore malformed/keepalive frames.
-            }
+            if (dispatchSseLine(rawLine, onEvent)) return;
           }
         }
+        buffer += decoder.decode();
+        if (buffer.trim() && dispatchSseLine(buffer, onEvent)) return;
         onEvent({ type: "done" });
       } catch (err) {
         if (!controller.signal.aborted) {

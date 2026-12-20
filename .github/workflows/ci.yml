@@ -64,8 +64,11 @@ jobs:
       - name: Type-check — Expo mobile app
         run: pnpm --filter @gilani/mobile run typecheck
 
+      - name: Test — Expo mobile stream handling
+        run: pnpm --filter @gilani/mobile run test
+
       - name: Lint — Expo mobile app
-        run: ./node_modules/.bin/eslint apps/mobile/src apps/mobile/App.tsx
+        run: ./node_modules/.bin/eslint apps/mobile/src apps/mobile/tests apps/mobile/App.tsx
 
       - name: Export smoke check — Expo Android bundle
         run: pnpm --filter @gilani/mobile exec expo export --platform android --output-dir /tmp/expo-ci-dist
