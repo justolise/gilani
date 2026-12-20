@@ -54,7 +54,9 @@
         "projectId": "bb4c543a-46db-4023-9a5a-db4ea206313b"
       }
     },
-    "runtimeVersion": "4.3.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "updates": {
       "url": "https://u.expo.dev/bb4c543a-46db-4023-9a5a-db4ea206313b"
     },

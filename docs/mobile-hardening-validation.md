@@ -85,6 +85,16 @@ Compare results against a baseline before setting release thresholds. Avoid inve
 
 ## Staging and release gate
 
+The mobile app now requires `EXPO_PUBLIC_API_BASE_URL` at build time and does not silently fall back to the production API. EAS build profiles explicitly select separate `development`, `preview`, and `production` environments. Configure this variable in the EAS dashboard for each environment:
+
+- `development`: local/dev API origin reachable from the developer's device.
+- `preview`: isolated staging API origin only.
+- `production`: production API origin.
+
+Use `apps/mobile/.env.example` only as a local-development template. Never commit real API origins containing credentials or secrets. The CI Android export uses a non-routable placeholder origin and cannot reach production.
+
+The app runtime version follows `expo.version` via the `appVersion` policy. Increment the app version when native runtime compatibility changes so incompatible OTA updates are not delivered to older binaries.
+
 Do not run the real-provider or payment tests against production accounts. Before release:
 
 1. Provision an isolated staging API/database and Supabase Auth project.
