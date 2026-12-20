@@ -278,6 +278,32 @@ export interface AdminUserListResponse {
   total: number;
 }
 
+export interface AdminResourceItem {
+  id: string;
+  title: string;
+  description?: string | null;
+  curriculum: string;
+  subject: string;
+  level?: string | null;
+  resource_type: string;
+  publication_status: "draft" | "published" | "archived" | string;
+  access_type: "public" | "restricted" | string;
+  redistribution_allowed: boolean;
+  license_name?: string | null;
+  source_attribution?: string | null;
+  file_name: string;
+  file_size_bytes: number;
+  ingestion_status: string;
+  created_at: string;
+}
+
+export interface AdminResourceListResponse {
+  items: AdminResourceItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface AdminUserItem {
   user_id: string;
   email?: string | null;
@@ -1223,10 +1249,10 @@ export const mobileApi = {
     });
   },
 
-  updateAdminUserPlan(token: string, userId: string, plan: string) {
+  updateAdminUserPlan(token: string, userId: string, planKey: "free" | "pro", durationDays = 30) {
     return requestJson<Record<string, unknown>>(`/v1/admin/users/${userId}/plan`, token, {
       method: "PATCH",
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ plan_key: planKey, duration_days: durationDays }),
     });
   },
 
@@ -1282,6 +1308,36 @@ export const mobileApi = {
     return requestJson<Record<string, unknown>>("/v1/admin/notifications/broadcast", token, {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+
+  listAdminResources(token: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<AdminResourceListResponse>(`/v1/admin/resources?${qs.toString()}`, token);
+  },
+
+  updateAdminResource(
+    token: string,
+    resourceId: string,
+    payload: { publication_status?: "draft" | "published" | "archived" },
+  ) {
+    return requestJson<AdminResourceItem>(`/v1/admin/resources/${resourceId}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  retryAdminResourceIngestion(token: string, resourceId: string) {
+    return requestJson<AdminResourceItem>(
+      `/v1/admin/resources/${resourceId}/retry-ingestion`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  archiveAdminResource(token: string, resourceId: string) {
+    return requestJson<void>(`/v1/admin/resources/${resourceId}`, token, {
+      method: "DELETE",
     });
   },
 
