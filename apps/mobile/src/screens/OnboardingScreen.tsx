@@ -29,9 +29,12 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [displayName, setDisplayName] = useState(initialName || "");
-  const [role, setRole] = useState<"student" | "teacher">("student");
   const [curriculum, setCurriculum] = useState("KNEC KCSE");
   const [gradeLevel, setGradeLevel] = useState("Form 4");
+  const [ageConfirmed18Plus, setAgeConfirmed18Plus] = useState<boolean | null>(null);
+  const [guardianConsent, setGuardianConsent] = useState(false);
+  const [guardianName, setGuardianName] = useState("");
+  const [guardianEmail, setGuardianEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,15 +43,29 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
       setError("Please enter your name.");
       return;
     }
+    if (ageConfirmed18Plus === null) {
+      setError("Please confirm whether you are 18 or older.");
+      return;
+    }
+    if (
+      !ageConfirmed18Plus &&
+      (!guardianConsent || guardianName.trim().length < 2 || !guardianEmail.includes("@"))
+    ) {
+      setError("Under-18 learners need parent or guardian consent, name, and email.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const profile = await mobileApi.completeProfile(accessToken, {
         display_name: displayName.trim(),
-        role,
-        curriculum: role === "student" ? curriculum : undefined,
-        grade_level: role === "student" ? gradeLevel.trim() || undefined : undefined,
-        age_confirmed_18_plus: true,
+        role: "student",
+        curriculum,
+        grade_level: gradeLevel.trim() || undefined,
+        age_confirmed_18_plus: ageConfirmed18Plus,
+        guardian_consent: ageConfirmed18Plus ? false : guardianConsent,
+        guardian_name: ageConfirmed18Plus ? undefined : guardianName.trim(),
+        guardian_email: ageConfirmed18Plus ? undefined : guardianEmail.trim(),
       });
       onCompleted(profile);
     } catch (err) {
@@ -86,46 +103,83 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
             style={styles.input}
           />
 
-          <Text style={styles.label}>I am a</Text>
+          <Text style={styles.label}>Curriculum</Text>
           <View style={styles.row}>
-            {(["student", "teacher"] as const).map((r) => (
+            {CURRICULA.map((item) => (
               <Pressable
-                key={r}
-                onPress={() => setRole(r)}
-                style={[styles.chip, role === r && styles.chipActive]}
+                key={item}
+                onPress={() => setCurriculum(item)}
+                style={[styles.chip, curriculum === item && styles.chipActive]}
               >
-                <Text style={[styles.chipText, role === r && styles.chipTextActive]}>
-                  {r === "student" ? "Student" : "Teacher"}
+                <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
+                  {item}
                 </Text>
               </Pressable>
             ))}
           </View>
 
-          {role === "student" && (
-            <>
-              <Text style={styles.label}>Curriculum</Text>
-              <View style={styles.row}>
-                {CURRICULA.map((item) => (
-                  <Pressable
-                    key={item}
-                    onPress={() => setCurriculum(item)}
-                    style={[styles.chip, curriculum === item && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
-                      {item}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+          <Text style={styles.label}>Grade / Form / Year</Text>
+          <TextInput
+            value={gradeLevel}
+            onChangeText={setGradeLevel}
+            placeholder="e.g. Form 4, Grade 8, Year 2"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+          <Text style={styles.label}>Age and guardian consent</Text>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => setAgeConfirmed18Plus(true)}
+              style={[styles.chip, ageConfirmed18Plus && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, ageConfirmed18Plus && styles.chipTextActive]}>
+                I am 18 or older
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setAgeConfirmed18Plus(false)}
+              style={[styles.chip, ageConfirmed18Plus === false && styles.chipActive]}
+            >
+              <Text
+                style={[styles.chipText, ageConfirmed18Plus === false && styles.chipTextActive]}
+              >
+                I am under 18
+              </Text>
+            </Pressable>
+          </View>
 
-              <Text style={styles.label}>Grade / Form / Year</Text>
+          {ageConfirmed18Plus === false && (
+            <>
+              <Text style={styles.label}>Parent / Guardian Full Name</Text>
               <TextInput
-                value={gradeLevel}
-                onChangeText={setGradeLevel}
-                placeholder="e.g. Form 4, Grade 8, Year 2"
+                value={guardianName}
+                onChangeText={setGuardianName}
+                placeholder="e.g. Jane Wanjiku"
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
               />
+              <Text style={styles.label}>Parent / Guardian Email</Text>
+              <TextInput
+                value={guardianEmail}
+                onChangeText={setGuardianEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="guardian@example.com"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <Pressable
+                onPress={() => setGuardianConsent((value) => !value)}
+                style={styles.consentRow}
+              >
+                <View style={[styles.consentBox, guardianConsent && styles.consentBoxActive]}>
+                  {guardianConsent ? <Text style={styles.consentCheck}>✓</Text> : null}
+                </View>
+                <Text style={styles.consentText}>
+                  My parent or legal guardian has reviewed and consents to my use of GilaniAI under
+                  the Terms of Service and Privacy Policy.
+                </Text>
+              </Pressable>
             </>
           )}
 
@@ -203,6 +257,19 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textSecondary,
     },
     chipTextActive: { color: colors.primary },
+    consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 8 },
+    consentBox: {
+      width: 20,
+      height: 20,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 5,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    consentBoxActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    consentCheck: { color: colors.white, fontSize: 13, fontWeight: "800" },
+    consentText: { flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
     button: {
       marginTop: 24,
       backgroundColor: colors.primary,

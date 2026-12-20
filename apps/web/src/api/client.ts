@@ -38,10 +38,10 @@ export interface ChatAttachmentUploadResponse {
 
 export interface CompleteProfileRequest {
   display_name: string;
-  role: "student" | "teacher";
+  role: "student";
   curriculum?: string;
   grade_level?: string;
-  age_confirmed_18_plus?: boolean;
+  age_confirmed_18_plus: boolean;
   guardian_consent?: boolean;
   guardian_name?: string;
   guardian_email?: string;

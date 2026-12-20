@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { GraduationCap, BookOpen, UserCheck, ArrowRight, Loader2 } from "lucide-react";
+import { GraduationCap, ArrowRight, Loader2 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { Button, Input } from "../components/ui";
@@ -15,12 +15,11 @@ export const OnboardingPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [role, setRole] = useState<"student" | "teacher">("student");
   const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum, user?.grade_level));
   const [curriculum, setCurriculum] = useState(user?.curriculum || "KCSE");
   const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
-  const [is18Plus, setIs18Plus] = useState(true);
+  const [is18Plus, setIs18Plus] = useState<boolean | null>(null);
   const [guardianConsent, setGuardianConsent] = useState(false);
   const [guardianName, setGuardianName] = useState("");
   const [guardianEmail, setGuardianEmail] = useState("");
@@ -57,11 +56,12 @@ export const OnboardingPage: React.FC = () => {
     const finalCurriculum =
       curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
 
+    if (is18Plus === null) {
+      setError("Please confirm whether you are 18 or older.");
+      return;
+    }
+
     if (!is18Plus) {
-      if (role === "teacher") {
-        setError("Teachers and tutors must be at least 18 years old.");
-        return;
-      }
       if (!guardianConsent) {
         setError("Parent or legal guardian consent is required for learners under 18.");
         return;
@@ -80,13 +80,9 @@ export const OnboardingPage: React.FC = () => {
     try {
       await api.completeProfile({
         display_name: trimmedName,
-        role,
-        ...(role === "student"
-          ? {
-              curriculum: finalCurriculum,
-              grade_level: gradeLevel.trim() || undefined,
-            }
-          : {}),
+        role: "student",
+        curriculum: finalCurriculum,
+        grade_level: gradeLevel.trim() || undefined,
         age_confirmed_18_plus: is18Plus,
         guardian_consent: is18Plus ? false : guardianConsent,
         guardian_name: is18Plus ? undefined : guardianName.trim(),
@@ -94,17 +90,20 @@ export const OnboardingPage: React.FC = () => {
       });
 
       // Track successful onboarding only after the API confirms profile completion.
-      trackAnalyticsEvent("onboarding_completed", { role });
+      trackAnalyticsEvent("onboarding_completed", { role: "student" });
 
       // Count only newly created student accounts after profile completion succeeds.
-      if (isNewUser && role === "student") {
+      if (isNewUser) {
         trackAnalyticsEvent("sign_up", { method: signupMethod ?? "unknown" });
       }
       clearNewUserFlag();
 
       await refreshUser();
       toast.success("Welcome to GilaniAI! Your profile is ready.");
-      navigate(role === "teacher" ? "/teacher" : "/app", { replace: true });
+      navigate(
+        user?.role === "admin" ? "/admin" : user?.role === "teacher" ? "/teacher" : "/app",
+        { replace: true },
+      );
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(
         err,
@@ -165,49 +164,12 @@ export const OnboardingPage: React.FC = () => {
             }}
           />
 
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-foreground">I am a</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setRole("student")}
-                className={cn(
-                  "flex flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                  role === "student"
-                    ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                    : "border-border bg-background hover:bg-surface-muted",
-                )}
-              >
-                <BookOpen className="size-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground">Learner / Student</span>
-                <span className="text-[11px] text-foreground-muted">
-                  AI tutor, quizzes, notes &amp; study planner
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRole("teacher");
-                  setIs18Plus(true);
-                }}
-                className={cn(
-                  "flex flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                  role === "teacher"
-                    ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                    : "border-border bg-background hover:bg-surface-muted",
-                )}
-              >
-                <UserCheck className="size-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground">Educator / Lecturer</span>
-                <span className="text-[11px] text-foreground-muted">
-                  Review escalations &amp; guide learners
-                </span>
-              </button>
-            </div>
-          </div>
+          <p className="rounded-xl border border-border bg-background px-3.5 py-3 text-xs text-foreground-muted">
+            New accounts start with learner access. Educator and administrator permissions are
+            granted separately by an authorized GilaniAI administrator.
+          </p>
 
-          {role === "student" && (
-            <>
+          <>
           <div className="space-y-2">
             <label
               htmlFor="education-level"
@@ -294,7 +256,6 @@ export const OnboardingPage: React.FC = () => {
           </div>
 
           </>
-          )}
 
           <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
             <div className="space-y-1">
@@ -316,27 +277,20 @@ export const OnboardingPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={role === "teacher"}
                   onClick={() => setIs18Plus(false)}
                   className={cn(
                     "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                    !is18Plus
+                    is18Plus === false
                       ? "border-primary bg-primary/10 text-foreground"
                       : "border-border bg-surface text-foreground-muted hover:text-foreground",
-                    role === "teacher" && "opacity-50 cursor-not-allowed",
                   )}
                 >
                   Under 18 (Guardian consent)
                 </button>
               </div>
-              {role === "teacher" && (
-                <p className="text-[11px] text-foreground-muted">
-                  Teachers and tutors must be at least 18 years old.
-                </p>
-              )}
             </div>
 
-            {!is18Plus && role === "student" && (
+            {is18Plus === false && (
               <div className="space-y-3 pt-2 border-t border-border">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Input
@@ -380,7 +334,8 @@ export const OnboardingPage: React.FC = () => {
             disabled={
               submitting ||
               displayName.trim().length < 2 ||
-              (!is18Plus &&
+              is18Plus === null ||
+              (is18Plus === false &&
                 (!guardianConsent ||
                   guardianName.trim().length < 2 ||
                   !guardianEmail.includes("@")))

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -21,14 +21,23 @@ import studentStudyingImg from "../../assets/student-studying.jpg";
 import { mobileApi } from "../api/client";
 import { SITE_LINKS } from "../config/siteLinks";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { extractAccessTokenFromUrl, extractOAuthErrorFromUrl } from "../lib/oauth";
+import { extractOAuthErrorFromUrl } from "../lib/oauth";
+import { clearStoredOAuthFlow, setStoredOAuthFlow } from "../lib/session";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
 WebBrowser.maybeCompleteAuthSession();
 
 interface LoginScreenProps {
-  onAuthenticated: (accessToken: string, isNewUser?: boolean) => Promise<void>;
+  onAuthenticated: (session: {
+    access_token: string;
+    refresh_token?: string | null;
+    expires_in?: number | null;
+    is_new_user?: boolean;
+  }) => Promise<void>;
+  onOAuthCallback: (url: string) => Promise<void>;
+  onOAuthCancelled: () => Promise<void>;
+  callbackError?: string | null;
 }
 
 type Channel = "email" | "sms";
@@ -86,7 +95,12 @@ function ColoredGoogleLogo({ size = 18 }: { size?: number }) {
   );
 }
 
-export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({
+  onAuthenticated,
+  onOAuthCallback,
+  onOAuthCancelled,
+  callbackError,
+}: LoginScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -96,8 +110,20 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [step, setStep] = useState<"destination" | "otp">("destination");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submittingOtpRef = useRef(false);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = setTimeout(() => setResendCountdown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
+
+  useEffect(() => {
+    if (callbackError) setError(callbackError);
+  }, [callbackError]);
 
   const liveDetected = detectDestination(destination);
 
@@ -112,13 +138,35 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
-      await mobileApi.sendOtp(detected.normalized, detected.channel);
+      const response = await mobileApi.sendOtp(detected.normalized, detected.channel);
       setResolved(detected);
       setStep("otp");
       setOtp("");
+      setResendCountdown(60);
+      setNotice(
+        response.message || "Verification request accepted. Check your inbox and spam folder.",
+      );
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Could not send verification code."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!resolved || loading || resendCountdown > 0) return;
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await mobileApi.sendOtp(resolved.normalized, resolved.channel);
+      setOtp("");
+      setResendCountdown(60);
+      setNotice(response.message || "A new verification request was accepted.");
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Could not resend the verification code."));
     } finally {
       setLoading(false);
     }
@@ -135,12 +183,13 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     submittingOtpRef.current = true;
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
       const res = await mobileApi.verifyOtp(resolved.normalized, code, resolved.channel);
       if (!res.access_token) {
         throw new Error("No access token returned by API.");
       }
-      await onAuthenticated(res.access_token, res.is_new_user === true);
+      await onAuthenticated(res);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Invalid or expired code."));
     } finally {
@@ -155,25 +204,29 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     try {
       const callbackBridgeUrl = "https://gilaniai.site/callback";
       const appReturnUrl = Linking.createURL("callback");
-      const { url } = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
-      const result = await WebBrowser.openAuthSessionAsync(url, appReturnUrl);
+      const oauth = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
+      if (!oauth.state || !oauth.flow_secret) {
+        throw new Error("Could not initialize secure Google sign-in. Please try again.");
+      }
+      await setStoredOAuthFlow(oauth.state, oauth.flow_secret);
+
+      const result = await WebBrowser.openAuthSessionAsync(oauth.url, appReturnUrl);
 
       if (result.type === "success" && result.url) {
         const oauthErr = extractOAuthErrorFromUrl(result.url);
         if (oauthErr) {
+          await clearStoredOAuthFlow();
           setError(oauthErr);
           return;
         }
-        const token = extractAccessTokenFromUrl(result.url);
-        if (token) {
-          await onAuthenticated(token, false);
-          return;
-        }
-        setError("Google sign-in completed, but no session token was returned.");
-      } else if (result.type === "dismiss" || result.type === "cancel") {
-        // User closed browser or Android intent already handled callback via Linking.
+        await onOAuthCallback(result.url);
+      } else if (result.type === "cancel") {
+        await onOAuthCancelled();
+      } else if (result.type === "dismiss") {
+        // Android may deliver the callback through the app-level Linking listener.
       }
     } catch (err) {
+      await clearStoredOAuthFlow();
       setError(getFriendlyErrorMessage(err, "Could not start Google sign-in."));
     } finally {
       setOauthLoading(false);
@@ -213,6 +266,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             </Text>
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
+            {notice ? <Text style={styles.cardSub}>{notice}</Text> : null}
 
             <Text style={styles.label}>Email or Phone Number</Text>
             <View style={styles.inputRow}>
@@ -257,6 +311,26 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   placeholderTextColor={colors.textMuted}
                   style={styles.input}
                 />
+                <Text style={styles.cardSub}>
+                  Check your inbox and spam folder. You can request another code after the delivery
+                  cooldown.
+                </Text>
+                <Pressable
+                  onPress={handleResendOtp}
+                  disabled={loading || resendCountdown > 0}
+                  style={styles.backLink}
+                >
+                  <Text
+                    style={[
+                      styles.backLinkText,
+                      (loading || resendCountdown > 0) && { opacity: 0.55 },
+                    ]}
+                  >
+                    {resendCountdown > 0
+                      ? `Resend code in ${resendCountdown}s`
+                      : "Didn't receive a code? Resend"}
+                  </Text>
+                </Pressable>
               </>
             )}
 

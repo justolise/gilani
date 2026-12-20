@@ -110,19 +110,14 @@
       (function () {
         var search = window.location.search || "";
         var hash = window.location.hash || "";
-        var schemeUrl = "com.gilaniai.app://callback" + search + hash;
-        var isAndroid = /Android/i.test(navigator.userAgent || "");
-        var intentUrl =
-          "intent://callback" +
-          search +
-          hash +
-          "#Intent;scheme=com.gilaniai.app;package=com.gilaniai.app;end";
-
-        var primaryUrl = isAndroid ? intentUrl : schemeUrl;
+        // Keep OAuth tokens in the URL fragment and hand off using the app's
+        // registered custom scheme. Android intent:// fragments conflict with
+        // OAuth's own #access_token fragment and can silently drop the session.
+        var appUrl = "com.gilaniai.app://callback" + search + hash;
         var btn = document.getElementById("open-app-btn");
         var alt = document.getElementById("fallback-scheme-btn");
-        if (btn) btn.setAttribute("href", primaryUrl);
-        if (alt) alt.setAttribute("href", schemeUrl);
+        if (btn) btn.setAttribute("href", appUrl);
+        if (alt) alt.setAttribute("href", appUrl);
 
         var params = new URLSearchParams(hash.replace(/^#/, "") || search.replace(/^\?/, ""));
         var err = params.get("error_description") || params.get("error");
@@ -131,15 +126,11 @@
           var status = document.getElementById("callback-status");
           if (heading) heading.textContent = "Sign-in incomplete";
           if (status) status.textContent = err;
-          return;
         }
 
-        // Trigger native handoff immediately; Chrome Custom Tabs may require tapping the button
-        // on some Android OEMs, so the card above remains visible and ready.
-        window.location.href = primaryUrl;
-        setTimeout(function () {
-          window.location.href = schemeUrl;
-        }, 450);
+        // Preserve the full callback. PKCE returns code/state in the query;
+        // legacy implicit sessions may still return tokens in the fragment.
+        window.location.href = appUrl;
       })();
     </script>
   </body>

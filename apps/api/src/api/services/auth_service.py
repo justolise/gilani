@@ -7,9 +7,16 @@ session refresh, and first-time onboarding (display_name, role, curriculum).
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 import logging
+import secrets
 from typing import Any
+from urllib.parse import urlsplit
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.client import SupabaseAuthClient
@@ -19,12 +26,14 @@ from api.auth.provisioning import (
     provision_or_resolve_user,
 )
 from api.auth.token_verifier import TokenVerifier
-from api.core.errors import BadRequestError, UnauthorizedError
+from api.core.config import settings
+from api.core.errors import AppError, BadRequestError, UnauthorizedError
 from api.db.repositories.identity_repository import IdentityRepository
 from api.schemas.auth import (
     AuthMessageResponse,
     AuthSessionResponse,
     CompleteProfileRequest,
+    OAuthCodeExchangeRequest,
     OAuthUrlResponse,
     RefreshSessionRequest,
     SendOtpRequest,
@@ -109,7 +118,9 @@ class AuthService:
         channel_name = req.channel.upper()
         return AuthMessageResponse(
             message=(
-                f"A 6-digit verification code has been sent to {dest_display} via {channel_name}."
+                f"Verification request accepted for {dest_display} via {channel_name}. "
+                "Delivery depends on the configured authentication provider. "
+                "For email, check your inbox and spam folder; wait 60 seconds before retrying."
             )
         )
 
@@ -136,10 +147,15 @@ class AuthService:
         """
         Allows first-time or existing users to finalize their profile:
         - Choose display name / username
-        - Specify role ('student' or 'teacher')
         - Set curriculum preference (e.g. KCSE)
+        - Record age/guardian consent
+        - Assign the default student role only when no role already exists
         - Mark onboarding_completed = True
         """
+        active_roles = await self._identity_repo.get_active_roles(principal.user_id)
+        if {"teacher", "admin"}.intersection(active_roles) and not req.age_confirmed_18_plus:
+            raise BadRequestError("Teacher/admin access requires users to be 18 or older.")
+
         profile = await self._identity_repo.get_profile(principal.user_id)
         if not profile:
             raise BadRequestError("User profile does not exist.")
@@ -152,6 +168,11 @@ class AuthService:
             existing_prefs["guardian_consent"] = req.guardian_consent
             existing_prefs["guardian_name"] = req.guardian_name
             existing_prefs["guardian_email"] = req.guardian_email
+        else:
+            # Do not retain guardian details if the user later corrects their age declaration.
+            existing_prefs.pop("guardian_consent", None)
+            existing_prefs.pop("guardian_name", None)
+            existing_prefs.pop("guardian_email", None)
         existing_prefs["consent_recorded_at"] = datetime.now(UTC).isoformat()
 
         # Update profile with username, curriculum, grade_level, preferences, and onboarding flag
@@ -164,14 +185,17 @@ class AuthService:
             preferences=existing_prefs,
         )
 
-        # Assign chosen role if not already assigned
-        await self._identity_repo.assign_role(principal.user_id, req.role)
+        # Self-service onboarding may only create the default student role.
+        # Existing teacher/admin roles are preserved and never granted or downgraded here.
+        if not active_roles:
+            await self._identity_repo.assign_role(principal.user_id, "student")
+
         await self._db.commit()
         invalidate_principal_cache(principal.user_id)
 
         active_roles = await self._identity_repo.get_active_roles(principal.user_id)
         if not active_roles:
-            active_roles = [req.role]
+            active_roles = ["student"]
 
         return UserSessionProfile(
             id=principal.user_id,
@@ -212,11 +236,162 @@ class AuthService:
 
         return AuthMessageResponse(message="Successfully logged out.")
 
-    def get_google_oauth_url(self, redirect_to: str | None = None) -> OAuthUrlResponse:
-        """Get the Google OAuth authorization redirect URL."""
-        url = self._client.get_oauth_sign_in_url(
+    async def get_google_oauth_url(
+        self,
+        redirect_to: str | None = None,
+        use_pkce: bool = False,
+        redis: Redis | None = None,
+    ) -> OAuthUrlResponse:
+        """Get a validated Google OAuth URL, optionally creating a server-held PKCE flow."""
+        if redirect_to:
+            try:
+                parsed = urlsplit(redirect_to)
+            except ValueError as exc:
+                raise BadRequestError("OAuth redirect URI is not allowed.") from exc
+            if parsed.fragment or parsed.username or parsed.password:
+                raise BadRequestError("OAuth redirect URI is not allowed.")
+
+            if not parsed.scheme and not parsed.netloc:
+                if parsed.path not in {"/callback", "/auth/callback"}:
+                    raise BadRequestError("OAuth redirect URI is not allowed.")
+            else:
+                origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+                allowed_origins: set[str] = set()
+                for configured in (
+                    *settings.allowed_origins,
+                    settings.app_url,
+                    settings.site_url,
+                ):
+                    configured_url = urlsplit(configured)
+                    if configured_url.scheme and configured_url.netloc:
+                        allowed_origins.add(
+                            f"{configured_url.scheme.lower()}://{configured_url.netloc.lower()}"
+                        )
+
+                is_local_http = (
+                    parsed.scheme.lower() == "http"
+                    and parsed.hostname in {"localhost", "127.0.0.1"}
+                    and settings.environment.lower() not in {"production", "prod"}
+                )
+                if (
+                    parsed.scheme.lower() not in {"https", "http"}
+                    or parsed.path not in {"/callback", "/auth/callback"}
+                    or (origin not in allowed_origins and not is_local_http)
+                    or (parsed.scheme.lower() == "http" and not is_local_http)
+                ):
+                    raise BadRequestError("OAuth redirect URI is not allowed.")
+
+        state: str | None = None
+        flow_secret: str | None = None
+        code_challenge: str | None = None
+        redis_key: str | None = None
+
+        if use_pkce:
+            if redis is None:
+                raise AppError(
+                    code="OAUTH_STATE_UNAVAILABLE",
+                    message="Secure OAuth state storage is unavailable.",
+                    status_code=503,
+                )
+
+            code_verifier = secrets.token_urlsafe(64)
+            state = secrets.token_urlsafe(32)
+            flow_secret = secrets.token_urlsafe(32)
+            code_challenge = (
+                base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest())
+                .rstrip(b"=")
+                .decode("ascii")
+            )
+            redis_key = f"oauth:pkce:{state}"
+            record = json.dumps(
+                {
+                    "code_verifier": code_verifier,
+                    "flow_secret_hash": hashlib.sha256(flow_secret.encode()).hexdigest(),
+                }
+            )
+            try:
+                stored = await redis.set(redis_key, record, ex=300, nx=True)
+            except Exception as exc:
+                logger.exception("Could not store OAuth PKCE state")
+                raise AppError(
+                    code="OAUTH_STATE_UNAVAILABLE",
+                    message="Secure OAuth state storage is unavailable.",
+                    status_code=503,
+                ) from exc
+            if not stored:
+                raise AppError(
+                    code="OAUTH_STATE_UNAVAILABLE",
+                    message="Could not initialize a secure OAuth session.",
+                    status_code=503,
+                )
+
+        try:
+            url = self._client.get_oauth_sign_in_url(
+                provider="google",
+                redirect_to=redirect_to,
+                scopes="email profile",
+                code_challenge=code_challenge,
+                state=state,
+            )
+        except Exception:
+            if redis is not None and redis_key:
+                await redis.delete(redis_key)
+            raise
+
+        return OAuthUrlResponse(
+            url=url,
             provider="google",
-            redirect_to=redirect_to,
-            scopes="email profile",
+            state=state,
+            flow_secret=flow_secret,
         )
-        return OAuthUrlResponse(url=url, provider="google")
+
+    async def exchange_google_oauth_code(
+        self,
+        req: OAuthCodeExchangeRequest,
+        redis: Redis,
+    ) -> AuthSessionResponse:
+        """Validate a one-time client-bound state and exchange a PKCE code."""
+        redis_key = f"oauth:pkce:{req.state}"
+        try:
+            stored = await redis.get(redis_key)
+        except Exception as exc:
+            logger.exception("Could not read OAuth PKCE state")
+            raise AppError(
+                code="OAUTH_STATE_UNAVAILABLE",
+                message="Secure OAuth state storage is unavailable.",
+                status_code=503,
+            ) from exc
+
+        if not stored:
+            raise UnauthorizedError("Google sign-in state expired or was already used.")
+
+        try:
+            record = json.loads(stored.decode("utf-8") if isinstance(stored, bytes) else stored)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            await redis.delete(redis_key)
+            raise UnauthorizedError("Google sign-in state is invalid.") from exc
+
+        code_verifier = record.get("code_verifier")
+        expected_hash = record.get("flow_secret_hash")
+        supplied_hash = hashlib.sha256(req.flow_secret.encode()).hexdigest()
+        if (
+            not isinstance(code_verifier, str)
+            or not isinstance(expected_hash, str)
+            or not hmac.compare_digest(expected_hash, supplied_hash)
+        ):
+            raise UnauthorizedError("Google sign-in could not be verified.")
+
+        try:
+            deleted = await redis.delete(redis_key)
+        except Exception as exc:
+            logger.exception("Could not consume OAuth PKCE state")
+            raise AppError(
+                code="OAUTH_STATE_UNAVAILABLE",
+                message="Secure OAuth state storage is unavailable.",
+                status_code=503,
+            ) from exc
+        if not deleted:
+            raise UnauthorizedError("Google sign-in state expired or was already used.")
+
+        raw_session = await self._client.exchange_oauth_code(req.code, code_verifier)
+        return await self._resolve_and_format_session(raw_session)

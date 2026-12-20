@@ -12,6 +12,15 @@ export interface MeProfile {
   grade_level?: string | null;
 }
 
+export interface AuthSessionResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type?: string;
+  expires_in?: number;
+  is_new_user: boolean;
+  user?: MeProfile;
+}
+
 export interface ThreadSummary {
   id: string;
   title?: string | null;
@@ -326,9 +335,25 @@ export type StreamEvent =
   | { type: "done" };
 
 let onUnauthorizedHandler: (() => void) | null = null;
+let sessionRefreshHandler: (() => Promise<string | null>) | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
 
 export function setOnUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorizedHandler = fn;
+}
+
+export function setSessionRefreshHandler(fn: (() => Promise<string | null>) | null) {
+  sessionRefreshHandler = fn;
+}
+
+async function getRefreshedAccessToken(): Promise<string | null> {
+  if (!sessionRefreshHandler) return null;
+  if (!refreshInFlight) {
+    refreshInFlight = sessionRefreshHandler().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
 }
 
 const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
@@ -385,43 +410,61 @@ async function requestJson<T>(
 
   if (method === "GET") {
     const cached = GET_CACHE.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data as T;
-    }
+    if (cached && cached.expiresAt > Date.now()) return cached.data as T;
     const inFlight = IN_FLIGHT_GETS.get(cacheKey);
-    if (inFlight) {
-      return inFlight as Promise<T>;
-    }
+    if (inFlight) return inFlight as Promise<T>;
   } else {
-    // Invalidate related cached GETs on mutations
     clearApiCache();
   }
 
   const exec = (async (): Promise<T> => {
-    const headers: Record<string, string> = {
-      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init.headers as Record<string, string> | undefined),
+    const buildHeaders = (activeToken: string | null): Record<string, string> => {
+      const headers: Record<string, string> = {
+        ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init.headers as Record<string, string> | undefined),
+      };
+      if (activeToken) headers.Authorization = `Bearer ${activeToken}`;
+      return headers;
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+
+    const perform = (activeToken: string | null) =>
+      fetch(`${ENV.apiBaseUrl}${path}`, {
+        ...init,
+        headers: buildHeaders(activeToken),
+      });
+
+    let response = await perform(token);
+    if (
+      response.status === 401 &&
+      token &&
+      sessionRefreshHandler &&
+      path !== "/v1/auth/refresh" &&
+      path !== "/v1/auth/logout"
+    ) {
+      try {
+        if (!refreshInFlight) {
+          refreshInFlight = sessionRefreshHandler().finally(() => {
+            refreshInFlight = null;
+          });
+        }
+        const refreshedToken = await refreshInFlight;
+        if (refreshedToken) response = await perform(refreshedToken);
+      } catch {
+        // The original 401 is handled below; never loop refresh attempts.
+      }
     }
 
-    const res = await fetch(`${ENV.apiBaseUrl}${path}`, {
-      ...init,
-      headers,
-    });
-
-    if (!res.ok) {
-      if (res.status === 401 && token && onUnauthorizedHandler) {
+    if (!response.ok) {
+      if (response.status === 401 && token && onUnauthorizedHandler) {
         clearApiCache();
         onUnauthorizedHandler();
       }
-      const raw = await res.text().catch(() => "");
-      throw parseApiError(res.status, raw, res.headers.get("Retry-After"));
+      const raw = await response.text().catch(() => "");
+      throw parseApiError(response.status, raw, response.headers.get("Retry-After"));
     }
 
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
+    if (response.status === 204) return undefined as T;
+    const text = await response.text();
     const parsed = (text ? JSON.parse(text) : undefined) as T;
     if (method === "GET") {
       GET_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: parsed });
@@ -439,33 +482,43 @@ async function requestJson<T>(
 function uploadMultipart<T>(path: string, token: string, form: FormData): Promise<T> {
   clearApiCache();
   return new Promise<T>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
-        } catch {
-          reject(new ApiClientError(xhr.status, "Invalid server response"));
+    const send = (activeToken: string, retried: boolean) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
+      xhr.setRequestHeader("Authorization", `Bearer ${activeToken}`);
+      xhr.onload = async () => {
+        if (xhr.status === 401 && !retried) {
+          try {
+            const refreshedToken = await getRefreshedAccessToken();
+            if (refreshedToken) {
+              send(refreshedToken, true);
+              return;
+            }
+          } catch {
+            // Fall through to the normal unauthorized handler.
+          }
         }
-        return;
-      }
-      if (xhr.status === 401 && onUnauthorizedHandler) {
-        clearApiCache();
-        onUnauthorizedHandler();
-      }
-      reject(
-        parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
-      );
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
+          } catch {
+            reject(new ApiClientError(xhr.status, "Invalid server response"));
+          }
+          return;
+        }
+        if (xhr.status === 401 && onUnauthorizedHandler) {
+          clearApiCache();
+          onUnauthorizedHandler();
+        }
+        reject(
+          parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
+        );
+      };
+      xhr.onerror = () => reject(new ApiClientError(0, "Network error while uploading file."));
+      xhr.ontimeout = () => reject(new ApiClientError(0, "Upload timed out. Please try again."));
+      xhr.send(form);
     };
-    xhr.onerror = () => {
-      reject(new ApiClientError(0, "Network error while uploading file."));
-    };
-    xhr.ontimeout = () => {
-      reject(new ApiClientError(0, "Upload timed out. Please try again."));
-    };
-    xhr.send(form);
+    send(token, false);
   });
 }
 
@@ -479,31 +532,49 @@ export const mobileApi = {
   },
 
   verifyOtp(destination: string, token: string, channel: "email" | "sms" = "email") {
-    return requestJson<{
-      access_token: string;
-      token_type?: string;
-      is_new_user: boolean;
-    }>("/v1/auth/otp/verify", null, {
+    return requestJson<AuthSessionResponse>("/v1/auth/otp/verify", null, {
       method: "POST",
       body: JSON.stringify({ channel, destination, token }),
     });
   },
 
+  refreshSession(refreshToken: string) {
+    return requestJson<AuthSessionResponse>("/v1/auth/refresh", null, {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+  },
+
   getGoogleOAuthUrl(redirectTo: string) {
-    return requestJson<{ url: string; provider: string }>(
-      `/v1/auth/google?redirect_to=${encodeURIComponent(redirectTo)}`,
-      null,
-    );
+    return requestJson<{
+      url: string;
+      provider: string;
+      state?: string | null;
+      flow_secret?: string | null;
+    }>("/v1/auth/google/start", null, {
+      method: "POST",
+      body: JSON.stringify({ redirect_to: redirectTo }),
+    });
+  },
+
+  exchangeGoogleOAuthCode(code: string, state: string, flowSecret: string) {
+    return requestJson<AuthSessionResponse>("/v1/auth/google/exchange", null, {
+      method: "POST",
+      body: JSON.stringify({ code, state, flow_secret: flowSecret }),
+    });
   },
 
   completeProfile(
     token: string,
     payload: {
       display_name: string;
-      role: "student" | "teacher";
+      role: "student";
       curriculum?: string;
       grade_level?: string;
-      age_confirmed_18_plus?: boolean;
+      age_confirmed_18_plus: boolean;
+      guardian_consent?: boolean;
+      guardian_name?: string;
+      guardian_email?: string;
     },
   ) {
     return requestJson<MeProfile>("/v1/auth/complete-profile", token, {
@@ -656,17 +727,30 @@ export const mobileApi = {
 
     (async () => {
       try {
-        const res = await expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
+        const requestUrl = `${ENV.apiBaseUrl}/v1/chat/${threadId}/message`;
+        const makeRequest = (activeToken: string) =>
+          expoFetch(requestUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+              Authorization: `Bearer ${activeToken}`,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
 
+        let res = await makeRequest(token);
+        if (res.status === 401) {
+          try {
+            const refreshedToken = await getRefreshedAccessToken();
+            if (refreshedToken && !controller.signal.aborted) {
+              res = await makeRequest(refreshedToken);
+            }
+          } catch {
+            // The standard unauthorized handler below clears an unrecoverable session.
+          }
+        }
         if (res.status === 401 && onUnauthorizedHandler) {
           onUnauthorizedHandler();
         }

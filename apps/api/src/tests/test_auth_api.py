@@ -4,21 +4,30 @@ Unit and route tests for FastAPI passwordless /v1/auth endpoints.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import uuid
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.api.v1.auth import get_auth_service
+from api.auth.client import SupabaseAuthClient
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
+from api.core.errors import BadRequestError, UnauthorizedError
+from api.db.repositories.identity_repository import IdentityRepository
 from api.main import app
 from api.schemas.auth import (
     AuthMessageResponse,
     AuthSessionResponse,
+    OAuthCodeExchangeRequest,
     OAuthUrlResponse,
     UserSessionProfile,
 )
@@ -159,8 +168,9 @@ def test_complete_profile(dummy_principal: AuthenticatedPrincipal):
             "/v1/auth/complete-profile",
             json={
                 "display_name": "JaneDoe",
-                "role": "teacher",
+                "role": "student",
                 "curriculum": "CBC",
+                "age_confirmed_18_plus": True,
             },
             headers={"Authorization": "Bearer mock.access.token"},
         )
@@ -211,9 +221,9 @@ def test_logout():
 
 def test_google_oauth_url():
     mock_service = MagicMock(spec=AuthService)
-    mock_service.get_google_oauth_url = MagicMock(
+    mock_service.get_google_oauth_url = AsyncMock(
         return_value=OAuthUrlResponse(
-            url="https://example.supabase.co/auth/v1/authorize?provider=google&redirect_to=/callback",
+            url="https://supabase.example/authorize?provider=google",
             provider="google",
         )
     )
@@ -234,6 +244,9 @@ def test_complete_profile_under_18_requires_guardian_consent():
 
     from api.schemas.auth import CompleteProfileRequest
 
+    with pytest.raises(ValidationError):
+        CompleteProfileRequest.model_validate({"display_name": "Missing Age Declaration"})
+
     with pytest.raises(ValidationError, match="guardian consent"):
         CompleteProfileRequest(
             display_name="Young Learner",
@@ -242,14 +255,13 @@ def test_complete_profile_under_18_requires_guardian_consent():
             guardian_consent=False,
         )
 
-    with pytest.raises(ValidationError, match="at least 18"):
-        CompleteProfileRequest(
-            display_name="Young Teacher",
-            role="teacher",
-            age_confirmed_18_plus=False,
-            guardian_consent=True,
-            guardian_name="Parent Name",
-            guardian_email="parent@example.com",
+    with pytest.raises(ValidationError):
+        CompleteProfileRequest.model_validate(
+            {
+                "display_name": "Self-promoting Teacher",
+                "role": "teacher",
+                "age_confirmed_18_plus": True,
+            }
         )
 
     valid = CompleteProfileRequest(
@@ -261,3 +273,136 @@ def test_complete_profile_under_18_requires_guardian_consent():
         guardian_email="jane@example.com",
     )
     assert valid.guardian_email == "jane@example.com"
+
+
+@pytest.mark.asyncio
+async def test_google_oauth_rejects_untrusted_redirect():
+    auth_client = MagicMock()
+    service = AuthService(
+        db=MagicMock(),
+        auth_client=auth_client,
+        token_verifier=MagicMock(),
+    )
+
+    with pytest.raises(BadRequestError, match="redirect URI is not allowed"):
+        await service.get_google_oauth_url("https://attacker.example/callback")
+
+    auth_client.get_oauth_sign_in_url.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_existing_teacher_cannot_complete_profile_as_under_18(
+    dummy_principal: AuthenticatedPrincipal,
+):
+    identity_repo = MagicMock()
+    identity_repo.get_active_roles = AsyncMock(return_value=["teacher"])
+    identity_repo.get_profile = AsyncMock()
+    service = AuthService(
+        db=MagicMock(),
+        auth_client=MagicMock(),
+        token_verifier=MagicMock(),
+        identity_repo=cast(IdentityRepository, identity_repo),
+    )
+
+    from api.schemas.auth import CompleteProfileRequest
+
+    req = CompleteProfileRequest(
+        display_name="Teacher Account",
+        role="student",
+        age_confirmed_18_plus=False,
+        guardian_consent=True,
+        guardian_name="Jane Wanjiku",
+        guardian_email="jane@example.com",
+    )
+
+    with pytest.raises(BadRequestError, match="18 or older"):
+        await service.complete_profile(dummy_principal, req)
+
+    identity_repo.get_profile.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_google_oauth_pkce_creates_server_verifier_and_client_secret():
+    redis_client = MagicMock()
+    redis_client.set = AsyncMock(return_value=True)
+    auth_client = MagicMock()
+    auth_client.get_oauth_sign_in_url.return_value = "https://supabase.example/authorize"
+    service = AuthService(
+        db=MagicMock(),
+        auth_client=auth_client,
+        token_verifier=MagicMock(),
+    )
+
+    response = await service.get_google_oauth_url(
+        use_pkce=True,
+        redis=cast(Redis, redis_client),
+    )
+
+    assert response.state
+    assert response.flow_secret
+    redis_client.set.assert_awaited_once()
+    key, raw_record = redis_client.set.call_args.args[:2]
+    record = json.loads(raw_record)
+    verifier = record["code_verifier"]
+    expected_challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    assert key == f"oauth:pkce:{response.state}"
+    assert len(verifier) >= 43
+    actual_challenge = auth_client.get_oauth_sign_in_url.call_args.kwargs["code_challenge"]
+    assert actual_challenge == expected_challenge
+    assert auth_client.get_oauth_sign_in_url.call_args.kwargs["state"] == response.state
+    assert redis_client.set.call_args.kwargs["ex"] == 300
+
+
+@pytest.mark.asyncio
+async def test_google_oauth_exchange_rejects_wrong_flow_secret():
+    expected_secret = "expected-flow-secret-value-long-enough"
+    redis_client = MagicMock()
+    redis_client.get = AsyncMock(
+        return_value=json.dumps(
+            {
+                "code_verifier": "server-held-pkce-verifier",
+                "flow_secret_hash": hashlib.sha256(expected_secret.encode()).hexdigest(),
+            }
+        ).encode()
+    )
+    redis_client.delete = AsyncMock(return_value=1)
+    auth_client = MagicMock()
+    auth_client.exchange_oauth_code = AsyncMock()
+    service = AuthService(
+        db=MagicMock(),
+        auth_client=auth_client,
+        token_verifier=MagicMock(),
+    )
+    request = OAuthCodeExchangeRequest(
+        code="one-time-auth-code",
+        state="s" * 43,
+        flow_secret="wrong-flow-secret-value-that-is-long-enough",
+    )
+
+    with pytest.raises(UnauthorizedError, match="could not be verified"):
+        await service.exchange_google_oauth_code(request, cast(Redis, redis_client))
+
+    redis_client.delete.assert_not_awaited()
+    auth_client.exchange_oauth_code.assert_not_awaited()
+
+
+def test_supabase_oauth_authorize_url_uses_pkce_s256():
+    client = SupabaseAuthClient(
+        base_url="https://supabase.example/",
+        api_key="test-anon-key",
+    )
+    url = client.get_oauth_sign_in_url(
+        provider="google",
+        redirect_to="https://gilaniai.site/callback",
+        code_challenge="challenge-value",
+        state="state-value",
+    )
+
+    assert "response_type=code" in url
+    assert "code_challenge_method=S256" in url
+    assert "code_challenge=challenge-value" in url
+    assert "state=state-value" in url

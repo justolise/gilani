@@ -89,7 +89,7 @@ class VerifyOtpRequest(BaseModel):
 class CompleteProfileRequest(BaseModel):
     """
     First-time onboarding profile setup.
-    Specifies username (display name), role ('student' or 'teacher'), and curriculum.
+    Specifies username (display name), curriculum, and learner age/guardian consent.
     """
 
     display_name: str = Field(
@@ -98,9 +98,12 @@ class CompleteProfileRequest(BaseModel):
         max_length=50,
         description="Display name / username for the profile",
     )
-    role: Literal["student", "teacher"] = Field(
+    role: Literal["student"] = Field(
         default="student",
-        description="Account role: student or teacher",
+        description=(
+            "Self-service onboarding can only create a student role; "
+            "elevated roles require admin approval."
+        ),
     )
     curriculum: str | None = Field(
         default="General",
@@ -113,8 +116,8 @@ class CompleteProfileRequest(BaseModel):
         description="Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)",
     )
     age_confirmed_18_plus: bool = Field(
-        default=True,
-        description="True if the user confirms they are at least 18 years old",
+        ...,
+        description="Explicit confirmation that the user is at least 18 years old",
     )
     guardian_consent: bool = Field(
         default=False,
@@ -144,8 +147,6 @@ class CompleteProfileRequest(BaseModel):
     @model_validator(mode="after")
     def validate_age_and_guardian_consent(self) -> CompleteProfileRequest:
         if not self.age_confirmed_18_plus:
-            if self.role == "teacher":
-                raise ValueError("Teachers and tutors must be at least 18 years old.")
             if not self.guardian_consent:
                 raise ValueError(
                     "Parent or legal guardian consent is required for learners under 18."
@@ -203,3 +204,19 @@ class OAuthUrlResponse(BaseModel):
 
     url: str
     provider: str
+    state: str | None = None
+    flow_secret: str | None = None
+
+
+class OAuthStartRequest(BaseModel):
+    """Native Google OAuth initiation request."""
+
+    redirect_to: str = Field(..., min_length=1, max_length=2048)
+
+
+class OAuthCodeExchangeRequest(BaseModel):
+    """One-time OAuth PKCE code exchange request."""
+
+    code: str = Field(..., min_length=1, max_length=2048)
+    state: str = Field(..., min_length=32, max_length=128)
+    flow_secret: str = Field(..., min_length=32, max_length=128)

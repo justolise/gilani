@@ -1,19 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { MeProfile, mobileApi, setOnUnauthorizedHandler } from "./src/api/client";
-import { extractAccessTokenFromUrl } from "./src/lib/oauth";
 import {
-  clearStoredToken,
+  MeProfile,
+  mobileApi,
+  setOnUnauthorizedHandler,
+  setSessionRefreshHandler,
+} from "./src/api/client";
+import { extractOAuthCallbackFromUrl, extractOAuthSessionFromUrl } from "./src/lib/oauth";
+import {
+  clearStoredOAuthFlow,
+  clearStoredSession,
   getHasSeenWelcome,
-  getStoredToken,
+  getStoredOAuthFlow,
+  getStoredSession,
   setHasSeenWelcome,
-  setStoredToken,
+  setStoredSession,
 } from "./src/lib/session";
 import { AdminScreen } from "./src/screens/AdminScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -36,6 +51,7 @@ function InnerApp() {
   const [token, setToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<MeProfile | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
   const [hasSeenWelcome, setSeenWelcomeState] = useState(true);
   const [initializing, setInitializing] = useState(true);
   const [tab, setTab] = useState<MainTab>("home");
@@ -107,7 +123,7 @@ function InnerApp() {
   useEffect(() => {
     setOnUnauthorizedHandler(() => {
       lastAuthTokenRef.current = null;
-      clearStoredToken();
+      void clearStoredSession();
       setToken(null);
       setProfile(null);
       setNeedsOnboarding(false);
@@ -117,44 +133,81 @@ function InnerApp() {
   }, []);
 
   useEffect(() => {
+    setSessionRefreshHandler(async () => {
+      const stored = await getStoredSession();
+      if (!stored?.refreshToken) return null;
+      try {
+        const refreshed = await mobileApi.refreshSession(stored.refreshToken);
+        await setStoredSession(
+          refreshed.access_token,
+          refreshed.refresh_token,
+          refreshed.expires_in ?? undefined,
+        );
+        setToken(refreshed.access_token);
+        return refreshed.access_token;
+      } catch {
+        return null;
+      }
+    });
+    return () => setSessionRefreshHandler(null);
+  }, []);
+
+  useEffect(() => {
+    const dismissOAuthBrowser = () => {
+      if (Platform.OS === "android") {
+        WebBrowser.dismissBrowser();
+      } else {
+        WebBrowser.dismissAuthSession();
+      }
+    };
+
     const handleIncomingUrl = (url: string | null) => {
       if (!url) return;
-      const incomingToken = extractAccessTokenFromUrl(url);
-      if (incomingToken) {
-        WebBrowser.dismissAuthSession();
-        void handleAuthenticated(incomingToken, false);
+      const incomingSession = extractOAuthSessionFromUrl(url);
+      if (incomingSession) {
+        dismissOAuthBrowser();
+        void handleAuthenticated(incomingSession, false);
+        return;
+      }
+      const callback = extractOAuthCallbackFromUrl(url);
+      if (callback.code || callback.error) {
+        dismissOAuthBrowser();
+        void handleOAuthCallback(url);
       }
     };
 
     Linking.getInitialURL()
       .then(handleIncomingUrl)
       .catch(() => {});
-    const sub = Linking.addEventListener("url", (event) => {
-      handleIncomingUrl(event.url);
-    });
+    const sub = Linking.addEventListener("url", (event) => handleIncomingUrl(event.url));
     return () => sub.remove();
+    // This listener is intentionally registered once; its handlers use stable refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [saved, seen] = await Promise.all([getStoredToken(), getHasSeenWelcome()]);
+      const [saved, seen] = await Promise.all([getStoredSession(), getHasSeenWelcome()]);
       if (!active) return;
       setSeenWelcomeState(seen);
       if (saved) {
         try {
-          const me = await mobileApi.getMe(saved);
+          const me = await mobileApi.getMe(saved.accessToken);
           if (!active) return;
-          setToken(saved);
+          // A 401 may have refreshed the session transparently while getMe was retried.
+          const latest = await getStoredSession();
+          const activeToken = latest?.accessToken ?? saved.accessToken;
+          setToken(activeToken);
           setProfile(me);
           mobileApi
-            .listNotifications(saved)
+            .listNotifications(activeToken)
             .then((n) => {
               if (active) setUnreadCount(n.unread_count ?? 0);
             })
             .catch(() => {});
         } catch {
-          await clearStoredToken();
+          await clearStoredSession();
         }
       }
       if (active) setInitializing(false);
@@ -166,10 +219,20 @@ function InnerApp() {
 
   const lastAuthTokenRef = useRef<string | null>(null);
 
-  const handleAuthenticated = async (accessToken: string, isNewUser?: boolean) => {
+  const handleAuthenticated = async (
+    session: {
+      access_token: string;
+      refresh_token?: string | null;
+      expires_in?: number | null;
+      is_new_user?: boolean;
+    },
+    isNewUser = session.is_new_user === true,
+  ) => {
+    const accessToken = session.access_token;
     if (lastAuthTokenRef.current === accessToken) return;
     lastAuthTokenRef.current = accessToken;
-    await setStoredToken(accessToken);
+    await clearStoredOAuthFlow();
+    await setStoredSession(accessToken, session.refresh_token, session.expires_in ?? undefined);
     setToken(accessToken);
     try {
       const me = await mobileApi.getMe(accessToken);
@@ -184,12 +247,48 @@ function InnerApp() {
     }
   };
 
+  const oauthExchangeCodeRef = useRef<string | null>(null);
+
+  const handleOAuthCallback = async (url: string) => {
+    const callback = extractOAuthCallbackFromUrl(url);
+    if (callback.error) {
+      await clearStoredOAuthFlow();
+      setAuthCallbackError(callback.error);
+      return;
+    }
+    if (!callback.code || !callback.state) return;
+    if (oauthExchangeCodeRef.current === callback.code) return;
+    oauthExchangeCodeRef.current = callback.code;
+
+    try {
+      const flow = await getStoredOAuthFlow();
+      if (!flow || flow.state !== callback.state) {
+        throw new Error("Google sign-in could not be verified. Please try again.");
+      }
+      const session = await mobileApi.exchangeGoogleOAuthCode(
+        callback.code,
+        callback.state,
+        flow.flowSecret,
+      );
+      await clearStoredOAuthFlow();
+      setAuthCallbackError(null);
+      await handleAuthenticated(session);
+    } catch (error) {
+      await clearStoredOAuthFlow();
+      setAuthCallbackError(
+        error instanceof Error
+          ? error.message
+          : "Google sign-in could not be completed. Please try again.",
+      );
+    }
+  };
+
   const handleSignOut = async () => {
     lastAuthTokenRef.current = null;
     if (token) {
       await mobileApi.logout(token).catch(() => {});
     }
-    await clearStoredToken();
+    await clearStoredSession();
     setToken(null);
     setProfile(null);
     setNeedsOnboarding(false);
@@ -223,7 +322,12 @@ function InnerApp() {
             }}
           />
         ) : (
-          <LoginScreen onAuthenticated={handleAuthenticated} />
+          <LoginScreen
+            onAuthenticated={handleAuthenticated}
+            onOAuthCallback={handleOAuthCallback}
+            onOAuthCancelled={clearStoredOAuthFlow}
+            callbackError={authCallbackError}
+          />
         )
       ) : needsOnboarding ? (
         <OnboardingScreen
