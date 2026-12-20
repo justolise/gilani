@@ -5,7 +5,7 @@ Supports:
 - Passwordless OTP dispatch via email or SMS phone.
 - OTP verification returning Bearer session.
 - Post-authentication onboarding / complete-profile endpoint
-  (role: student/teacher, display_name, curriculum).
+  (display_name, curriculum, and age declaration).
 - Session refresh and logout.
 - Google OAuth URL.
 """
@@ -89,18 +89,16 @@ class VerifyOtpRequest(BaseModel):
 class CompleteProfileRequest(BaseModel):
     """
     First-time onboarding profile setup.
-    Specifies username (display name), role ('student' or 'teacher'), and curriculum.
+    Specifies the learner's display name, curriculum, and explicit age declaration.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     display_name: str = Field(
         ...,
         min_length=2,
         max_length=50,
         description="Display name / username for the profile",
-    )
-    role: Literal["student", "teacher"] = Field(
-        default="student",
-        description="Account role: student or teacher",
     )
     curriculum: str | None = Field(
         default="General",
@@ -113,22 +111,8 @@ class CompleteProfileRequest(BaseModel):
         description="Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)",
     )
     age_confirmed_18_plus: bool = Field(
-        default=True,
-        description="True if the user confirms they are at least 18 years old",
-    )
-    guardian_consent: bool = Field(
-        default=False,
-        description="Parent or legal guardian consent confirmation (required when under 18)",
-    )
-    guardian_name: str | None = Field(
-        default=None,
-        max_length=120,
-        description="Parent or legal guardian full name (required when under 18)",
-    )
-    guardian_email: str | None = Field(
-        default=None,
-        max_length=320,
-        description="Parent or legal guardian email address (required when under 18)",
+        ...,
+        description="Explicit declaration that the user is at least 18 years old",
     )
 
     @field_validator("display_name")
@@ -142,20 +126,12 @@ class CompleteProfileRequest(BaseModel):
         return clean
 
     @model_validator(mode="after")
-    def validate_age_and_guardian_consent(self) -> CompleteProfileRequest:
+    def validate_age_declaration(self) -> CompleteProfileRequest:
         if not self.age_confirmed_18_plus:
-            if self.role == "teacher":
-                raise ValueError("Teachers and tutors must be at least 18 years old.")
-            if not self.guardian_consent:
-                raise ValueError(
-                    "Parent or legal guardian consent is required for learners under 18."
-                )
-            if not self.guardian_name or len(self.guardian_name.strip()) < 2:
-                raise ValueError("Please provide your parent or legal guardian's full name.")
-            if not self.guardian_email or "@" not in self.guardian_email.strip():
-                raise ValueError("Please provide a valid parent or legal guardian email address.")
-            self.guardian_name = self.guardian_name.strip()
-            self.guardian_email = self.guardian_email.strip().lower()
+            raise ValueError(
+                "Accounts for users under 18 require a verified guardian-consent workflow. "
+                "That workflow is not currently available, so onboarding cannot continue."
+            )
         return self
 
 
@@ -198,8 +174,16 @@ class AuthMessageResponse(BaseModel):
     data: dict[str, Any] | None = None
 
 
+class OAuthCodeExchangeRequest(BaseModel):
+    """Authorization code and PKCE verifier returned by the mobile OAuth flow."""
+
+    code: str = Field(..., min_length=1, max_length=4096)
+    code_verifier: str = Field(..., min_length=43, max_length=128)
+
+
 class OAuthUrlResponse(BaseModel):
-    """OAuth URL response."""
+    """OAuth URL and one-time PKCE verifier for the mobile client."""
 
     url: str
     provider: str
+    code_verifier: str

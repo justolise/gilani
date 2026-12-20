@@ -1,35 +1,35 @@
-import * as Linking from "expo-linking";
+const TRUSTED_WEB_ORIGIN = "https://gilaniai.site";
+const TRUSTED_APP_SCHEME = "com.gilaniai.app:";
 
-export function extractAccessTokenFromUrl(url: string): string | null {
-  if (!url) return null;
-
-  const hashIdx = url.indexOf("#");
-  if (hashIdx >= 0) {
-    const hashParams = new URLSearchParams(url.slice(hashIdx + 1));
-    const hashToken = hashParams.get("access_token");
-    if (hashToken) return hashToken;
+function isTrustedCallbackUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    const webCallback = url.origin === TRUSTED_WEB_ORIGIN && url.pathname === "/callback";
+    const appCallback =
+      url.protocol === TRUSTED_APP_SCHEME &&
+      url.hostname === "callback" &&
+      (url.pathname === "" || url.pathname === "/");
+    return webCallback || appCallback;
+  } catch {
+    return false;
   }
-
-  const parsed = Linking.parse(url);
-  const queryToken =
-    (parsed.queryParams?.access_token as string | undefined) ||
-    (parsed.queryParams?.token as string | undefined);
-
-  return queryToken || null;
 }
 
-export function extractOAuthErrorFromUrl(url: string): string | null {
-  if (!url) return null;
-  const hashIdx = url.indexOf("#");
-  if (hashIdx >= 0) {
-    const hashParams = new URLSearchParams(url.slice(hashIdx + 1));
-    const desc = hashParams.get("error_description") || hashParams.get("error");
-    if (desc) return desc;
+export function extractAuthorizationCodeFromUrl(rawUrl: string): string | null {
+  if (!rawUrl || !isTrustedCallbackUrl(rawUrl)) return null;
+  try {
+    return new URL(rawUrl).searchParams.get("code");
+  } catch {
+    return null;
   }
-  const parsed = Linking.parse(url);
-  return (
-    (parsed.queryParams?.error_description as string | undefined) ||
-    (parsed.queryParams?.error as string | undefined) ||
-    null
-  );
+}
+
+export function extractOAuthErrorFromUrl(rawUrl: string): string | null {
+  if (!rawUrl || !isTrustedCallbackUrl(rawUrl)) return null;
+  try {
+    const params = new URL(rawUrl).searchParams;
+    return params.get("error_description") || params.get("error");
+  } catch {
+    return null;
+  }
 }

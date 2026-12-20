@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
+import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
 export interface MeProfile {
   user_id: string;
@@ -10,6 +11,7 @@ export interface MeProfile {
   display_name?: string | null;
   curriculum?: string | null;
   grade_level?: string | null;
+  onboarding_completed: boolean;
 }
 
 export interface ThreadSummary {
@@ -64,6 +66,19 @@ export interface MessageAttachment {
   filename: string;
   url: string;
   contentType?: string;
+}
+
+export interface MessageListResponse {
+  messages: Array<{
+    id: string;
+    conversation_id: string;
+    role: string;
+    content: string;
+    parts?: unknown[];
+    status?: string | null;
+    created_at?: string | null;
+  }>;
+  total: number;
 }
 
 export interface ChatMessageItem {
@@ -249,6 +264,7 @@ export interface EscalationItem {
   resolution_note?: string | null;
   created_at?: string | null;
   resolved_at?: string | null;
+  user_display_name?: string | null;
 }
 
 export interface TeacherLookupResponse {
@@ -257,14 +273,47 @@ export interface TeacherLookupResponse {
   display_name: string;
 }
 
-export interface AdminUserItem {
+export interface AdminUserListResponse {
+  users: AdminUserItem[];
+  total: number;
+}
+
+export interface AdminResourceItem {
   id: string;
-  email: string;
+  title: string;
+  description?: string | null;
+  curriculum: string;
+  subject: string;
+  level?: string | null;
+  resource_type: string;
+  publication_status: "draft" | "published" | "archived" | string;
+  access_type: "public" | "restricted" | string;
+  redistribution_allowed: boolean;
+  license_name?: string | null;
+  source_attribution?: string | null;
+  file_name: string;
+  file_size_bytes: number;
+  ingestion_status: string;
+  created_at: string;
+}
+
+export interface AdminResourceListResponse {
+  items: AdminResourceItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminUserItem {
+  user_id: string;
+  email?: string | null;
   display_name?: string | null;
+  curriculum?: string | null;
+  grade_level?: string | null;
   role: string;
-  plan?: string | null;
-  status?: string | null;
-  created_at?: string | null;
+  plan_key?: string;
+  conversation_count?: number;
+  created_at: string;
 }
 
 export interface AdminStatsResponse {
@@ -326,24 +375,57 @@ export type StreamEvent =
   | { type: "done" };
 
 let onUnauthorizedHandler: (() => void) | null = null;
+let onTokenRefreshedHandler: ((accessToken: string) => void) | null = null;
 
 export function setOnUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorizedHandler = fn;
 }
 
+export function setOnTokenRefreshedHandler(fn: ((accessToken: string) => void) | null) {
+  onTokenRefreshedHandler = fn;
+}
+
 const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
 const IN_FLIGHT_GETS = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 15_000;
+const MAX_CACHE_ENTRIES = 100;
+const REQUEST_TIMEOUT_MS = 20_000;
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function readStreamChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs = 45_000,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new ApiClientError(408, "The tutor response stalled. Please try again.")),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 export function clearApiCache(prefix?: string) {
   if (!prefix) {
     GET_CACHE.clear();
+    IN_FLIGHT_GETS.clear();
     return;
   }
   for (const key of GET_CACHE.keys()) {
-    if (key.includes(prefix)) {
-      GET_CACHE.delete(key);
-    }
+    if (key.includes(prefix)) GET_CACHE.delete(key);
+  }
+  for (const key of IN_FLIGHT_GETS.keys()) {
+    if (key.includes(prefix)) IN_FLIGHT_GETS.delete(key);
   }
 }
 
@@ -375,6 +457,71 @@ function parseApiError(
   );
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await getStoredRefreshToken();
+      if (!refreshToken) {
+        await clearStoredToken();
+        onUnauthorizedHandler?.();
+        return null;
+      }
+
+      let response: Response;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        response = await fetch(`${ENV.apiBaseUrl}/v1/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+          signal: controller.signal,
+        });
+      } catch {
+        if (controller.signal.aborted) {
+          throw new ApiClientError(408, "Session refresh timed out. Please try again.");
+        }
+        throw new ApiClientError(
+          0,
+          "Unable to refresh the session because the network is unavailable.",
+        );
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!response.ok) {
+        const raw = await response.text().catch(() => "");
+        if (response.status === 400 || response.status === 401) {
+          await clearStoredToken();
+          onUnauthorizedHandler?.();
+          return null;
+        }
+        throw parseApiError(response.status, raw, response.headers.get("Retry-After"));
+      }
+
+      const session = (await response.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+      };
+      if (!session.access_token || !session.refresh_token) {
+        throw new ApiClientError(
+          502,
+          "The authentication service returned an incomplete refreshed session.",
+        );
+      }
+      await setStoredSession(session.access_token, session.refresh_token);
+      clearApiCache();
+      onTokenRefreshedHandler?.(session.access_token);
+      return session.access_token;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
 async function requestJson<T>(
   path: string,
   token: string | null,
@@ -382,56 +529,101 @@ async function requestJson<T>(
 ): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const cacheKey = `${token || "anon"}:${path}`;
+  const cacheableGet =
+    method === "GET" &&
+    !path.startsWith("/v1/auth/") &&
+    !path.startsWith("/v1/payments/") &&
+    path !== "/v1/payments";
 
-  if (method === "GET") {
+  if (cacheableGet) {
     const cached = GET_CACHE.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data as T;
-    }
+    if (cached && cached.expiresAt > Date.now()) return cached.data as T;
     const inFlight = IN_FLIGHT_GETS.get(cacheKey);
-    if (inFlight) {
-      return inFlight as Promise<T>;
-    }
-  } else {
-    // Invalidate related cached GETs on mutations
+    if (inFlight) return inFlight as Promise<T>;
+  } else if (method !== "GET") {
     clearApiCache();
   }
 
-  const exec = (async (): Promise<T> => {
+  const perform = async (
+    authToken: string | null,
+    allowRefresh: boolean,
+    networkRetry = 0,
+  ): Promise<T> => {
     const headers: Record<string, string> = {
       ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(init.headers as Record<string, string> | undefined),
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    let res: Response;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const abortFromCaller = () => controller.abort();
+    init.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    try {
+      res = await fetch(`${ENV.apiBaseUrl}${path}`, {
+        ...init,
+        headers,
+        signal: controller.signal,
+      });
+    } catch {
+      if (method === "GET" && networkRetry === 0 && !init.signal?.aborted) {
+        await wait(350);
+        return perform(authToken, allowRefresh, 1);
+      }
+      if (controller.signal.aborted && !init.signal?.aborted) {
+        throw new ApiClientError(408, "Request timed out. Please try again.");
+      }
+      throw new ApiClientError(0, "Network error. Please check your connection and try again.");
+    } finally {
+      clearTimeout(timeout);
+      init.signal?.removeEventListener("abort", abortFromCaller);
     }
 
-    const res = await fetch(`${ENV.apiBaseUrl}${path}`, {
-      ...init,
-      headers,
-    });
-
     if (!res.ok) {
-      if (res.status === 401 && token && onUnauthorizedHandler) {
-        clearApiCache();
-        onUnauthorizedHandler();
-      }
       const raw = await res.text().catch(() => "");
-      throw parseApiError(res.status, raw, res.headers.get("Retry-After"));
+      if (method === "GET" && networkRetry === 0 && [502, 503, 504].includes(res.status)) {
+        await wait(350);
+        return perform(authToken, allowRefresh, 1);
+      }
+      const error = parseApiError(res.status, raw, res.headers.get("Retry-After"));
+
+      if (res.status === 401 && authToken && allowRefresh) {
+        clearApiCache();
+        const refreshedToken = await refreshAccessToken();
+        if (refreshedToken) return perform(refreshedToken, false);
+        throw error;
+      }
+
+      if (res.status === 401 && authToken) {
+        clearApiCache();
+        await clearStoredToken();
+        onUnauthorizedHandler?.();
+      }
+      throw error;
     }
 
     if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const parsed = (text ? JSON.parse(text) : undefined) as T;
-    if (method === "GET") {
+    const responseText = await res.text();
+    const parsed = (responseText ? JSON.parse(responseText) : undefined) as T;
+    if (cacheableGet) {
+      if (GET_CACHE.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = GET_CACHE.keys().next().value;
+        if (oldestKey) GET_CACHE.delete(oldestKey);
+      }
       GET_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: parsed });
     }
     return parsed;
-  })();
+  };
 
-  if (method === "GET") {
+  const exec = perform(token, true);
+  if (cacheableGet) {
     IN_FLIGHT_GETS.set(cacheKey, exec);
-    exec.finally(() => IN_FLIGHT_GETS.delete(cacheKey)).catch(() => {});
+    exec
+      .finally(() => {
+        if (IN_FLIGHT_GETS.get(cacheKey) === exec) IN_FLIGHT_GETS.delete(cacheKey);
+      })
+      .catch(() => {});
   }
   return exec;
 }
@@ -439,35 +631,52 @@ async function requestJson<T>(
 function uploadMultipart<T>(path: string, token: string, form: FormData): Promise<T> {
   clearApiCache();
   return new Promise<T>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
-        } catch {
-          reject(new ApiClientError(xhr.status, "Invalid server response"));
+    const send = (authToken: string, hasRetried: boolean) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
+      xhr.timeout = 30_000;
+      xhr.setRequestHeader("Authorization", `Bearer ${authToken}`);
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
+          } catch {
+            reject(new ApiClientError(xhr.status, "Invalid server response"));
+          }
+          return;
         }
-        return;
-      }
-      if (xhr.status === 401 && onUnauthorizedHandler) {
-        clearApiCache();
-        onUnauthorizedHandler();
-      }
-      reject(
-        parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
-      );
+        if (xhr.status === 401 && !hasRetried) {
+          refreshAccessToken()
+            .then((refreshedToken) => {
+              if (refreshedToken) send(refreshedToken, true);
+              else {
+                reject(new ApiClientError(401, "Your session has expired. Please sign in again."));
+              }
+            })
+            .catch(reject);
+          return;
+        }
+        if (xhr.status === 401) {
+          clearApiCache();
+          void clearStoredToken();
+          onUnauthorizedHandler?.();
+        }
+        reject(
+          parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
+        );
+      };
+      xhr.onerror = () => reject(new ApiClientError(0, "Network error while uploading file."));
+      xhr.ontimeout = () => reject(new ApiClientError(0, "Upload timed out. Please try again."));
+      xhr.send(form);
     };
-    xhr.onerror = () => {
-      reject(new ApiClientError(0, "Network error while uploading file."));
-    };
-    xhr.ontimeout = () => {
-      reject(new ApiClientError(0, "Upload timed out. Please try again."));
-    };
-    xhr.send(form);
+    send(token, false);
   });
 }
+
+const oauthCodeExchanges = new Map<
+  string,
+  Promise<{ access_token: string; refresh_token: string; is_new_user: boolean }>
+>();
 
 export const mobileApi = {
   // ── Auth & Identity ────────────────────────────────────────────────────────
@@ -481,6 +690,7 @@ export const mobileApi = {
   verifyOtp(destination: string, token: string, channel: "email" | "sms" = "email") {
     return requestJson<{
       access_token: string;
+      refresh_token: string;
       token_type?: string;
       is_new_user: boolean;
     }>("/v1/auth/otp/verify", null, {
@@ -490,20 +700,34 @@ export const mobileApi = {
   },
 
   getGoogleOAuthUrl(redirectTo: string) {
-    return requestJson<{ url: string; provider: string }>(
+    return requestJson<{ url: string; provider: string; code_verifier: string }>(
       `/v1/auth/google?redirect_to=${encodeURIComponent(redirectTo)}`,
       null,
     );
+  },
+
+  exchangeGoogleOAuthCode(code: string, codeVerifier: string) {
+    const existing = oauthCodeExchanges.get(code);
+    if (existing) return existing;
+    const exchange = requestJson<{
+      access_token: string;
+      refresh_token: string;
+      is_new_user: boolean;
+    }>("/v1/auth/google/exchange", null, {
+      method: "POST",
+      body: JSON.stringify({ code, code_verifier: codeVerifier }),
+    });
+    oauthCodeExchanges.set(code, exchange);
+    return exchange;
   },
 
   completeProfile(
     token: string,
     payload: {
       display_name: string;
-      role: "student" | "teacher";
       curriculum?: string;
       grade_level?: string;
-      age_confirmed_18_plus?: boolean;
+      age_confirmed_18_plus: boolean;
     },
   ) {
     return requestJson<MeProfile>("/v1/auth/complete-profile", token, {
@@ -656,19 +880,31 @@ export const mobileApi = {
 
     (async () => {
       try {
-        const res = await expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
+        const requestStream = (authToken: string) =>
+          expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
 
-        if (res.status === 401 && onUnauthorizedHandler) {
-          onUnauthorizedHandler();
+        let res = await requestStream(token);
+        if (res.status === 401) {
+          const refreshedToken = await refreshAccessToken();
+          if (refreshedToken) {
+            res = await requestStream(refreshedToken);
+          } else {
+            onEvent({
+              type: "error",
+              errorText: "Your session has expired. Please sign in again.",
+            });
+            onEvent({ type: "done" });
+            return;
+          }
         }
 
         if (!res.ok || !res.body) {
@@ -688,7 +924,10 @@ export const mobileApi = {
         let buffer = "";
 
         while (true) {
-          const { done, value } = await reader.read();
+          const { done, value } = await readStreamChunk(reader).catch(async (error) => {
+            await reader.cancel().catch(() => {});
+            throw error;
+          });
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
@@ -797,9 +1036,14 @@ export const mobileApi = {
   },
 
   // ── Notes ──────────────────────────────────────────────────────────────────
-  listNotes(token: string, search?: string) {
-    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
-    return requestJson<{ items: NoteItem[]; total?: number }>(`/v1/notes${qs}`, token);
+  listNotes(token: string, search?: string, limit = 50, offset = 0, status?: string) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    if (status) qs.set("status", status);
+    return requestJson<{ items: NoteItem[]; total: number; limit: number; offset: number }>(
+      `/v1/notes?${qs.toString()}`,
+      token,
+    );
   },
 
   getNote(token: string, noteId: string) {
@@ -1045,6 +1289,14 @@ export const mobileApi = {
     return requestJson<EscalationItem[]>(`/v1/teacher/escalations${qs}`, token);
   },
 
+  listTeacherEscalationMessages(token: string, escalationId: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<MessageListResponse>(
+      `/v1/teacher/escalations/${escalationId}/messages?${qs.toString()}`,
+      token,
+    );
+  },
+
   reviewTeacherEscalation(
     token: string,
     escalationId: string,
@@ -1061,11 +1313,10 @@ export const mobileApi = {
     return requestJson<AdminStatsResponse>("/v1/admin/stats", token);
   },
 
-  listAdminUsers(token: string, search?: string) {
-    const qs = search?.trim()
-      ? `?search=${encodeURIComponent(search.trim())}&limit=50`
-      : "?limit=50";
-    return requestJson<AdminUserItem[] | { items: AdminUserItem[] }>(`/v1/admin/users${qs}`, token);
+  listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
   },
 
   updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
@@ -1075,10 +1326,10 @@ export const mobileApi = {
     });
   },
 
-  updateAdminUserPlan(token: string, userId: string, plan: string) {
+  updateAdminUserPlan(token: string, userId: string, planKey: "free" | "pro", durationDays = 30) {
     return requestJson<Record<string, unknown>>(`/v1/admin/users/${userId}/plan`, token, {
       method: "PATCH",
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ plan_key: planKey, duration_days: durationDays }),
     });
   },
 
@@ -1137,6 +1388,36 @@ export const mobileApi = {
     });
   },
 
+  listAdminResources(token: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<AdminResourceListResponse>(`/v1/admin/resources?${qs.toString()}`, token);
+  },
+
+  updateAdminResource(
+    token: string,
+    resourceId: string,
+    payload: { publication_status?: "draft" | "published" | "archived" },
+  ) {
+    return requestJson<AdminResourceItem>(`/v1/admin/resources/${resourceId}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  retryAdminResourceIngestion(token: string, resourceId: string) {
+    return requestJson<AdminResourceItem>(
+      `/v1/admin/resources/${resourceId}/retry-ingestion`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  archiveAdminResource(token: string, resourceId: string) {
+    return requestJson<void>(`/v1/admin/resources/${resourceId}`, token, {
+      method: "DELETE",
+    });
+  },
+
   uploadAdminResource(
     token: string,
     file: { uri: string; name: string; type: string },
@@ -1159,7 +1440,7 @@ export const mobileApi = {
     form.append("subject", fields.subject);
     form.append("level", fields.level || "Grade 1");
     form.append("resource_type", fields.resource_type || "notes");
-    return uploadMultipart<Record<string, unknown>>("/v1/admin/resources/upload", token, form);
+    return uploadMultipart<Record<string, unknown>>("/v1/admin/resources", token, form);
   },
 
   submitContactMessage(payload: { name: string; email: string; subject: string; message: string }) {

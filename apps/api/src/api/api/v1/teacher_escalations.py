@@ -20,6 +20,8 @@ from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.schemas.learning import (
+    MessageListResponse,
+    MessageResponse,
     ReviewEscalationRequest,
     TeacherEscalationItemResponse,
     TeacherLookupResponse,
@@ -97,6 +99,45 @@ async def list_teacher_escalations(
             )
         )
     return results
+
+
+@router.get(
+    "/escalations/{escalation_id}/messages",
+    response_model=MessageListResponse,
+)
+async def get_escalation_messages(
+    escalation_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(require_roles("teacher", "admin")),
+    db: AsyncSession = Depends(get_db),
+) -> MessageListResponse:
+    """Read a student's conversation through an authorized teacher escalation."""
+    learning_repo = LearningRepository(db)
+    escalation = await learning_repo.get_escalation_by_id(escalation_id)
+    if escalation is None:
+        raise NotFoundError("Escalation not found.")
+
+    is_admin = "admin" in principal.roles
+    if not is_admin and escalation.reviewer_id not in (None, principal.user_id):
+        # Do not reveal the existence of an escalation assigned to another teacher.
+        raise NotFoundError("Escalation not found.")
+
+    # Verify the conversation belongs to the student referenced by the escalation.
+    thread = await learning_repo.get_thread(escalation.conversation_id, escalation.user_id)
+    if thread is None:
+        raise NotFoundError("Escalation conversation not found.")
+
+    messages = await learning_repo.list_messages(
+        escalation.conversation_id,
+        limit=limit,
+        offset=offset,
+    )
+    total = await learning_repo.count_messages(escalation.conversation_id)
+    return MessageListResponse(
+        messages=[MessageResponse.model_validate(message) for message in messages],
+        total=total,
+    )
 
 
 @router.patch("/escalations/{escalation_id}/review", response_model=TeacherEscalationItemResponse)

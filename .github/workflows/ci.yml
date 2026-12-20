@@ -69,6 +69,9 @@ jobs:
 
       - name: Export smoke check — Expo Android bundle
         run: pnpm --filter @gilani/mobile exec expo export --platform android --output-dir /tmp/expo-ci-dist
+        env:
+          # Build-only placeholder; CI must never use a production API.
+          EXPO_PUBLIC_API_BASE_URL: https://api.ci.invalid
 
   # ─── Python / FastAPI ────────────────────────────────────────────────────
   api:

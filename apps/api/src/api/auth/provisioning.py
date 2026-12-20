@@ -27,6 +27,7 @@ class AuthenticatedPrincipal:
     email: str | None
     roles: tuple[str, ...]
     status: str
+    is_new_user: bool = False
 
 
 _principal_cache: dict[tuple[str, str], tuple[float, AuthenticatedPrincipal]] = {}
@@ -74,6 +75,7 @@ async def provision_or_resolve_user(
             _principal_cache.pop(cache_key, None)
 
     mutated = False
+    created_user = False
     user_stmt = (
         select(User)
         .join(UserIdentity, UserIdentity.user_id == User.id)
@@ -86,6 +88,7 @@ async def provision_or_resolve_user(
 
     if user is None:
         mutated = True
+        created_user = True
         candidate_user_id = _parse_uuid_or_new(claims.subject)
         now = datetime.now(UTC)
 
@@ -135,6 +138,18 @@ async def provision_or_resolve_user(
         if token_issued_at <= user.tokens_valid_after:
             raise UnauthorizedError("This session has been revoked. Please sign in again.")
 
+    # Force existing accounts to make the new explicit age declaration once.
+    # Earlier app versions could submit age_confirmed_18_plus=True automatically.
+    profile_stmt = select(UserProfile).where(UserProfile.user_id == user.id)
+    profile = (await session.execute(profile_stmt)).scalar_one_or_none()
+    if profile and profile.onboarding_completed:
+        preferences = dict(profile.preferences or {})
+        age_declaration_complete = preferences.get("age_confirmed_18_plus") is True and bool(
+            preferences.get("age_declaration_recorded_at")
+        )
+        if not age_declaration_complete:
+            profile.onboarding_completed = False
+            mutated = True
     # Load active roles; only assign default student role if NO role exists at all.
     roles_stmt = select(UserRole.role_key).where(
         UserRole.user_id == user.id,
@@ -175,6 +190,7 @@ async def provision_or_resolve_user(
         email=user.email,
         roles=tuple(existing_roles),
         status=user.status,
+        is_new_user=created_user,
     )
     if use_cache:
         if len(_principal_cache) >= _PRINCIPAL_CACHE_MAX_SIZE:

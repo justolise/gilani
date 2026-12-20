@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { GraduationCap, BookOpen, UserCheck, ArrowRight, Loader2 } from "lucide-react";
+import { GraduationCap, ArrowRight, Loader2 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { Button, Input } from "../components/ui";
@@ -15,15 +15,11 @@ export const OnboardingPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [role, setRole] = useState<"student" | "teacher">("student");
   const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum, user?.grade_level));
   const [curriculum, setCurriculum] = useState(user?.curriculum || "KCSE");
   const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
-  const [is18Plus, setIs18Plus] = useState(true);
-  const [guardianConsent, setGuardianConsent] = useState(false);
-  const [guardianName, setGuardianName] = useState("");
-  const [guardianEmail, setGuardianEmail] = useState("");
+  const [is18Plus, setIs18Plus] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,53 +54,36 @@ export const OnboardingPage: React.FC = () => {
       curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
 
     if (!is18Plus) {
-      if (role === "teacher") {
-        setError("Teachers and tutors must be at least 18 years old.");
-        return;
-      }
-      if (!guardianConsent) {
-        setError("Parent or legal guardian consent is required for learners under 18.");
-        return;
-      }
-      if (guardianName.trim().length < 2) {
-        setError("Please enter your parent or legal guardian's full name.");
-        return;
-      }
-      if (!guardianEmail.includes("@")) {
-        setError("Please enter a valid parent or legal guardian email address.");
-        return;
-      }
+      setError(
+        "Onboarding for users under 18 requires a verified guardian-consent workflow. That workflow is not currently available.",
+      );
+      return;
     }
 
     setSubmitting(true);
     try {
       await api.completeProfile({
         display_name: trimmedName,
-        role,
-        ...(role === "student"
-          ? {
-              curriculum: finalCurriculum,
-              grade_level: gradeLevel.trim() || undefined,
-            }
-          : {}),
-        age_confirmed_18_plus: is18Plus,
-        guardian_consent: is18Plus ? false : guardianConsent,
-        guardian_name: is18Plus ? undefined : guardianName.trim(),
-        guardian_email: is18Plus ? undefined : guardianEmail.trim(),
+        curriculum: finalCurriculum,
+        grade_level: gradeLevel.trim() || undefined,
+        age_confirmed_18_plus: true,
       });
 
       // Track successful onboarding only after the API confirms profile completion.
-      trackAnalyticsEvent("onboarding_completed", { role });
+      const assignedRole = user?.role === "teacher" || user?.role === "admin"
+        ? user.role
+        : "student";
+      trackAnalyticsEvent("onboarding_completed", { role: assignedRole });
 
       // Count only newly created student accounts after profile completion succeeds.
-      if (isNewUser && role === "student") {
+      if (isNewUser && assignedRole === "student") {
         trackAnalyticsEvent("sign_up", { method: signupMethod ?? "unknown" });
       }
       clearNewUserFlag();
 
       await refreshUser();
       toast.success("Welcome to GilaniAI! Your profile is ready.");
-      navigate(role === "teacher" ? "/teacher" : "/app", { replace: true });
+      navigate(assignedRole === "admin" ? "/admin" : assignedRole === "teacher" ? "/teacher" : "/app", { replace: true });
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(
         err,
@@ -165,49 +144,7 @@ export const OnboardingPage: React.FC = () => {
             }}
           />
 
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-foreground">I am a</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setRole("student")}
-                className={cn(
-                  "flex flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                  role === "student"
-                    ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                    : "border-border bg-background hover:bg-surface-muted",
-                )}
-              >
-                <BookOpen className="size-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground">Learner / Student</span>
-                <span className="text-[11px] text-foreground-muted">
-                  AI tutor, quizzes, notes &amp; study planner
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRole("teacher");
-                  setIs18Plus(true);
-                }}
-                className={cn(
-                  "flex flex-col items-start gap-1.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                  role === "teacher"
-                    ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                    : "border-border bg-background hover:bg-surface-muted",
-                )}
-              >
-                <UserCheck className="size-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground">Educator / Lecturer</span>
-                <span className="text-[11px] text-foreground-muted">
-                  Review escalations &amp; guide learners
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {role === "student" && (
-            <>
+          <>
           <div className="space-y-2">
             <label
               htmlFor="education-level"
@@ -294,83 +231,21 @@ export const OnboardingPage: React.FC = () => {
           </div>
 
           </>
-          )}
 
           <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                Age &amp; Guardian Consent (Minimum age: 18)
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIs18Plus(true)}
-                  className={cn(
-                    "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                    is18Plus
-                      ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-surface text-foreground-muted hover:text-foreground",
-                  )}
-                >
-                  I am 18 years or older
-                </button>
-                <button
-                  type="button"
-                  disabled={role === "teacher"}
-                  onClick={() => setIs18Plus(false)}
-                  className={cn(
-                    "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                    !is18Plus
-                      ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-surface text-foreground-muted hover:text-foreground",
-                    role === "teacher" && "opacity-50 cursor-not-allowed",
-                  )}
-                >
-                  Under 18 (Guardian consent)
-                </button>
-              </div>
-              {role === "teacher" && (
-                <p className="text-[11px] text-foreground-muted">
-                  Teachers and tutors must be at least 18 years old.
-                </p>
-              )}
-            </div>
-
-            {!is18Plus && role === "student" && (
-              <div className="space-y-3 pt-2 border-t border-border">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Input
-                    label="Parent / Guardian Full Name"
-                    placeholder="e.g. Jane Wanjiku"
-                    value={guardianName}
-                    onChange={(e) => setGuardianName(e.target.value)}
-                    maxLength={120}
-                    required
-                  />
-                  <Input
-                    label="Parent / Guardian Email"
-                    type="email"
-                    placeholder="guardian@example.com"
-                    value={guardianEmail}
-                    onChange={(e) => setGuardianEmail(e.target.value)}
-                    maxLength={320}
-                    required
-                  />
-                </div>
-                <label className="flex items-start gap-2.5 text-xs text-foreground-muted cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={guardianConsent}
-                    onChange={(e) => setGuardianConsent(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                  />
-                  <span>
-                    My parent or legal guardian has reviewed and consents to my use of GilaniAI
-                    under the Terms of Service and Privacy Policy.
-                  </span>
-                </label>
-              </div>
-            )}
+            <label className="flex items-start gap-2.5 text-sm text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={is18Plus}
+                onChange={(e) => setIs18Plus(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>I confirm that I am at least 18 years old.</span>
+            </label>
+            <p className="text-xs text-foreground-muted">
+              If you are under 18, do not continue. A verified parent or guardian consent process
+              must be completed before an account can be activated.
+            </p>
           </div>
 
           <Button
@@ -380,10 +255,7 @@ export const OnboardingPage: React.FC = () => {
             disabled={
               submitting ||
               displayName.trim().length < 2 ||
-              (!is18Plus &&
-                (!guardianConsent ||
-                  guardianName.trim().length < 2 ||
-                  !guardianEmail.includes("@")))
+              !is18Plus
             }
             className="w-full flex items-center justify-center gap-2"
           >

@@ -20,20 +20,34 @@ export async function requestRevisionNotificationPermission(): Promise<boolean> 
 }
 
 export async function scheduleDailyRevisionReminder(hour = 19, minute = 0): Promise<boolean> {
-  const granted = await requestRevisionNotificationPermission();
-  if (!granted) return false;
+  try {
+    const granted = await requestRevisionNotificationPermission();
+    if (!granted) return false;
 
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Time for GilaniAI Revision",
-      body: "Review your due topics and keep your study streak going.",
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-    },
-  });
-  return true;
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const existingReminders = scheduled.filter(
+      (notification) => notification.content.data?.kind === "gilani-revision-reminder",
+    );
+    await Promise.all(
+      existingReminders.map((notification) =>
+        Notifications.cancelScheduledNotificationAsync(notification.identifier),
+      ),
+    );
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "Time for GilaniAI Revision",
+        body: "Review your due topics and keep your study streak going.",
+        data: { kind: "gilani-revision-reminder" },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour,
+        minute,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

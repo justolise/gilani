@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+/* eslint-disable prettier/prettier */
+import React, { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { sanitizeMermaidLabels } from "../lib/markdown/latexPreprocessor";
@@ -21,20 +22,106 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/**
- * Strip dangerous tags, event handlers, and javascript: URIs from AI-generated SVG
- * before rendering inside WebView.
- */
-// eslint-disable-next-line react-refresh/only-export-components
-export function sanitizeSvg(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
-    .replace(/<(iframe|object|embed|link|meta|base)[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(iframe|object|embed|link|meta|base)[^>]*\/?>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|xlink:href|src)\s*=\s*["']\s*javascript:[^"']*["']/gi, "");
+function safeJsonStringify(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
 }
+
+const SVG_TAGS = new Set([
+  "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+  "text", "tspan", "defs", "lineargradient", "radialgradient", "stop", "marker",
+  "clippath", "mask", "title", "desc",
+]);
+const SVG_ATTRIBUTES = new Set([
+  "xmlns", "viewbox", "width", "height", "x", "y", "x1", "x2", "y1", "y2",
+  "cx", "cy", "r", "rx", "ry", "d", "points", "fill", "fill-rule", "stroke",
+  "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray",
+  "stroke-dashoffset", "opacity", "fill-opacity", "stroke-opacity", "transform",
+  "font-size", "font-family", "font-weight", "text-anchor", "dominant-baseline",
+  "offset", "stop-color", "stop-opacity", "gradientunits", "gradienttransform",
+  "markerwidth", "markerheight", "refx", "refy", "orient", "marker-start",
+  "marker-mid", "marker-end", "clip-path", "mask", "id", "role", "aria-label",
+]);
+
+/** Allowlist-only SVG sanitizer. Scripts, event handlers, styles and all URLs are discarded. */
+export function sanitizeSvg(raw: string): string {
+  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
+  return raw
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
+      const name = rawName.toLowerCase();
+      if (!SVG_TAGS.has(name)) return "";
+      if (tag.startsWith("</")) return `</${name}>`;
+      const attributes: string[] = [];
+      const pattern = /([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(rawAttrs)) !== null) {
+        const key = match[1].toLowerCase();
+        if (!SVG_ATTRIBUTES.has(key)) continue;
+        const value = match[2] ?? match[3] ?? match[4] ?? "";
+        if (/^(?:href|xlink:href|src|style|on[a-z]+)$/i.test(key)) continue;
+        if (key === "id" && !/^[a-zA-Z0-9_.:-]{1,80}$/.test(value)) continue;
+        if (key === "fill" || key === "stroke" || key === "stop-color") {
+          if (!/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(value)) continue;
+        } else if (key === "d" || key === "points" || key === "transform") {
+          if (!/^[a-zA-Z0-9.,()\s+\-]*$/.test(value)) continue;
+        } else if (key !== "aria-label" && key !== "role" && key !== "font-family") {
+          if (!/^[a-zA-Z0-9.,%#()\s+\-]*$/.test(value)) continue;
+        }
+        attributes.push(`${key}="${escapeHtml(value)}"`);
+      }
+      const suffix = /\/\s*>$/.test(tag) ? " />" : ">";
+      return `<${name}${attributes.length ? " " + attributes.join(" ") : ""}${suffix}`;
+    });
+}
+
+const HTML_TAGS = new Set([
+  "div", "span", "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol",
+  "li", "table", "thead", "tbody", "tr", "th", "td", "h1", "h2", "h3", "h4",
+  "h5", "h6", "pre", "code", "blockquote", "hr", "small", "sub", "sup",
+]);
+
+/** Keep basic educational markup, but never allow links, scripts, styles or embedded content. */
+function sanitizeHtml(raw: string): string {
+  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
+  return raw
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)\b[^>]*\/?\s*>/gi, "")
+    .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
+      const name = rawName.toLowerCase();
+      if (!HTML_TAGS.has(name)) return "";
+      if (tag.startsWith("</")) return `</${name}>`;
+      const attributes: string[] = [];
+      const pattern = /([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(rawAttrs)) !== null) {
+        const key = match[1].toLowerCase();
+        const value = match[2] ?? match[3] ?? match[4] ?? "";
+        if ((key === "colspan" || key === "rowspan") && /^\d{1,2}$/.test(value)) {
+          attributes.push(`${key}="${value}"`);
+        } else if (key === "align" && /^(left|right|center)$/i.test(value)) {
+          attributes.push(`align="${value.toLowerCase()}"`);
+        } else if (key === "title") {
+          attributes.push(`title="${escapeHtml(value)}"`);
+        }
+      }
+      return `<${name}${attributes.length ? " " + attributes.join(" ") : ""}>`;
+    });
+}
+
+const WEBVIEW_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/mermaid@11.4.1/ " +
+  "https://cdn.jsdelivr.net/npm/katex@0.16.11/ https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/; " +
+  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/katex@0.16.11/; " +
+  "font-src https://cdn.jsdelivr.net/npm/katex@0.16.11/ data:; " +
+  "img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
+  "form-action 'none'; frame-src 'none'; media-src 'none'; worker-src blob:; " +
+  "frame-ancestors 'none'; script-src-attr 'none'";
+
+const HTML_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; " +
+  "script-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
+  "form-action 'none'; frame-src 'none'; frame-ancestors 'none';";
 
 function prepareMermaidSource(raw: string): string {
   return sanitizeMermaidLabels(
@@ -56,14 +143,15 @@ function buildHtml(
   if (kind === "svg") {
     const safeSvg = sanitizeSvg(source);
     return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
 </head><body>${safeSvg}
 <script>
 setTimeout(function(){
   if(window.ReactNativeWebView){
     var h = Math.max(120, Math.min(480, document.body.scrollHeight + 8));
-    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+    window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
   }
 }, 100);
 </script>
@@ -71,28 +159,19 @@ setTimeout(function(){
   }
 
   if (kind === "html") {
-    const safeHtml = source
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    const safeHtml = sanitizeHtml(source);
     return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<html><head><meta http-equiv="Content-Security-Policy" content="${HTML_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>body{margin:0;padding:12px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;}</style>
-</head><body>${safeHtml}
-<script>
-setTimeout(function(){
-  if(window.ReactNativeWebView){
-    var h = Math.max(140, Math.min(520, document.body.scrollHeight + 12));
-    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
-  }
-}, 120);
-</script>
-</body></html>`;
+</head><body>${safeHtml}</body></html>`;
   }
 
   if (kind === "smiles") {
     const cleanSmiles = source.trim().split(/\s+/)[0] || "";
     return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/dist/smiles-drawer.min.js"></script>
 <style>
   body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;}
@@ -106,17 +185,17 @@ setTimeout(function(){
 (function(){
   try {
     var drawer = new SmilesDrawer.Drawer({width:340,height:220,bondThickness:1.5});
-    SmilesDrawer.parse(${JSON.stringify(cleanSmiles)}, function(tree){
+    SmilesDrawer.parse(${safeJsonStringify(cleanSmiles)}, function(tree){
       drawer.draw(tree, "mol", ${isDark ? '"dark"' : '"light"'}, false);
     }, function(){
-      document.getElementById("err").textContent = ${JSON.stringify(cleanSmiles)};
+      document.getElementById("err").textContent = ${safeJsonStringify(cleanSmiles)};
     });
   } catch(e) {
-    document.getElementById("err").textContent = ${JSON.stringify(cleanSmiles)};
+    document.getElementById("err").textContent = ${safeJsonStringify(cleanSmiles)};
   }
   setTimeout(function(){
     if(window.ReactNativeWebView){
-      window.ReactNativeWebView.postMessage(JSON.stringify({height:244}));
+      window.ReactNativeWebView.postMessage(safeJsonStringify({height:244}));
     }
   }, 150);
 })();
@@ -125,7 +204,8 @@ setTimeout(function(){
 
   if (kind === "graph") {
     return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>
   body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
   svg{width:100%;height:auto;display:block;}
@@ -137,30 +217,113 @@ setTimeout(function(){
 <div id="legend" class="legend"></div>
 <script>
 (function(){
-  var raw = ${JSON.stringify(source)};
+  var raw = ${safeJsonStringify(source)};
   var spec;
   try { spec = JSON.parse(raw); } catch(e) { spec = { functions: [{ expr: raw.trim() }] }; }
-  if (spec && !spec.functions && Array.isArray(spec.data)) {
+  if (spec && !Array.isArray(spec.functions) && Array.isArray(spec.data)) {
     spec.functions = spec.data.map(function(d){ return { expr: d.expr || d.fn, color: d.color, label: d.label }; });
   }
   if (spec && !spec.functions && spec.expr) spec.functions = [{ expr: spec.expr }];
-  var fns = (spec && spec.functions) || [];
-  var xMin = (spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[0] : spec.xMin) ?? -10;
-  var xMax = (spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[1] : spec.xMax) ?? 10;
-  var yMin = (spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[0] : spec.yMin) ?? -10;
-  var yMax = (spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[1] : spec.yMax) ?? 10;
+  var fns = spec && Array.isArray(spec.functions) ? spec.functions.slice(0, 12) : [];
+  var xMin = Number((spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[0] : spec.xMin) ?? -10);
+  var xMax = Number((spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[1] : spec.xMax) ?? 10);
+  var yMin = Number((spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[0] : spec.yMin) ?? -10);
+  var yMax = Number((spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[1] : spec.yMax) ?? 10);
+  if (!isFinite(xMin)) xMin = -10;
+  if (!isFinite(xMax) || xMax <= xMin) xMax = xMin + 20;
+  if (!isFinite(yMin)) yMin = -10;
+  if (!isFinite(yMax) || yMax <= yMin) yMax = yMin + 20;
   var W = 340, H = 240, pad = 28;
   var palette = ["#b04203","#2563eb","#059669","#7c3aed","#db2777"];
   function compile(expr){
-    if(!expr) return null;
-    var s = String(expr)
-      .replace(/\\^/g, "**")
-      .replace(/\\b(sin|cos|tan|sqrt|abs|log|exp|pow|floor|ceil|round|min|max)\\b/g, "Math.$1")
-      .replace(/\\bpi\\b/gi, "Math.PI")
-      .replace(/\\be\\b/g, "Math.E")
-      .replace(/(\\d)(x)/gi, "$1*$2");
-    if(/[^0-9xX+\\-*/().,\\sMathPIEpowsqrcntalgebfdu_]/.test(s)) return null;
-    try { return new Function("x", "return (" + s + ");"); } catch(e) { return null; }
+    if (!expr) return null;
+    var normalized = String(expr).replace(/\\s+/g, "").replace(/(\\d)(x)/gi, "$1*$2");
+    var tokens = normalized.match(/(?:\\d+(?:\\.\\d*)?|\\.\\d+|[a-zA-Z]+|[+\\-*/^(),])/g);
+    if (!tokens || tokens.join("") !== normalized) return null;
+    var position = 0;
+    var functions = {
+      sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt,
+      abs: Math.abs, log: Math.log, exp: Math.exp, pow: Math.pow,
+      floor: Math.floor, ceil: Math.ceil, round: Math.round,
+      min: Math.min, max: Math.max
+    };
+    function parseExpression() {
+      var left = parseTerm();
+      while (tokens[position] === "+" || tokens[position] === "-") {
+        let operator = tokens[position++];
+        let right = parseTerm();
+        let previous = left;
+        left = operator === "+"
+          ? function(x){ return previous(x) + right(x); }
+          : function(x){ return previous(x) - right(x); };
+      }
+      return left;
+    }
+    function parseTerm() {
+      var left = parseUnary();
+      while (tokens[position] === "*" || tokens[position] === "/") {
+        let operator = tokens[position++];
+        let right = parseUnary();
+        let previous = left;
+        left = operator === "*"
+          ? function(x){ return previous(x) * right(x); }
+          : function(x){ return previous(x) / right(x); };
+      }
+      return left;
+    }
+    function parseUnary() {
+      if (tokens[position] === "+") { position++; return parseUnary(); }
+      if (tokens[position] === "-") {
+        position++;
+        var value = parseUnary();
+        return function(x){ return -value(x); };
+      }
+      return parsePower();
+    }
+    function parsePower() {
+      var left = parsePrimary();
+      if (tokens[position] === "^") {
+        position++;
+        var right = parseUnary();
+        var previous = left;
+        left = function(x){ return Math.pow(previous(x), right(x)); };
+      }
+      return left;
+    }
+    function parsePrimary() {
+      let token = tokens[position++];
+      if (token === "(") {
+        var nested = parseExpression();
+        if (tokens[position++] !== ")") throw new Error("Missing closing parenthesis");
+        return nested;
+      }
+      if (/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(token || "")) {
+        var number = Number(token);
+        return function(){ return number; };
+      }
+      if (token === "x" || token === "X") return function(x){ return x; };
+      token = String(token || "").toLowerCase();
+      if (token === "pi") return function(){ return Math.PI; };
+      if (token === "e") return function(){ return Math.E; };
+      if (Object.prototype.hasOwnProperty.call(functions, token) && tokens[position] === "(") {
+        position++;
+        let args = [];
+        if (tokens[position] !== ")") {
+          args.push(parseExpression());
+          while (tokens[position] === ",") { position++; args.push(parseExpression()); }
+        }
+        if (tokens[position++] !== ")") throw new Error("Invalid function arguments");
+        return function(x){ return functions[token].apply(null, args.map(function(fn){ return fn(x); })); };
+      }
+      throw new Error("Unsupported graph expression");
+    }
+    try {
+      var result = parseExpression();
+      if (position !== tokens.length) return null;
+      return result;
+    } catch (error) {
+      return null;
+    }
   }
   function sx(x){ return pad + ((x - xMin)/(xMax - xMin))*(W - 2*pad); }
   function sy(y){ return H - pad - ((y - yMin)/(yMax - yMin))*(H - 2*pad); }
@@ -177,8 +340,14 @@ setTimeout(function(){
   var legHtml = "";
   fns.forEach(function(item, idx){
     var fn = compile(item.expr);
-    var col = item.color || palette[idx % palette.length];
-    legHtml += '<span><span class="dot" style="background:'+col+'"></span>' + (item.label || item.expr) + '</span>';
+    var requestedColor = String(item.color || "");
+    var col = /^#[0-9a-fA-F]{3,8}$/.test(requestedColor)
+      ? requestedColor
+      : palette[idx % palette.length];
+    var label = String(item.label || item.expr || "").replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch];
+    });
+    legHtml += '<span><span class="dot" style="background:'+col+'"></span>' + label + '</span>';
     if(!fn) return;
     var d = "";
     var penDown = false;
@@ -201,7 +370,7 @@ setTimeout(function(){
   setTimeout(function(){
     if(window.ReactNativeWebView){
       var h = Math.max(220, Math.min(360, document.body.scrollHeight + 12));
-      window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+      window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
     }
   }, 80);
 })();
@@ -211,8 +380,9 @@ setTimeout(function(){
   if (kind === "mermaid") {
     const clean = prepareMermaidSource(source);
     return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
 <style>
   body{margin:0;padding:12px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
   #out{display:flex;justify-content:center;overflow-x:auto;}
@@ -225,18 +395,18 @@ setTimeout(function(){
 (async function(){
   try {
     mermaid.initialize({startOnLoad:false,suppressErrorRendering:true,securityLevel:"strict",theme:${isDark ? '"dark"' : '"neutral"'}});
-    var res = await mermaid.render("mmd_diag", ${JSON.stringify(clean)});
+    var res = await mermaid.render("mmd_diag", ${safeJsonStringify(clean)});
     document.getElementById("out").innerHTML = res.svg;
     setTimeout(function(){
       if(window.ReactNativeWebView){
         var h = Math.max(160, Math.min(520, document.body.scrollHeight + 12));
-        window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+        window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
       }
     }, 80);
   } catch (e) {
-    document.getElementById("out").innerHTML = '<div class="err">' + ${JSON.stringify(clean)}.replace(/</g,"&lt;") + '</div>';
+    document.getElementById("out").innerHTML = '<div class="err">' + ${safeJsonStringify(clean)}.replace(/</g,"&lt;") + '</div>';
     if(window.ReactNativeWebView){
-      window.ReactNativeWebView.postMessage(JSON.stringify({height:160, error:true}));
+      window.ReactNativeWebView.postMessage(safeJsonStringify({height:160, error:true}));
     }
   }
 })();
@@ -245,7 +415,8 @@ setTimeout(function(){
   }
 
   return `<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/contrib/mhchem.min.js"></script>
@@ -261,7 +432,7 @@ setTimeout(function(){
 (function(){
   var el = document.getElementById("math");
   try {
-    katex.render(${JSON.stringify(source)}, el, {
+    katex.render(${safeJsonStringify(source)}, el, {
       displayMode: true,
       throwOnError: false,
       strict: false,
@@ -291,12 +462,12 @@ setTimeout(function(){
       }
     }
   } catch (e) {
-    el.textContent = ${JSON.stringify(source)};
+    el.textContent = ${safeJsonStringify(source)};
   }
   setTimeout(function(){
     if(window.ReactNativeWebView){
       var h = Math.max(54, Math.min(340, document.getElementById("wrap").scrollHeight + 4));
-      window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+      window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
     }
   }, 60);
 })();
@@ -316,6 +487,11 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [height, setHeight] = useState(kind === "math" ? 68 : 240);
+  const [renderFailed, setRenderFailed] = useState(false);
+
+  useEffect(() => {
+    setRenderFailed(false);
+  }, [kind, source]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
@@ -351,15 +527,32 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
           </Pressable>
         )}
       </View>
-      <WebView
-        originWhitelist={["*"]}
-        source={{ html: buildHtml(kind, source, colors, isDark) }}
-        style={{ height, backgroundColor: "transparent" }}
-        scrollEnabled
-        nestedScrollEnabled
-        onMessage={handleMessage}
-        javaScriptEnabled
-      />
+      {renderFailed ? (
+        <View style={styles.fallback}>
+          <Text style={styles.fallbackLabel}>This preview could not be rendered.</Text>
+          <Text selectable style={styles.fallbackCode}>{source}</Text>
+        </View>
+      ) : (
+        <WebView
+          originWhitelist={["about:blank"]}
+          onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
+          source={{ html: buildHtml(kind, source, colors, isDark) }}
+          style={{ height, backgroundColor: "transparent" }}
+          scrollEnabled
+          nestedScrollEnabled
+          onMessage={handleMessage}
+          onError={() => setRenderFailed(true)}
+          onHttpError={() => setRenderFailed(true)}
+          javaScriptEnabled={kind !== "svg" && kind !== "html"}
+          javaScriptCanOpenWindowsAutomatically={false}
+          domStorageEnabled={false}
+          mixedContentMode="never"
+          setSupportMultipleWindows={false}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+        />
+      )}
     </View>
   );
 }

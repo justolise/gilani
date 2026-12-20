@@ -29,7 +29,7 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [displayName, setDisplayName] = useState(initialName || "");
-  const [role, setRole] = useState<"student" | "teacher">("student");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [curriculum, setCurriculum] = useState("KNEC KCSE");
   const [gradeLevel, setGradeLevel] = useState("Form 4");
   const [saving, setSaving] = useState(false);
@@ -40,15 +40,18 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
       setError("Please enter your name.");
       return;
     }
+    if (!ageConfirmed) {
+      setError("You must confirm that you are at least 18 years old to continue.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const profile = await mobileApi.completeProfile(accessToken, {
         display_name: displayName.trim(),
-        role,
-        curriculum: role === "student" ? curriculum : undefined,
-        grade_level: role === "student" ? gradeLevel.trim() || undefined : undefined,
-        age_confirmed_18_plus: true,
+        curriculum,
+        grade_level: gradeLevel.trim() || undefined,
+        age_confirmed_18_plus: ageConfirmed,
       });
       onCompleted(profile);
     } catch (err) {
@@ -86,48 +89,38 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
             style={styles.input}
           />
 
-          <Text style={styles.label}>I am a</Text>
+          <Text style={styles.label}>Curriculum</Text>
           <View style={styles.row}>
-            {(["student", "teacher"] as const).map((r) => (
+            {CURRICULA.map((item) => (
               <Pressable
-                key={r}
-                onPress={() => setRole(r)}
-                style={[styles.chip, role === r && styles.chipActive]}
+                key={item}
+                onPress={() => setCurriculum(item)}
+                style={[styles.chip, curriculum === item && styles.chipActive]}
               >
-                <Text style={[styles.chipText, role === r && styles.chipTextActive]}>
-                  {r === "student" ? "Student" : "Teacher"}
+                <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
+                  {item}
                 </Text>
               </Pressable>
             ))}
           </View>
 
-          {role === "student" && (
-            <>
-              <Text style={styles.label}>Curriculum</Text>
-              <View style={styles.row}>
-                {CURRICULA.map((item) => (
-                  <Pressable
-                    key={item}
-                    onPress={() => setCurriculum(item)}
-                    style={[styles.chip, curriculum === item && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, curriculum === item && styles.chipTextActive]}>
-                      {item}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.label}>Grade / Form / Year</Text>
-              <TextInput
-                value={gradeLevel}
-                onChangeText={setGradeLevel}
-                placeholder="e.g. Form 4, Grade 8, Year 2"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-              />
-            </>
-          )}
+          <Text style={styles.label}>Grade / Form / Year</Text>
+          <TextInput
+            value={gradeLevel}
+            onChangeText={setGradeLevel}
+            placeholder="e.g. Form 4, Grade 8, Year 2"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: ageConfirmed }}
+            onPress={() => setAgeConfirmed((value) => !value)}
+            style={styles.ageConsent}
+          >
+            <Text style={styles.ageConsentMark}>{ageConfirmed ? "☑" : "☐"}</Text>
+            <Text style={styles.ageConsentText}>I confirm that I am at least 18 years old.</Text>
+          </Pressable>
 
           <Pressable
             onPress={handleSubmit}
@@ -185,6 +178,15 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    ageConsent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      marginTop: 18,
+      paddingVertical: 8,
+    },
+    ageConsentMark: { fontSize: 22, color: colors.primary },
+    ageConsentText: { flex: 1, fontSize: 13, color: colors.textSecondary },
     chip: {
       borderWidth: 1,
       borderColor: colors.borderStrong,

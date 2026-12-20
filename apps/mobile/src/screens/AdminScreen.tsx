@@ -15,6 +15,7 @@ import {
   AdminContactMessage,
   AdminFeedbackItem,
   AdminPaymentItem,
+  AdminResourceItem,
   AdminStatsResponse,
   AdminUserItem,
   EscalationItem,
@@ -28,9 +29,10 @@ import { useTheme } from "../theme/ThemeContext";
 
 type AdminSection = "overview" | "users" | "resources" | "escalations" | "payments" | "comms";
 
-function unwrapItems<T>(res: T[] | { items?: T[] } | null | undefined): T[] {
+function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;
   if (res && Array.isArray(res.items)) return res.items;
+  if (res && Array.isArray(res.users)) return res.users;
   return [];
 }
 
@@ -45,8 +47,13 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [userOffset, setUserOffset] = useState(0);
+  const [userTotal, setUserTotal] = useState(0);
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
   const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
+  const [resources, setResources] = useState<AdminResourceItem[]>([]);
+  const [resourceOffset, setResourceOffset] = useState(0);
+  const [resourceTotal, setResourceTotal] = useState(0);
   const [contacts, setContacts] = useState<AdminContactMessage[]>([]);
   const [subscribersCount, setSubscribersCount] = useState(0);
   const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackItem[]>([]);
@@ -62,15 +69,22 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [uploadingResource, setUploadingResource] = useState(false);
 
   const loadSection = useCallback(
-    async (target: AdminSection, search?: string) => {
+    async (target: AdminSection, search?: string, offset = 0) => {
       setLoading(true);
       try {
         if (target === "overview") {
           const s = await mobileApi.getAdminStats(accessToken);
           setStats(s);
         } else if (target === "users") {
-          const res = await mobileApi.listAdminUsers(accessToken, search);
-          setUsers(unwrapItems(res));
+          const res = await mobileApi.listAdminUsers(accessToken, search, 50, offset);
+          setUsers(res.users);
+          setUserTotal(res.total);
+          setUserOffset(offset);
+        } else if (target === "resources") {
+          const res = await mobileApi.listAdminResources(accessToken, 50, offset);
+          setResources(res.items || []);
+          setResourceTotal(res.total || 0);
+          setResourceOffset(offset);
         } else if (target === "escalations") {
           const res = await mobileApi.listAdminEscalations(accessToken);
           setEscalations(unwrapItems(res));
@@ -131,7 +145,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
       );
       setResTitle("");
       setResSubject("");
-      toast.success("Resource uploaded and queued for indexing.");
+      toast.success("Resource uploaded as a draft.");
+      void loadSection("resources", undefined, 0);
     } catch (err) {
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload resource."));
     } finally {
@@ -227,15 +242,38 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 autoCapitalize="none"
                 style={[styles.input, { flex: 1 }]}
               />
-              <Pressable onPress={() => loadSection("users", userSearch)} style={styles.searchBtn}>
+              <Pressable
+                onPress={() => loadSection("users", userSearch, 0)}
+                style={styles.searchBtn}
+              >
                 <Ionicons name="search" size={18} color={colors.white} />
               </Pressable>
             </View>
+            <View style={styles.row}>
+              <Pressable
+                disabled={userOffset === 0 || loading}
+                onPress={() => loadSection("users", userSearch, Math.max(0, userOffset - 50))}
+                style={styles.chip}
+              >
+                <Text style={styles.chipText}>Previous</Text>
+              </Pressable>
+              <Text style={styles.cardSub}>
+                {userTotal === 0 ? 0 : userOffset + 1}–
+                {Math.min(userOffset + users.length, userTotal)} of {userTotal}
+              </Text>
+              <Pressable
+                disabled={userOffset + users.length >= userTotal || loading}
+                onPress={() => loadSection("users", userSearch, userOffset + 50)}
+                style={styles.chip}
+              >
+                <Text style={styles.chipText}>Next</Text>
+              </Pressable>
+            </View>
             {users.map((u) => (
-              <View key={u.id} style={styles.card}>
+              <View key={u.user_id} style={styles.card}>
                 <Text style={styles.cardTitle}>{u.display_name || u.email}</Text>
                 <Text style={styles.cardSub}>
-                  {u.email} · Role: {u.role} · Plan: {u.plan || "free"}
+                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"}
                 </Text>
                 <View style={styles.row}>
                   {(["student", "teacher", "admin"] as const).map((role) => (
@@ -243,9 +281,9 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                       key={role}
                       onPress={async () => {
                         try {
-                          await mobileApi.updateAdminUserRole(accessToken, u.id, role);
+                          await mobileApi.updateAdminUserRole(accessToken, u.user_id, role);
                           toast.success(`Role updated to ${role}.`);
-                          void loadSection("users", userSearch);
+                          void loadSection("users", userSearch, userOffset);
                         } catch (err) {
                           Alert.alert("Error", getFriendlyErrorMessage(err));
                         }
@@ -256,9 +294,66 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                     </Pressable>
                   ))}
                   <Pressable
+                    style={styles.chip}
+                    onPress={() =>
+                      Alert.alert(
+                        "Grant Pro for 30 days?",
+                        `This updates the subscription plan for ${u.email || u.user_id}.`,
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Grant Pro",
+                            onPress: () => {
+                              void mobileApi
+                                .updateAdminUserPlan(accessToken, u.user_id, "pro", 30)
+                                .then(() => {
+                                  toast.success("Pro plan assigned for 30 days.");
+                                  void loadSection("users", userSearch, userOffset);
+                                })
+                                .catch((err) =>
+                                  Alert.alert("Plan update failed", getFriendlyErrorMessage(err)),
+                                );
+                            },
+                          },
+                        ],
+                      )
+                    }
+                  >
+                    <Text style={styles.chipText}>Grant Pro 30d</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.chip}
+                    onPress={() =>
+                      Alert.alert(
+                        "Set plan to Free?",
+                        `This cancels the active Pro subscription for ${u.email || u.user_id}.`,
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Set Free",
+                            style: "destructive",
+                            onPress: () => {
+                              void mobileApi
+                                .updateAdminUserPlan(accessToken, u.user_id, "free")
+                                .then(() => {
+                                  toast.success("Plan changed to Free.");
+                                  void loadSection("users", userSearch, userOffset);
+                                })
+                                .catch((err) =>
+                                  Alert.alert("Plan update failed", getFriendlyErrorMessage(err)),
+                                );
+                            },
+                          },
+                        ],
+                      )
+                    }
+                  >
+                    <Text style={styles.chipText}>Set Free</Text>
+                  </Pressable>
+                  <Pressable
                     onPress={async () => {
                       try {
-                        await mobileApi.resetAdminRateLimits(accessToken, u.id);
+                        await mobileApi.resetAdminRateLimits(accessToken, u.user_id);
                         toast.success("Rate limits reset.");
                       } catch (err) {
                         Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -275,54 +370,175 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
         )}
 
         {section === "resources" && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Upload Curriculum Resource</Text>
-            <Text style={styles.cardSub}>Supports PDF, DOCX, TXT, and Markdown (.md) files.</Text>
-            <TextInput
-              value={resTitle}
-              onChangeText={setResTitle}
-              placeholder="Resource title (e.g. KCSE Chemistry Paper 2 Notes)"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={resCurriculum}
-              onChangeText={setResCurriculum}
-              placeholder="Curriculum (e.g. KNEC KCSE, CBC, IGCSE)"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={resSubject}
-              onChangeText={setResSubject}
-              placeholder="Subject (e.g. Chemistry)"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={resLevel}
-              onChangeText={setResLevel}
-              placeholder="Level (e.g. Form 4, Grade 8)"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <Pressable
-              onPress={handleUploadResource}
-              disabled={uploadingResource}
-              style={styles.primaryBtn}
-            >
-              <Text style={styles.primaryBtnText}>
-                {uploadingResource ? "Uploading…" : "Pick File & Upload Resource"}
-              </Text>
-            </Pressable>
-          </View>
+          <>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Upload Curriculum Resource</Text>
+              <Text style={styles.cardSub}>Supports PDF, DOCX, TXT, and Markdown (.md) files.</Text>
+              <TextInput
+                value={resTitle}
+                onChangeText={setResTitle}
+                placeholder="Resource title (e.g. KCSE Chemistry Paper 2 Notes)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={resCurriculum}
+                onChangeText={setResCurriculum}
+                placeholder="Curriculum (e.g. KNEC KCSE, CBC, IGCSE)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={resSubject}
+                onChangeText={setResSubject}
+                placeholder="Subject (e.g. Chemistry)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={resLevel}
+                onChangeText={setResLevel}
+                placeholder="Level (e.g. Form 4, Grade 8)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <Pressable
+                onPress={handleUploadResource}
+                disabled={uploadingResource}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {uploadingResource ? "Uploading…" : "Pick File & Upload Resource"}
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.row}>
+                <Text style={styles.cardTitle}>Resource Library ({resourceTotal})</Text>
+                <Pressable onPress={() => void loadSection("resources", undefined, 0)}>
+                  <Ionicons name="refresh" size={18} color={colors.primary} />
+                </Pressable>
+              </View>
+              {resources.length === 0 ? (
+                <Text style={styles.cardSub}>No uploaded resources found.</Text>
+              ) : (
+                resources.map((resource) => (
+                  <View key={resource.id} style={styles.resourceRow}>
+                    <Text style={styles.cardTitle}>{resource.title}</Text>
+                    <Text style={styles.cardSub}>
+                      {resource.curriculum}
+                      {" · "}
+                      {resource.subject}
+                      {" · "}
+                      {resource.level || "Unspecified level"}
+                    </Text>
+                    <Text style={styles.cardSub}>
+                      {resource.publication_status} · indexing: {resource.ingestion_status}
+                    </Text>
+                    <View style={styles.row}>
+                      {resource.ingestion_status === "failed" ? (
+                        <Pressable
+                          style={styles.chip}
+                          onPress={async () => {
+                            try {
+                              await mobileApi.retryAdminResourceIngestion(accessToken, resource.id);
+                              toast.success("Indexing retry queued.");
+                              void loadSection("resources", undefined, resourceOffset);
+                            } catch (err) {
+                              Alert.alert("Retry failed", getFriendlyErrorMessage(err));
+                            }
+                          }}
+                        >
+                          <Text style={styles.chipText}>Retry indexing</Text>
+                        </Pressable>
+                      ) : null}
+                      {resource.publication_status === "draft" &&
+                      resource.ingestion_status === "ready" ? (
+                        <Pressable
+                          style={styles.chip}
+                          onPress={() =>
+                            Alert.alert(
+                              "Publish resource?",
+                              "The API will verify publication and redistribution requirements before publishing.",
+                              [
+                                { text: "Cancel", style: "cancel" },
+                                {
+                                  text: "Publish",
+                                  onPress: () => {
+                                    void mobileApi
+                                      .updateAdminResource(accessToken, resource.id, {
+                                        publication_status: "published",
+                                      })
+                                      .then(() => {
+                                        toast.success("Resource published.");
+                                        void loadSection("resources", undefined, resourceOffset);
+                                      })
+                                      .catch((err) =>
+                                        Alert.alert("Publish failed", getFriendlyErrorMessage(err)),
+                                      );
+                                  },
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={styles.chipText}>Publish</Text>
+                        </Pressable>
+                      ) : null}
+                      {resource.publication_status !== "archived" ? (
+                        <Pressable
+                          style={styles.chip}
+                          onPress={() =>
+                            Alert.alert(
+                              "Archive resource?",
+                              "Archived resources will no longer appear in the learner catalogue.",
+                              [
+                                { text: "Cancel", style: "cancel" },
+                                {
+                                  text: "Archive",
+                                  style: "destructive",
+                                  onPress: () => {
+                                    void mobileApi
+                                      .archiveAdminResource(accessToken, resource.id)
+                                      .then(() => {
+                                        toast.success("Resource archived.");
+                                        void loadSection("resources", undefined, resourceOffset);
+                                      })
+                                      .catch((err) =>
+                                        Alert.alert("Archive failed", getFriendlyErrorMessage(err)),
+                                      );
+                                  },
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Text style={styles.chipText}>Archive</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
+                ))
+              )}
+              {resourceOffset + resources.length < resourceTotal ? (
+                <Pressable
+                  style={styles.chip}
+                  disabled={loading}
+                  onPress={() => void loadSection("resources", undefined, resourceOffset + 50)}
+                >
+                  <Text style={styles.chipText}>Load more resources</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </>
         )}
 
         {section === "escalations" &&
           escalations.map((esc) => (
             <View key={esc.id} style={styles.card}>
               <Text style={styles.cardTitle}>
-                {esc.student_display_name || "Student"} · {esc.status}
+                {esc.student_display_name || esc.user_display_name || "Student"} · {esc.status}
               </Text>
               {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
             </View>
@@ -480,6 +696,12 @@ const createStyles = (colors: ThemeColors) =>
     },
     cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
     cardSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+    resourceRow: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 12,
+      gap: 8,
+    },
     sectionHeading: { fontSize: 14, fontWeight: "800", color: colors.text, marginTop: 4 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {

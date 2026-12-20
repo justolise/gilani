@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
 from redis.asyncio import Redis
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,20 +71,25 @@ router = APIRouter(
 async def list_admin_users(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None, max_length=120),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    # Count total users
-    total_stmt = select(func.count(User.id))
-    total_users = (await db.execute(total_stmt)).scalar() or 0
+    search_term = search.strip() if search else ""
+    search_pattern = f"%{search_term}%" if search_term else None
 
-    # Query users and profiles
-    users_stmt = (
-        select(User, UserProfile)
-        .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .order_by(User.created_at.desc())
-        .limit(limit)
-        .offset(offset)
-    )
+    # Count and page the same filtered set so the admin search and pagination agree.
+    total_stmt = select(func.count(User.id)).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    users_stmt = select(User, UserProfile).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    if search_pattern:
+        search_filter = or_(
+            User.email.ilike(search_pattern),
+            UserProfile.display_name.ilike(search_pattern),
+        )
+        total_stmt = total_stmt.where(search_filter)
+        users_stmt = users_stmt.where(search_filter)
+
+    total_users = (await db.execute(total_stmt)).scalar() or 0
+    users_stmt = users_stmt.order_by(User.created_at.desc()).limit(limit).offset(offset)
     results = (await db.execute(users_stmt)).all()
 
     user_ids = [u.id for u, _ in results]

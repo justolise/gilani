@@ -118,3 +118,4 @@ class NoteQueryParams(BaseModel):
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
     status: str | None = None  # filter by status
+    search: str | None = Field(default=None, max_length=200)

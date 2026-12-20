@@ -98,13 +98,18 @@ async def upload_note(
 async def list_notes(
     limit: int = Query(default=20, ge=1, le=100, description="Page size"),
     offset: int = Query(default=0, ge=0, description="Page offset"),
+    search: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Search title and summary",
+    ),
     status: str | None = Query(
         default=None, description="Filter by status (processing/ready/failed)"
     ),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> NoteListResponse:
-    params = NoteQueryParams(limit=limit, offset=offset, status=status)
+    params = NoteQueryParams(limit=limit, offset=offset, status=status, search=search)
     svc = KnowledgeService(db)
     return await svc.list_notes(user_id=principal.user_id, params=params)
 

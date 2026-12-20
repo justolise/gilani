@@ -2,12 +2,15 @@
 Authentication service.
 
 Orchestrates passwordless authentication via email/SMS OTP, Google OAuth,
-session refresh, and first-time onboarding (display_name, role, curriculum).
+session refresh, and first-time learner onboarding (display_name, curriculum, age declaration).
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
+import secrets
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,12 +22,14 @@ from api.auth.provisioning import (
     provision_or_resolve_user,
 )
 from api.auth.token_verifier import TokenVerifier
+from api.core.config import settings
 from api.core.errors import BadRequestError, UnauthorizedError
 from api.db.repositories.identity_repository import IdentityRepository
 from api.schemas.auth import (
     AuthMessageResponse,
     AuthSessionResponse,
     CompleteProfileRequest,
+    OAuthCodeExchangeRequest,
     OAuthUrlResponse,
     RefreshSessionRequest,
     SendOtpRequest,
@@ -71,7 +76,7 @@ class AuthService:
         if not active_roles:
             active_roles = list(principal.roles)
 
-        is_new_user = not bool(profile and profile.onboarding_completed)
+        is_new_user = principal.is_new_user
 
         user_profile = UserSessionProfile(
             id=principal.user_id,
@@ -109,7 +114,8 @@ class AuthService:
         channel_name = req.channel.upper()
         return AuthMessageResponse(
             message=(
-                f"A 6-digit verification code has been sent to {dest_display} via {channel_name}."
+                f"Verification code request accepted for {dest_display} via {channel_name}. "
+                "Actual delivery depends on the configured provider."
             )
         )
 
@@ -136,7 +142,7 @@ class AuthService:
         """
         Allows first-time or existing users to finalize their profile:
         - Choose display name / username
-        - Specify role ('student' or 'teacher')
+        - Keep role assignment under administrator control
         - Set curriculum preference (e.g. KCSE)
         - Mark onboarding_completed = True
         """
@@ -147,12 +153,11 @@ class AuthService:
         from datetime import UTC, datetime
 
         existing_prefs = dict(getattr(profile, "preferences", None) or {})
-        existing_prefs["age_confirmed_18_plus"] = req.age_confirmed_18_plus
-        if not req.age_confirmed_18_plus:
-            existing_prefs["guardian_consent"] = req.guardian_consent
-            existing_prefs["guardian_name"] = req.guardian_name
-            existing_prefs["guardian_email"] = req.guardian_email
-        existing_prefs["consent_recorded_at"] = datetime.now(UTC).isoformat()
+        existing_prefs["age_confirmed_18_plus"] = True
+        existing_prefs["age_declaration_recorded_at"] = datetime.now(UTC).isoformat()
+        # Remove legacy self-reported guardian details; they were never verified.
+        for key in ("guardian_consent", "guardian_name", "guardian_email", "consent_recorded_at"):
+            existing_prefs.pop(key, None)
 
         # Update profile with username, curriculum, grade_level, preferences, and onboarding flag
         profile = await self._identity_repo.update_profile(
@@ -164,14 +169,14 @@ class AuthService:
             preferences=existing_prefs,
         )
 
-        # Assign chosen role if not already assigned
-        await self._identity_repo.assign_role(principal.user_id, req.role)
+        # New accounts receive the default student role during provisioning.
+        # Privileged roles are granted only through the admin-controlled role workflow.
         await self._db.commit()
         invalidate_principal_cache(principal.user_id)
 
         active_roles = await self._identity_repo.get_active_roles(principal.user_id)
         if not active_roles:
-            active_roles = [req.role]
+            active_roles = list(principal.roles)
 
         return UserSessionProfile(
             id=principal.user_id,
@@ -213,10 +218,35 @@ class AuthService:
         return AuthMessageResponse(message="Successfully logged out.")
 
     def get_google_oauth_url(self, redirect_to: str | None = None) -> OAuthUrlResponse:
-        """Get the Google OAuth authorization redirect URL."""
+        """Create a Google OAuth URL using PKCE and one fixed, trusted callback."""
+        allowed_redirect = f"{settings.site_url.rstrip('/')}/callback"
+        if redirect_to and redirect_to != allowed_redirect:
+            raise BadRequestError("The requested OAuth redirect URI is not allowed.")
+
+        code_verifier = secrets.token_urlsafe(64)
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode("ascii")).digest())
+            .rstrip(b"=")
+            .decode("ascii")
+        )
         url = self._client.get_oauth_sign_in_url(
             provider="google",
-            redirect_to=redirect_to,
+            redirect_to=allowed_redirect,
             scopes="email profile",
+            code_challenge=challenge,
         )
-        return OAuthUrlResponse(url=url, provider="google")
+        return OAuthUrlResponse(
+            url=url,
+            provider="google",
+            code_verifier=code_verifier,
+        )
+
+    async def exchange_google_oauth_code(
+        self, req: OAuthCodeExchangeRequest
+    ) -> AuthSessionResponse:
+        """Exchange a one-time OAuth authorization code using the matching PKCE verifier."""
+        session_data = await self._client.exchange_code_for_session(
+            code=req.code,
+            code_verifier=req.code_verifier,
+        )
+        return await self._resolve_and_format_session(session_data)

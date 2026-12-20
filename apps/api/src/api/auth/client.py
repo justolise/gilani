@@ -175,6 +175,7 @@ class SupabaseAuthClient:
         provider: str,
         redirect_to: str | None = None,
         scopes: str | None = None,
+        code_challenge: str | None = None,
     ) -> str:
         """Construct the OAuth authorize URL."""
         from urllib.parse import urlencode
@@ -185,4 +186,19 @@ class SupabaseAuthClient:
             params["redirect_to"] = redirect_to
         if scopes:
             params["scopes"] = scopes
+        if code_challenge:
+            params["code_challenge"] = code_challenge
+            params["code_challenge_method"] = "s256"
         return f"{self._auth_base_url}/authorize?{urlencode(params)}"
+
+    async def exchange_code_for_session(
+        self,
+        *,
+        code: str,
+        code_verifier: str,
+    ) -> dict[str, Any]:
+        """Exchange a one-time OAuth authorization code using its PKCE verifier."""
+        return await self._post(
+            "/token?grant_type=pkce",
+            {"auth_code": code, "code_verifier": code_verifier},
+        )

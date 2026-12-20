@@ -39,6 +39,48 @@ async def test_provisioning_rejects_access_token_issued_before_revocation():
 
 
 @pytest.mark.asyncio
+async def test_existing_account_must_reconfirm_age_after_legacy_onboarding(monkeypatch):
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="learner@example.test",
+        status="active",
+        tokens_valid_after=None,
+    )
+    profile = SimpleNamespace(
+        onboarding_completed=True,
+        preferences={"age_confirmed_18_plus": True},
+    )
+    user_result = MagicMock()
+    user_result.scalar_one_or_none.return_value = user
+    profile_result = MagicMock()
+    profile_result.scalar_one_or_none.return_value = profile
+    roles_result = MagicMock()
+    roles_result.scalars.return_value.all.return_value = ["student"]
+
+    session = MagicMock()
+    session.execute = AsyncMock(side_effect=[user_result, profile_result, roles_result])
+    session.commit = AsyncMock()
+    monkeypatch.setattr(
+        "api.auth.provisioning.set_rls_user_context",
+        AsyncMock(),
+    )
+    claims = TokenClaims(
+        issuer="https://auth.example.test",
+        subject=str(user.id),
+        email=user.email,
+        email_verified=True,
+        issued_at=int(datetime.now(UTC).timestamp()),
+    )
+
+    principal = await provision_or_resolve_user(session, claims)
+
+    assert principal.roles == ("student",)
+    assert principal.is_new_user is False
+    assert profile.onboarding_completed is False
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_logout_revokes_database_sessions_before_provider_signout():
     db = MagicMock()
     db.commit = AsyncMock()

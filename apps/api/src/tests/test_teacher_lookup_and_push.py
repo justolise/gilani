@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,6 +17,7 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.db.models.identity import User, UserProfile, UserSettings
+from api.db.repositories.learning_repository import LearningRepository
 from api.main import app
 
 
@@ -139,6 +141,106 @@ async def test_teacher_lookup_rejects_student_account():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/v1/teacher/lookup?email=other_student@gilaniai.site")
         assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_teacher_can_read_messages_through_an_authorized_escalation():
+    teacher = _make_teacher()
+    escalation_id = uuid.uuid4()
+    conversation_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    escalation = SimpleNamespace(
+        id=escalation_id,
+        conversation_id=conversation_id,
+        user_id=student_id,
+        reviewer_id=teacher.user_id,
+    )
+    message = SimpleNamespace(
+        id=uuid.uuid4(),
+        conversation_id=conversation_id,
+        role="assistant",
+        content="Here is the explanation.",
+        parts=[],
+        status="complete",
+        created_at=datetime.now(UTC),
+    )
+    previous_overrides = app.dependency_overrides.copy()
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: teacher
+    app.dependency_overrides[get_db] = lambda: AsyncMock()
+
+    with (
+        patch.object(
+            LearningRepository,
+            "get_escalation_by_id",
+            new_callable=AsyncMock,
+            return_value=escalation,
+        ),
+        patch.object(
+            LearningRepository,
+            "get_thread",
+            new_callable=AsyncMock,
+            return_value=SimpleNamespace(id=conversation_id, user_id=student_id),
+        ),
+        patch.object(
+            LearningRepository,
+            "list_messages",
+            new_callable=AsyncMock,
+            return_value=[message],
+        ),
+        patch.object(
+            LearningRepository,
+            "count_messages",
+            new_callable=AsyncMock,
+            return_value=1,
+        ),
+    ):
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                response = await client.get(f"/v1/teacher/escalations/{escalation_id}/messages")
+            assert response.status_code == 200
+            assert response.json()["total"] == 1
+            assert response.json()["messages"][0]["content"] == "Here is the explanation."
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_read_an_escalation_assigned_to_another_teacher():
+    teacher = _make_teacher()
+    escalation_id = uuid.uuid4()
+    escalation = SimpleNamespace(
+        id=escalation_id,
+        conversation_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        reviewer_id=uuid.uuid4(),
+    )
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: teacher
+    app.dependency_overrides[get_db] = lambda: AsyncMock()
+
+    with (
+        patch.object(
+            LearningRepository,
+            "get_escalation_by_id",
+            new_callable=AsyncMock,
+            return_value=escalation,
+        ),
+        patch.object(LearningRepository, "get_thread", new_callable=AsyncMock) as get_thread,
+    ):
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                response = await client.get(f"/v1/teacher/escalations/{escalation_id}/messages")
+            assert response.status_code == 404
+            get_thread.assert_not_awaited()
+        finally:
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.mark.asyncio

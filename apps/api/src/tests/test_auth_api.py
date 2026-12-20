@@ -148,7 +148,7 @@ def test_complete_profile(dummy_principal: AuthenticatedPrincipal):
         id=TEST_USER_ID,
         email="learner@example.com",
         display_name="JaneDoe",
-        roles=["teacher"],
+        roles=["student"],
         curriculum="CBC",
         onboarding_completed=True,
     )
@@ -159,15 +159,15 @@ def test_complete_profile(dummy_principal: AuthenticatedPrincipal):
             "/v1/auth/complete-profile",
             json={
                 "display_name": "JaneDoe",
-                "role": "teacher",
                 "curriculum": "CBC",
+                "age_confirmed_18_plus": True,
             },
             headers={"Authorization": "Bearer mock.access.token"},
         )
         assert resp.status_code == 200
         data = resp.json()
         assert data["display_name"] == "JaneDoe"
-        assert "teacher" in data["roles"]
+        assert "student" in data["roles"]
         assert data["onboarding_completed"] is True
         mock_service.complete_profile.assert_awaited_once()
     finally:
@@ -213,8 +213,9 @@ def test_google_oauth_url():
     mock_service = MagicMock(spec=AuthService)
     mock_service.get_google_oauth_url = MagicMock(
         return_value=OAuthUrlResponse(
-            url="https://example.supabase.co/auth/v1/authorize?provider=google&redirect_to=/callback",
+            url="https://example.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fgilaniai.site%2Fcallback&code_challenge=abc&code_challenge_method=s256",
             provider="google",
+            code_verifier="v" * 64,
         )
     )
     client = _setup_test_client(mock_service)
@@ -229,35 +230,81 @@ def test_google_oauth_url():
         app.dependency_overrides.clear()
 
 
-def test_complete_profile_under_18_requires_guardian_consent():
+def test_google_oauth_url_uses_pkce_and_fixed_redirect(monkeypatch):
+    from api.core.config import settings
+    from api.core.errors import BadRequestError
+
+    monkeypatch.setattr(settings, "site_url", "https://gilaniai.site")
+    auth_client = MagicMock()
+    auth_client.get_oauth_sign_in_url.return_value = "https://example.supabase.co/auth/v1/authorize"
+    service = AuthService(
+        db=MagicMock(),
+        auth_client=auth_client,
+        token_verifier=MagicMock(),
+    )
+
+    response = service.get_google_oauth_url("https://gilaniai.site/callback")
+    args = auth_client.get_oauth_sign_in_url.call_args.kwargs
+    assert args["redirect_to"] == "https://gilaniai.site/callback"
+    import base64
+    import hashlib
+
+    expected = (
+        base64.urlsafe_b64encode(hashlib.sha256(response.code_verifier.encode("ascii")).digest())
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    assert args["code_challenge"] == expected
+    assert len(response.code_verifier) >= 43
+
+    with pytest.raises(BadRequestError):
+        service.get_google_oauth_url("https://attacker.example/callback")
+
+
+def test_google_oauth_code_exchange():
+    mock_service = MagicMock(spec=AuthService)
+    mock_service.exchange_google_oauth_code = AsyncMock(return_value=_DUMMY_SESSION_RESPONSE)
+    client = _setup_test_client(mock_service)
+    try:
+        resp = client.post(
+            "/v1/auth/google/exchange",
+            json={"code": "one-time-code", "code_verifier": "v" * 64},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["access_token"] == "mock.access.token"
+        assert resp.json()["refresh_token"] == "mock.refresh.token"
+        mock_service.exchange_google_oauth_code.assert_awaited_once()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_complete_profile_requires_explicit_adult_declaration():
     from pydantic import ValidationError
 
     from api.schemas.auth import CompleteProfileRequest
 
-    with pytest.raises(ValidationError, match="guardian consent"):
-        CompleteProfileRequest(
-            display_name="Young Learner",
-            role="student",
-            age_confirmed_18_plus=False,
-            guardian_consent=False,
+    with pytest.raises(ValidationError, match="Field required"):
+        CompleteProfileRequest.model_validate({"display_name": "Learner Name"})
+
+    with pytest.raises(ValidationError, match="under 18"):
+        CompleteProfileRequest.model_validate(
+            {
+                "display_name": "Young Learner",
+                "age_confirmed_18_plus": False,
+            }
         )
 
-    with pytest.raises(ValidationError, match="at least 18"):
-        CompleteProfileRequest(
-            display_name="Young Teacher",
-            role="teacher",
-            age_confirmed_18_plus=False,
-            guardian_consent=True,
-            guardian_name="Parent Name",
-            guardian_email="parent@example.com",
-        )
 
-    valid = CompleteProfileRequest(
-        display_name="Young Learner",
-        role="student",
-        age_confirmed_18_plus=False,
-        guardian_consent=True,
-        guardian_name="Jane Wanjiku",
-        guardian_email="jane@example.com",
-    )
-    assert valid.guardian_email == "jane@example.com"
+def test_complete_profile_rejects_client_selected_privileged_role():
+    from pydantic import ValidationError
+
+    from api.schemas.auth import CompleteProfileRequest
+
+    with pytest.raises(ValidationError):
+        CompleteProfileRequest.model_validate(
+            {
+                "display_name": "Teacher Name",
+                "age_confirmed_18_plus": True,
+                "role": "teacher",
+            }
+        )
