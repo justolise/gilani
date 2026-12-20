@@ -19,6 +19,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,7 +34,9 @@ import {
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { SITE_LINKS } from "../config/siteLinks";
+import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { resolveUploadMimeType, TUTOR_PICKER_MIME_TYPES } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -117,6 +120,7 @@ export function TutorScreen({
   onOpenBilling,
 }: TutorScreenProps) {
   const { colors } = useTheme();
+  const toast = useToast();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
@@ -241,6 +245,23 @@ export function TutorScreen({
   useEffect(() => {
     if (!activeThreadId) return;
     let active = true;
+    const attKey = `gilani_pending_att_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    SecureStore.getItemAsync(attKey)
+      .then((raw) => {
+        if (!active) return;
+        if (raw) {
+          try {
+            setAttachment(JSON.parse(raw) as MessageAttachment);
+          } catch {
+            setAttachment(null);
+          }
+        } else {
+          setAttachment(null);
+        }
+      })
+      .catch(() => {
+        if (active) setAttachment(null);
+      });
     mobileApi
       .listMessages(accessToken, activeThreadId, 50, 0)
       .then((res) => {
@@ -320,6 +341,7 @@ export function TutorScreen({
         return next;
       });
       setThreadsTotal((n) => Math.max(0, n - 1));
+      toast.success("Conversation deleted.");
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     }
@@ -334,8 +356,19 @@ export function TutorScreen({
       });
       setThreads((prev) => prev.map((t) => (t.id === activeThreadId ? { ...t, ...updated } : t)));
       setRenameOpen(false);
+      toast.success("Conversation updated.");
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
+    }
+  };
+
+  const persistPendingAttachment = (threadId: string | null, next: MessageAttachment | null) => {
+    if (!threadId) return;
+    const attKey = `gilani_pending_att_${threadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    if (next) {
+      void SecureStore.setItemAsync(attKey, JSON.stringify(next)).catch(() => {});
+    } else {
+      void SecureStore.deleteItemAsync(attKey).catch(() => {});
     }
   };
 
@@ -347,11 +380,14 @@ export function TutorScreen({
         name,
         type,
       });
-      setAttachment({
+      const nextAttachment: MessageAttachment = {
         filename: uploaded.filename,
         url: uploaded.url,
         contentType: uploaded.content_type || type,
-      });
+      };
+      setAttachment(nextAttachment);
+      persistPendingAttachment(activeThreadId, nextAttachment);
+      toast.success(`Attached ${uploaded.filename}`);
     } catch (err) {
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload attachment."));
     } finally {
@@ -361,21 +397,13 @@ export function TutorScreen({
 
   const handlePickDocument = async () => {
     const res = await DocumentPicker.getDocumentAsync({
-      type: [
-        "application/pdf",
-        "text/plain",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "image/*",
-      ],
+      type: TUTOR_PICKER_MIME_TYPES,
       copyToCacheDirectory: true,
     });
     if (res.canceled || !res.assets?.[0]) return;
     const asset = res.assets[0];
-    await uploadFile(
-      asset.uri,
-      asset.name || `document-${Date.now()}`,
-      asset.mimeType || "application/octet-stream",
-    );
+    const name = asset.name || `document-${Date.now()}`;
+    await uploadFile(asset.uri, name, resolveUploadMimeType(name, asset.mimeType));
   };
 
   const handlePickImage = async (fromCamera: boolean) => {
@@ -394,11 +422,8 @@ export function TutorScreen({
         });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
-    await uploadFile(
-      asset.uri,
-      asset.fileName || `photo-${Date.now()}.jpg`,
-      asset.mimeType || "image/jpeg",
-    );
+    const name = asset.fileName || `photo-${Date.now()}.jpg`;
+    await uploadFile(asset.uri, name, resolveUploadMimeType(name, asset.mimeType, "image/jpeg"));
   };
 
   const stopDripTimer = () => {
@@ -656,6 +681,7 @@ export function TutorScreen({
 
     setInput("");
     setAttachment(null);
+    persistPendingAttachment(activeThreadId, null);
     setMessages((prev) => [
       ...prev,
       userMsg,
@@ -720,6 +746,7 @@ export function TutorScreen({
     if (!activeThreadId) return;
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
     await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating).catch(() => {});
+    toast.success("Feedback saved.");
   };
 
   const handleSaveEditedMessage = async () => {
@@ -786,14 +813,19 @@ export function TutorScreen({
     if (!activeThreadId) return;
     setEscalating(true);
     try {
+      let reviewerId: string | undefined;
+      if (teacherEmail.trim()) {
+        const teacher = await mobileApi.lookupTeacher(accessToken, teacherEmail.trim());
+        reviewerId = teacher.id;
+      }
       await mobileApi.escalateThread(accessToken, activeThreadId, {
         reason: escalateReason.trim() || undefined,
-        teacher_email: teacherEmail.trim() || undefined,
+        reviewer_id: reviewerId,
       });
       setEscalateOpen(false);
       setEscalateReason("");
       setTeacherEmail("");
-      Alert.alert("Submitted", "Your conversation was sent for teacher review.");
+      toast.success("Sent for teacher review.");
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     } finally {
@@ -977,9 +1009,7 @@ export function TutorScreen({
                                 <Text style={styles.stepDetailTool}>
                                   Tool: {st.toolName} · Status: {st.status}
                                 </Text>
-                                {st.detail ? (
-                                  <Text style={styles.stepDetailText}>{st.detail}</Text>
-                                ) : null}
+                                {st.detail ? <RichMessageText content={st.detail} /> : null}
                               </View>
                             ) : null}
                           </Pressable>
@@ -1002,7 +1032,7 @@ export function TutorScreen({
                         {expandedThinking[item.id] ? "Hide reasoning ▲" : "View reasoning ▼"}
                       </Text>
                       {expandedThinking[item.id] ? (
-                        <Text style={styles.thinkingBody}>{item.thinking}</Text>
+                        <RichMessageText content={item.thinking} streaming={isLastStreaming} />
                       ) : null}
                     </Pressable>
                   ) : null}
@@ -1116,7 +1146,10 @@ export function TutorScreen({
                         </Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => Clipboard.setStringAsync(item.content)}
+                        onPress={async () => {
+                          await Clipboard.setStringAsync(item.content);
+                          toast.success("Copied to clipboard.");
+                        }}
                         style={styles.msgActionBtn}
                       >
                         <Ionicons name="copy-outline" size={14} color={colors.textMuted} />
@@ -1193,7 +1226,12 @@ export function TutorScreen({
               <Text style={styles.pendingAttachmentText} numberOfLines={1}>
                 {attachment.filename}
               </Text>
-              <Pressable onPress={() => setAttachment(null)}>
+              <Pressable
+                onPress={() => {
+                  setAttachment(null);
+                  persistPendingAttachment(activeThreadId, null);
+                }}
+              >
                 <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
@@ -1250,7 +1288,9 @@ export function TutorScreen({
                 value={input}
                 onChangeText={setInput}
                 onFocus={() => setAttachMenuOpen(false)}
-                placeholder="Ask GilaniAI..."
+                placeholder={
+                  messages.length === 0 ? "How can I help you study today?" : "Reply to GilaniAI..."
+                }
                 placeholderTextColor={colors.textMuted}
                 multiline
                 style={styles.composerInput}

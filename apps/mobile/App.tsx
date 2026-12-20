@@ -15,6 +15,7 @@ import {
   setHasSeenWelcome,
   setStoredToken,
 } from "./src/lib/session";
+import { AdminScreen } from "./src/screens/AdminScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { MoreScreen, MoreSection } from "./src/screens/MoreScreen";
@@ -24,8 +25,9 @@ import { TutorScreen } from "./src/screens/TutorScreen";
 import { WelcomeScreen } from "./src/screens/WelcomeScreen";
 import { ThemeColors } from "./src/theme/colors";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
+import { ToastProvider } from "./src/context/ToastContext";
 
-type MainTab = "home" | "tutor" | "study" | "more" | "teacher";
+type MainTab = "home" | "tutor" | "study" | "more" | "teacher" | "admin";
 
 function InnerApp() {
   const { colors, isDark } = useTheme();
@@ -62,12 +64,17 @@ function InnerApp() {
         setTab(prev);
         return true;
       }
-      const isTeacher = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
-      if (isTeacher && tab !== "teacher" && tab !== "home") {
+      const isAdm = profile?.roles?.includes("admin");
+      const isTch = profile?.roles?.includes("teacher");
+      if (isAdm && tab !== "admin" && tab !== "home") {
+        setTab("admin");
+        return true;
+      }
+      if (!isAdm && isTch && tab !== "teacher" && tab !== "home") {
         setTab("teacher");
         return true;
       }
-      if (!isTeacher && tab !== "home") {
+      if (!isAdm && !isTch && tab !== "home") {
         setTab("home");
         return true;
       }
@@ -196,10 +203,12 @@ function InnerApp() {
     navigateToTab("tutor");
   };
 
-  const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
+  const isAdmin = Boolean(profile?.roles?.includes("admin"));
+  const isTeacher = Boolean(profile?.roles?.includes("teacher"));
+  const isTeacherOrAdmin = isTeacher || isAdmin;
 
   return (
-    <SafeAreaProvider>
+    <>
       <StatusBar style={isDark ? "light" : "dark"} />
       {initializing ? (
         <View style={styles.center}>
@@ -265,7 +274,8 @@ function InnerApp() {
                 onAskTutor={handleAskTutorWithPrompt}
               />
             )}
-            {isTeacherOrAdmin && (tab === "home" || tab === "teacher") && (
+            {isAdmin && (tab === "home" || tab === "admin") && <AdminScreen accessToken={token} />}
+            {isTeacherOrAdmin && (tab === "teacher" || (!isAdmin && tab === "home")) && (
               <MoreScreen
                 accessToken={token}
                 profile={profile}
@@ -288,19 +298,28 @@ function InnerApp() {
           </View>
 
           <View style={styles.tabBar}>
-            {(isTeacherOrAdmin
+            {(isAdmin
               ? ([
+                  ["admin", "Admin", "shield-checkmark-outline", "shield-checkmark"],
                   ["teacher", "Queue", "school-outline", "school"],
                   ["more", "Account", "grid-outline", "grid"],
                 ] as const)
-              : ([
-                  ["home", "Home", "home-outline", "home"],
-                  ["tutor", "Tutor", "sparkles-outline", "sparkles"],
-                  ["study", "Study", "book-outline", "book"],
-                  ["more", "More", "grid-outline", "grid"],
-                ] as const)
+              : isTeacher
+                ? ([
+                    ["teacher", "Queue", "school-outline", "school"],
+                    ["more", "Account", "grid-outline", "grid"],
+                  ] as const)
+                : ([
+                    ["home", "Home", "home-outline", "home"],
+                    ["tutor", "Tutor", "sparkles-outline", "sparkles"],
+                    ["study", "Study", "book-outline", "book"],
+                    ["more", "More", "grid-outline", "grid"],
+                  ] as const)
             ).map(([key, label, iconOff, iconOn]) => {
-              const active = tab === key || (key === "teacher" && tab === "home");
+              const active =
+                tab === key ||
+                (isAdmin && key === "admin" && tab === "home") ||
+                (!isAdmin && isTeacher && key === "teacher" && tab === "home");
               return (
                 <Pressable
                   key={key}
@@ -325,15 +344,19 @@ function InnerApp() {
           </View>
         </SafeAreaView>
       )}
-    </SafeAreaProvider>
+    </>
   );
 }
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <InnerApp />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <InnerApp />
+        </ToastProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 

@@ -61,6 +61,15 @@ jobs:
       - name: Build — React/Vite web app
         run: pnpm --filter web run build
 
+      - name: Type-check — Expo mobile app
+        run: pnpm --filter @gilani/mobile run typecheck
+
+      - name: Lint — Expo mobile app
+        run: ./node_modules/.bin/eslint apps/mobile/src apps/mobile/App.tsx
+
+      - name: Export smoke check — Expo Android bundle
+        run: pnpm --filter @gilani/mobile exec expo export --platform android --output-dir /tmp/expo-ci-dist
+
   # ─── Python / FastAPI ────────────────────────────────────────────────────
   api:
     name: Python API Validation

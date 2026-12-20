@@ -1,61 +1,146 @@
 ---
-import MarketingLayout from "../layouts/MarketingLayout.astro";
-import { SITE_CONFIG } from "../data/site";
 ---
-
-<MarketingLayout
-  title={`Returning to ${SITE_CONFIG.name}…`}
-  description="Completing sign-in and returning to the GilaniAI Android app."
-  noindex={true}
-  robots="noindex, nofollow"
->
-  <section class="mx-auto flex min-h-[60vh] max-w-md items-center justify-center px-4 py-16">
-    <div class="w-full rounded-2xl border border-border bg-surface p-8 text-center shadow-sm space-y-5">
-      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-        </svg>
-      </div>
-      <div class="space-y-2">
-        <h1 id="callback-heading" class="font-serif text-xl font-bold text-foreground">
-          Returning to GilaniAI…
-        </h1>
-        <p id="callback-status" class="text-sm text-foreground-muted leading-relaxed">
-          Your sign-in is complete. If the GilaniAI app does not open automatically, tap the
-          button below.
-        </p>
-      </div>
-      <a
-        id="open-app-btn"
-        href="com.gilaniai.app://callback"
-        class="inline-flex w-full items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-      >
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Returning to GilaniAI…</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #fbfaf7;
+        color: #1f1914;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0f1117;
+          color: #f3f0ea;
+        }
+        .card {
+          background: #181c26 !important;
+          border-color: #2b3242 !important;
+        }
+        .muted {
+          color: #a69d91 !important;
+        }
+      }
+      .card {
+        width: 100%;
+        max-width: 400px;
+        background: #ffffff;
+        border: 1px solid #e6e0d6;
+        border-radius: 20px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+      }
+      .badge {
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 16px;
+        border-radius: 999px;
+        background: #fdf1ea;
+        color: #b04203;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        font-weight: 700;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .muted {
+        margin: 0 0 22px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #574c42;
+      }
+      .btn {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        background: #b04203;
+        color: #ffffff;
+        text-decoration: none;
+        font-size: 15px;
+        font-weight: 700;
+        padding: 14px 18px;
+        border-radius: 12px;
+      }
+      .sub-link {
+        display: inline-block;
+        margin-top: 14px;
+        font-size: 13px;
+        color: #b04203;
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">✓</div>
+      <h1 id="callback-heading">Returning to GilaniAI…</h1>
+      <p id="callback-status" class="muted">
+        Your Google sign-in is complete. Tap below if the GilaniAI app does not open
+        automatically.
+      </p>
+      <a id="open-app-btn" href="com.gilaniai.app://callback" class="btn">
         Open GilaniAI App
       </a>
-    </div>
-  </section>
+      <a id="fallback-scheme-btn" href="com.gilaniai.app://callback" class="sub-link">
+        Try alternate app link
+      </a>
+    </main>
 
-  <script is:inline>
-    (function () {
-      var search = window.location.search || "";
-      var hash = window.location.hash || "";
-      var appUrl = "com.gilaniai.app://callback" + search + hash;
-      var btn = document.getElementById("open-app-btn");
-      if (btn) {
-        btn.setAttribute("href", appUrl);
-      }
+    <script is:inline>
+      (function () {
+        var search = window.location.search || "";
+        var hash = window.location.hash || "";
+        var schemeUrl = "com.gilaniai.app://callback" + search + hash;
+        var isAndroid = /Android/i.test(navigator.userAgent || "");
+        var intentUrl =
+          "intent://callback" +
+          search +
+          hash +
+          "#Intent;scheme=com.gilaniai.app;package=com.gilaniai.app;end";
 
-      var params = new URLSearchParams(hash.replace(/^#/, "") || search.replace(/^\?/, ""));
-      var err = params.get("error_description") || params.get("error");
-      if (err) {
-        var heading = document.getElementById("callback-heading");
-        var status = document.getElementById("callback-status");
-        if (heading) heading.textContent = "Sign-in incomplete";
-        if (status) status.textContent = err;
-      }
+        var primaryUrl = isAndroid ? intentUrl : schemeUrl;
+        var btn = document.getElementById("open-app-btn");
+        var alt = document.getElementById("fallback-scheme-btn");
+        if (btn) btn.setAttribute("href", primaryUrl);
+        if (alt) alt.setAttribute("href", schemeUrl);
 
-      // Immediately hand off to the Android app; button above remains as instant fallback.
-      window.location.replace(appUrl);
-    })();
-  </script>
-</MarketingLayout>
+        var params = new URLSearchParams(hash.replace(/^#/, "") || search.replace(/^\?/, ""));
+        var err = params.get("error_description") || params.get("error");
+        if (err) {
+          var heading = document.getElementById("callback-heading");
+          var status = document.getElementById("callback-status");
+          if (heading) heading.textContent = "Sign-in incomplete";
+          if (status) status.textContent = err;
+          return;
+        }
+
+        // Trigger native handoff immediately; Chrome Custom Tabs may require tapping the button
+        // on some Android OEMs, so the card above remains visible and ready.
+        window.location.href = primaryUrl;
+        setTimeout(function () {
+          window.location.href = schemeUrl;
+        }, 450);
+      })();
+    </script>
+  </body>
+</html>

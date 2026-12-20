@@ -27,7 +27,9 @@ import {
   ThreadSummary,
   WalletBalanceResponse,
 } from "../api/client";
+import { RichMessageText } from "../components/RichMessageText";
 import { SITE_LINKS } from "../config/siteLinks";
+import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { scheduleDailyRevisionReminder } from "../lib/notifications";
 import { ThemeColors } from "../theme/colors";
@@ -88,6 +90,7 @@ export function MoreScreen({
   };
 
   const { colors, mode, setMode } = useTheme();
+  const toast = useToast();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [section, setSection] = useState<MoreSection>(initialSection);
@@ -135,6 +138,11 @@ export function MoreScreen({
     content: string;
   }> | null>(null);
 
+  // Account deletion OTP
+  const [deleteOtpOpen, setDeleteOtpOpen] = useState(false);
+  const [deleteOtp, setDeleteOtp] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
   // Support
   const [contactSubject, setContactSubject] = useState("");
   const [contactMessage, setContactMessage] = useState("");
@@ -152,7 +160,7 @@ export function MoreScreen({
       mobileApi.listPlans(accessToken),
     ]);
     if (w.status === "fulfilled") setWallet(w.value);
-    if (p.status === "fulfilled") setPlans(p.value.plans || []);
+    if (p.status === "fulfilled") setPlans(Array.isArray(p.value) ? p.value : []);
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {
@@ -176,7 +184,7 @@ export function MoreScreen({
 
   const loadTeacherQueue = useCallback(async () => {
     const res = await mobileApi.listTeacherEscalations(accessToken, escalationFilter);
-    setEscalations(res.items || []);
+    setEscalations(Array.isArray(res) ? res : []);
   }, [accessToken, escalationFilter]);
 
   useEffect(() => {
@@ -299,11 +307,8 @@ export function MoreScreen({
         });
       }
       onProfileUpdated(updated);
-      Alert.alert(
-        "Saved",
-        isTeacherOrAdmin
-          ? "Your teacher profile has been updated."
-          : "Your profile and tutor preferences are updated.",
+      toast.success(
+        isTeacherOrAdmin ? "Teacher profile updated." : "Profile and tutor preferences saved.",
       );
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -336,7 +341,7 @@ export function MoreScreen({
       });
       setContactSubject("");
       setContactMessage("");
-      Alert.alert("Sent", "Support message received. We will reply by email.");
+      toast.success("Support message sent. We will reply by email.");
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     } finally {
@@ -346,6 +351,7 @@ export function MoreScreen({
 
   if (section !== "menu") {
     const pendingCount = escalations.filter((e) => e.status === "pending").length;
+    const inReviewCount = escalations.filter((e) => e.status === "in_review").length;
     const resolvedCount = escalations.filter((e) => e.status === "resolved").length;
 
     return (
@@ -522,7 +528,10 @@ export function MoreScreen({
                     {(["system", "light", "dark"] as ThemeMode[]).map((opt) => (
                       <Pressable
                         key={opt}
-                        onPress={() => setMode(opt)}
+                        onPress={() => {
+                          setMode(opt);
+                          toast.success(`Theme set to ${opt}.`);
+                        }}
                         style={[styles.chip, mode === opt && styles.chipActive]}
                       >
                         <Text style={styles.chipText}>
@@ -661,10 +670,9 @@ export function MoreScreen({
                           onPress: async () => {
                             try {
                               await mobileApi.requestAccountDeletion(accessToken);
-                              Alert.alert(
-                                "Requested",
-                                "Check your email to confirm account deletion.",
-                              );
+                              setDeleteOtp("");
+                              setDeleteOtpOpen(true);
+                              toast.info("Enter the 6-digit code sent to your email.");
                             } catch (err) {
                               Alert.alert("Error", getFriendlyErrorMessage(err));
                             }
@@ -688,12 +696,12 @@ export function MoreScreen({
                     <Text style={styles.cardSub}>Pending</Text>
                   </View>
                   <View style={styles.miniStat}>
-                    <Text style={styles.bigValue}>{resolvedCount}</Text>
-                    <Text style={styles.cardSub}>Resolved</Text>
+                    <Text style={styles.bigValue}>{inReviewCount}</Text>
+                    <Text style={styles.cardSub}>In Review</Text>
                   </View>
                   <View style={styles.miniStat}>
-                    <Text style={styles.bigValue}>{escalations.length}</Text>
-                    <Text style={styles.cardSub}>Total</Text>
+                    <Text style={styles.bigValue}>{resolvedCount}</Text>
+                    <Text style={styles.cardSub}>Resolved</Text>
                   </View>
                 </View>
 
@@ -715,13 +723,18 @@ export function MoreScreen({
                   escalations.map((esc) => (
                     <View key={esc.id} style={styles.card}>
                       <View style={styles.rowBetween}>
-                        <Text style={styles.cardTitle}>Status: {esc.status}</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>
+                            {esc.student_display_name || "Student"} ·{" "}
+                            {esc.status.replace(/_/g, " ")}
+                          </Text>
+                        </View>
                         <Pressable
                           onPress={async () => {
                             try {
                               const msgs = await mobileApi.listMessages(
                                 accessToken,
-                                esc.thread_id,
+                                esc.conversation_id,
                                 20,
                                 0,
                               );
@@ -747,21 +760,62 @@ export function MoreScreen({
                         placeholderTextColor={colors.textMuted}
                         style={styles.input}
                       />
-                      <Pressable
-                        onPress={() =>
-                          mobileApi
-                            .reviewTeacherEscalation(
-                              accessToken,
-                              esc.id,
-                              resolutionNotes[esc.id] || "Reviewed",
-                            )
-                            .then(loadTeacherQueue)
-                            .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                        }
-                        style={styles.primaryBtn}
-                      >
-                        <Text style={styles.primaryBtnText}>Resolve</Text>
-                      </Pressable>
+                      <View style={styles.row}>
+                        {esc.status === "pending" && (
+                          <Pressable
+                            onPress={() =>
+                              mobileApi
+                                .reviewTeacherEscalation(accessToken, esc.id, {
+                                  status: "in_review",
+                                })
+                                .then(async () => {
+                                  await loadTeacherQueue();
+                                  toast.success("Escalation claimed.");
+                                })
+                                .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                            }
+                            style={[styles.outlineBtn, { flex: 1 }]}
+                          >
+                            <Text style={styles.outlineBtnText}>Claim</Text>
+                          </Pressable>
+                        )}
+                        <Pressable
+                          onPress={() =>
+                            mobileApi
+                              .reviewTeacherEscalation(accessToken, esc.id, {
+                                status: "resolved",
+                                resolution_note: resolutionNotes[esc.id] || "Reviewed",
+                              })
+                              .then(async () => {
+                                await loadTeacherQueue();
+                                toast.success("Escalation resolved.");
+                              })
+                              .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                          }
+                          style={[styles.primaryBtn, { flex: 1 }]}
+                        >
+                          <Text style={styles.primaryBtnText}>Resolve</Text>
+                        </Pressable>
+                        {esc.status !== "closed" && (
+                          <Pressable
+                            onPress={() =>
+                              mobileApi
+                                .reviewTeacherEscalation(accessToken, esc.id, {
+                                  status: "closed",
+                                  resolution_note: resolutionNotes[esc.id] || undefined,
+                                })
+                                .then(async () => {
+                                  await loadTeacherQueue();
+                                  toast.success("Escalation closed.");
+                                })
+                                .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                            }
+                            style={styles.outlineBtn}
+                          >
+                            <Text style={styles.outlineBtnText}>Close</Text>
+                          </Pressable>
+                        )}
+                      </View>
                     </View>
                   ))
                 )}
@@ -813,14 +867,24 @@ export function MoreScreen({
                     setSubmittingEscalation(true);
                     setSubmittedEscalationMsg(null);
                     try {
+                      let reviewerId: string | undefined;
+                      if (studentTeacherEmail.trim()) {
+                        const teacher = await mobileApi.lookupTeacher(
+                          accessToken,
+                          studentTeacherEmail.trim(),
+                        );
+                        reviewerId = teacher.id;
+                      }
                       await mobileApi.escalateThread(accessToken, selectedStudentThreadId, {
-                        teacher_email: studentTeacherEmail.trim() || undefined,
+                        reviewer_id: reviewerId,
                         reason: studentReason.trim() || undefined,
                       });
                       setStudentReason("");
+                      setStudentTeacherEmail("");
                       setSubmittedEscalationMsg(
                         "Your conversation has been sent to the teacher queue.",
                       );
+                      toast.success("Sent for teacher review.");
                     } catch (err) {
                       Alert.alert("Error", getFriendlyErrorMessage(err));
                     } finally {
@@ -876,6 +940,61 @@ export function MoreScreen({
         </KeyboardAvoidingView>
 
         <Modal
+          visible={deleteOtpOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setDeleteOtpOpen(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.cardTitle}>Confirm Account Deletion</Text>
+              <Text style={styles.cardSub}>
+                Enter the 6-digit verification code sent to your email. This action permanently
+                deletes your account.
+              </Text>
+              <TextInput
+                value={deleteOtp}
+                onChangeText={setDeleteOtp}
+                placeholder="6-digit OTP"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                maxLength={8}
+                style={styles.input}
+              />
+              <View style={styles.row}>
+                <Pressable
+                  onPress={() => setDeleteOtpOpen(false)}
+                  style={[styles.outlineBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.outlineBtnText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  disabled={confirmingDelete || !deleteOtp.trim()}
+                  onPress={async () => {
+                    setConfirmingDelete(true);
+                    try {
+                      await mobileApi.confirmAccountDeletion(accessToken, deleteOtp.trim());
+                      setDeleteOtpOpen(false);
+                      toast.success("Account deleted.");
+                      onSignOut();
+                    } catch (err) {
+                      Alert.alert("Deletion failed", getFriendlyErrorMessage(err));
+                    } finally {
+                      setConfirmingDelete(false);
+                    }
+                  }}
+                  style={[styles.dangerBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.dangerBtnText}>
+                    {confirmingDelete ? "Deleting…" : "Delete Permanently"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
           visible={Boolean(threadPreview)}
           animationType="slide"
           onRequestClose={() => setThreadPreview(null)}
@@ -891,7 +1010,7 @@ export function MoreScreen({
               {(threadPreview || []).map((m, idx) => (
                 <View key={idx} style={styles.card}>
                   <Text style={styles.subLabel}>{m.role.toUpperCase()}</Text>
-                  <Text style={styles.cardSub}>{m.content}</Text>
+                  <RichMessageText content={m.content} />
                 </View>
               ))}
             </ScrollView>
@@ -1135,5 +1254,19 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.bg,
       padding: 16,
       paddingTop: 48,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "center",
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 18,
+      gap: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
   });

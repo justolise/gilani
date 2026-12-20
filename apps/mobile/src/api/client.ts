@@ -240,10 +240,70 @@ export interface SettingsResponse {
 
 export interface EscalationItem {
   id: string;
-  thread_id: string;
+  conversation_id: string;
+  user_id?: string;
+  student_display_name?: string | null;
+  reviewer_id?: string | null;
   status: string;
   reason?: string | null;
-  resolution_notes?: string | null;
+  resolution_note?: string | null;
+  created_at?: string | null;
+  resolved_at?: string | null;
+}
+
+export interface TeacherLookupResponse {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  display_name?: string | null;
+  role: string;
+  plan?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+}
+
+export interface AdminStatsResponse {
+  total_users?: number;
+  active_users?: number;
+  total_conversations?: number;
+  total_messages?: number;
+  pending_escalations?: number;
+  completed_payments?: number;
+  revenue_kes?: number;
+  [key: string]: unknown;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  user_id: string;
+  user_email?: string | null;
+  plan_key?: string | null;
+  amount_kes: number;
+  status: string;
+  provider?: string | null;
+  provider_receipt?: string | null;
+  created_at?: string | null;
+}
+
+export interface AdminContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  created_at?: string | null;
+}
+
+export interface AdminFeedbackItem {
+  id: string;
+  user_id?: string;
+  rating: number;
+  comment?: string | null;
   created_at?: string | null;
 }
 
@@ -271,56 +331,142 @@ export function setOnUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorizedHandler = fn;
 }
 
+const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
+const IN_FLIGHT_GETS = new Map<string, Promise<unknown>>();
+const CACHE_TTL_MS = 15_000;
+
+export function clearApiCache(prefix?: string) {
+  if (!prefix) {
+    GET_CACHE.clear();
+    return;
+  }
+  for (const key of GET_CACHE.keys()) {
+    if (key.includes(prefix)) {
+      GET_CACHE.delete(key);
+    }
+  }
+}
+
+function parseApiError(
+  status: number,
+  raw: string,
+  retryAfterHeader?: string | null,
+): ApiClientError {
+  let msg = raw || `Request failed (${status})`;
+  let code: string | undefined;
+  try {
+    const parsed = JSON.parse(raw) as {
+      detail?: string;
+      message?: string;
+      code?: string;
+    };
+    if (parsed.detail) msg = String(parsed.detail);
+    else if (parsed.message) msg = String(parsed.message);
+    if (parsed.code) code = String(parsed.code);
+  } catch {
+    // keep raw
+  }
+  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  return new ApiClientError(
+    status,
+    msg,
+    code,
+    Number.isFinite(retryAfter) ? retryAfter : undefined,
+  );
+}
+
 async function requestJson<T>(
   path: string,
   token: string | null,
   init: RequestInit = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-    ...(init.headers as Record<string, string> | undefined),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  const method = (init.method || "GET").toUpperCase();
+  const cacheKey = `${token || "anon"}:${path}`;
+
+  if (method === "GET") {
+    const cached = GET_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const inFlight = IN_FLIGHT_GETS.get(cacheKey);
+    if (inFlight) {
+      return inFlight as Promise<T>;
+    }
+  } else {
+    // Invalidate related cached GETs on mutations
+    clearApiCache();
   }
 
-  const res = await fetch(`${ENV.apiBaseUrl}${path}`, {
-    ...init,
-    headers,
+  const exec = (async (): Promise<T> => {
+    const headers: Record<string, string> = {
+      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${ENV.apiBaseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+
+    if (!res.ok) {
+      if (res.status === 401 && token && onUnauthorizedHandler) {
+        clearApiCache();
+        onUnauthorizedHandler();
+      }
+      const raw = await res.text().catch(() => "");
+      throw parseApiError(res.status, raw, res.headers.get("Retry-After"));
+    }
+
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    const parsed = (text ? JSON.parse(text) : undefined) as T;
+    if (method === "GET") {
+      GET_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: parsed });
+    }
+    return parsed;
+  })();
+
+  if (method === "GET") {
+    IN_FLIGHT_GETS.set(cacheKey, exec);
+    exec.finally(() => IN_FLIGHT_GETS.delete(cacheKey)).catch(() => {});
+  }
+  return exec;
+}
+
+function uploadMultipart<T>(path: string, token: string, form: FormData): Promise<T> {
+  clearApiCache();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
+        } catch {
+          reject(new ApiClientError(xhr.status, "Invalid server response"));
+        }
+        return;
+      }
+      if (xhr.status === 401 && onUnauthorizedHandler) {
+        clearApiCache();
+        onUnauthorizedHandler();
+      }
+      reject(
+        parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
+      );
+    };
+    xhr.onerror = () => {
+      reject(new ApiClientError(0, "Network error while uploading file."));
+    };
+    xhr.ontimeout = () => {
+      reject(new ApiClientError(0, "Upload timed out. Please try again."));
+    };
+    xhr.send(form);
   });
-
-  if (!res.ok) {
-    if (res.status === 401 && token && onUnauthorizedHandler) {
-      onUnauthorizedHandler();
-    }
-    const raw = await res.text().catch(() => "");
-    let msg = raw || `Request failed (${res.status})`;
-    let code: string | undefined;
-    try {
-      const parsed = JSON.parse(raw) as {
-        detail?: string;
-        message?: string;
-        code?: string;
-      };
-      if (parsed.detail) msg = String(parsed.detail);
-      else if (parsed.message) msg = String(parsed.message);
-      if (parsed.code) code = String(parsed.code);
-    } catch {
-      // keep raw
-    }
-    const retryAfterHeader = res.headers.get("Retry-After");
-    const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
-    throw new ApiClientError(
-      res.status,
-      msg,
-      code,
-      Number.isFinite(retryAfter) ? retryAfter : undefined,
-    );
-  }
-
-  if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export const mobileApi = {
@@ -465,12 +611,19 @@ export const mobileApi = {
   escalateThread(
     token: string,
     threadId: string,
-    payload: { reason?: string; teacher_email?: string },
+    payload: { reason?: string; reviewer_id?: string | null },
   ) {
     return requestJson<EscalationItem>(`/v1/threads/${threadId}/escalate`, token, {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  lookupTeacher(token: string, email: string) {
+    return requestJson<TeacherLookupResponse>(
+      `/v1/teacher/lookup?email=${encodeURIComponent(email.trim())}`,
+      token,
+    );
   },
 
   async uploadChatAttachment(token: string, file: { uri: string; name: string; type: string }) {
@@ -481,15 +634,12 @@ export const mobileApi = {
       type: file.type,
     } as unknown as Blob);
 
-    return requestJson<{
+    return uploadMultipart<{
       file_id: string;
       filename: string;
       content_type: string;
       url: string;
-    }>("/v1/chat/attachments/upload", token, {
-      method: "POST",
-      body: form,
-    });
+    }>("/v1/chat/attachments/upload", token, form);
   },
 
   streamChatMessage(
@@ -647,8 +797,13 @@ export const mobileApi = {
   },
 
   // ── Notes ──────────────────────────────────────────────────────────────────
-  listNotes(token: string) {
-    return requestJson<{ items: NoteItem[]; total?: number }>("/v1/notes", token);
+  listNotes(token: string, search?: string) {
+    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    return requestJson<{ items: NoteItem[]; total?: number }>(`/v1/notes${qs}`, token);
+  },
+
+  getNote(token: string, noteId: string) {
+    return requestJson<NoteItem>(`/v1/notes/${noteId}`, token);
   },
 
   uploadNote(token: string, file: { uri: string; name: string; type: string }, title?: string) {
@@ -659,10 +814,7 @@ export const mobileApi = {
       type: file.type,
     } as unknown as Blob);
     if (title) form.append("title", title);
-    return requestJson<NoteItem>("/v1/notes/upload", token, {
-      method: "POST",
-      body: form,
-    });
+    return uploadMultipart<NoteItem>("/v1/notes/upload", token, form);
   },
 
   retryNote(token: string, noteId: string) {
@@ -782,7 +934,7 @@ export const mobileApi = {
   },
 
   getResourceDownloadUrl(token: string, resourceId: string) {
-    return requestJson<{ url: string; filename?: string }>(
+    return requestJson<{ download_url: string; expires_in_seconds?: number }>(
       `/v1/resources/${resourceId}/download`,
       token,
     );
@@ -794,7 +946,7 @@ export const mobileApi = {
   },
 
   listPlans(token: string) {
-    return requestJson<{ plans: PlanDetailsResponse[] }>("/v1/payments/plans", token);
+    return requestJson<PlanDetailsResponse[]>("/v1/payments/plans", token);
   },
 
   getRateLimits(token: string) {
@@ -829,8 +981,8 @@ export const mobileApi = {
   },
 
   markNotificationsRead(token: string, ids?: string[]) {
-    return requestJson<void>("/v1/notifications/mark-read", token, {
-      method: "POST",
+    return requestJson<{ marked_count?: number }>("/v1/notifications/mark-read", token, {
+      method: "PATCH",
       body: JSON.stringify(ids ? { notification_ids: ids } : {}),
     });
   },
@@ -851,9 +1003,12 @@ export const mobileApi = {
     return requestJson<SettingsResponse>("/v1/settings", token);
   },
 
-  updateSettings(token: string, payload: { pedagogy: Partial<PedagogicalSettings> }) {
+  updateSettings(
+    token: string,
+    payload: { pedagogy?: Partial<PedagogicalSettings>; notifications?: Record<string, boolean> },
+  ) {
     return requestJson<SettingsResponse>("/v1/settings", token, {
-      method: "PUT",
+      method: "PATCH",
       body: JSON.stringify(payload),
     });
   },
@@ -874,19 +1029,137 @@ export const mobileApi = {
     });
   },
 
-  listTeacherEscalations(token: string, status?: string) {
-    const qs = status && status !== "all" ? `?status=${status}&limit=30` : "?limit=30";
-    return requestJson<{ items: EscalationItem[] }>(`/v1/teacher/escalations${qs}`, token);
+  confirmAccountDeletion(token: string, otp: string) {
+    return requestJson<{ deleted?: boolean; message?: string }>(
+      "/v1/settings/confirm-deletion",
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ otp }),
+      },
+    );
   },
 
-  reviewTeacherEscalation(token: string, escalationId: string, resolutionNotes: string) {
+  listTeacherEscalations(token: string, status?: string) {
+    const qs = status && status !== "all" ? `?status=${status}&limit=50` : "?limit=50";
+    return requestJson<EscalationItem[]>(`/v1/teacher/escalations${qs}`, token);
+  },
+
+  reviewTeacherEscalation(
+    token: string,
+    escalationId: string,
+    payload: { status: "in_review" | "resolved" | "closed"; resolution_note?: string | null },
+  ) {
     return requestJson<EscalationItem>(`/v1/teacher/escalations/${escalationId}/review`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        status: "resolved",
-        resolution_notes: resolutionNotes,
-      }),
+      method: "PATCH",
+      body: JSON.stringify(payload),
     });
+  },
+
+  // ── Admin Workspace ────────────────────────────────────────────────────────
+  getAdminStats(token: string) {
+    return requestJson<AdminStatsResponse>("/v1/admin/stats", token);
+  },
+
+  listAdminUsers(token: string, search?: string) {
+    const qs = search?.trim()
+      ? `?search=${encodeURIComponent(search.trim())}&limit=50`
+      : "?limit=50";
+    return requestJson<AdminUserItem[] | { items: AdminUserItem[] }>(`/v1/admin/users${qs}`, token);
+  },
+
+  updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
+    return requestJson<AdminUserItem>(`/v1/admin/users/${userId}/role`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+  },
+
+  updateAdminUserPlan(token: string, userId: string, plan: string) {
+    return requestJson<Record<string, unknown>>(`/v1/admin/users/${userId}/plan`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ plan }),
+    });
+  },
+
+  resetAdminRateLimits(token: string, userId: string) {
+    return requestJson<Record<string, unknown>>(`/v1/admin/rate-limits/${userId}/reset`, token, {
+      method: "POST",
+    });
+  },
+
+  listAdminEscalations(token: string) {
+    return requestJson<EscalationItem[] | { items: EscalationItem[] }>(
+      "/v1/admin/escalations?limit=50",
+      token,
+    );
+  },
+
+  listAdminPayments(token: string) {
+    return requestJson<AdminPaymentItem[] | { items: AdminPaymentItem[] }>(
+      "/v1/admin/payments?limit=50",
+      token,
+    );
+  },
+
+  checkAdminStuckPayments(token: string) {
+    return requestJson<Record<string, unknown>>("/v1/admin/payments/stuck-check", token);
+  },
+
+  listAdminContactMessages(token: string) {
+    return requestJson<AdminContactMessage[] | { items: AdminContactMessage[] }>(
+      "/v1/admin/contact-messages?limit=50",
+      token,
+    );
+  },
+
+  listAdminNewsletterSubscribers(token: string) {
+    return requestJson<
+      | Array<{ id: string; email: string; created_at?: string }>
+      | { items: Array<{ id: string; email: string; created_at?: string }> }
+    >("/v1/admin/newsletter-subscribers?limit=50", token);
+  },
+
+  listAdminFeedback(token: string) {
+    return requestJson<AdminFeedbackItem[] | { items: AdminFeedbackItem[] }>(
+      "/v1/admin/feedback?limit=50",
+      token,
+    );
+  },
+
+  broadcastAdminNotification(
+    token: string,
+    payload: { title: string; message: string; type?: string },
+  ) {
+    return requestJson<Record<string, unknown>>("/v1/admin/notifications/broadcast", token, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  uploadAdminResource(
+    token: string,
+    file: { uri: string; name: string; type: string },
+    fields: {
+      title: string;
+      curriculum: string;
+      subject: string;
+      level?: string;
+      resource_type?: string;
+    },
+  ) {
+    const form = new FormData();
+    form.append("file", {
+      uri: file.uri,
+      name: file.name,
+      type: file.type,
+    } as unknown as Blob);
+    form.append("title", fields.title);
+    form.append("curriculum", fields.curriculum);
+    form.append("subject", fields.subject);
+    form.append("level", fields.level || "Grade 1");
+    form.append("resource_type", fields.resource_type || "notes");
+    return uploadMultipart<Record<string, unknown>>("/v1/admin/resources/upload", token, form);
   },
 
   submitContactMessage(payload: { name: string; email: string; subject: string; message: string }) {

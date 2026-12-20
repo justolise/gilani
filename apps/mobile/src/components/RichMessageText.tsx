@@ -3,6 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
+import { useToast } from "../context/ToastContext";
+import { preprocessLatex } from "../lib/markdown/latexPreprocessor";
+import { healStreamingMarkdown } from "../lib/markdown/streamingAutoHealer";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
@@ -12,6 +15,9 @@ interface RichMessageTextProps {
   isUser?: boolean;
   streaming?: boolean;
 }
+
+const MERMAID_PATTERN =
+  /^\s*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|journey|quadrantChart|timeline|xychart-beta|block-beta|mindmap)\b/;
 
 const SUPERSCRIPTS: Record<string, string> = {
   "0": "⁰",
@@ -59,9 +65,26 @@ function toSub(s: string): string {
     .join("");
 }
 
+/**
+ * Format mhchem `\ce{...}` body into readable Unicode chemistry notation
+ * for inline `<Text>` rendering (e.g. `2KMnO4 + 16HCl -> 2Mn^2+ + 8H2O`).
+ */
+function formatChemBody(body: string): string {
+  return body
+    .replace(/<=>|<->/g, "⇌")
+    .replace(/->|\\rightarrow|\\to/g, "→")
+    .replace(/<-|\\leftarrow/g, "←")
+    .replace(/\^\{([0-9+\-]+)\}/g, (_, g: string) => toSuper(g))
+    .replace(/\^([0-9]*[+\-])/g, (_, g: string) => toSuper(g))
+    .replace(/_\{([0-9+\-]+)\}/g, (_, g: string) => toSub(g))
+    .replace(/([A-Za-z)\]])(\d+)/g, (_, prefix: string, digits: string) => prefix + toSub(digits))
+    .replace(/\s*\+\s*/g, " + ");
+}
+
 function formatMathText(raw: string): string {
   return raw
-    .replace(/\\ce\{([^}]+)\}/g, "$1")
+    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner))
+    .replace(/\\pu\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
     .replace(/\\text\{([^}]+)\}/g, "$1")
     .replace(/\\textbf\{([^}]+)\}/g, "$1")
     .replace(/\\mathbf\{([^}]+)\}/g, "$1")
@@ -71,8 +94,8 @@ function formatMathText(raw: string): string {
     .replace(/\\sum/g, "∑")
     .replace(/\\int/g, "∫")
     .replace(/\\infty/g, "∞")
-    .replace(/\\rightarrow|\\to/g, "→")
-    .replace(/\\leftarrow/g, "←")
+    .replace(/\\longrightarrow|\\rightarrow|\\to/g, "→")
+    .replace(/\\longleftarrow|\\leftarrow/g, "←")
     .replace(/\\rightleftharpoons/g, "⇌")
     .replace(/\\Rightarrow/g, "⇒")
     .replace(/\\times/g, "×")
@@ -94,18 +117,12 @@ function formatMathText(raw: string): string {
     .replace(/\\sigma/g, "σ")
     .replace(/\\omega/g, "ω")
     .replace(/\\circ/g, "°")
-    .replace(/\^\{([^}]+)\}/g, (_, g) => toSuper(g))
-    .replace(/\^([0-9+\-ni])/g, (_, g) => toSuper(g))
-    .replace(/_\{([^}]+)\}/g, (_, g) => toSub(g))
-    .replace(/_([0-9+\-])/g, (_, g) => toSub(g));
-}
-
-function autoHealStreamingMarkdown(raw: string): string {
-  const fenceCount = (raw.match(/```/g) || []).length;
-  if (fenceCount % 2 === 1) {
-    return `${raw}\n\`\`\``;
-  }
-  return raw;
+    .replace(/\\degree/g, "°")
+    .replace(/\\mol/g, "mol")
+    .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
+    .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
+    .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
+    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g));
 }
 
 function getCalloutStyle(kind: string, colors: ThemeColors) {
@@ -156,9 +173,9 @@ function renderInlineSpans(
   keyPrefix: string,
   styles: ReturnType<typeof createStyles>,
 ): React.ReactNode[] {
-  const cleaned = text.replace(/\$\$([\s\S]*?)\$\$|\$([^$]+)\$/g, (_, b, i) =>
-    formatMathText(b ?? i ?? ""),
-  );
+  const cleaned = text
+    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
+    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
   const parts = cleaned.split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
   return parts.map((part, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -199,43 +216,412 @@ function renderInlineSpans(
   });
 }
 
+// ── Syntax Highlighting (OneDark palette matching web MarkdownCode.tsx) ──────
+const ONE_DARK = {
+  bg: "#282c34",
+  headerBg: "#21252b",
+  border: "#3e4451",
+  text: "#abb2bf",
+  comment: "#7f848e",
+  keyword: "#c678dd",
+  string: "#98c379",
+  number: "#d19a66",
+  func: "#61afef",
+  type: "#e5c07b",
+  operator: "#56b6c2",
+  lineNum: "#5c6370",
+};
+
+const KEYWORDS_RE = new Set([
+  "def",
+  "class",
+  "import",
+  "from",
+  "as",
+  "return",
+  "if",
+  "elif",
+  "else",
+  "for",
+  "while",
+  "in",
+  "not",
+  "and",
+  "or",
+  "try",
+  "except",
+  "finally",
+  "with",
+  "raise",
+  "pass",
+  "break",
+  "continue",
+  "lambda",
+  "yield",
+  "async",
+  "await",
+  "function",
+  "const",
+  "let",
+  "var",
+  "export",
+  "default",
+  "new",
+  "this",
+  "super",
+  "extends",
+  "implements",
+  "interface",
+  "type",
+  "switch",
+  "case",
+  "throw",
+  "catch",
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "INSERT",
+  "INTO",
+  "VALUES",
+  "UPDATE",
+  "SET",
+  "DELETE",
+  "CREATE",
+  "TABLE",
+  "JOIN",
+  "ON",
+  "ORDER",
+  "BY",
+  "GROUP",
+  "LIMIT",
+  "select",
+  "from",
+  "where",
+  "insert",
+  "update",
+  "delete",
+  "create",
+  "table",
+  "join",
+  "public",
+  "private",
+  "static",
+  "void",
+  "int",
+  "float",
+  "double",
+  "boolean",
+  "string",
+  "number",
+]);
+
+const CONSTANTS_RE = new Set([
+  "True",
+  "False",
+  "None",
+  "true",
+  "false",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "self",
+]);
+
+const TOKEN_REGEX =
+  /(#.*$|\/\/.*$|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[+\-*/=<>!&|^~%:;{}()[\].,]+)/gm;
+
+function renderHighlightedLine(line: string, lineIdx: number): React.ReactNode {
+  if (!line) return " ";
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let tokIdx = 0;
+  TOKEN_REGEX.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = TOKEN_REGEX.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(line.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    let color = ONE_DARK.text;
+
+    if (token.startsWith("#") || token.startsWith("//") || token.startsWith("/*")) {
+      color = ONE_DARK.comment;
+    } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
+      color = ONE_DARK.string;
+    } else if (/^\d/.test(token)) {
+      color = ONE_DARK.number;
+    } else if (KEYWORDS_RE.has(token)) {
+      color = ONE_DARK.keyword;
+    } else if (CONSTANTS_RE.has(token)) {
+      color = ONE_DARK.number;
+    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(token)) {
+      color = ONE_DARK.type;
+    } else if (/^[a-z_][A-Za-z0-9_]*$/.test(token)) {
+      const nextChar = line[TOKEN_REGEX.lastIndex];
+      color = nextChar === "(" ? ONE_DARK.func : ONE_DARK.text;
+    } else if (/^[+\-*/=<>!&|^~%]+$/.test(token)) {
+      color = ONE_DARK.operator;
+    }
+
+    nodes.push(
+      <Text key={`${lineIdx}-${tokIdx++}`} style={{ color }}>
+        {token}
+      </Text>,
+    );
+    lastIndex = TOKEN_REGEX.lastIndex;
+  }
+
+  if (lastIndex < line.length) {
+    nodes.push(line.slice(lastIndex));
+  }
+  return nodes;
+}
+
 function CodeBlockCard({
   lang,
   code,
   styles,
-  colors,
 }: {
   lang: string;
   code: string;
   styles: ReturnType<typeof createStyles>;
-  colors: ThemeColors;
 }) {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
+  const [showNumbers, setShowNumbers] = useState(false);
+
+  const codeLines = useMemo(() => code.split("\n"), [code]);
 
   const handleCopy = async () => {
     await Clipboard.setStringAsync(code);
     setCopied(true);
+    toast.success("Code copied.");
     setTimeout(() => setCopied(false), 1500);
   };
+
+  const innerContent = (
+    <View style={styles.codeBody}>
+      {codeLines.map((ln, idx) => (
+        <View key={idx} style={styles.codeLineRow}>
+          {showNumbers ? <Text style={styles.codeLineNum}>{idx + 1}</Text> : null}
+          <Text selectable style={[styles.codeText, wrapLines && styles.codeTextWrap]}>
+            {renderHighlightedLine(ln, idx)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
         <Text style={styles.codeLang}>{lang || "code"}</Text>
-        <Pressable onPress={handleCopy} style={styles.codeCopyBtn}>
-          <Ionicons
-            name={copied ? "checkmark" : "copy-outline"}
-            size={14}
-            color={colors.primaryMutedText}
-          />
-          <Text style={styles.codeCopyText}>{copied ? "Copied" : "Copy"}</Text>
-        </Pressable>
+        <View style={styles.codeActions}>
+          <Pressable
+            onPress={() => setWrapLines((w) => !w)}
+            style={[styles.codeActionBtn, wrapLines && styles.codeActionBtnActive]}
+          >
+            <Text style={styles.codeActionText}>Wrap</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setShowNumbers((n) => !n)}
+            style={[styles.codeActionBtn, showNumbers && styles.codeActionBtnActive]}
+          >
+            <Text style={styles.codeActionText}>#</Text>
+          </Pressable>
+          <Pressable onPress={handleCopy} style={styles.codeCopyBtn}>
+            <Ionicons
+              name={copied ? "checkmark" : "copy-outline"}
+              size={14}
+              color={copied ? ONE_DARK.string : ONE_DARK.text}
+            />
+            <Text style={[styles.codeCopyText, copied && { color: ONE_DARK.string }]}>
+              {copied ? "Copied" : "Copy"}
+            </Text>
+          </Pressable>
+        </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <Text selectable style={styles.codeText}>
-          {code}
+      {wrapLines ? (
+        innerContent
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {innerContent}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }) {
+  const [selected, setSelected] = useState<Record<number, number>>({});
+  const items = useMemo(() => {
+    try {
+      const parsed = JSON.parse(code) as
+        | Array<{ question?: string; options?: string[]; answer?: number; explanation?: string }>
+        | {
+            questions?: Array<{
+              question?: string;
+              options?: string[];
+              answer?: number;
+              explanation?: string;
+            }>;
+          };
+      return Array.isArray(parsed) ? parsed : (parsed.questions ?? []);
+    } catch {
+      return [];
+    }
+  }, [code]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 12,
+        backgroundColor: colors.surface,
+        padding: 12,
+        marginVertical: 4,
+        gap: 10,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 12,
+          fontWeight: "800",
+          color: colors.primary,
+          textTransform: "uppercase",
+        }}
+      >
+        Practice Check
+      </Text>
+      {items.map((q, qIdx) => {
+        const chosen = selected[qIdx];
+        return (
+          <View key={qIdx} style={{ gap: 6 }}>
+            <RichMessageText content={`**${qIdx + 1}.** ${q.question || ""}`} />
+            {(q.options || []).map((opt, oIdx) => {
+              const isChosen = chosen === oIdx;
+              const isCorrect = typeof q.answer === "number" && q.answer === oIdx;
+              const showResult = chosen !== undefined;
+              return (
+                <Pressable
+                  key={oIdx}
+                  onPress={() => setSelected((prev) => ({ ...prev, [qIdx]: oIdx }))}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: showResult
+                      ? isCorrect
+                        ? colors.success
+                        : isChosen
+                          ? colors.danger
+                          : colors.border
+                      : isChosen
+                        ? colors.primary
+                        : colors.border,
+                    backgroundColor: showResult && isCorrect ? colors.successSoft : colors.bg,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                  }}
+                >
+                  <RichMessageText content={opt} />
+                </Pressable>
+              );
+            })}
+            {chosen !== undefined && q.explanation ? (
+              <RichMessageText content={q.explanation} />
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function InlineFlashcardsBlock({ code, colors }: { code: string; colors: ThemeColors }) {
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const cards = useMemo(() => {
+    try {
+      const parsed = JSON.parse(code) as
+        | Array<{ front?: string; back?: string }>
+        | { cards?: Array<{ front?: string; back?: string }> };
+      return Array.isArray(parsed) ? parsed : (parsed.cards ?? []);
+    } catch {
+      return [];
+    }
+  }, [code]);
+
+  if (cards.length === 0) return null;
+  const current = cards[index % cards.length];
+
+  return (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 12,
+        backgroundColor: colors.surface,
+        padding: 12,
+        marginVertical: 4,
+        gap: 10,
+      }}
+    >
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text
+          style={{
+            fontSize: 12,
+            fontWeight: "800",
+            color: colors.primary,
+            textTransform: "uppercase",
+          }}
+        >
+          Flashcard {(index % cards.length) + 1} / {cards.length}
         </Text>
-      </ScrollView>
+        <Text style={{ fontSize: 11, color: colors.textMuted }}>
+          {flipped ? "Answer" : "Tap card to flip"}
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => setFlipped((f) => !f)}
+        style={{
+          minHeight: 90,
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 14,
+          borderRadius: 10,
+          backgroundColor: flipped ? colors.primarySoft : colors.surfaceMuted,
+        }}
+      >
+        <RichMessageText content={flipped ? current.back || "" : current.front || ""} />
+      </Pressable>
+      {cards.length > 1 && (
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Pressable
+            onPress={() => {
+              setIndex((i) => (i - 1 + cards.length) % cards.length);
+              setFlipped(false);
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary }}>
+              ← Previous
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setIndex((i) => (i + 1) % cards.length);
+              setFlipped(false);
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.primary }}>Next →</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -248,11 +634,16 @@ export function RichMessageText({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  if (!content) {
+  const normalized = useMemo(() => {
+    if (!content) return "";
+    const healed = streaming ? healStreamingMarkdown(content) : content;
+    return preprocessLatex(healed);
+  }, [content, streaming]);
+
+  if (!normalized) {
     return null;
   }
 
-  const normalized = streaming ? autoHealStreamingMarkdown(content) : content;
   const segments = normalized.split(/(```[\s\S]*?```)/g);
 
   return (
@@ -264,24 +655,40 @@ export function RichMessageText({
           const lang =
             firstNewline > -1 ? rawInner.slice(0, firstNewline).trim().toLowerCase() : "";
           const code = (firstNewline > -1 ? rawInner.slice(firstNewline + 1) : rawInner).trim();
-          if (!streaming && (lang === "mermaid" || lang === "svg" || code.startsWith("<svg"))) {
-            return (
-              <DiagramWebCard
-                key={`diag-${sIdx}`}
-                kind={lang === "mermaid" ? "mermaid" : "svg"}
-                source={code}
-              />
-            );
+
+          if (!streaming && lang === "quiz") {
+            return <InlineQuizBlock key={`quiz-${sIdx}`} code={code} colors={colors} />;
           }
-          return (
-            <CodeBlockCard
-              key={`code-${sIdx}`}
-              lang={lang}
-              code={code}
-              styles={styles}
-              colors={colors}
-            />
-          );
+          if (!streaming && lang === "flashcards") {
+            return <InlineFlashcardsBlock key={`fc-${sIdx}`} code={code} colors={colors} />;
+          }
+          if (!streaming && lang === "html-preview") {
+            return <DiagramWebCard key={`html-${sIdx}`} kind="html" source={code} />;
+          }
+          if (!streaming && (lang === "mermaid" || MERMAID_PATTERN.test(code))) {
+            return <DiagramWebCard key={`diag-${sIdx}`} kind="mermaid" source={code} />;
+          }
+          if (!streaming && ["smiles", "smi", "molecule", "chemistry:molecule"].includes(lang)) {
+            return <DiagramWebCard key={`smiles-${sIdx}`} kind="smiles" source={code} />;
+          }
+          if (
+            !streaming &&
+            (["function-plot", "plot", "maths:graph"].includes(lang) ||
+              (lang === "graph" && !MERMAID_PATTERN.test(code)) ||
+              (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))
+          ) {
+            const cleanGraphCode = code.trim().startsWith("{")
+              ? code
+              : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
+            return <DiagramWebCard key={`graph-${sIdx}`} kind="graph" source={cleanGraphCode} />;
+          }
+          if (!streaming && (lang === "svg" || lang === "diagram" || code.startsWith("<svg"))) {
+            return <DiagramWebCard key={`svg-${sIdx}`} kind="svg" source={code} />;
+          }
+          if (!streaming && (lang === "math" || lang === "latex" || lang === "tex")) {
+            return <DiagramWebCard key={`math-${sIdx}`} kind="math" source={code} />;
+          }
+          return <CodeBlockCard key={`code-${sIdx}`} lang={lang} code={code} styles={styles} />;
         }
 
         const lines = seg.split("\n");
@@ -305,20 +712,41 @@ export function RichMessageText({
             continue;
           }
 
-          if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length > 4) {
-            const latex = trimmed.slice(2, -2).trim();
-            if (!streaming) {
-              blocks.push(<DiagramWebCard key={key} kind="math" source={latex} />);
+          // Multi-line or single-line $$ ... $$ display math / chemistry block
+          if (trimmed.startsWith("$$")) {
+            let latex: string;
+            if (trimmed.endsWith("$$") && trimmed.length > 4) {
+              latex = trimmed.slice(2, -2).trim();
+              i++;
             } else {
-              blocks.push(
-                <View key={key} style={styles.mathBlock}>
-                  <Text selectable style={styles.mathBlockText}>
-                    {formatMathText(latex)}
-                  </Text>
-                </View>,
-              );
+              const mathLines: string[] = [trimmed.slice(2)];
+              i++;
+              while (i < lines.length) {
+                const cur = lines[i].trim();
+                if (cur.endsWith("$$")) {
+                  mathLines.push(cur.slice(0, -2));
+                  i++;
+                  break;
+                }
+                mathLines.push(lines[i]);
+                i++;
+              }
+              latex = mathLines.join("\n").trim();
             }
-            i++;
+
+            if (latex) {
+              if (!streaming) {
+                blocks.push(<DiagramWebCard key={key} kind="math" source={latex} />);
+              } else {
+                blocks.push(
+                  <View key={key} style={styles.mathBlock}>
+                    <Text selectable style={styles.mathBlockText}>
+                      {formatMathText(latex)}
+                    </Text>
+                  </View>,
+                );
+              }
+            }
             continue;
           }
 
@@ -506,37 +934,83 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.white,
     },
     codeBlock: {
-      backgroundColor: colors.codeBg,
+      backgroundColor: ONE_DARK.bg,
       borderRadius: 10,
-      padding: 12,
+      borderWidth: 1,
+      borderColor: ONE_DARK.border,
+      overflow: "hidden",
       marginVertical: 4,
-      gap: 6,
+      width: "100%",
     },
     codeHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      backgroundColor: ONE_DARK.headerBg,
       borderBottomWidth: 1,
-      borderBottomColor: "rgba(255,255,255,0.12)",
-      paddingBottom: 4,
+      borderBottomColor: ONE_DARK.border,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
     },
     codeLang: {
       fontSize: 11,
       fontWeight: "700",
-      color: colors.borderStrong,
+      color: ONE_DARK.type,
       textTransform: "uppercase",
     },
-    codeCopyBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    codeActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    codeActionBtn: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 5,
+      borderWidth: 1,
+      borderColor: ONE_DARK.border,
+    },
+    codeActionBtnActive: {
+      backgroundColor: "rgba(97, 175, 239, 0.2)",
+      borderColor: ONE_DARK.func,
+    },
+    codeActionText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: ONE_DARK.text,
+    },
+    codeCopyBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 2 },
     codeCopyText: {
       fontSize: 11,
       fontWeight: "700",
-      color: colors.primaryMutedText,
+      color: ONE_DARK.text,
+    },
+    codeBody: {
+      padding: 12,
+      gap: 1,
+    },
+    codeLineRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    codeLineNum: {
+      fontFamily: "monospace",
+      fontSize: 12,
+      lineHeight: 20,
+      color: ONE_DARK.lineNum,
+      minWidth: 22,
+      textAlign: "right",
     },
     codeText: {
       fontFamily: "monospace",
       fontSize: 13.5,
       lineHeight: 20,
-      color: colors.codeText,
+      color: ONE_DARK.text,
+    },
+    codeTextWrap: {
+      flexShrink: 1,
+      flex: 1,
     },
     mathBlock: {
       backgroundColor: colors.surfaceMuted,

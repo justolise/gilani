@@ -13,10 +13,58 @@ const SUBSCRIPT: Record<string, string> = {
   "9": "₉",
 };
 
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  "0": "⁰",
+  "1": "¹",
+  "2": "²",
+  "3": "³",
+  "4": "⁴",
+  "5": "⁵",
+  "6": "⁶",
+  "7": "⁷",
+  "8": "⁸",
+  "9": "⁹",
+  "+": "⁺",
+  "-": "⁻",
+};
+
+function stripLatexInMermaid(text: string): string {
+  let out = text
+    .replace(/\$\$([\s\S]*?)\$\$/g, "$1")
+    .replace(/\$([^$]+)\$/g, "$1")
+    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
+    .replace(/\\pu\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
+    .replace(/\\text\{([^{}]*)\}/g, "$1")
+    .replace(/\\mathrm\{([^{}]*)\}/g, "$1")
+    .replace(/\\mathbf\{([^{}]*)\}/g, "$1")
+    .replace(/\\rightarrow|\\longrightarrow|\\to/g, "→")
+    .replace(/\\leftarrow|\\longleftarrow/g, "←")
+    .replace(/\\rightleftharpoons/g, "⇌")
+    .replace(/\\Delta/g, "Δ")
+    .replace(/\\circ/g, "°")
+    .replace(/\^\{([0-9+\-]+)\}/g, (_, g: string) =>
+      g
+        .split("")
+        .map((c) => SUPERSCRIPT_MAP[c] ?? c)
+        .join(""),
+    )
+    .replace(/\^([0-9+\-])/g, (_, c: string) => SUPERSCRIPT_MAP[c] ?? c)
+    .replace(/_\{([0-9+\-]+)\}/g, (_, g: string) =>
+      g
+        .split("")
+        .map((c) => SUBSCRIPT[c] ?? c)
+        .join(""),
+    )
+    .replace(/_([0-9])/g, (_, c: string) => SUBSCRIPT[c] ?? c);
+  // Strip any stray braces left over from nested TeX
+  out = out.replace(/\\([a-zA-Z]+)/g, "$1");
+  return out;
+}
+
 // Converts chemical formulas to Unicode subscripts so Mermaid renders them
 // correctly as plain text inside SVG nodes.
 export function formatChemFormulas(text: string): string {
-  return text.replace(/\b([A-Z][a-z]?\d*(?:[A-Z][a-z]?\d*)+)\b/g, (word) => {
+  return stripLatexInMermaid(text).replace(/\b([A-Z][a-z]?\d*(?:[A-Z][a-z]?\d*)+)\b/g, (word) => {
     if (/^([A-Z][a-z]?\d*)+$/.test(word) && /\d/.test(word)) {
       return word.replace(/\d/g, (d) => SUBSCRIPT[d] ?? d);
     }
@@ -26,23 +74,27 @@ export function formatChemFormulas(text: string): string {
 
 // Mermaid's flowchart parser treats "(" inside a [...] node label or an
 // unquoted subgraph title / edge label as a syntax error, which breaks parsing
-// unless quoted. AI-generated diagrams often include parentheses in labels
-// (e.g. "Brine (NaCl)" or "subgraph Ethene Molecule (C2H4)").
+// unless quoted. AI-generated diagrams often include parentheses or \ce{...} in labels.
 export function sanitizeMermaidLabels(code: string): string {
   const wrap = (id: string, label: string, open: string, close: string) => {
-    const alreadyQuoted = /^".*"$/.test(label.trim());
-    if (alreadyQuoted) return `${id}${open}${label}${close}`;
+    const trimmed = label.trim();
+    const alreadyQuoted = /^".*"$/.test(trimmed);
+    if (alreadyQuoted) {
+      const inner = formatChemFormulas(trimmed.slice(1, -1)).replace(/"/g, "'");
+      return `${id}${open}"${inner}"${close}`;
+    }
 
-    // Apply Unicode subscript formatting to chemical formulas
+    // Apply Unicode subscript formatting and strip LaTeX/chemistry commands
     const formatted = formatChemFormulas(label);
-    // Quote the label if it contains parentheses (or was changed by formula formatting)
-    if (/[()]/.test(formatted) || formatted !== label) {
+    // Quote the label if it contains parentheses, special chars, or was changed by formatting
+    if (/[(){}$\\/+]/.test(formatted) || formatted !== label) {
       return `${id}${open}"${formatted.replace(/"/g, "'")}"${close}`;
     }
     return `${id}${open}${formatted}${close}`;
   };
 
   let sgIndex = 0;
+  // Pre-clean standalone \ce{...} / $...$ in quoted labels or edge labels before node matching
   const normalized = code.replace(/\r\n/g, "\n");
 
   // Quote unquoted subgraph titles that contain spaces or special chars like (C2H4)
@@ -51,8 +103,12 @@ export function sanitizeMermaidLabels(code: string): string {
     (_m, prefix: string, rest: string) => {
       const trimmed = rest.trim();
       // Already `id [Title]`, `id["Title"]`, or `"Title"`
-      if (/^[A-Za-z0-9_-]+\s*\[/.test(trimmed) || /^".*"$/.test(trimmed)) {
+      if (/^[A-Za-z0-9_-]+\s*\[/.test(trimmed)) {
         return `${prefix}${trimmed}`;
+      }
+      if (/^".*"$/.test(trimmed)) {
+        const inner = formatChemFormulas(trimmed.slice(1, -1)).replace(/"/g, "'");
+        return `${prefix}"${inner}"`;
       }
       // Single-word identifier without special characters (e.g. `subgraph cluster1`)
       if (/^[A-Za-z0-9_-]+$/.test(trimmed)) {
@@ -64,19 +120,20 @@ export function sanitizeMermaidLabels(code: string): string {
     },
   );
 
-  // Quote unquoted edge labels `|...|` that contain parens, colons, slashes, or +/-
-  const withEdges = withSubgraphs.replace(/\|([^|\n"]+)\|/g, (_m, label: string) => {
+  // Quote edge labels `|...|` (even if already quoted, clean \ce inside)
+  const withEdges = withSubgraphs.replace(/\|([^|\n]+)\|/g, (_m, label: string) => {
     const trimmed = label.trim();
-    if (/^".*"$/.test(trimmed)) return `|${trimmed}|`;
-    const formatted = formatChemFormulas(trimmed);
-    if (/[():/+]/.test(formatted) || formatted !== trimmed) {
+    const isQuoted = /^".*"$/.test(trimmed);
+    const inner = isQuoted ? trimmed.slice(1, -1) : trimmed;
+    const formatted = formatChemFormulas(inner);
+    if (isQuoted || /[():/+\\$]/.test(formatted) || formatted !== inner) {
       return `|"${formatted.replace(/"/g, "'")}"|`;
     }
     return `|${formatted}|`;
   });
 
   return withEdges
-    .replace(/(\b[A-Za-z0-9_]+)\[([^\[\]"`]*)\]/g, (_m, id, label) => wrap(id, label, "[", "]"))
+    .replace(/(\b[A-Za-z0-9_]+)\[([^[\]`]*)\]/g, (_m, id, label) => wrap(id, label, "[", "]"))
     .replace(/(\b[A-Za-z0-9_]+)\{([^{}`"]*)\}/g, (_m, id, label) => wrap(id, label, "{", "}"));
 }
 

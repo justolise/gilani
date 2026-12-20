@@ -26,7 +26,10 @@ import {
   RevisionScheduleItem,
   StudyPlanResponse,
 } from "../api/client";
+import { RichMessageText } from "../components/RichMessageText";
+import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { NOTES_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -46,12 +49,14 @@ export function StudyScreen({
   onAskTutor,
 }: StudyScreenProps) {
   const { colors } = useTheme();
+  const toast = useToast();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [subTab, setSubTab] = useState<StudySubTab>(initialSubTab);
 
   // Notes state
   const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [noteQuery, setNoteQuery] = useState("");
   const [noteFilter, setNoteFilter] = useState<"all" | "ready" | "processing" | "failed">("all");
   const [selectedNote, setSelectedNote] = useState<NoteItem | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -186,24 +191,21 @@ export function StudyScreen({
 
   const handleUploadNote = async () => {
     const picked = await DocumentPicker.getDocumentAsync({
-      type: [
-        "application/pdf",
-        "text/plain",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "image/*",
-      ],
+      type: NOTES_PICKER_MIME_TYPES,
       copyToCacheDirectory: true,
     });
     if (picked.canceled || !picked.assets?.[0]) return;
     const asset = picked.assets[0];
+    const name = asset.name || `note-${Date.now()}.pdf`;
     setUploadingNote(true);
     try {
       await mobileApi.uploadNote(accessToken, {
         uri: asset.uri,
-        name: asset.name || `note-${Date.now()}.pdf`,
-        type: asset.mimeType || "application/pdf",
+        name,
+        type: resolveUploadMimeType(name, asset.mimeType),
       });
       await loadNotes();
+      toast.success("Note uploaded and queued for indexing.");
     } catch (err) {
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload note."));
     } finally {
@@ -226,6 +228,7 @@ export function StudyScreen({
       setFeedback({});
       setQuizResult(null);
       await loadQuizzes();
+      toast.success("Practice quiz ready!");
     } catch (err) {
       Alert.alert("Quiz Error", getFriendlyErrorMessage(err));
     } finally {
@@ -252,6 +255,7 @@ export function StudyScreen({
       const res = await mobileApi.submitQuizAttempt(accessToken, activeQuiz.id, answers);
       setQuizResult(res);
       loadQuizzes().catch(() => {});
+      toast.success(`Quiz submitted: ${res.score}/${res.total}`);
     } catch (err) {
       Alert.alert("Submit failed", getFriendlyErrorMessage(err));
     }
@@ -275,6 +279,7 @@ export function StudyScreen({
       setPlanSubjects("");
       setExamDate("");
       await loadPlanner();
+      toast.success("Study plan created!");
     } catch (err) {
       Alert.alert("Planner Error", getFriendlyErrorMessage(err));
     } finally {
@@ -282,9 +287,12 @@ export function StudyScreen({
     }
   };
 
-  const filteredNotes = notes.filter((n) =>
-    noteFilter === "all" ? true : n.status === noteFilter,
-  );
+  const filteredNotes = notes.filter((n) => {
+    const matchesStatus = noteFilter === "all" ? true : n.status === noteFilter;
+    const q = noteQuery.trim().toLowerCase();
+    const matchesSearch = !q || n.title.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
 
   return (
     <View style={styles.root}>
@@ -337,6 +345,14 @@ export function StudyScreen({
                 )}
               </Pressable>
 
+              <TextInput
+                value={noteQuery}
+                onChangeText={setNoteQuery}
+                placeholder="Search study notes by title..."
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+
               <View style={styles.row}>
                 {(["all", "ready", "processing", "failed"] as const).map((f) => (
                   <Pressable
@@ -355,7 +371,17 @@ export function StudyScreen({
                 <Text style={styles.emptyText}>No study notes found.</Text>
               ) : (
                 filteredNotes.map((n) => (
-                  <Pressable key={n.id} onPress={() => setSelectedNote(n)} style={styles.card}>
+                  <Pressable
+                    key={n.id}
+                    onPress={() => {
+                      setSelectedNote(n);
+                      mobileApi
+                        .getNote(accessToken, n.id)
+                        .then((full) => setSelectedNote(full))
+                        .catch(() => {});
+                    }}
+                    style={styles.card}
+                  >
                     <View style={styles.cardTop}>
                       <Text style={styles.cardTitle} numberOfLines={2}>
                         {n.title}
@@ -363,9 +389,9 @@ export function StudyScreen({
                       <Text style={styles.badge}>{n.status}</Text>
                     </View>
                     {n.summary ? (
-                      <Text style={styles.cardSub} numberOfLines={3}>
-                        {n.summary}
-                      </Text>
+                      <View style={{ maxHeight: 110, overflow: "hidden" }}>
+                        <RichMessageText content={n.summary} />
+                      </View>
                     ) : null}
                     <View style={styles.cardActions}>
                       <Pressable
@@ -380,7 +406,10 @@ export function StudyScreen({
                           onPress={() =>
                             mobileApi
                               .retryNote(accessToken, n.id)
-                              .then(loadNotes)
+                              .then(async () => {
+                                await loadNotes();
+                                toast.success("Note re-queued for processing.");
+                              })
                               .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
                           }
                         >
@@ -388,7 +417,12 @@ export function StudyScreen({
                         </Pressable>
                       )}
                       <Pressable
-                        onPress={() => mobileApi.deleteNote(accessToken, n.id).then(loadNotes)}
+                        onPress={() =>
+                          mobileApi.deleteNote(accessToken, n.id).then(async () => {
+                            await loadNotes();
+                            toast.success("Note deleted.");
+                          })
+                        }
                       >
                         <Text style={[styles.actionLink, { color: colors.danger }]}>Delete</Text>
                       </Pressable>
@@ -404,7 +438,9 @@ export function StudyScreen({
               {activeQuiz ? (
                 <View style={styles.card}>
                   <View style={styles.cardTop}>
-                    <Text style={styles.cardTitle}>{activeQuiz.topic}</Text>
+                    <View style={{ flex: 1 }}>
+                      <RichMessageText content={`**${activeQuiz.topic}**`} />
+                    </View>
                     <Pressable onPress={() => setActiveQuiz(null)}>
                       <Text style={styles.actionLink}>All Quizzes</Text>
                     </Pressable>
@@ -420,9 +456,7 @@ export function StudyScreen({
                     const fb = feedback[q.id];
                     return (
                       <View key={q.id} style={styles.questionBox}>
-                        <Text style={styles.questionText}>
-                          {idx + 1}. {q.question}
-                        </Text>
+                        <RichMessageText content={`**${idx + 1}.** ${q.question}`} />
                         {q.options.map((opt, optIdx) => {
                           const selected = answers[q.id] === optIdx;
                           return (
@@ -431,23 +465,22 @@ export function StudyScreen({
                               onPress={() => handleSelectOption(activeQuiz.id, q.id, optIdx)}
                               style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                             >
-                              <Text style={styles.optionText}>{opt}</Text>
+                              <RichMessageText content={opt} />
                             </Pressable>
                           );
                         })}
                         {fb ? (
                           <View style={{ gap: 4 }}>
-                            <Text
-                              style={[
-                                styles.feedbackText,
-                                {
-                                  color: fb.correct ? colors.success : colors.danger,
-                                },
-                              ]}
-                            >
-                              {fb.correct ? "Correct! " : `Correct: ${fb.correct_answer}. `}
-                              {fb.explanation}
-                            </Text>
+                            {fb.correct ? (
+                              <Text style={[styles.feedbackText, { color: colors.success }]}>
+                                Correct!
+                              </Text>
+                            ) : (
+                              <RichMessageText
+                                content={`**Correct answer:** ${fb.correct_answer}`}
+                              />
+                            )}
+                            {fb.explanation ? <RichMessageText content={fb.explanation} /> : null}
                             {!fb.correct && (
                               <Pressable
                                 onPress={() =>
@@ -487,7 +520,7 @@ export function StudyScreen({
                       style={styles.input}
                     />
                     <View style={styles.row}>
-                      {["easy", "medium", "hard"].map((d) => (
+                      {["easy", "medium", "hard", "mixed"].map((d) => (
                         <Pressable
                           key={d}
                           onPress={() => setQuizDifficulty(d)}
@@ -498,7 +531,7 @@ export function StudyScreen({
                       ))}
                     </View>
                     <View style={styles.row}>
-                      {[3, 5, 10]
+                      {[3, 5, 10, 15]
                         .filter((cnt) => !quizQuota || cnt <= quizQuota.maxQuestions)
                         .map((cnt) => (
                           <Pressable
@@ -596,7 +629,7 @@ export function StudyScreen({
                   style={styles.input}
                 />
                 <View style={styles.row}>
-                  {[1, 2, 3, 4].map((h) => (
+                  {[0.5, 1, 1.5, 2, 3, 4, 6, 8, 12].map((h) => (
                     <Pressable
                       key={h}
                       onPress={() => setDailyHours(h)}
@@ -641,10 +674,15 @@ export function StudyScreen({
                 return (
                   <View key={p.id} style={styles.card}>
                     <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle}>{p.goal}</Text>
+                      <View style={{ flex: 1 }}>
+                        <RichMessageText content={`**${p.goal}**`} />
+                      </View>
                       <Pressable
                         onPress={() =>
-                          mobileApi.deleteStudyPlan(accessToken, p.id).then(loadPlanner)
+                          mobileApi.deleteStudyPlan(accessToken, p.id).then(async () => {
+                            await loadPlanner();
+                            toast.success("Study plan deleted.");
+                          })
                         }
                       >
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -668,7 +706,12 @@ export function StudyScreen({
                         onPress={() =>
                           mobileApi
                             .toggleStudyPlanItem(accessToken, item.id, !item.completed)
-                            .then(loadPlanner)
+                            .then(async () => {
+                              await loadPlanner();
+                              toast.success(
+                                !item.completed ? "Session marked complete!" : "Session reopened.",
+                              );
+                            })
                         }
                         style={styles.planItemRow}
                       >
@@ -677,10 +720,11 @@ export function StudyScreen({
                           size={18}
                           color={item.completed ? colors.success : colors.textMuted}
                         />
-                        <Text style={[styles.planItemText, item.completed && styles.planItemDone]}>
-                          {item.subject}: {item.topic} ({item.duration_minutes}
-                          m)
-                        </Text>
+                        <View style={{ flex: 1, opacity: item.completed ? 0.65 : 1 }}>
+                          <RichMessageText
+                            content={`**${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
+                          />
+                        </View>
                       </Pressable>
                     ))}
                   </View>
@@ -726,7 +770,7 @@ export function StudyScreen({
                     onPress={async () => {
                       try {
                         const dl = await mobileApi.getResourceDownloadUrl(accessToken, r.id);
-                        if (dl.url) await WebBrowser.openBrowserAsync(dl.url);
+                        if (dl.download_url) await WebBrowser.openBrowserAsync(dl.download_url);
                       } catch (err) {
                         Alert.alert(
                           "Unavailable",
@@ -759,9 +803,9 @@ export function StudyScreen({
           <View style={styles.dialog}>
             <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
             <Text style={styles.badge}>{selectedNote?.status}</Text>
-            <Text style={styles.cardSub}>
-              {selectedNote?.summary || "No summary generated yet."}
-            </Text>
+            <ScrollView style={{ maxHeight: 340 }}>
+              <RichMessageText content={selectedNote?.summary || "No summary generated yet."} />
+            </ScrollView>
             <View style={styles.dialogActions}>
               <Pressable onPress={() => setSelectedNote(null)}>
                 <Text style={styles.actionLink}>Close</Text>

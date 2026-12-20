@@ -141,7 +141,7 @@ class Settings(BaseSettings):
     db_max_overflow: int = 10
     db_pool_timeout_seconds: float = 10.0
 
-    redis_timeout_seconds: float = 2.0
+    redis_timeout_seconds: float = 5.0
     ai_request_timeout_seconds: float = 30.0
     ai_circuit_breaker_failures: int = 5
     ai_circuit_breaker_recovery_seconds: float = 30.0

@@ -95,6 +95,9 @@ class WorkerSettings:
     """Arq WorkerSettings consumed by the arq CLI and by run_worker()."""
 
     redis_settings = RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
+    redis_settings.conn_timeout = 10
+    redis_settings.conn_retries = 5
+    redis_settings.conn_retry_delay = 2
     functions = [
         ingest_document,
         ingest_global_resource,

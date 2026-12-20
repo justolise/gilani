@@ -1,0 +1,515 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as DocumentPicker from "expo-document-picker";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  AdminContactMessage,
+  AdminFeedbackItem,
+  AdminPaymentItem,
+  AdminStatsResponse,
+  AdminUserItem,
+  EscalationItem,
+  mobileApi,
+} from "../api/client";
+import { useToast } from "../context/ToastContext";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import { ADMIN_RESOURCE_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/uploads";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
+
+type AdminSection = "overview" | "users" | "resources" | "escalations" | "payments" | "comms";
+
+function unwrapItems<T>(res: T[] | { items?: T[] } | null | undefined): T[] {
+  if (Array.isArray(res)) return res;
+  if (res && Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+export function AdminScreen({ accessToken }: { accessToken: string }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const [section, setSection] = useState<AdminSection>("overview");
+  const [loading, setLoading] = useState(false);
+
+  const [stats, setStats] = useState<AdminStatsResponse | null>(null);
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+  const [escalations, setEscalations] = useState<EscalationItem[]>([]);
+  const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
+  const [contacts, setContacts] = useState<AdminContactMessage[]>([]);
+  const [subscribersCount, setSubscribersCount] = useState(0);
+  const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackItem[]>([]);
+
+  const [broadcastTitle, setBroadcastTitle] = useState("");
+  const [broadcastBody, setBroadcastBody] = useState("");
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+
+  const [resTitle, setResTitle] = useState("");
+  const [resCurriculum, setResCurriculum] = useState("KNEC KCSE");
+  const [resSubject, setResSubject] = useState("");
+  const [resLevel, setResLevel] = useState("Form 4");
+  const [uploadingResource, setUploadingResource] = useState(false);
+
+  const loadSection = useCallback(
+    async (target: AdminSection, search?: string) => {
+      setLoading(true);
+      try {
+        if (target === "overview") {
+          const s = await mobileApi.getAdminStats(accessToken);
+          setStats(s);
+        } else if (target === "users") {
+          const res = await mobileApi.listAdminUsers(accessToken, search);
+          setUsers(unwrapItems(res));
+        } else if (target === "escalations") {
+          const res = await mobileApi.listAdminEscalations(accessToken);
+          setEscalations(unwrapItems(res));
+        } else if (target === "payments") {
+          const res = await mobileApi.listAdminPayments(accessToken);
+          setPayments(unwrapItems(res));
+        } else if (target === "comms") {
+          const [c, sub, fb] = await Promise.allSettled([
+            mobileApi.listAdminContactMessages(accessToken),
+            mobileApi.listAdminNewsletterSubscribers(accessToken),
+            mobileApi.listAdminFeedback(accessToken),
+          ]);
+          if (c.status === "fulfilled") setContacts(unwrapItems(c.value));
+          if (sub.status === "fulfilled") setSubscribersCount(unwrapItems(sub.value).length);
+          if (fb.status === "fulfilled") setFeedbackItems(unwrapItems(fb.value));
+        }
+      } catch (err) {
+        Alert.alert("Admin Error", getFriendlyErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [accessToken],
+  );
+
+  useEffect(() => {
+    void loadSection(section, userSearch);
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleUploadResource = async () => {
+    if (!resTitle.trim() || !resSubject.trim()) {
+      Alert.alert("Missing details", "Enter a resource title and subject first.");
+      return;
+    }
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: ADMIN_RESOURCE_PICKER_MIME_TYPES,
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const asset = picked.assets[0];
+    const name = asset.name || `resource-${Date.now()}.pdf`;
+    setUploadingResource(true);
+    try {
+      await mobileApi.uploadAdminResource(
+        accessToken,
+        {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType),
+        },
+        {
+          title: resTitle.trim(),
+          curriculum: resCurriculum.trim() || "KNEC KCSE",
+          subject: resSubject.trim(),
+          level: resLevel.trim() || "Grade 1",
+          resource_type: "notes",
+        },
+      );
+      setResTitle("");
+      setResSubject("");
+      toast.success("Resource uploaded and queued for indexing.");
+    } catch (err) {
+      Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload resource."));
+    } finally {
+      setUploadingResource(false);
+    }
+  };
+
+  const handleBroadcast = async () => {
+    if (!broadcastTitle.trim() || !broadcastBody.trim()) return;
+    setSendingBroadcast(true);
+    try {
+      await mobileApi.broadcastAdminNotification(accessToken, {
+        title: broadcastTitle.trim(),
+        message: broadcastBody.trim(),
+        type: "announcement",
+      });
+      setBroadcastTitle("");
+      setBroadcastBody("");
+      toast.success("Broadcast sent to all users.");
+    } catch (err) {
+      Alert.alert("Broadcast failed", getFriendlyErrorMessage(err));
+    } finally {
+      setSendingBroadcast(false);
+    }
+  };
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Admin Console</Text>
+        <Pressable onPress={() => loadSection(section, userSearch)}>
+          <Ionicons name="refresh" size={20} color={colors.primary} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabBar}
+        contentContainerStyle={styles.tabBarContent}
+      >
+        {(
+          [
+            ["overview", "Overview"],
+            ["users", "Users"],
+            ["resources", "Resources"],
+            ["escalations", "Escalations"],
+            ["payments", "Payments"],
+            ["comms", "Comms"],
+          ] as Array<[AdminSection, string]>
+        ).map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => setSection(key)}
+            style={[styles.tabPill, section === key && styles.tabPillActive]}
+          >
+            <Text style={[styles.tabText, section === key && styles.tabTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
+        ) : null}
+
+        {section === "overview" && stats && (
+          <View style={styles.grid}>
+            {[
+              ["Users", stats.total_users ?? "—"],
+              ["Active", stats.active_users ?? "—"],
+              ["Threads", stats.total_conversations ?? "—"],
+              ["Messages", stats.total_messages ?? "—"],
+              ["Pending Esc.", stats.pending_escalations ?? "—"],
+              ["Revenue (KES)", stats.revenue_kes ?? "—"],
+            ].map(([label, val]) => (
+              <View key={String(label)} style={styles.statCard}>
+                <Text style={styles.statVal}>{String(val)}</Text>
+                <Text style={styles.statLabel}>{String(label)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {section === "users" && (
+          <>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={userSearch}
+                onChangeText={setUserSearch}
+                placeholder="Search users by email or name..."
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                style={[styles.input, { flex: 1 }]}
+              />
+              <Pressable onPress={() => loadSection("users", userSearch)} style={styles.searchBtn}>
+                <Ionicons name="search" size={18} color={colors.white} />
+              </Pressable>
+            </View>
+            {users.map((u) => (
+              <View key={u.id} style={styles.card}>
+                <Text style={styles.cardTitle}>{u.display_name || u.email}</Text>
+                <Text style={styles.cardSub}>
+                  {u.email} · Role: {u.role} · Plan: {u.plan || "free"}
+                </Text>
+                <View style={styles.row}>
+                  {(["student", "teacher", "admin"] as const).map((role) => (
+                    <Pressable
+                      key={role}
+                      onPress={async () => {
+                        try {
+                          await mobileApi.updateAdminUserRole(accessToken, u.id, role);
+                          toast.success(`Role updated to ${role}.`);
+                          void loadSection("users", userSearch);
+                        } catch (err) {
+                          Alert.alert("Error", getFriendlyErrorMessage(err));
+                        }
+                      }}
+                      style={[styles.chip, u.role === role && styles.chipActive]}
+                    >
+                      <Text style={styles.chipText}>{role}</Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    onPress={async () => {
+                      try {
+                        await mobileApi.resetAdminRateLimits(accessToken, u.id);
+                        toast.success("Rate limits reset.");
+                      } catch (err) {
+                        Alert.alert("Error", getFriendlyErrorMessage(err));
+                      }
+                    }}
+                    style={styles.chip}
+                  >
+                    <Text style={styles.chipText}>Reset Quota</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+
+        {section === "resources" && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Upload Curriculum Resource</Text>
+            <Text style={styles.cardSub}>Supports PDF, DOCX, TXT, and Markdown (.md) files.</Text>
+            <TextInput
+              value={resTitle}
+              onChangeText={setResTitle}
+              placeholder="Resource title (e.g. KCSE Chemistry Paper 2 Notes)"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+            />
+            <TextInput
+              value={resCurriculum}
+              onChangeText={setResCurriculum}
+              placeholder="Curriculum (e.g. KNEC KCSE, CBC, IGCSE)"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+            />
+            <TextInput
+              value={resSubject}
+              onChangeText={setResSubject}
+              placeholder="Subject (e.g. Chemistry)"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+            />
+            <TextInput
+              value={resLevel}
+              onChangeText={setResLevel}
+              placeholder="Level (e.g. Form 4, Grade 8)"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+            />
+            <Pressable
+              onPress={handleUploadResource}
+              disabled={uploadingResource}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>
+                {uploadingResource ? "Uploading…" : "Pick File & Upload Resource"}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {section === "escalations" &&
+          escalations.map((esc) => (
+            <View key={esc.id} style={styles.card}>
+              <Text style={styles.cardTitle}>
+                {esc.student_display_name || "Student"} · {esc.status}
+              </Text>
+              {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
+            </View>
+          ))}
+
+        {section === "payments" && (
+          <>
+            <Pressable
+              onPress={async () => {
+                try {
+                  await mobileApi.checkAdminStuckPayments(accessToken);
+                  toast.success("Stuck payment reconciliation completed.");
+                  void loadSection("payments");
+                } catch (err) {
+                  Alert.alert("Error", getFriendlyErrorMessage(err));
+                }
+              }}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Run Stuck Payment Check</Text>
+            </Pressable>
+            {payments.map((p) => (
+              <View key={p.id} style={styles.card}>
+                <Text style={styles.cardTitle}>
+                  KES {p.amount_kes} · {p.status}
+                </Text>
+                <Text style={styles.cardSub}>
+                  {p.user_email || p.user_id} · {p.plan_key || "topup"}
+                  {p.provider_receipt ? ` · ${p.provider_receipt}` : ""}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
+
+        {section === "comms" && (
+          <>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Broadcast Notification</Text>
+              <Text style={styles.cardSub}>Newsletter subscribers: {subscribersCount}</Text>
+              <TextInput
+                value={broadcastTitle}
+                onChangeText={setBroadcastTitle}
+                placeholder="Announcement title"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={broadcastBody}
+                onChangeText={setBroadcastBody}
+                placeholder="Message to all learners and teachers..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                style={[styles.input, { minHeight: 72 }]}
+              />
+              <Pressable
+                onPress={handleBroadcast}
+                disabled={sendingBroadcast}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {sendingBroadcast ? "Sending…" : "Send Broadcast"}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Text style={styles.sectionHeading}>Contact Messages ({contacts.length})</Text>
+            {contacts.slice(0, 15).map((c) => (
+              <View key={c.id} style={styles.card}>
+                <Text style={styles.cardTitle}>{c.subject}</Text>
+                <Text style={styles.cardSub}>
+                  {c.name} ({c.email})
+                </Text>
+                <Text style={styles.cardSub}>{c.message}</Text>
+              </View>
+            ))}
+
+            <Text style={styles.sectionHeading}>Recent Feedback ({feedbackItems.length})</Text>
+            {feedbackItems.slice(0, 15).map((f) => (
+              <View key={f.id} style={styles.card}>
+                <Text style={styles.cardTitle}>Rating: {f.rating}/5</Text>
+                {f.comment ? <Text style={styles.cardSub}>{f.comment}</Text> : null}
+              </View>
+            ))}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    headerTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+    tabBar: {
+      maxHeight: 50,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    tabBarContent: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 8,
+      alignItems: "center",
+    },
+    tabPill: {
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: colors.surfaceMuted,
+    },
+    tabPillActive: { backgroundColor: colors.primary },
+    tabText: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
+    tabTextActive: { color: colors.white },
+    content: { padding: 14, gap: 12, paddingBottom: 32 },
+    grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    statCard: {
+      width: "47%",
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 14,
+      gap: 4,
+    },
+    statVal: { fontSize: 22, fontWeight: "800", color: colors.primary },
+    statLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
+    searchRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+    searchBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      padding: 12,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 14,
+      gap: 8,
+    },
+    cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+    cardSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+    sectionHeading: { fontSize: 14, fontWeight: "800", color: colors.text, marginTop: 4 },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      backgroundColor: colors.surfaceMuted,
+    },
+    chipActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    chipText: { fontSize: 12, fontWeight: "600", color: colors.text },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.text,
+      backgroundColor: colors.bg,
+    },
+    primaryBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    primaryBtnText: { color: colors.white, fontSize: 14, fontWeight: "700" },
+  });
