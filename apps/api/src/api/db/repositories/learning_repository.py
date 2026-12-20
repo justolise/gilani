@@ -112,14 +112,20 @@ class LearningRepository:
     async def list_messages(
         self, thread_id: uuid.UUID, *, limit: int = 100, offset: int = 0
     ) -> list[Message]:
+        """Return the newest page first, with each page in chronological order.
+
+        Offset is measured backwards from the newest message so clients can
+        load recent history first and prepend progressively older pages.
+        """
         stmt = (
             select(Message)
             .where(Message.conversation_id == thread_id)
-            .order_by(Message.created_at.asc())
+            .order_by(Message.created_at.desc(), Message.id.desc())
             .limit(limit)
             .offset(offset)
         )
-        return list((await self._s.execute(stmt)).scalars().all())
+        newest_first = list((await self._s.execute(stmt)).scalars().all())
+        return list(reversed(newest_first))
 
     async def list_feedback_ratings(
         self, user_id: uuid.UUID, message_ids: list[uuid.UUID]
