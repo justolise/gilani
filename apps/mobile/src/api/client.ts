@@ -388,16 +388,44 @@ export function setOnTokenRefreshedHandler(fn: ((accessToken: string) => void) |
 const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
 const IN_FLIGHT_GETS = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 15_000;
+const MAX_CACHE_ENTRIES = 100;
+const REQUEST_TIMEOUT_MS = 20_000;
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function readStreamChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs = 45_000,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new ApiClientError(408, "The tutor response stalled. Please try again.")),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 export function clearApiCache(prefix?: string) {
   if (!prefix) {
     GET_CACHE.clear();
+    IN_FLIGHT_GETS.clear();
     return;
   }
   for (const key of GET_CACHE.keys()) {
-    if (key.includes(prefix)) {
-      GET_CACHE.delete(key);
-    }
+    if (key.includes(prefix)) GET_CACHE.delete(key);
+  }
+  for (const key of IN_FLIGHT_GETS.keys()) {
+    if (key.includes(prefix)) IN_FLIGHT_GETS.delete(key);
   }
 }
 
@@ -493,7 +521,11 @@ async function requestJson<T>(
 ): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const cacheKey = `${token || "anon"}:${path}`;
-  const cacheableGet = method === "GET" && !path.startsWith("/v1/auth/");
+  const cacheableGet =
+    method === "GET" &&
+    !path.startsWith("/v1/auth/") &&
+    !path.startsWith("/v1/payments/") &&
+    path !== "/v1/payments";
 
   if (cacheableGet) {
     const cached = GET_CACHE.get(cacheKey);
@@ -504,7 +536,11 @@ async function requestJson<T>(
     clearApiCache();
   }
 
-  const perform = async (authToken: string | null, allowRefresh: boolean): Promise<T> => {
+  const perform = async (
+    authToken: string | null,
+    allowRefresh: boolean,
+    networkRetry = 0,
+  ): Promise<T> => {
     const headers: Record<string, string> = {
       ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(init.headers as Record<string, string> | undefined),
@@ -512,14 +548,36 @@ async function requestJson<T>(
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
     let res: Response;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const abortFromCaller = () => controller.abort();
+    init.signal?.addEventListener("abort", abortFromCaller, { once: true });
     try {
-      res = await fetch(`${ENV.apiBaseUrl}${path}`, { ...init, headers });
+      res = await fetch(`${ENV.apiBaseUrl}${path}`, {
+        ...init,
+        headers,
+        signal: controller.signal,
+      });
     } catch {
+      if (method === "GET" && networkRetry === 0 && !init.signal?.aborted) {
+        await wait(350);
+        return perform(authToken, allowRefresh, 1);
+      }
+      if (controller.signal.aborted && !init.signal?.aborted) {
+        throw new ApiClientError(408, "Request timed out. Please try again.");
+      }
       throw new ApiClientError(0, "Network error. Please check your connection and try again.");
+    } finally {
+      clearTimeout(timeout);
+      init.signal?.removeEventListener("abort", abortFromCaller);
     }
 
     if (!res.ok) {
       const raw = await res.text().catch(() => "");
+      if (method === "GET" && networkRetry === 0 && [502, 503, 504].includes(res.status)) {
+        await wait(350);
+        return perform(authToken, allowRefresh, 1);
+      }
       const error = parseApiError(res.status, raw, res.headers.get("Retry-After"));
 
       if (res.status === 401 && authToken && allowRefresh) {
@@ -541,6 +599,10 @@ async function requestJson<T>(
     const responseText = await res.text();
     const parsed = (responseText ? JSON.parse(responseText) : undefined) as T;
     if (cacheableGet) {
+      if (GET_CACHE.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = GET_CACHE.keys().next().value;
+        if (oldestKey) GET_CACHE.delete(oldestKey);
+      }
       GET_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: parsed });
     }
     return parsed;
@@ -549,7 +611,11 @@ async function requestJson<T>(
   const exec = perform(token, true);
   if (cacheableGet) {
     IN_FLIGHT_GETS.set(cacheKey, exec);
-    exec.finally(() => IN_FLIGHT_GETS.delete(cacheKey)).catch(() => {});
+    exec
+      .finally(() => {
+        if (IN_FLIGHT_GETS.get(cacheKey) === exec) IN_FLIGHT_GETS.delete(cacheKey);
+      })
+      .catch(() => {});
   }
   return exec;
 }
@@ -850,7 +916,10 @@ export const mobileApi = {
         let buffer = "";
 
         while (true) {
-          const { done, value } = await reader.read();
+          const { done, value } = await readStreamChunk(reader).catch(async (error) => {
+            await reader.cancel().catch(() => {});
+            throw error;
+          });
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");

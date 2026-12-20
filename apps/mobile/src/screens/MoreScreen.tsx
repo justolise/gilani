@@ -102,8 +102,10 @@ export function MoreScreen({
   const [mpesaPlan, setMpesaPlan] = useState<"pro" | "topup">("pro");
   const [topupAmount, setTopupAmount] = useState("100");
   const [paying, setPaying] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const paymentPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const paymentIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   // Student escalations
   const [studentThreads, setStudentThreads] = useState<ThreadSummary[]>([]);
@@ -144,6 +146,7 @@ export function MoreScreen({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // Support
+  const [contactEmail, setContactEmail] = useState(profile?.email || "");
   const [contactSubject, setContactSubject] = useState("");
   const [contactMessage, setContactMessage] = useState("");
   const [sendingSupport, setSendingSupport] = useState(false);
@@ -247,34 +250,61 @@ export function MoreScreen({
     setPaying(true);
     setPaymentMessage(null);
     try {
+      const amount = mpesaPlan === "topup" ? Number(topupAmount) || 100 : undefined;
+      const fingerprint = [mpesaPhone.trim(), mpesaPlan, amount ?? ""].join("|");
+      const previousAttempt = paymentIdempotencyRef.current;
+      const idempotencyKey =
+        previousAttempt?.fingerprint === fingerprint
+          ? previousAttempt.key
+          : `mob-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      paymentIdempotencyRef.current = { fingerprint, key: idempotencyKey };
+
       const res = await mobileApi.initiateMpesaPayment(accessToken, {
         phone: mpesaPhone.trim(),
         plan: mpesaPlan,
-        amount: mpesaPlan === "topup" ? Number(topupAmount) || 100 : undefined,
-        idempotency_key: `mob-${Date.now()}`,
+        amount,
+        idempotency_key: idempotencyKey,
       });
+      setPaymentPending(true);
       setPaymentMessage(res.customer_message || "Check your phone for the M-Pesa PIN prompt.");
       let attempts = 0;
+      let pollInFlight = false;
       paymentPollRef.current = setInterval(() => {
+        if (pollInFlight) return;
         attempts += 1;
+        pollInFlight = true;
         mobileApi
           .getPaymentStatus(accessToken, res.payment_id)
           .then((st) => {
             setPaymentMessage(`Payment status: ${st.status}`);
-            if (
-              st.status === "completed" ||
-              st.status === "failed" ||
-              st.status === "cancelled" ||
-              attempts >= 15
-            ) {
+            if (["completed", "failed", "cancelled"].includes(st.status)) {
               if (paymentPollRef.current) {
                 clearInterval(paymentPollRef.current);
                 paymentPollRef.current = null;
               }
-              loadBilling();
+              paymentIdempotencyRef.current = null;
+              setPaymentPending(false);
+              void loadBilling();
+            } else if (attempts >= 75) {
+              if (paymentPollRef.current) {
+                clearInterval(paymentPollRef.current);
+                paymentPollRef.current = null;
+              }
+              setPaymentMessage(
+                "Payment is still processing. Tap Check Payment Status to safely resume checking.",
+              );
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            setPaymentMessage("Unable to check payment status. Retrying…");
+            if (attempts >= 75 && paymentPollRef.current) {
+              clearInterval(paymentPollRef.current);
+              paymentPollRef.current = null;
+            }
+          })
+          .finally(() => {
+            pollInFlight = false;
+          });
       }, 4000);
     } catch (err) {
       Alert.alert("M-Pesa Error", getFriendlyErrorMessage(err));
@@ -331,11 +361,15 @@ export function MoreScreen({
 
   const handleSendSupport = async () => {
     if (!contactSubject.trim() || !contactMessage.trim()) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail.trim())) {
+      Alert.alert("Email required", "Enter a valid email address so Support can reply.");
+      return;
+    }
     setSendingSupport(true);
     try {
       await mobileApi.submitContactMessage({
         name: profile?.display_name || "Mobile User",
-        email: profile?.email || "user@gilaniai.site",
+        email: contactEmail.trim(),
         subject: contactSubject.trim(),
         message: contactMessage.trim(),
       });
@@ -389,6 +423,7 @@ export function MoreScreen({
                       <Pressable
                         key={p}
                         onPress={() => setMpesaPlan(p)}
+                        disabled={paymentPending}
                         style={[styles.chip, mpesaPlan === p && styles.chipActive]}
                       >
                         <Text style={styles.chipText}>
@@ -400,6 +435,7 @@ export function MoreScreen({
                   {mpesaPlan === "topup" && (
                     <TextInput
                       value={topupAmount}
+                      editable={!paymentPending}
                       onChangeText={setTopupAmount}
                       keyboardType="number-pad"
                       placeholder="Amount in KES (min 50)"
@@ -409,6 +445,7 @@ export function MoreScreen({
                   )}
                   <TextInput
                     value={mpesaPhone}
+                    editable={!paymentPending}
                     onChangeText={setMpesaPhone}
                     keyboardType="phone-pad"
                     placeholder="254712345678"
@@ -420,7 +457,9 @@ export function MoreScreen({
                     {paying ? (
                       <ActivityIndicator color={colors.white} />
                     ) : (
-                      <Text style={styles.primaryBtnText}>Send M-Pesa Prompt</Text>
+                      <Text style={styles.primaryBtnText}>
+                        {paymentPending ? "Check Payment Status" : "Send M-Pesa Prompt"}
+                      </Text>
                     )}
                   </Pressable>
                 </View>
@@ -466,16 +505,41 @@ export function MoreScreen({
                 )}
                 <View style={styles.rowBetween}>
                   <Pressable
-                    onPress={() =>
-                      mobileApi.markNotificationsRead(accessToken).then(loadNotifications)
-                    }
+                    onPress={() => {
+                      void mobileApi
+                        .markNotificationsRead(accessToken)
+                        .then(loadNotifications)
+                        .catch((err) =>
+                          Alert.alert(
+                            "Could not update notifications",
+                            getFriendlyErrorMessage(err),
+                          ),
+                        );
+                    }}
                   >
                     <Text style={styles.linkText}>Mark all read</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() =>
-                      mobileApi.clearNotifications(accessToken).then(loadNotifications)
-                    }
+                    onPress={() => {
+                      Alert.alert("Clear notifications?", "This removes all your notifications.", [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Clear all",
+                          style: "destructive",
+                          onPress: () => {
+                            void mobileApi
+                              .clearNotifications(accessToken)
+                              .then(loadNotifications)
+                              .catch((err) =>
+                                Alert.alert(
+                                  "Could not clear notifications",
+                                  getFriendlyErrorMessage(err),
+                                ),
+                              );
+                          },
+                        },
+                      ]);
+                    }}
                   >
                     <Text style={[styles.linkText, { color: colors.danger }]}>Clear all</Text>
                   </Pressable>
@@ -488,9 +552,17 @@ export function MoreScreen({
                       <View style={styles.rowBetween}>
                         <Text style={styles.cardTitle}>{n.title}</Text>
                         <Pressable
-                          onPress={() =>
-                            mobileApi.deleteNotification(accessToken, n.id).then(loadNotifications)
-                          }
+                          onPress={() => {
+                            void mobileApi
+                              .deleteNotification(accessToken, n.id)
+                              .then(loadNotifications)
+                              .catch((err) =>
+                                Alert.alert(
+                                  "Could not delete notification",
+                                  getFriendlyErrorMessage(err),
+                                ),
+                              );
+                          }}
                         >
                           <Ionicons name="trash-outline" size={15} color={colors.danger} />
                         </Pressable>
@@ -904,6 +976,16 @@ export function MoreScreen({
             {section === "support" && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Contact GilaniAI Support</Text>
+                <TextInput
+                  value={contactEmail}
+                  onChangeText={setContactEmail}
+                  placeholder="Email for reply"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  style={styles.input}
+                />
                 <TextInput
                   value={contactSubject}
                   onChangeText={setContactSubject}
