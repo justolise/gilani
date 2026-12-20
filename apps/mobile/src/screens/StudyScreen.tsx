@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -57,7 +57,10 @@ export function StudyScreen({
   // Notes state
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [noteQuery, setNoteQuery] = useState("");
+  const [debouncedNoteQuery, setDebouncedNoteQuery] = useState("");
   const [noteFilter, setNoteFilter] = useState<"all" | "ready" | "processing" | "failed">("all");
+  const [notesTotal, setNotesTotal] = useState(0);
+  const [notesError, setNotesError] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<NoteItem | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const [uploadingNote, setUploadingNote] = useState(false);
@@ -74,9 +77,12 @@ export function StudyScreen({
   const [quizDifficulty, setQuizDifficulty] = useState("medium");
   const [quizCount, setQuizCount] = useState(5);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<QuizResponse | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<Record<string, QuizAnswerFeedback>>({});
+  const answerCheckVersionsRef = useRef<Record<string, number>>({});
+  const [sectionError, setSectionError] = useState<string | null>(null);
   const [quizResult, setQuizResult] = useState<{
     score: number;
     total: number;
@@ -94,6 +100,7 @@ export function StudyScreen({
   // Library state
   const [resources, setResources] = useState<LearningResourceItem[]>([]);
   const [resourceQuery, setResourceQuery] = useState("");
+  const [debouncedResourceQuery, setDebouncedResourceQuery] = useState("");
   const [resourceCurriculum, setResourceCurriculum] = useState("All");
 
   useEffect(() => {
@@ -115,17 +122,36 @@ export function StudyScreen({
     return () => sub.remove();
   }, [selectedNote, subTab, activeQuiz]);
 
-  const loadNotes = useCallback(async () => {
-    setNotesLoading(true);
-    try {
-      const res = await mobileApi.listNotes(accessToken);
-      setNotes(res.items || []);
-    } finally {
-      setNotesLoading(false);
-    }
-  }, [accessToken]);
+  const loadNotes = useCallback(
+    async (offset = 0, append = false) => {
+      setNotesLoading(true);
+      setNotesError(null);
+      setSectionError(null);
+      try {
+        const res = await mobileApi.listNotes(
+          accessToken,
+          debouncedNoteQuery,
+          50,
+          offset,
+          noteFilter === "all" ? undefined : noteFilter,
+        );
+        setNotes((prev) => {
+          if (!append) return res.items || [];
+          const seen = new Set(prev.map((note) => note.id));
+          return [...prev, ...(res.items || []).filter((note) => !seen.has(note.id))];
+        });
+        setNotesTotal(res.total ?? (res.items || []).length);
+      } catch (err) {
+        setNotesError(getFriendlyErrorMessage(err, "Could not load your study notes."));
+      } finally {
+        setNotesLoading(false);
+      }
+    },
+    [accessToken, debouncedNoteQuery, noteFilter],
+  );
 
   const loadQuizzes = useCallback(async () => {
+    setSectionError(null);
     const [listRes, optRes, progRes] = await Promise.allSettled([
       mobileApi.listQuizzes(accessToken),
       mobileApi.getQuizOptions(accessToken),
@@ -140,31 +166,59 @@ export function StudyScreen({
       });
     }
     if (progRes.status === "fulfilled") setQuizProgress(progRes.value);
+    const failed = [listRes, optRes, progRes].find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") {
+      setSectionError(
+        getFriendlyErrorMessage(failed.reason, "Some quiz information could not load."),
+      );
+    }
   }, [accessToken]);
 
   const loadPlanner = useCallback(async () => {
+    setSectionError(null);
     const [p, r] = await Promise.allSettled([
       mobileApi.listStudyPlans(accessToken),
       mobileApi.getRevisionSchedule(accessToken),
     ]);
     if (p.status === "fulfilled") setPlans(p.value.plans || []);
     if (r.status === "fulfilled") setRevisions(r.value.items || []);
+    const failed = [p, r].find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") {
+      setSectionError(
+        getFriendlyErrorMessage(failed.reason, "Some planner information could not load."),
+      );
+    }
   }, [accessToken]);
 
   const loadResources = useCallback(
     async (query?: string, curriculum?: string) => {
-      const res = await mobileApi.listResources(accessToken, query, curriculum);
-      setResources(res.items || []);
+      setSectionError(null);
+      try {
+        const res = await mobileApi.listResources(accessToken, query, curriculum);
+        setResources(res.items || []);
+      } catch (err) {
+        setSectionError(getFriendlyErrorMessage(err, "Could not load learning resources."));
+      }
     },
     [accessToken],
   );
 
   useEffect(() => {
-    if (subTab === "notes") loadNotes().catch(() => {});
-    else if (subTab === "quizzes") loadQuizzes().catch(() => {});
-    else if (subTab === "planner") loadPlanner().catch(() => {});
+    const timer = setTimeout(() => setDebouncedNoteQuery(noteQuery.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [noteQuery]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedResourceQuery(resourceQuery.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [resourceQuery]);
+
+  useEffect(() => {
+    if (subTab === "notes") void loadNotes();
+    else if (subTab === "quizzes") void loadQuizzes();
+    else if (subTab === "planner") void loadPlanner();
     else if (subTab === "library") {
-      loadResources(resourceQuery, resourceCurriculum).catch(() => {});
+      void loadResources(debouncedResourceQuery, resourceCurriculum);
     }
   }, [
     subTab,
@@ -172,7 +226,7 @@ export function StudyScreen({
     loadQuizzes,
     loadPlanner,
     loadResources,
-    resourceQuery,
+    debouncedResourceQuery,
     resourceCurriculum,
   ]);
 
@@ -182,12 +236,23 @@ export function StudyScreen({
     if (!hasPending) return;
     const timer = setInterval(() => {
       mobileApi
-        .listNotes(accessToken)
-        .then((res) => setNotes(res.items || []))
-        .catch(() => {});
+        .listNotes(
+          accessToken,
+          debouncedNoteQuery,
+          50,
+          0,
+          noteFilter === "all" ? undefined : noteFilter,
+        )
+        .then((res) => {
+          const refreshed = new Map((res.items || []).map((note) => [note.id, note] as const));
+          setNotes((prev) => prev.map((note) => refreshed.get(note.id) || note));
+          setNotesTotal(res.total ?? (res.items || []).length);
+          setNotesError(null);
+        })
+        .catch((err) => setNotesError(getFriendlyErrorMessage(err)));
     }, 5000);
     return () => clearInterval(timer);
-  }, [subTab, notes, accessToken]);
+  }, [subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
 
   const handleUploadNote = async () => {
     const picked = await DocumentPicker.getDocumentAsync({
@@ -214,7 +279,7 @@ export function StudyScreen({
   };
 
   const handleGenerateQuiz = async () => {
-    if (!quizTopic.trim()) return;
+    if (!quizTopic.trim() || generatingQuiz) return;
     setGeneratingQuiz(true);
     try {
       const q = await mobileApi.generateQuiz(accessToken, {
@@ -237,27 +302,40 @@ export function StudyScreen({
   };
 
   const handleSelectOption = async (quizId: string, questionId: string, optionIdx: number) => {
+    if (submittingQuiz || quizResult) return;
+    const requestVersion = (answerCheckVersionsRef.current[questionId] || 0) + 1;
+    answerCheckVersionsRef.current[questionId] = requestVersion;
     setAnswers((prev) => ({ ...prev, [questionId]: optionIdx }));
+    setFeedback((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
     try {
       const fb = await mobileApi.checkQuizAnswer(accessToken, quizId, {
         question_id: questionId,
         selected_index: optionIdx,
       });
-      setFeedback((prev) => ({ ...prev, [questionId]: fb }));
+      if (answerCheckVersionsRef.current[questionId] === requestVersion) {
+        setFeedback((prev) => ({ ...prev, [questionId]: fb }));
+      }
     } catch {
-      // Optional live feedback
+      // Submission remains available even when optional live feedback is unavailable.
     }
   };
 
   const handleSubmitQuiz = async () => {
-    if (!activeQuiz) return;
+    if (!activeQuiz || submittingQuiz || Object.keys(answers).length === 0) return;
+    setSubmittingQuiz(true);
     try {
       const res = await mobileApi.submitQuizAttempt(accessToken, activeQuiz.id, answers);
       setQuizResult(res);
-      loadQuizzes().catch(() => {});
+      void loadQuizzes();
       toast.success(`Quiz submitted: ${res.score}/${res.total}`);
     } catch (err) {
       Alert.alert("Submit failed", getFriendlyErrorMessage(err));
+    } finally {
+      setSubmittingQuiz(false);
     }
   };
 
@@ -287,12 +365,18 @@ export function StudyScreen({
     }
   };
 
-  const filteredNotes = notes.filter((n) => {
-    const matchesStatus = noteFilter === "all" ? true : n.status === noteFilter;
-    const q = noteQuery.trim().toLowerCase();
-    const matchesSearch = !q || n.title.toLowerCase().includes(q);
-    return matchesStatus && matchesSearch;
-  });
+  const filteredNotes = notes;
+
+  const retryCurrentSection = () => {
+    if (subTab === "notes") void loadNotes();
+    else if (subTab === "quizzes") void loadQuizzes();
+    else if (subTab === "planner") void loadPlanner();
+    else if (subTab === "library") void loadResources(debouncedResourceQuery, resourceCurriculum);
+  };
+
+  const loadMoreNotes = () => {
+    if (!notesLoading && notes.length < notesTotal) void loadNotes(notes.length, true);
+  };
 
   return (
     <View style={styles.root}>
@@ -316,6 +400,15 @@ export function StudyScreen({
           </Pressable>
         ))}
       </View>
+
+      {sectionError ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{sectionError}</Text>
+          <Pressable onPress={retryCurrentSection}>
+            <Text style={styles.actionLink}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -348,7 +441,7 @@ export function StudyScreen({
               <TextInput
                 value={noteQuery}
                 onChangeText={setNoteQuery}
-                placeholder="Search study notes by title..."
+                placeholder="Search study notes by title or summary..."
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
               />
@@ -365,10 +458,25 @@ export function StudyScreen({
                 ))}
               </View>
 
-              {notesLoading ? (
+              {notesError ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorText}>{notesError}</Text>
+                  <Pressable onPress={() => void loadNotes()}>
+                    <Text style={styles.actionLink}>Retry</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {notesLoading && filteredNotes.length === 0 ? (
                 <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
               ) : filteredNotes.length === 0 ? (
-                <Text style={styles.emptyText}>No study notes found.</Text>
+                <Text style={styles.emptyText}>
+                  {notesError
+                    ? "Your study notes could not be loaded."
+                    : notesLoading
+                      ? "Loading notes…"
+                      : "No study notes found."}
+                </Text>
               ) : (
                 filteredNotes.map((n) => (
                   <Pressable
@@ -378,7 +486,10 @@ export function StudyScreen({
                       mobileApi
                         .getNote(accessToken, n.id)
                         .then((full) => setSelectedNote(full))
-                        .catch(() => {});
+                        .catch((err) => {
+                          setSelectedNote(null);
+                          Alert.alert("Could not open note", getFriendlyErrorMessage(err));
+                        });
                     }}
                     style={styles.card}
                   >
@@ -418,10 +529,15 @@ export function StudyScreen({
                       )}
                       <Pressable
                         onPress={() =>
-                          mobileApi.deleteNote(accessToken, n.id).then(async () => {
-                            await loadNotes();
-                            toast.success("Note deleted.");
-                          })
+                          mobileApi
+                            .deleteNote(accessToken, n.id)
+                            .then(async () => {
+                              await loadNotes();
+                              toast.success("Note deleted.");
+                            })
+                            .catch((err) =>
+                              Alert.alert("Delete failed", getFriendlyErrorMessage(err)),
+                            )
                         }
                       >
                         <Text style={[styles.actionLink, { color: colors.danger }]}>Delete</Text>
@@ -430,6 +546,21 @@ export function StudyScreen({
                   </Pressable>
                 ))
               )}
+              {notes.length > 0 && notes.length < notesTotal ? (
+                <Pressable
+                  onPress={loadMoreNotes}
+                  disabled={notesLoading}
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.actionLink}>
+                    {notesLoading
+                      ? "Loading more…"
+                      : `Load more notes (${notes.length} of ${notesTotal})`}
+                  </Text>
+                </Pressable>
+              ) : notesTotal > 0 ? (
+                <Text style={styles.cardSub}>Showing all {notesTotal} notes.</Text>
+              ) : null}
             </>
           )}
 
@@ -463,6 +594,7 @@ export function StudyScreen({
                             <Pressable
                               key={optIdx}
                               onPress={() => handleSelectOption(activeQuiz.id, q.id, optIdx)}
+                              disabled={submittingQuiz || !!quizResult}
                               style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                             >
                               <RichMessageText content={opt} />
@@ -497,8 +629,18 @@ export function StudyScreen({
                       </View>
                     );
                   })}
-                  <Pressable onPress={handleSubmitQuiz} style={styles.primaryBtn}>
-                    <Text style={styles.primaryBtnText}>Submit Quiz Attempt</Text>
+                  <Pressable
+                    onPress={handleSubmitQuiz}
+                    disabled={submittingQuiz || !!quizResult || Object.keys(answers).length === 0}
+                    style={styles.primaryBtn}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {submittingQuiz
+                        ? "Submitting…"
+                        : quizResult
+                          ? "Quiz Submitted"
+                          : "Submit Quiz Attempt"}
+                    </Text>
                   </Pressable>
                 </View>
               ) : (
@@ -744,7 +886,7 @@ export function StudyScreen({
                   style={[styles.input, { flex: 1 }]}
                 />
                 <Pressable
-                  onPress={() => loadResources(resourceQuery, resourceCurriculum)}
+                  onPress={() => setDebouncedResourceQuery(resourceQuery.trim())}
                   style={styles.searchBtn}
                 >
                   <Ionicons name="search" size={18} color={colors.white} />
@@ -889,6 +1031,22 @@ const createStyles = (colors: ThemeColors) =>
     },
     cardActions: { flexDirection: "row", gap: 16, marginTop: 4 },
     actionLink: { fontSize: 13, fontWeight: "700", color: colors.primary },
+    errorBanner: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.warning,
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+    },
+    errorText: { color: colors.text, fontSize: 12, lineHeight: 18 },
+    secondaryBtn: {
+      alignItems: "center",
+      paddingVertical: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+    },
     emptyText: {
       textAlign: "center",
       fontSize: 13,

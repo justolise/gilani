@@ -43,9 +43,10 @@ export function DashboardScreen({
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
-  const [dueCount, setDueCount] = useState(0);
+  const [dueCount, setDueCount] = useState<number | null>(null);
   const [quizProgress, setQuizProgress] = useState<QuizProgressResponse | null>(null);
-  const [notesCount, setNotesCount] = useState(0);
+  const [notesCount, setNotesCount] = useState<number | null>(null);
+  const [failedWidgets, setFailedWidgets] = useState<string[]>([]);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -65,6 +66,15 @@ export function DashboardScreen({
       if (n.status === "fulfilled") {
         setNotesCount(n.value.total ?? (n.value.items || []).length);
       }
+
+      const failures: string[] = [];
+      if (w.status === "rejected") failures.push("plan details");
+      if (rl.status === "rejected") failures.push("daily usage");
+      if (t.status === "rejected") failures.push("recent conversations");
+      if (rev.status === "rejected") failures.push("revision schedule");
+      if (qp.status === "rejected") failures.push("quiz progress");
+      if (n.status === "rejected") failures.push("study notes");
+      setFailedWidgets(failures);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -126,15 +136,33 @@ export function DashboardScreen({
           </Pressable>
           <Pressable onPress={() => onOpenMoreTab("billing")} style={styles.planBadge}>
             <Text style={styles.planBadgeText}>
-              {(wallet?.active_plan || "free").toUpperCase()}
+              {wallet ? (wallet.active_plan || "free").toUpperCase() : "PLAN —"}
             </Text>
           </Pressable>
         </View>
       </View>
 
+      {failedWidgets.length > 0 && (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorText}>
+            Some dashboard data could not be loaded ({failedWidgets.join(", ")}). Figures shown
+            below may be incomplete.
+          </Text>
+          <Pressable
+            onPress={() => {
+              setRefreshing(true);
+              void loadDashboard();
+            }}
+            disabled={refreshing}
+          >
+            <Text style={styles.errorRetry}>{refreshing ? "Retrying…" : "Retry failed data"}</Text>
+          </Pressable>
+        </View>
+      )}
+
       <View style={styles.statsGrid}>
         <View style={styles.statCard}>
-          <Text style={styles.statValue}>{dueCount}</Text>
+          <Text style={styles.statValue}>{dueCount ?? "—"}</Text>
           <Text style={styles.statLabel}>Topics Due</Text>
         </View>
         <View style={styles.statCard}>
@@ -146,7 +174,7 @@ export function DashboardScreen({
           <Text style={styles.statLabel}>Avg Quiz</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statValue}>{notesCount}</Text>
+          <Text style={styles.statValue}>{notesCount ?? "—"}</Text>
           <Text style={styles.statLabel}>Study Notes</Text>
         </View>
       </View>
@@ -254,7 +282,11 @@ export function DashboardScreen({
         </Pressable>
       </View>
 
-      {threads.length === 0 ? (
+      {failedWidgets.includes("recent conversations") ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>Recent conversations are temporarily unavailable.</Text>
+        </View>
+      ) : threads.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>
             No study conversations yet. Tap Ask AI Tutor to begin.
@@ -285,6 +317,16 @@ const createStyles = (colors: ThemeColors) =>
     container: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 16, paddingBottom: 28, gap: 14 },
     center: { flex: 1, justifyContent: "center", alignItems: "center" },
+    errorCard: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.warning,
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+    },
+    errorText: { color: colors.text, fontSize: 12, lineHeight: 18 },
+    errorRetry: { color: colors.primary, fontWeight: "700", fontSize: 12 },
     headerRow: {
       flexDirection: "row",
       justifyContent: "space-between",

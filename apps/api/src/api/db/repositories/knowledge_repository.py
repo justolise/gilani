@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db.models.knowledge import Note, NoteChunk
@@ -60,11 +60,16 @@ class KnowledgeRepository:
         limit: int = 20,
         offset: int = 0,
         status: str | None = None,
+        search: str | None = None,
     ) -> tuple[Sequence[Note], int]:
-        """Return a page of notes and the total count."""
+        """Return a filtered page of notes and the total count."""
         q = select(Note).where(Note.user_id == user_id)
         if status:
             q = q.where(Note.status == status)
+        search_term = search.strip() if search else ""
+        if search_term:
+            pattern = f"%{search_term}%"
+            q = q.where(or_(Note.title.ilike(pattern), Note.summary.ilike(pattern)))
 
         count_q = select(func.count()).select_from(q.subquery())
         total_result = await self._session.execute(count_q)

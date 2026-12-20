@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -129,6 +129,8 @@ export function TutorScreen({
   const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId ?? null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [totalMessages, setTotalMessages] = useState(0);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesLoadError, setMessagesLoadError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
@@ -161,10 +163,19 @@ export function TutorScreen({
   const pendingQueueRef = useRef<string>("");
   const streamDoneRef = useRef<boolean>(false);
   const dripTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const messageRequestIdRef = useRef(0);
+  const previousThreadIdRef = useRef<string | null>(null);
+  const draftLoadedThreadRef = useRef<string | null>(null);
+  const pendingPrefillRef = useRef(false);
+  const activeThreadIdRef = useRef<string | null>(activeThreadId);
 
   useEffect(() => {
     if (initialThreadId) setActiveThreadId(initialThreadId);
   }, [initialThreadId]);
+
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -201,6 +212,12 @@ export function TutorScreen({
   useEffect(() => {
     if (prefillPrompt) {
       setInput(prefillPrompt);
+      const currentThreadId = activeThreadIdRef.current;
+      pendingPrefillRef.current =
+        !currentThreadId || draftLoadedThreadRef.current !== currentThreadId;
+      if (currentThreadId && !pendingPrefillRef.current) {
+        draftLoadedThreadRef.current = currentThreadId;
+      }
       onConsumedPrefill?.();
     }
   }, [prefillPrompt, onConsumedPrefill]);
@@ -243,7 +260,87 @@ export function TutorScreen({
   }, [accessToken]);
 
   useEffect(() => {
-    if (!activeThreadId) return;
+    if (!activeThreadId) {
+      draftLoadedThreadRef.current = null;
+      return;
+    }
+    draftLoadedThreadRef.current = null;
+    if (pendingPrefillRef.current) {
+      pendingPrefillRef.current = false;
+      draftLoadedThreadRef.current = activeThreadId;
+      return;
+    }
+    const draftKey = `gilani_tutor_draft_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    let active = true;
+    setInput("");
+    SecureStore.getItemAsync(draftKey)
+      .then((raw) => {
+        if (!active) return;
+        if (pendingPrefillRef.current) {
+          pendingPrefillRef.current = false;
+          draftLoadedThreadRef.current = activeThreadId;
+          return;
+        }
+        setInput(raw || "");
+        draftLoadedThreadRef.current = activeThreadId;
+      })
+      .catch(() => {
+        if (active) {
+          pendingPrefillRef.current = false;
+          draftLoadedThreadRef.current = activeThreadId;
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeThreadId]);
+
+  useEffect(() => {
+    if (!activeThreadId || draftLoadedThreadRef.current !== activeThreadId) return;
+    const draftKey = `gilani_tutor_draft_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const timer = setTimeout(() => {
+      const operation = input.trim()
+        ? SecureStore.setItemAsync(draftKey, input)
+        : SecureStore.deleteItemAsync(draftKey);
+      void operation.catch(() => {});
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [activeThreadId, input]);
+
+  const loadThreadMessages = useCallback(
+    async (threadId: string) => {
+      const requestId = ++messageRequestIdRef.current;
+      setMessagesLoading(true);
+      setMessagesLoadError(null);
+      try {
+        const res = await mobileApi.listMessages(accessToken, threadId, 50, 0);
+        if (requestId !== messageRequestIdRef.current) return;
+        const items = (res.messages || []).map(parseApiMessage);
+        setMessages(items);
+        setTotalMessages(res.total);
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: false });
+        }, 80);
+      } catch (err) {
+        if (requestId === messageRequestIdRef.current) {
+          setMessagesLoadError(getFriendlyErrorMessage(err, "Could not load this conversation."));
+        }
+      } finally {
+        if (requestId === messageRequestIdRef.current) setMessagesLoading(false);
+      }
+    },
+    [accessToken],
+  );
+
+  useEffect(() => {
+    if (!activeThreadId) {
+      previousThreadIdRef.current = null;
+      setMessages([]);
+      setTotalMessages(0);
+      setMessagesLoadError(null);
+      setMessagesLoading(false);
+      return;
+    }
     let active = true;
     const attKey = `gilani_pending_att_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     SecureStore.getItemAsync(attKey)
@@ -262,27 +359,18 @@ export function TutorScreen({
       .catch(() => {
         if (active) setAttachment(null);
       });
-    mobileApi
-      .listMessages(accessToken, activeThreadId, 50, 0)
-      .then((res) => {
-        if (!active) return;
-        const items = (res.messages || []).map(parseApiMessage);
-        setMessages(items);
-        setTotalMessages(res.total);
-        setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: false });
-        }, 80);
-      })
-      .catch(() => {
-        if (active) {
-          setMessages([]);
-          setTotalMessages(0);
-        }
-      });
+    if (previousThreadIdRef.current !== activeThreadId) {
+      previousThreadIdRef.current = activeThreadId;
+      setMessages([]);
+      setTotalMessages(0);
+      setMessagesLoadError(null);
+    }
+    void loadThreadMessages(activeThreadId);
     return () => {
       active = false;
+      messageRequestIdRef.current += 1;
     };
-  }, [accessToken, activeThreadId]);
+  }, [activeThreadId, loadThreadMessages]);
 
   const handleLoadMoreThreads = async () => {
     if (loadingMoreThreads || threads.length >= threadsTotal) return;
@@ -294,6 +382,8 @@ export function TutorScreen({
         return [...prev, ...res.threads.filter((t) => !seen.has(t.id))];
       });
       setThreadsTotal(res.total);
+    } catch (err) {
+      Alert.alert("Could not load conversations", getFriendlyErrorMessage(err));
     } finally {
       setLoadingMoreThreads(false);
     }
@@ -744,9 +834,13 @@ export function TutorScreen({
 
   const handleFeedback = async (msgId: string, rating: "up" | "down") => {
     if (!activeThreadId) return;
-    setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
-    await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating).catch(() => {});
-    toast.success("Feedback saved.");
+    try {
+      await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating);
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
+      toast.success("Feedback saved.");
+    } catch (err) {
+      Alert.alert("Feedback not saved", getFriendlyErrorMessage(err));
+    }
   };
 
   const handleSaveEditedMessage = async () => {
@@ -903,28 +997,57 @@ export function TutorScreen({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listContent}
             ListHeaderComponent={
-              messages.length < totalMessages ? (
-                <Pressable
-                  onPress={handleLoadOlder}
-                  disabled={loadingOlder}
-                  style={styles.loadOlderBtn}
-                >
-                  <Text style={styles.loadOlderText}>
-                    {loadingOlder ? "Loading older…" : "Load older messages"}
-                  </Text>
-                </Pressable>
-              ) : undefined
+              <>
+                {messagesLoadError && messages.length > 0 ? (
+                  <Pressable
+                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>
+                      Messages could not refresh. Tap to retry.
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {messages.length < totalMessages ? (
+                  <Pressable
+                    onPress={handleLoadOlder}
+                    disabled={loadingOlder}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>
+                      {loadingOlder ? "Loading older…" : "Load older messages"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
             }
             ListEmptyComponent={
-              <View style={styles.emptyBox}>
-                <Ionicons name="sparkles" size={34} color={colors.primary} />
-                <Text style={styles.emptyTitle}>
-                  Ready when you are. What concept are we revising?
-                </Text>
-                <Text style={styles.emptySub}>
-                  Attach a past paper photo, upload PDF notes, or ask any syllabus question.
-                </Text>
-              </View>
+              messagesLoading ? (
+                <View style={styles.center}>
+                  <ActivityIndicator color={colors.primary} />
+                </View>
+              ) : messagesLoadError ? (
+                <View style={styles.emptyBox}>
+                  <Text style={styles.emptyTitle}>Could not load this conversation.</Text>
+                  <Text style={styles.emptySub}>{messagesLoadError}</Text>
+                  <Pressable
+                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>Retry</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.emptyBox}>
+                  <Ionicons name="sparkles" size={34} color={colors.primary} />
+                  <Text style={styles.emptyTitle}>
+                    Ready when you are. What concept are we revising?
+                  </Text>
+                  <Text style={styles.emptySub}>
+                    Attach a past paper photo, upload PDF notes, or ask any syllabus question.
+                  </Text>
+                </View>
+              )
             }
             renderItem={({ item, index }) => {
               const isLastStreaming = streaming && index === messages.length - 1;

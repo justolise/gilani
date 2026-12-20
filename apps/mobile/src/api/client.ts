@@ -933,9 +933,14 @@ export const mobileApi = {
   },
 
   // ── Notes ──────────────────────────────────────────────────────────────────
-  listNotes(token: string, search?: string) {
-    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
-    return requestJson<{ items: NoteItem[]; total?: number }>(`/v1/notes${qs}`, token);
+  listNotes(token: string, search?: string, limit = 50, offset = 0, status?: string) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    if (status) qs.set("status", status);
+    return requestJson<{ items: NoteItem[]; total: number; limit: number; offset: number }>(
+      `/v1/notes?${qs.toString()}`,
+      token,
+    );
   },
 
   getNote(token: string, noteId: string) {

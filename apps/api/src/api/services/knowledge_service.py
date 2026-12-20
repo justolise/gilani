@@ -184,6 +184,7 @@ class KnowledgeService:
             limit=params.limit,
             offset=params.offset,
             status=params.status,
+            search=params.search,
         )
         return NoteListResponse(
             items=[NoteResponse.model_validate(n) for n in notes],
