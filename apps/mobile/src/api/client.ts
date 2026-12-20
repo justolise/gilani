@@ -470,17 +470,25 @@ async function refreshAccessToken(): Promise<string | null> {
       }
 
       let response: Response;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
       try {
         response = await fetch(`${ENV.apiBaseUrl}/v1/auth/refresh`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refresh_token: refreshToken }),
+          signal: controller.signal,
         });
       } catch {
+        if (controller.signal.aborted) {
+          throw new ApiClientError(408, "Session refresh timed out. Please try again.");
+        }
         throw new ApiClientError(
           0,
           "Unable to refresh the session because the network is unavailable.",
         );
+      } finally {
+        clearTimeout(timeout);
       }
 
       if (!response.ok) {

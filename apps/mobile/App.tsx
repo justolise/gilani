@@ -31,6 +31,7 @@ import { OnboardingScreen } from "./src/screens/OnboardingScreen";
 import { StudyScreen, StudySubTab } from "./src/screens/StudyScreen";
 import { TutorScreen } from "./src/screens/TutorScreen";
 import { WelcomeScreen } from "./src/screens/WelcomeScreen";
+import { AppErrorBoundary } from "./src/components/AppErrorBoundary";
 import { ThemeColors } from "./src/theme/colors";
 import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 import { ToastProvider } from "./src/context/ToastContext";
@@ -455,7 +456,9 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <ToastProvider>
-          <InnerApp />
+          <AppErrorBoundary>
+            <InnerApp />
+          </AppErrorBoundary>
         </ToastProvider>
       </ThemeProvider>
     </SafeAreaProvider>
