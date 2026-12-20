@@ -302,6 +302,12 @@ def test_chat_stream_auto_continues_on_max_tokens():
     mock_pipe.expire = MagicMock()
     mock_pipe.execute = AsyncMock(return_value=[1, True])
     mock_redis = MagicMock()
+    mock_lock = MagicMock()
+    mock_lock.acquire = AsyncMock(return_value=True)
+    mock_lock.owned = MagicMock(return_value=True)
+    mock_lock.release = AsyncMock()
+    mock_lock.extend = AsyncMock()
+    mock_redis.lock = MagicMock(return_value=mock_lock)
     mock_redis.get = AsyncMock(return_value=None)
     mock_redis.pipeline = MagicMock(return_value=mock_pipe)
 

@@ -24,9 +24,9 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, UploadFile
@@ -96,6 +96,9 @@ _ALLOWED_MODELS: frozenset[str] = frozenset(
     }
 )
 _DEFAULT_MODEL = "gemini-2.5-flash"
+
+_CHAT_LOCK_TTL_SECONDS = 300
+_CHAT_LOCK_RENEW_INTERVAL_SECONDS = 60
 
 
 def _resolve_chat_model(requested_model: str | None) -> str:
@@ -330,7 +333,7 @@ async def _stream_chat(
     payload: SendMessageRequest,
     db: AsyncSession,
     redis: Redis | None = None,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     """
     Core streaming generator. Yields SSE-formatted strings.
     Handles pre-stream DB writes, LLM streaming, and post-stream persistence.
@@ -1084,7 +1087,7 @@ async def send_message(
 
     lock = redis.lock(
         f"gilani:chat:thread:{principal.user_id}:{thread_id}",
-        timeout=300,
+        timeout=_CHAT_LOCK_TTL_SECONDS,
         blocking_timeout=0,
     )
     try:
@@ -1113,34 +1116,80 @@ async def send_message(
             logger.exception("[chat] failed to release conversation lock after rejection")
         raise
 
+    lock_lost = asyncio.Event()
+
     async def renew_lock() -> None:
         while True:
-            await asyncio.sleep(60)
+            await asyncio.sleep(_CHAT_LOCK_RENEW_INTERVAL_SECONDS)
             try:
-                await lock.extend(300, replace_ttl=True)
+                extended = await lock.extend(_CHAT_LOCK_TTL_SECONDS, replace_ttl=True)
+                if extended is False:
+                    raise RuntimeError("Redis no longer considers this request the lock owner.")
             except Exception:
-                logger.warning("[chat] conversation lock renewal failed", exc_info=True)
+                logger.exception("[chat] conversation lock renewal failed; stopping stream")
+                lock_lost.set()
                 return
 
     async def generator() -> AsyncIterator[str]:
         renewal_task = asyncio.create_task(renew_lock())
-        try:
-            async for chunk in _stream_chat(
+        stream_iterator = cast(
+            AsyncGenerator[str, None],
+            _stream_chat(
                 principal=principal,
                 thread_id=thread_id,
                 payload=payload,
                 db=db,
                 redis=redis,
-            ):
+            ),
+        )
+        pending_next: asyncio.Future[str] | None = None
+        lock_lost_waiter: asyncio.Task | None = None
+        try:
+            while True:
+                pending_next = asyncio.ensure_future(stream_iterator.__anext__())
+                lock_lost_waiter = asyncio.create_task(lock_lost.wait())
+                completed, _ = await asyncio.wait(
+                    {pending_next, lock_lost_waiter},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if lock_lost_waiter in completed and lock_lost.is_set():
+                    pending_next.cancel()
+                    await asyncio.gather(pending_next, return_exceptions=True)
+                    pending_next = None
+                    yield _sse_error(
+                        "This response was interrupted because the conversation lock was lost. "
+                        "Please retry."
+                    )
+                    yield _sse_done()
+                    return
+
+                lock_lost_waiter.cancel()
+                await asyncio.gather(lock_lost_waiter, return_exceptions=True)
+                lock_lost_waiter = None
+                try:
+                    chunk = pending_next.result()
+                except StopAsyncIteration:
+                    pending_next = None
+                    break
+                pending_next = None
                 yield chunk
         finally:
-            renewal_task.cancel()
-            await asyncio.gather(renewal_task, return_exceptions=True)
+            if pending_next is not None and not pending_next.done():
+                pending_next.cancel()
+                await asyncio.gather(pending_next, return_exceptions=True)
+            if lock_lost_waiter is not None and not lock_lost_waiter.done():
+                lock_lost_waiter.cancel()
+                await asyncio.gather(lock_lost_waiter, return_exceptions=True)
             try:
-                if lock.owned():
-                    await lock.release()
-            except Exception:
-                logger.exception("[chat] failed to release conversation lock")
+                await stream_iterator.aclose()
+            finally:
+                renewal_task.cancel()
+                await asyncio.gather(renewal_task, return_exceptions=True)
+                try:
+                    if lock.owned():
+                        await lock.release()
+                except Exception:
+                    logger.exception("[chat] failed to release conversation lock")
 
     return StreamingResponse(
         generator(),

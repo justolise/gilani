@@ -152,12 +152,18 @@ class LearningService:
         *,
         limit: int = 100,
         offset: int = 0,
+        before_id: uuid.UUID | None = None,
     ) -> MessageListResponse:
         # Verify ownership
         thread = await self._repo.get_thread(thread_id, principal.user_id)
         if thread is None:
             raise NotFoundError(f"Thread {thread_id} not found.")
-        messages = await self._repo.list_messages(thread_id, limit=limit, offset=offset)
+        messages = await self._repo.list_messages(
+            thread_id,
+            limit=limit,
+            offset=offset,
+            before_id=before_id,
+        )
         feedback_ratings = await self._repo.list_feedback_ratings(
             principal.user_id, [message.id for message in messages]
         )

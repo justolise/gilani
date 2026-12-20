@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -110,16 +110,38 @@ class LearningRepository:
     # ------------------------------------------------------------------ #
 
     async def list_messages(
-        self, thread_id: uuid.UUID, *, limit: int = 100, offset: int = 0
+        self,
+        thread_id: uuid.UUID,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        before_id: uuid.UUID | None = None,
     ) -> list[Message]:
         """Return the newest page first, with each page in chronological order.
 
-        Offset is measured backwards from the newest message so clients can
-        load recent history first and prepend progressively older pages.
+        A stable before_id cursor is preferred for older-page loading because
+        offset pagination can skip rows when new messages arrive between pages.
+        Offset remains available for existing clients.
         """
+        filters = [Message.conversation_id == thread_id]
+        if before_id is not None:
+            cursor = await self.get_message(before_id)
+            if cursor is None or cursor.conversation_id != thread_id:
+                return []
+            filters.append(
+                or_(
+                    Message.created_at < cursor.created_at,
+                    and_(
+                        Message.created_at == cursor.created_at,
+                        Message.id < cursor.id,
+                    ),
+                )
+            )
+            offset = 0
+
         stmt = (
             select(Message)
-            .where(Message.conversation_id == thread_id)
+            .where(*filters)
             .order_by(Message.created_at.desc(), Message.id.desc())
             .limit(limit)
             .offset(offset)

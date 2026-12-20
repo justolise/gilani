@@ -218,7 +218,7 @@ class TestGeminiToolSteps:
 class TestChatSseAttachmentsAndTools:
     def test_chat_attaches_inline_image_and_emits_tool_step_sse(self):
         from api.auth.dependencies import AuthenticatedPrincipal, get_current_principal
-        from api.core.dependencies import get_db
+        from api.core.dependencies import get_db, get_redis
         from api.main import app
 
         captured_messages: list[ChatMessage] = []
@@ -256,7 +256,24 @@ class TestChatSseAttachmentsAndTools:
             )
             yield db
 
+        redis_client = MagicMock()
+        lock = MagicMock()
+        lock.acquire = AsyncMock(return_value=True)
+        lock.owned = MagicMock(return_value=True)
+        lock.release = AsyncMock()
+        lock.extend = AsyncMock()
+        redis_client.lock = MagicMock(return_value=lock)
+        pipe = MagicMock()
+        pipe.__aenter__.return_value = pipe
+        pipe.__aexit__.return_value = False
+        pipe.incrby = MagicMock()
+        pipe.expire = MagicMock()
+        pipe.execute = AsyncMock(return_value=[1, True])
+        redis_client.pipeline = MagicMock(return_value=pipe)
+        redis_client.decrby = AsyncMock(return_value=1)
+
         app.dependency_overrides = {
+            get_redis: lambda: redis_client,
             get_current_principal: lambda: AuthenticatedPrincipal(
                 user_id=USER_ID,
                 email="student@example.com",

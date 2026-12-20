@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.dependencies import get_redis
 from api.main import app
 from api.schemas.learning import (
     EscalationResponse,
@@ -65,9 +66,26 @@ def _make_client() -> TestClient:
         session.execute = AsyncMock(return_value=mock_result)
         yield session
 
+    redis_client = MagicMock()
+    lock = MagicMock()
+    lock.acquire = AsyncMock(return_value=True)
+    lock.owned = MagicMock(return_value=True)
+    lock.release = AsyncMock()
+    lock.extend = AsyncMock()
+    redis_client.lock = MagicMock(return_value=lock)
+    pipe = MagicMock()
+    pipe.__aenter__.return_value = pipe
+    pipe.__aexit__.return_value = False
+    pipe.incrby = MagicMock()
+    pipe.expire = MagicMock()
+    pipe.execute = AsyncMock(return_value=[1, True])
+    redis_client.pipeline = MagicMock(return_value=pipe)
+    redis_client.decrby = AsyncMock(return_value=1)
+
     app.dependency_overrides = {
         get_db: _stub_db,
         get_current_principal: lambda: _PRINCIPAL,
+        get_redis: lambda: redis_client,
     }
     return TestClient(app, raise_server_exceptions=False)
 
