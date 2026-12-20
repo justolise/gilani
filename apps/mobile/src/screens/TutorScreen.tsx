@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -109,7 +109,13 @@ function parseApiMessage(raw: Record<string, unknown>, idx: number): ChatMessage
         ? (raw.citation_audit as CitationAudit)
         : undefined,
     feedback: rating === 5 ? "up" : rating === 1 ? "down" : null,
+    status: typeof raw.status === "string" ? raw.status : null,
   };
+}
+
+interface PendingUserMessage {
+  message: ChatMessageItem;
+  previousLastUserId: string | null;
 }
 
 export function TutorScreen({
@@ -129,6 +135,8 @@ export function TutorScreen({
   const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId ?? null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [totalMessages, setTotalMessages] = useState(0);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesLoadError, setMessagesLoadError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
@@ -161,10 +169,49 @@ export function TutorScreen({
   const pendingQueueRef = useRef<string>("");
   const streamDoneRef = useRef<boolean>(false);
   const dripTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const messageRequestIdRef = useRef(0);
+  const previousThreadIdRef = useRef<string | null>(null);
+  const draftLoadedThreadRef = useRef<string | null>(null);
+  const pendingPrefillRef = useRef(false);
+  const activeThreadIdRef = useRef<string | null>(activeThreadId);
+  const streamingRef = useRef(false);
+  const streamRequestIdRef = useRef(0);
+  const streamThreadIdRef = useRef<string | null>(null);
+  const streamErrorRef = useRef(false);
+  const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingUserMessagesRef = useRef(new Map<string, PendingUserMessage>());
 
   useEffect(() => {
     if (initialThreadId) setActiveThreadId(initialThreadId);
   }, [initialThreadId]);
+
+  useEffect(() => {
+    const previousThreadId = activeThreadIdRef.current;
+    if (
+      previousThreadId &&
+      previousThreadId !== activeThreadId &&
+      streamThreadIdRef.current === previousThreadId
+    ) {
+      streamRequestIdRef.current += 1;
+      abortRef.current?.();
+      abortRef.current = null;
+      if (dripTimerRef.current) {
+        clearInterval(dripTimerRef.current);
+        dripTimerRef.current = null;
+      }
+      pendingQueueRef.current = "";
+      streamDoneRef.current = true;
+      streamTargetIdRef.current = null;
+      streamThreadIdRef.current = null;
+      streamingRef.current = false;
+      setStreaming(false);
+    }
+    if (reconcileTimerRef.current) {
+      clearTimeout(reconcileTimerRef.current);
+      reconcileTimerRef.current = null;
+    }
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -201,6 +248,12 @@ export function TutorScreen({
   useEffect(() => {
     if (prefillPrompt) {
       setInput(prefillPrompt);
+      const currentThreadId = activeThreadIdRef.current;
+      pendingPrefillRef.current =
+        !currentThreadId || draftLoadedThreadRef.current !== currentThreadId;
+      if (currentThreadId && !pendingPrefillRef.current) {
+        draftLoadedThreadRef.current = currentThreadId;
+      }
       onConsumedPrefill?.();
     }
   }, [prefillPrompt, onConsumedPrefill]);
@@ -235,15 +288,141 @@ export function TutorScreen({
     })();
     return () => {
       active = false;
-      abortRef.current?.();
-      recognitionRef.current?.stop();
-      Speech.stop();
-      if (dripTimerRef.current) clearInterval(dripTimerRef.current);
     };
   }, [accessToken]);
 
+  const refreshMessageTotal = (threadId: string) => {
+    void mobileApi
+      .listMessages(accessToken, threadId, 1, 0)
+      .then((response) => {
+        if (activeThreadIdRef.current === threadId) setTotalMessages(response.total);
+      })
+      .catch(() => {});
+  };
+
+  const scheduleMessageReconciliation = (threadId: string) => {
+    if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+    reconcileTimerRef.current = setTimeout(() => {
+      reconcileTimerRef.current = null;
+      if (activeThreadIdRef.current === threadId) {
+        void loadThreadMessages(threadId);
+      }
+    }, 800);
+  };
+
   useEffect(() => {
-    if (!activeThreadId) return;
+    if (!activeThreadId) {
+      draftLoadedThreadRef.current = null;
+      return;
+    }
+    draftLoadedThreadRef.current = null;
+    if (pendingPrefillRef.current) {
+      pendingPrefillRef.current = false;
+      draftLoadedThreadRef.current = activeThreadId;
+      return;
+    }
+    const draftKey = `gilani_tutor_draft_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    let active = true;
+    setInput("");
+    SecureStore.getItemAsync(draftKey)
+      .then((raw) => {
+        if (!active) return;
+        if (pendingPrefillRef.current) {
+          pendingPrefillRef.current = false;
+          draftLoadedThreadRef.current = activeThreadId;
+          return;
+        }
+        setInput(raw || "");
+        draftLoadedThreadRef.current = activeThreadId;
+      })
+      .catch(() => {
+        if (active) {
+          pendingPrefillRef.current = false;
+          draftLoadedThreadRef.current = activeThreadId;
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeThreadId]);
+
+  useEffect(() => {
+    if (!activeThreadId || draftLoadedThreadRef.current !== activeThreadId) return;
+    const draftKey = `gilani_tutor_draft_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const timer = setTimeout(() => {
+      const operation = input.trim()
+        ? SecureStore.setItemAsync(draftKey, input)
+        : SecureStore.deleteItemAsync(draftKey);
+      void operation.catch(() => {});
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [activeThreadId, input]);
+
+  const loadThreadMessages = useCallback(
+    async (threadId: string) => {
+      const requestId = ++messageRequestIdRef.current;
+      setMessagesLoading(true);
+      setMessagesLoadError(null);
+      try {
+        const res = await mobileApi.listMessages(accessToken, threadId, 50, 0);
+        if (requestId !== messageRequestIdRef.current) return;
+        const items = (res.messages || []).map(parseApiMessage);
+        const pending = pendingUserMessagesRef.current.get(threadId);
+        if (pending) {
+          const lastUser = [...items].reverse().find((message) => message.role === "user");
+          const wasPersisted =
+            Boolean(lastUser) &&
+            lastUser?.id !== pending.previousLastUserId &&
+            lastUser?.content === pending.message.content;
+          if (wasPersisted) {
+            pendingUserMessagesRef.current.delete(threadId);
+          } else {
+            items.push({
+              ...pending.message,
+              status: "failed",
+              errorText: "Your message could not be confirmed as saved. Retry to send it again.",
+            });
+          }
+        }
+
+        const lastMessage = items[items.length - 1];
+        if (lastMessage?.role === "user") {
+          items.push({
+            id: `assistant-retry-${lastMessage.id}`,
+            role: "assistant",
+            content: "",
+            status: "interrupted",
+            errorText: "Your previous response did not finish. Tap retry to try again.",
+          });
+        } else if (lastMessage?.role === "assistant" && lastMessage.status === "streaming") {
+          lastMessage.status = "interrupted";
+          lastMessage.errorText = "This response was interrupted. Your partial answer is saved.";
+        }
+        setMessages(items);
+        setTotalMessages(res.total);
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: false });
+        }, 80);
+      } catch (err) {
+        if (requestId === messageRequestIdRef.current) {
+          setMessagesLoadError(getFriendlyErrorMessage(err, "Could not load this conversation."));
+        }
+      } finally {
+        if (requestId === messageRequestIdRef.current) setMessagesLoading(false);
+      }
+    },
+    [accessToken],
+  );
+
+  useEffect(() => {
+    if (!activeThreadId) {
+      previousThreadIdRef.current = null;
+      setMessages([]);
+      setTotalMessages(0);
+      setMessagesLoadError(null);
+      setMessagesLoading(false);
+      return;
+    }
     let active = true;
     const attKey = `gilani_pending_att_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     SecureStore.getItemAsync(attKey)
@@ -262,27 +441,18 @@ export function TutorScreen({
       .catch(() => {
         if (active) setAttachment(null);
       });
-    mobileApi
-      .listMessages(accessToken, activeThreadId, 50, 0)
-      .then((res) => {
-        if (!active) return;
-        const items = (res.messages || []).map(parseApiMessage);
-        setMessages(items);
-        setTotalMessages(res.total);
-        setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: false });
-        }, 80);
-      })
-      .catch(() => {
-        if (active) {
-          setMessages([]);
-          setTotalMessages(0);
-        }
-      });
+    if (previousThreadIdRef.current !== activeThreadId) {
+      previousThreadIdRef.current = activeThreadId;
+      setMessages([]);
+      setTotalMessages(0);
+      setMessagesLoadError(null);
+    }
+    void loadThreadMessages(activeThreadId);
     return () => {
       active = false;
+      messageRequestIdRef.current += 1;
     };
-  }, [accessToken, activeThreadId]);
+  }, [activeThreadId, loadThreadMessages]);
 
   const handleLoadMoreThreads = async () => {
     if (loadingMoreThreads || threads.length >= threadsTotal) return;
@@ -294,16 +464,22 @@ export function TutorScreen({
         return [...prev, ...res.threads.filter((t) => !seen.has(t.id))];
       });
       setThreadsTotal(res.total);
+    } catch (err) {
+      Alert.alert("Could not load conversations", getFriendlyErrorMessage(err));
     } finally {
       setLoadingMoreThreads(false);
     }
   };
 
   const handleLoadOlder = async () => {
-    if (!activeThreadId || loadingOlder || messages.length >= totalMessages) return;
+    const loadedServerCount = messages.filter(
+      (message) =>
+        !message.id.startsWith("user-") && !message.id.startsWith("assistant-"),
+    ).length;
+    if (!activeThreadId || loadingOlder || loadedServerCount >= totalMessages) return;
     setLoadingOlder(true);
     try {
-      const res = await mobileApi.listMessages(accessToken, activeThreadId, 50, messages.length);
+      const res = await mobileApi.listMessages(accessToken, activeThreadId, 50, loadedServerCount);
       const older = (res.messages || []).map(parseApiMessage);
       setMessages((prev) => [...older, ...prev]);
     } catch (err) {
@@ -433,6 +609,22 @@ export function TutorScreen({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      streamRequestIdRef.current += 1;
+      streamingRef.current = false;
+      abortRef.current?.();
+      abortRef.current = null;
+      recognitionRef.current?.stop();
+      Speech.stop();
+      if (dripTimerRef.current) clearInterval(dripTimerRef.current);
+      if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+      pendingQueueRef.current = "";
+    };
+    // This is a true unmount cleanup; access-token refreshes must not abort an active stream.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const startDripLoop = () => {
     if (dripTimerRef.current) return;
     dripTimerRef.current = setInterval(() => {
@@ -451,6 +643,10 @@ export function TutorScreen({
         flatListRef.current?.scrollToEnd({ animated: false });
       } else if (streamDoneRef.current) {
         stopDripTimer();
+        streamingRef.current = false;
+        abortRef.current = null;
+        streamTargetIdRef.current = null;
+        streamThreadIdRef.current = null;
         setStreaming(false);
       }
     }, 20);
@@ -462,25 +658,45 @@ export function TutorScreen({
     isRetry = false,
     attachmentUrl?: string | null,
     isFirstTurn = false,
+    userMessageId?: string,
   ) => {
-    if (!activeThreadId) return;
+    if (!activeThreadId || streamingRef.current) return;
+    const threadId = activeThreadId;
+    const requestId = ++streamRequestIdRef.current;
     stopDripTimer();
     pendingQueueRef.current = "";
     streamDoneRef.current = false;
+    streamErrorRef.current = false;
     streamTargetIdRef.current = assistantId;
+    streamThreadIdRef.current = threadId;
+    streamingRef.current = true;
     setQuotaError(null);
     setStreaming(true);
+    setMessages((prev) =>
+      prev.map((message) =>
+        message.id === assistantId
+          ? { ...message, status: "streaming", errorText: undefined }
+          : message,
+      ),
+    );
     startDripLoop();
 
     abortRef.current = mobileApi.streamChatMessage(
       accessToken,
-      activeThreadId,
+      threadId,
       {
         messages: history,
         is_retry: isRetry,
         attachment_url: attachmentUrl ?? null,
       },
       (event) => {
+        if (
+          requestId !== streamRequestIdRef.current ||
+          streamThreadIdRef.current !== threadId ||
+          activeThreadIdRef.current !== threadId
+        ) {
+          return;
+        }
         const targetId = streamTargetIdRef.current;
         if (!targetId) return;
 
@@ -494,55 +710,47 @@ export function TutorScreen({
             detail: TOOL_DETAILS[event.toolName] || `Tool: ${event.toolName}`,
           };
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
-                ? {
-                    ...m,
-                    activitySteps: [...(m.activitySteps || []), step],
-                  }
-                : m,
+            prev.map((message) =>
+              message.id === targetId
+                ? { ...message, activitySteps: [...(message.activitySteps || []), step] }
+                : message,
             ),
           );
         } else if (event.type === "tool-result") {
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
+            prev.map((message) =>
+              message.id === targetId
                 ? {
-                    ...m,
-                    activitySteps: (m.activitySteps || []).map((st) =>
-                      st.id === `tool-${event.toolCallId}`
-                        ? {
-                            ...st,
-                            status: event.ok === false ? "error" : "completed",
-                          }
-                        : st,
+                    ...message,
+                    activitySteps: (message.activitySteps || []).map((step) =>
+                      step.id === `tool-${event.toolCallId}`
+                        ? { ...step, status: event.ok === false ? "error" : "completed" }
+                        : step,
                     ),
                   }
-                : m,
+                : message,
             ),
           );
         } else if (event.type === "tool-status") {
           const toolName = event.toolName || "tool";
           const label = event.message || TOOL_LABELS[toolName] || `Running ${toolName}…`;
           setMessages((prev) =>
-            prev.map((m) => {
-              if (m.id !== targetId) return m;
-              const existing = m.activitySteps || [];
+            prev.map((message) => {
+              if (message.id !== targetId) return message;
+              const existing = message.activitySteps || [];
               if (event.status === "unavailable") {
                 return {
-                  ...m,
-                  activitySteps: existing.map((st) =>
-                    st.toolName === toolName && st.status === "active"
-                      ? { ...st, status: "error", detail: label }
-                      : st,
+                  ...message,
+                  activitySteps: existing.map((step) =>
+                    step.toolName === toolName && step.status === "active"
+                      ? { ...step, status: "error", detail: label }
+                      : step,
                   ),
                 };
               }
-              if (existing.some((st) => st.toolName === toolName)) {
-                return m;
-              }
+              if (existing.some((step) => step.toolName === toolName)) return message;
               return {
-                ...m,
+                ...message,
                 activitySteps: [
                   ...existing,
                   {
@@ -565,47 +773,61 @@ export function TutorScreen({
             status: event.status === "completed" ? "completed" : "active",
           };
           setMessages((prev) =>
-            prev.map((m) => {
-              if (m.id !== targetId) return m;
-              const existing = m.activitySteps || [];
-              const idx = existing.findIndex((s) => s.id === id);
-              if (idx >= 0) {
+            prev.map((message) => {
+              if (message.id !== targetId) return message;
+              const existing = message.activitySteps || [];
+              const index = existing.findIndex((item) => item.id === id);
+              if (index >= 0) {
                 return {
-                  ...m,
-                  activitySteps: existing.map((s) => (s.id === id ? { ...s, ...step } : s)),
+                  ...message,
+                  activitySteps: existing.map((item) =>
+                    item.id === id ? { ...item, ...step } : item,
+                  ),
                 };
               }
-              return { ...m, activitySteps: [...existing, step] };
+              return { ...message, activitySteps: [...existing, step] };
             }),
           );
         } else if (event.type === "reasoning" && event.text) {
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId ? { ...m, thinking: `${m.thinking || ""}${event.text}` } : m,
+            prev.map((message) =>
+              message.id === targetId
+                ? { ...message, thinking: `${message.thinking || ""}${event.text}` }
+                : message,
             ),
           );
         } else if (event.type === "text-delta") {
           pendingQueueRef.current += event.textDelta;
         } else if (event.type === "annotations") {
+          const pendingUser = pendingUserMessagesRef.current.get(threadId);
+          const localUserId = userMessageId || pendingUser?.message.id;
+          if (event.userMessageId && localUserId) {
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === localUserId ? { ...message, id: event.userMessageId! } : message,
+              ),
+            );
+            pendingUserMessagesRef.current.delete(threadId);
+          }
           if (event.threadTitle) {
             setThreads((prev) =>
-              prev.map((t) => (t.id === activeThreadId ? { ...t, title: event.threadTitle } : t)),
+              prev.map((thread) =>
+                thread.id === threadId ? { ...thread, title: event.threadTitle } : thread,
+              ),
             );
           }
           const nextId = event.messageId || targetId;
-          if (event.messageId) {
-            streamTargetIdRef.current = event.messageId;
-          }
+          if (event.messageId) streamTargetIdRef.current = event.messageId;
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
+            prev.map((message) =>
+              message.id === targetId
                 ? {
-                    ...m,
+                    ...message,
                     id: nextId,
-                    sources: event.sources ?? m.sources,
-                    citationAudit: event.citationAudit ?? m.citationAudit,
+                    sources: event.sources ?? message.sources,
+                    citationAudit: event.citationAudit ?? message.citationAudit,
                   }
-                : m,
+                : message,
             ),
           );
         } else if (event.type === "error") {
@@ -613,44 +835,60 @@ export function TutorScreen({
           const remaining = pendingQueueRef.current;
           pendingQueueRef.current = "";
           streamDoneRef.current = true;
+          streamErrorRef.current = true;
+          streamingRef.current = false;
           setStreaming(false);
+          abortRef.current = null;
           if (event.errorText?.toLowerCase().includes("limit")) {
             setQuotaError(event.errorText);
           }
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
+            prev.map((message) =>
+              message.id === targetId
                 ? {
-                    ...m,
-                    content: m.content + remaining || event.errorText || "Could not reach tutor.",
+                    ...message,
+                    content: message.content + remaining,
+                    status: message.content || remaining ? "interrupted" : "failed",
+                    errorText: event.errorText || "Could not reach the tutor. Please retry.",
                   }
-                : m,
+                : message,
             ),
           );
+          scheduleMessageReconciliation(threadId);
         } else if (event.type === "done") {
           streamDoneRef.current = true;
+          if (!streamErrorRef.current) refreshMessageTotal(threadId);
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
+            prev.map((message) =>
+              message.id === targetId
                 ? {
-                    ...m,
-                    activitySteps: (m.activitySteps || []).map((st) =>
-                      st.status === "active" ? { ...st, status: "completed" } : st,
+                    ...message,
+                    status: streamErrorRef.current
+                      ? message.status || "interrupted"
+                      : "complete",
+                    activitySteps: (message.activitySteps || []).map((step) =>
+                      step.status === "active"
+                        ? { ...step, status: streamErrorRef.current ? "error" : "completed" }
+                        : step,
                     ),
                   }
-                : m,
+                : message,
             ),
           );
           if (pendingQueueRef.current.length === 0) {
             stopDripTimer();
+            streamingRef.current = false;
+            abortRef.current = null;
+            streamTargetIdRef.current = null;
+            streamThreadIdRef.current = null;
             setStreaming(false);
           }
-          if (isFirstTurn && activeThreadId) {
+          if (isFirstTurn) {
             mobileApi
-              .generateThreadTitle(accessToken, activeThreadId)
+              .generateThreadTitle(accessToken, threadId)
               .then((updated) => {
                 setThreads((prev) =>
-                  prev.map((t) => (t.id === activeThreadId ? { ...t, ...updated } : t)),
+                  prev.map((thread) => (thread.id === threadId ? { ...thread, ...updated } : thread)),
                 );
               })
               .catch(() => {});
@@ -662,9 +900,16 @@ export function TutorScreen({
 
   const handleSend = () => {
     const text = input.trim();
-    if ((!text && !attachment) || !activeThreadId || streaming || uploading) return;
+    if ((!text && !attachment) || !activeThreadId || streamingRef.current || uploading) return;
+    if (pendingUserMessagesRef.current.has(activeThreadId)) {
+      toast.error("Retry your previous message before sending another.");
+      return;
+    }
+    const threadId = activeThreadId;
     const currentAttachment = attachment || undefined;
     const isFirstTurn = messages.length === 0;
+    const previousLastUserId =
+      [...messages].reverse().find((message) => message.role === "user")?.id ?? null;
     const userContent = text || (currentAttachment ? `Uploaded ${currentAttachment.filename}` : "");
 
     const userMsg: ChatMessageItem = {
@@ -673,15 +918,19 @@ export function TutorScreen({
       content: userContent,
       attachment: currentAttachment,
     };
+    pendingUserMessagesRef.current.set(threadId, {
+      message: userMsg,
+      previousLastUserId,
+    });
     const assistantId = `assistant-${Date.now()}`;
     const nextHistory = [
-      ...messages.map((m) => ({ role: m.role, content: m.content })),
+      ...messages.map((message) => ({ role: message.role, content: message.content })),
       { role: "user" as const, content: userContent },
     ];
 
     setInput("");
     setAttachment(null);
-    persistPendingAttachment(activeThreadId, null);
+    persistPendingAttachment(threadId, null);
     setMessages((prev) => [
       ...prev,
       userMsg,
@@ -691,6 +940,7 @@ export function TutorScreen({
         content: "",
         thinking: "",
         activitySteps: [],
+        status: "streaming",
       },
     ]);
     setTimeout(() => {
@@ -703,16 +953,22 @@ export function TutorScreen({
       false,
       currentAttachment?.url ?? null,
       isFirstTurn,
+      userMsg.id,
     );
   };
 
   const handleRegenerate = (assistantMsgId: string) => {
-    if (streaming || !activeThreadId) return;
-    const idx = messages.findIndex((m) => m.id === assistantMsgId);
+    if (streamingRef.current || !activeThreadId) return;
+    const idx = messages.findIndex((message) => message.id === assistantMsgId);
     if (idx <= 0) return;
-    const historyUpToUser = messages
-      .slice(0, idx)
-      .map((m) => ({ role: m.role, content: m.content }));
+    const historyMessages = messages.slice(0, idx);
+    const historyUpToUser = historyMessages.map((message) => ({
+      role: message.role,
+      content: message.content,
+    }));
+    const lastUser = [...historyMessages].reverse().find((message) => message.role === "user");
+    if (!lastUser) return;
+    const retryAsNewMessage = lastUser.id.startsWith("user-");
     const newAssistantId = `assistant-${Date.now()}`;
     setMessages((prev) => [
       ...prev.slice(0, idx),
@@ -722,41 +978,79 @@ export function TutorScreen({
         content: "",
         thinking: "",
         activitySteps: [],
+        status: "streaming",
       },
     ]);
-    streamConversation(historyUpToUser, newAssistantId, true, null, false);
+    streamConversation(
+      historyUpToUser,
+      newAssistantId,
+      !retryAsNewMessage,
+      null,
+      false,
+      retryAsNewMessage ? lastUser.id : undefined,
+    );
   };
 
   const handleStopStreaming = () => {
-    abortRef.current?.();
-    stopDripTimer();
+    const threadId = streamThreadIdRef.current;
     const targetId = streamTargetIdRef.current;
-    if (targetId && pendingQueueRef.current) {
-      const rem = pendingQueueRef.current;
-      pendingQueueRef.current = "";
+    streamRequestIdRef.current += 1;
+    abortRef.current?.();
+    abortRef.current = null;
+    stopDripTimer();
+    const remaining = pendingQueueRef.current;
+    pendingQueueRef.current = "";
+    if (targetId) {
       setMessages((prev) =>
-        prev.map((m) => (m.id === targetId ? { ...m, content: m.content + rem } : m)),
+        prev.map((message) =>
+          message.id === targetId
+            ? {
+                ...message,
+                content: message.content + remaining,
+                status: "interrupted",
+                errorText: "You stopped this response. Your partial answer is saved.",
+              }
+            : message,
+        ),
       );
     }
     streamDoneRef.current = true;
+    streamErrorRef.current = true;
+    streamingRef.current = false;
+    streamTargetIdRef.current = null;
+    streamThreadIdRef.current = null;
     setStreaming(false);
+    if (threadId) scheduleMessageReconciliation(threadId);
   };
 
   const handleFeedback = async (msgId: string, rating: "up" | "down") => {
     if (!activeThreadId) return;
-    setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
-    await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating).catch(() => {});
-    toast.success("Feedback saved.");
+    try {
+      await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating);
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
+      toast.success("Feedback saved.");
+    } catch (err) {
+      Alert.alert("Feedback not saved", getFriendlyErrorMessage(err));
+    }
   };
 
   const handleSaveEditedMessage = async () => {
-    if (!activeThreadId || !editingMessageId || !editingText.trim()) return;
+    if (
+      !activeThreadId ||
+      streamingRef.current ||
+      !editingMessageId ||
+      !editingText.trim()
+    ) {
+      return;
+    }
+    const threadId = activeThreadId;
     const msgId = editingMessageId;
     const nextContent = editingText.trim();
     setEditingMessageId(null);
     try {
-      await mobileApi.editMessage(accessToken, activeThreadId, msgId, nextContent);
-      const idx = messages.findIndex((m) => m.id === msgId);
+      await mobileApi.editMessage(accessToken, threadId, msgId, nextContent);
+      if (activeThreadIdRef.current !== threadId) return;
+      const idx = messages.findIndex((message) => message.id === msgId);
       const prior = idx >= 0 ? messages.slice(0, idx) : messages;
       const userMsg: ChatMessageItem = {
         id: msgId,
@@ -773,15 +1067,16 @@ export function TutorScreen({
           content: "",
           thinking: "",
           activitySteps: [],
+          status: "streaming",
         },
       ]);
       streamConversation(
         [
-          ...prior.map((m) => ({ role: m.role, content: m.content })),
+          ...prior.map((message) => ({ role: message.role, content: message.content })),
           { role: "user", content: nextContent },
         ],
         assistantId,
-        false,
+        true,
         null,
         false,
       );
@@ -903,28 +1198,57 @@ export function TutorScreen({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listContent}
             ListHeaderComponent={
-              messages.length < totalMessages ? (
-                <Pressable
-                  onPress={handleLoadOlder}
-                  disabled={loadingOlder}
-                  style={styles.loadOlderBtn}
-                >
-                  <Text style={styles.loadOlderText}>
-                    {loadingOlder ? "Loading older…" : "Load older messages"}
-                  </Text>
-                </Pressable>
-              ) : undefined
+              <>
+                {messagesLoadError && messages.length > 0 ? (
+                  <Pressable
+                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>
+                      Messages could not refresh. Tap to retry.
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {messages.length < totalMessages ? (
+                  <Pressable
+                    onPress={handleLoadOlder}
+                    disabled={loadingOlder}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>
+                      {loadingOlder ? "Loading older…" : "Load older messages"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
             }
             ListEmptyComponent={
-              <View style={styles.emptyBox}>
-                <Ionicons name="sparkles" size={34} color={colors.primary} />
-                <Text style={styles.emptyTitle}>
-                  Ready when you are. What concept are we revising?
-                </Text>
-                <Text style={styles.emptySub}>
-                  Attach a past paper photo, upload PDF notes, or ask any syllabus question.
-                </Text>
-              </View>
+              messagesLoading ? (
+                <View style={styles.center}>
+                  <ActivityIndicator color={colors.primary} />
+                </View>
+              ) : messagesLoadError ? (
+                <View style={styles.emptyBox}>
+                  <Text style={styles.emptyTitle}>Could not load this conversation.</Text>
+                  <Text style={styles.emptySub}>{messagesLoadError}</Text>
+                  <Pressable
+                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>Retry</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.emptyBox}>
+                  <Ionicons name="sparkles" size={34} color={colors.primary} />
+                  <Text style={styles.emptyTitle}>
+                    Ready when you are. What concept are we revising?
+                  </Text>
+                  <Text style={styles.emptySub}>
+                    Attach a past paper photo, upload PDF notes, or ask any syllabus question.
+                  </Text>
+                </View>
+              )
             }
             renderItem={({ item, index }) => {
               const isLastStreaming = streaming && index === messages.length - 1;
@@ -1044,6 +1368,17 @@ export function TutorScreen({
                       streaming={isLastStreaming}
                     />
                   ) : null}
+                  {item.role === "assistant" &&
+                  (item.status === "interrupted" || item.status === "failed") ? (
+                    <Text style={{ color: colors.warning, fontSize: 12, marginTop: 6 }}>
+                      {item.errorText ||
+                        "This response was interrupted. Your partial answer is saved; tap retry."}
+                    </Text>
+                  ) : item.role === "assistant" && item.status === "streaming" && !isLastStreaming ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
+                      This response may still be generating. Refresh the conversation to check.
+                    </Text>
+                  ) : null}
 
                   {item.sources && item.sources.length > 0 ? (
                     <View style={styles.sourcesWrap}>
@@ -1113,7 +1448,10 @@ export function TutorScreen({
                     </View>
                   ) : null}
 
-                  {item.role === "assistant" && item.content && !isLastStreaming ? (
+                  {item.role === "assistant" &&
+                  (item.content || item.errorText) &&
+                  !isLastStreaming &&
+                  item.status !== "streaming" ? (
                     <View style={styles.msgActionRow}>
                       <Pressable
                         onPress={() => {

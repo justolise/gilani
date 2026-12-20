@@ -107,7 +107,13 @@ class LearningService:
         # Determine seed text: provided in payload or first user message in thread
         seed_text = payload.text if payload and payload.text else None
         if not seed_text:
-            msgs = await self._repo.list_messages(thread_id, limit=5)
+            total_messages = await self._repo.count_messages(thread_id)
+            oldest_offset = max(total_messages - 5, 0)
+            msgs = await self._repo.list_messages(
+                thread_id,
+                limit=5,
+                offset=oldest_offset,
+            )
             first_user = next((m.content for m in msgs if m.role == "user"), "")
             seed_text = first_user or thread.title or "Study Session"
 

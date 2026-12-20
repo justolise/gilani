@@ -26,6 +26,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, UploadFile
@@ -47,7 +48,13 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import PayloadTooLargeError, UnprocessableEntityError, request_id_ctx
+from api.core.errors import (
+    ConflictError,
+    PayloadTooLargeError,
+    ServiceUnavailableError,
+    UnprocessableEntityError,
+    request_id_ctx,
+)
 from api.core.http_client import get_http_client
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
@@ -207,6 +214,36 @@ def _sse_text_delta(text: str) -> str:
 def _sse_message_id(message_id: str) -> str:
     return _sse_data({"type": "message-annotations", "annotations": [{"messageId": message_id}]})
 
+def _sse_user_message_id(message_id: str) -> str:
+    return _sse_data(
+        {"type": "message-annotations", "annotations": [{"userMessageId": message_id}]}
+    )
+
+
+async def _stream_with_keepalives(
+    stream: AsyncIterator[Any],
+    interval_seconds: float = 15.0,
+) -> AsyncIterator[Any | None]:
+    """Yield provider chunks while sending periodic keepalives during quiet periods."""
+    iterator = stream.__aiter__()
+    pending = asyncio.ensure_future(iterator.__anext__())
+    try:
+        while True:
+            completed, _ = await asyncio.wait({pending}, timeout=interval_seconds)
+            if not completed:
+                yield None
+                continue
+            try:
+                chunk = pending.result()
+            except StopAsyncIteration:
+                return
+            yield chunk
+            pending = asyncio.ensure_future(iterator.__anext__())
+    finally:
+        if not pending.done():
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+
 
 def _sse_thread_header(title: str) -> str:
     return _sse_data({"type": "message-annotations", "annotations": [{"threadTitle": title}]})
@@ -317,6 +354,7 @@ async def _stream_chat(
         yield _sse_done()
         return
 
+    user_message_id: str | None = None
     if payload.is_retry:
         # A retry must repeat the exact newest persisted user turn. The browser
         # cannot replace an earlier turn by submitting a different transcript.
@@ -344,14 +382,17 @@ async def _stream_chat(
                     "filename": raw_name or "attachment",
                 }
             ]
-        await repo.insert_message(
+        user_message = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
             role="user",
             content=safe_content,
             parts=user_parts,
         )
+        user_message_id = str(user_message.id)
     await db.commit()
+    if user_message_id:
+        yield _sse_user_message_id(user_message_id)
 
     # Stop generation for clear high-risk content. Safety-related disclosures
     # also create a private teacher-review escalation with a generic reason.
@@ -403,18 +444,43 @@ async def _stream_chat(
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
     last_user_text = safety_assessment.sanitized_text
+    yield _sse_activity("context", "Preparing your study context…", "active")
 
-    # AsyncSession is not safe for concurrent use. Keep these database
-    # operations sequential on this request session.
-    profile = await identity_repo.get_profile(principal.user_id)
-    has_notes = await knowledge_svc.has_user_notes(principal.user_id)
-    rag_ctx = await knowledge_svc.retrieve_context(
-        user_id=principal.user_id,
-        query=last_user_text,
-        curriculum=sanitize_curriculum(thread.curriculum or getattr(profile, "curriculum", None)),
-        subject=getattr(thread, "subject", None),
-        level=profile.grade_level if profile else None,
-    )
+    async def load_context():
+        # AsyncSession is not safe for concurrent use; keep these queries sequential.
+        profile = await identity_repo.get_profile(principal.user_id)
+        has_notes = await knowledge_svc.has_user_notes(principal.user_id)
+        rag_ctx = await knowledge_svc.retrieve_context(
+            user_id=principal.user_id,
+            query=last_user_text,
+            curriculum=sanitize_curriculum(
+                thread.curriculum or getattr(profile, "curriculum", None)
+            ),
+            subject=getattr(thread, "subject", None),
+            level=profile.grade_level if profile else None,
+        )
+        return profile, has_notes, rag_ctx
+
+    context_task = asyncio.create_task(load_context())
+    try:
+        while not context_task.done():
+            completed, _ = await asyncio.wait({context_task}, timeout=15.0)
+            if not completed:
+                yield ": keepalive\n\n"
+        profile, has_notes, rag_ctx = context_task.result()
+    except asyncio.CancelledError:
+        context_task.cancel()
+        await asyncio.gather(context_task, return_exceptions=True)
+        raise
+    except Exception:
+        context_task.cancel()
+        await asyncio.gather(context_task, return_exceptions=True)
+        logger.exception("[chat] study-context retrieval failed")
+        yield _sse_error("I couldn't prepare your study context. Please try again.")
+        yield _sse_done()
+        return
+
+    yield _sse_activity("context", "Study context ready", "completed")
     student_name = profile.display_name if profile else None
 
     # Expose source metadata to the client and persist it with the assistant turn.
@@ -472,12 +538,31 @@ async def _stream_chat(
         )
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
-    grounding = await run_pre_stream_grounding(
-        user_prompt=last_user_text,
-        user_id=principal.user_id,
-        attachment_url=payload.attachment_url,
-        rag_context=rag_ctx.formatted if rag_ctx else "",
+    grounding_task = asyncio.create_task(
+        run_pre_stream_grounding(
+            user_prompt=last_user_text,
+            user_id=principal.user_id,
+            attachment_url=payload.attachment_url,
+            rag_context=rag_ctx.formatted if rag_ctx else "",
+        )
     )
+    try:
+        while not grounding_task.done():
+            completed, _ = await asyncio.wait({grounding_task}, timeout=15.0)
+            if not completed:
+                yield ": keepalive\n\n"
+        grounding = grounding_task.result()
+    except asyncio.CancelledError:
+        grounding_task.cancel()
+        await asyncio.gather(grounding_task, return_exceptions=True)
+        raise
+    except Exception:
+        grounding_task.cancel()
+        await asyncio.gather(grounding_task, return_exceptions=True)
+        logger.exception("[chat] pre-stream grounding failed")
+        yield _sse_error("I couldn't verify the study context. Please try again.")
+        yield _sse_done()
+        return
     if pre_search_id is not None:
         yield _sse_data(
             {
@@ -632,14 +717,19 @@ async def _stream_chat(
         yield _sse_message_id(str(assistant_msg.id))
         provider = get_llm_provider(redis_client=redis)
         async with chat_bulkhead.acquire():
-            async for chunk in provider.stream(
-                final_messages,
-                model=model,
-                system_prompt=SYSTEM_PROMPT,
-                temperature=0.2,
-                max_steps=8,
-                tools=tutor_tools,
+            async for chunk in _stream_with_keepalives(
+                provider.stream(
+                    final_messages,
+                    model=model,
+                    system_prompt=SYSTEM_PROMPT,
+                    temperature=0.2,
+                    max_steps=8,
+                    tools=tutor_tools,
+                )
             ):
+                if chunk is None:
+                    yield ": keepalive\n\n"
+                    continue
                 if chunk.step is not None and chunk.step != active_step:
                     active_step = chunk.step
                     yield _sse_data({"type": "step-start", "step": active_step})
@@ -778,14 +868,19 @@ async def _stream_chat(
                         ),
                     ),
                 ]
-                async for cont_chunk in provider.stream(
-                    cont_messages,
-                    model=model,
-                    system_prompt=SYSTEM_PROMPT,
-                    temperature=0.2,
-                    max_steps=1,
-                    tools=None,
+                async for cont_chunk in _stream_with_keepalives(
+                    provider.stream(
+                        cont_messages,
+                        model=model,
+                        system_prompt=SYSTEM_PROMPT,
+                        temperature=0.2,
+                        max_steps=1,
+                        tools=None,
+                    )
                 ):
+                    if cont_chunk is None:
+                        yield ": keepalive\n\n"
+                        continue
                     if cont_chunk.text:
                         full_text += cont_chunk.text
                         if len(full_text) - last_checkpoint_length >= 1200:
@@ -983,22 +1078,70 @@ async def send_message(
     Authentication: Bearer token required.
     Ownership: thread_id must belong to the authenticated user.
     """
-    plan_key = await resolve_user_plan_key(db, principal.user_id)
-    await RateLimiterService(redis).check_and_consume(
-        principal.user_id,
-        "messages",
-        plan_key=plan_key,
+    if redis is None:
+        raise ServiceUnavailableError("Chat is temporarily unavailable. Please try again.")
+
+    lock = redis.lock(
+        f"gilani:chat:thread:{principal.user_id}:{thread_id}",
+        timeout=300,
+        blocking_timeout=0,
     )
+    try:
+        acquired = await lock.acquire(blocking=False)
+    except Exception as exc:
+        logger.exception("[chat] failed to acquire conversation lock")
+        raise ServiceUnavailableError(
+            "Chat is temporarily unavailable. Please try again."
+        ) from exc
+    if not acquired:
+        raise ConflictError(
+            "A response is already being generated in this conversation. "
+            "Wait for it to finish or stop it before sending another message."
+        )
+
+    try:
+        plan_key = await resolve_user_plan_key(db, principal.user_id)
+        await RateLimiterService(redis).check_and_consume(
+            principal.user_id,
+            "messages",
+            plan_key=plan_key,
+        )
+    except Exception:
+        try:
+            if lock.owned():
+                await lock.release()
+        except Exception:
+            logger.exception("[chat] failed to release conversation lock after rejection")
+        raise
+
+    async def renew_lock() -> None:
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await lock.extend(300, replace_ttl=True)
+            except Exception:
+                logger.warning("[chat] conversation lock renewal failed", exc_info=True)
+                return
 
     async def generator() -> AsyncIterator[str]:
-        async for chunk in _stream_chat(
-            principal=principal,
-            thread_id=thread_id,
-            payload=payload,
-            db=db,
-            redis=redis,
-        ):
-            yield chunk
+        renewal_task = asyncio.create_task(renew_lock())
+        try:
+            async for chunk in _stream_chat(
+                principal=principal,
+                thread_id=thread_id,
+                payload=payload,
+                db=db,
+                redis=redis,
+            ):
+                yield chunk
+        finally:
+            renewal_task.cancel()
+            await asyncio.gather(renewal_task, return_exceptions=True)
+            try:
+                if lock.owned():
+                    await lock.release()
+            except Exception:
+                logger.exception("[chat] failed to release conversation lock")
 
     return StreamingResponse(
         generator(),
