@@ -20,7 +20,9 @@ if (
   parsedApiUrl.hash ||
   parsedApiUrl.pathname !== "/"
 ) {
-  throw new Error("EXPO_PUBLIC_API_BASE_URL must be an API origin without credentials, path, query, or hash.");
+  throw new Error(
+    "EXPO_PUBLIC_API_BASE_URL must be an API origin without credentials, path, query, or hash.",
+  );
 }
 
 if (parsedApiUrl.protocol !== "https:" && !__DEV__) {
