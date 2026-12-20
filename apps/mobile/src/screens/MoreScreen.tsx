@@ -732,9 +732,9 @@ export function MoreScreen({
                         <Pressable
                           onPress={async () => {
                             try {
-                              const msgs = await mobileApi.listMessages(
+                              const msgs = await mobileApi.listTeacherEscalationMessages(
                                 accessToken,
-                                esc.conversation_id,
+                                esc.id,
                                 20,
                                 0,
                               );

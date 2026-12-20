@@ -68,6 +68,19 @@ export interface MessageAttachment {
   contentType?: string;
 }
 
+export interface MessageListResponse {
+  messages: Array<{
+    id: string;
+    conversation_id: string;
+    role: string;
+    content: string;
+    parts?: unknown[];
+    status?: string | null;
+    created_at?: string | null;
+  }>;
+  total: number;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant" | "system";
@@ -251,6 +264,7 @@ export interface EscalationItem {
   resolution_note?: string | null;
   created_at?: string | null;
   resolved_at?: string | null;
+  user_display_name?: string | null;
 }
 
 export interface TeacherLookupResponse {
@@ -259,14 +273,21 @@ export interface TeacherLookupResponse {
   display_name: string;
 }
 
+export interface AdminUserListResponse {
+  users: AdminUserItem[];
+  total: number;
+}
+
 export interface AdminUserItem {
-  id: string;
-  email: string;
+  user_id: string;
+  email?: string | null;
   display_name?: string | null;
+  curriculum?: string | null;
+  grade_level?: string | null;
   role: string;
-  plan?: string | null;
-  status?: string | null;
-  created_at?: string | null;
+  plan_key?: string;
+  conversation_count?: number;
+  created_at: string;
 }
 
 export interface AdminStatsResponse {
@@ -1160,6 +1181,14 @@ export const mobileApi = {
     return requestJson<EscalationItem[]>(`/v1/teacher/escalations${qs}`, token);
   },
 
+  listTeacherEscalationMessages(token: string, escalationId: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<MessageListResponse>(
+      `/v1/teacher/escalations/${escalationId}/messages?${qs.toString()}`,
+      token,
+    );
+  },
+
   reviewTeacherEscalation(
     token: string,
     escalationId: string,
@@ -1176,11 +1205,10 @@ export const mobileApi = {
     return requestJson<AdminStatsResponse>("/v1/admin/stats", token);
   },
 
-  listAdminUsers(token: string, search?: string) {
-    const qs = search?.trim()
-      ? `?search=${encodeURIComponent(search.trim())}&limit=50`
-      : "?limit=50";
-    return requestJson<AdminUserItem[] | { items: AdminUserItem[] }>(`/v1/admin/users${qs}`, token);
+  listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
   },
 
   updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
@@ -1274,7 +1302,7 @@ export const mobileApi = {
     form.append("subject", fields.subject);
     form.append("level", fields.level || "Grade 1");
     form.append("resource_type", fields.resource_type || "notes");
-    return uploadMultipart<Record<string, unknown>>("/v1/admin/resources/upload", token, form);
+    return uploadMultipart<Record<string, unknown>>("/v1/admin/resources", token, form);
   },
 
   submitContactMessage(payload: { name: string; email: string; subject: string; message: string }) {

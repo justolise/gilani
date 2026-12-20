@@ -14,6 +14,7 @@ from api.api.v1.resources import (
 )
 from api.core.errors import RateLimitError, UnprocessableEntityError
 from api.db.models.knowledge import GlobalNote
+from api.main import app
 from api.schemas.resources import ResourceUpdateRequest
 
 
@@ -125,3 +126,10 @@ async def test_resource_download_limit_rejects_requests_over_quota() -> None:
     redis = FakeRedis(count=61)
     with pytest.raises(RateLimitError, match="Download limit reached"):
         await _enforce_download_limit(make_request(), None, redis)  # type: ignore[arg-type]
+
+
+def test_admin_resource_upload_route_uses_the_registered_endpoint() -> None:
+    paths = app.openapi()["paths"]
+    assert "/v1/admin/resources" in paths
+    assert "post" in paths["/v1/admin/resources"]
+    assert "/v1/admin/resources/upload" not in paths

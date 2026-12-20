@@ -28,9 +28,10 @@ import { useTheme } from "../theme/ThemeContext";
 
 type AdminSection = "overview" | "users" | "resources" | "escalations" | "payments" | "comms";
 
-function unwrapItems<T>(res: T[] | { items?: T[] } | null | undefined): T[] {
+function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;
   if (res && Array.isArray(res.items)) return res.items;
+  if (res && Array.isArray(res.users)) return res.users;
   return [];
 }
 
@@ -45,6 +46,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [userOffset, setUserOffset] = useState(0);
+  const [userTotal, setUserTotal] = useState(0);
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
   const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
   const [contacts, setContacts] = useState<AdminContactMessage[]>([]);
@@ -62,15 +65,17 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [uploadingResource, setUploadingResource] = useState(false);
 
   const loadSection = useCallback(
-    async (target: AdminSection, search?: string) => {
+    async (target: AdminSection, search?: string, offset = 0) => {
       setLoading(true);
       try {
         if (target === "overview") {
           const s = await mobileApi.getAdminStats(accessToken);
           setStats(s);
         } else if (target === "users") {
-          const res = await mobileApi.listAdminUsers(accessToken, search);
-          setUsers(unwrapItems(res));
+          const res = await mobileApi.listAdminUsers(accessToken, search, 50, offset);
+          setUsers(res.users);
+          setUserTotal(res.total);
+          setUserOffset(offset);
         } else if (target === "escalations") {
           const res = await mobileApi.listAdminEscalations(accessToken);
           setEscalations(unwrapItems(res));
@@ -227,15 +232,38 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 autoCapitalize="none"
                 style={[styles.input, { flex: 1 }]}
               />
-              <Pressable onPress={() => loadSection("users", userSearch)} style={styles.searchBtn}>
+              <Pressable
+                onPress={() => loadSection("users", userSearch, 0)}
+                style={styles.searchBtn}
+              >
                 <Ionicons name="search" size={18} color={colors.white} />
               </Pressable>
             </View>
+            <View style={styles.row}>
+              <Pressable
+                disabled={userOffset === 0 || loading}
+                onPress={() => loadSection("users", userSearch, Math.max(0, userOffset - 50))}
+                style={styles.chip}
+              >
+                <Text style={styles.chipText}>Previous</Text>
+              </Pressable>
+              <Text style={styles.cardSub}>
+                {userTotal === 0 ? 0 : userOffset + 1}–
+                {Math.min(userOffset + users.length, userTotal)} of {userTotal}
+              </Text>
+              <Pressable
+                disabled={userOffset + users.length >= userTotal || loading}
+                onPress={() => loadSection("users", userSearch, userOffset + 50)}
+                style={styles.chip}
+              >
+                <Text style={styles.chipText}>Next</Text>
+              </Pressable>
+            </View>
             {users.map((u) => (
-              <View key={u.id} style={styles.card}>
+              <View key={u.user_id} style={styles.card}>
                 <Text style={styles.cardTitle}>{u.display_name || u.email}</Text>
                 <Text style={styles.cardSub}>
-                  {u.email} · Role: {u.role} · Plan: {u.plan || "free"}
+                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"}
                 </Text>
                 <View style={styles.row}>
                   {(["student", "teacher", "admin"] as const).map((role) => (
@@ -243,9 +271,9 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                       key={role}
                       onPress={async () => {
                         try {
-                          await mobileApi.updateAdminUserRole(accessToken, u.id, role);
+                          await mobileApi.updateAdminUserRole(accessToken, u.user_id, role);
                           toast.success(`Role updated to ${role}.`);
-                          void loadSection("users", userSearch);
+                          void loadSection("users", userSearch, userOffset);
                         } catch (err) {
                           Alert.alert("Error", getFriendlyErrorMessage(err));
                         }
@@ -258,7 +286,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                   <Pressable
                     onPress={async () => {
                       try {
-                        await mobileApi.resetAdminRateLimits(accessToken, u.id);
+                        await mobileApi.resetAdminRateLimits(accessToken, u.user_id);
                         toast.success("Rate limits reset.");
                       } catch (err) {
                         Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -322,7 +350,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           escalations.map((esc) => (
             <View key={esc.id} style={styles.card}>
               <Text style={styles.cardTitle}>
-                {esc.student_display_name || "Student"} · {esc.status}
+                {esc.student_display_name || esc.user_display_name || "Student"} · {esc.status}
               </Text>
               {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
             </View>
