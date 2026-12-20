@@ -44,6 +44,7 @@ const SVG_ATTRIBUTES = new Set([
 
 /** Allowlist-only SVG sanitizer. Scripts, event handlers, styles and all URLs are discarded. */
 export function sanitizeSvg(raw: string): string {
+  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
   return raw
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
@@ -81,6 +82,7 @@ const HTML_TAGS = new Set([
 
 /** Keep basic educational markup, but never allow links, scripts, styles or embedded content. */
 function sanitizeHtml(raw: string): string {
+  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
   return raw
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
@@ -108,10 +110,18 @@ function sanitizeHtml(raw: string): string {
 }
 
 const WEBVIEW_CSP =
-  "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; " +
-  "style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; " +
+  "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/mermaid@11.4.1/ " +
+  "https://cdn.jsdelivr.net/npm/katex@0.16.11/ https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/; " +
+  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/katex@0.16.11/; " +
+  "font-src https://cdn.jsdelivr.net/npm/katex@0.16.11/ data:; " +
   "img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
-  "form-action 'none'; frame-src 'none'; media-src 'none'; worker-src blob:; script-src-attr 'none'";
+  "form-action 'none'; frame-src 'none'; media-src 'none'; worker-src blob:; " +
+  "frame-ancestors 'none'; script-src-attr 'none'";
+
+const HTML_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; " +
+  "script-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
+  "form-action 'none'; frame-src 'none'; frame-ancestors 'none';";
 
 function prepareMermaidSource(raw: string): string {
   return sanitizeMermaidLabels(
@@ -151,19 +161,10 @@ setTimeout(function(){
   if (kind === "html") {
     const safeHtml = sanitizeHtml(source);
     return `<!DOCTYPE html>
-<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<html><head><meta http-equiv="Content-Security-Policy" content="${HTML_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>body{margin:0;padding:12px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;}</style>
-</head><body>${safeHtml}
-<script>
-setTimeout(function(){
-  if(window.ReactNativeWebView){
-    var h = Math.max(140, Math.min(520, document.body.scrollHeight + 12));
-    window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
-  }
-}, 120);
-</script>
-</body></html>`;
+</head><body>${safeHtml}</body></html>`;
   }
 
   if (kind === "smiles") {
@@ -541,7 +542,9 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
           nestedScrollEnabled
           onMessage={handleMessage}
           onError={() => setRenderFailed(true)}
+          onHttpError={() => setRenderFailed(true)}
           javaScriptEnabled={kind !== "svg" && kind !== "html"}
+          javaScriptCanOpenWindowsAutomatically={false}
           domStorageEnabled={false}
           mixedContentMode="never"
           setSupportMultipleWindows={false}
