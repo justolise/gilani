@@ -33,6 +33,12 @@ import {
   TutorActivityStep,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import {
+  isCurrentStreamEvent,
+  isPersistedMessageId,
+  mergeOlderMessages,
+  reconcileLoadedMessages,
+} from "./conversation-recovery.mjs";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -349,37 +355,11 @@ export function TutorScreen({
         if (requestId !== messageRequestIdRef.current) return;
         const items = (res.messages || []).map(parseApiMessage);
         const pending = pendingUserMessagesRef.current.get(threadId);
-        if (pending) {
-          const lastUser = [...items].reverse().find((message) => message.role === "user");
-          const wasPersisted =
-            Boolean(lastUser) &&
-            lastUser?.id !== pending.previousLastUserId &&
-            lastUser?.content === pending.message.content;
-          if (wasPersisted) {
-            pendingUserMessagesRef.current.delete(threadId);
-          } else {
-            items.push({
-              ...pending.message,
-              status: "failed",
-              errorText: "Your message could not be confirmed as saved. Retry to send it again.",
-            });
-          }
+        const reconciled = reconcileLoadedMessages(items, pending);
+        if (pending && reconciled.pendingPersisted) {
+          pendingUserMessagesRef.current.delete(threadId);
         }
-
-        const lastMessage = items[items.length - 1];
-        if (lastMessage?.role === "user") {
-          items.push({
-            id: `assistant-retry-${lastMessage.id}`,
-            role: "assistant",
-            content: "",
-            status: "interrupted",
-            errorText: "Your previous response did not finish. Tap retry to try again.",
-          });
-        } else if (lastMessage?.role === "assistant" && lastMessage.status === "streaming") {
-          lastMessage.status = "interrupted";
-          lastMessage.errorText = "This response was interrupted. Your partial answer is saved.";
-        }
-        setMessages(items);
+        setMessages(reconciled.messages);
         setTotalMessages(res.total);
         setTimeout(() => {
           flatListRef.current?.scrollToEnd({ animated: false });
@@ -472,15 +452,27 @@ export function TutorScreen({
   };
 
   const handleLoadOlder = async () => {
-    const loadedServerCount = messages.filter(
-      (message) => !message.id.startsWith("user-") && !message.id.startsWith("assistant-"),
-    ).length;
-    if (!activeThreadId || loadingOlder || loadedServerCount >= totalMessages) return;
+    const loadedServerCount = messages.filter((message) => isPersistedMessageId(message.id)).length;
+    const oldestLoadedMessage = messages.find((message) => isPersistedMessageId(message.id));
+    if (
+      !activeThreadId ||
+      !oldestLoadedMessage ||
+      loadingOlder ||
+      loadedServerCount >= totalMessages
+    ) {
+      return;
+    }
     setLoadingOlder(true);
     try {
-      const res = await mobileApi.listMessages(accessToken, activeThreadId, 50, loadedServerCount);
+      const res = await mobileApi.listMessages(
+        accessToken,
+        activeThreadId,
+        50,
+        0,
+        oldestLoadedMessage.id,
+      );
       const older = (res.messages || []).map(parseApiMessage);
-      setMessages((prev) => [...older, ...prev]);
+      setMessages((prev) => mergeOlderMessages(older, prev));
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     } finally {
@@ -689,9 +681,12 @@ export function TutorScreen({
       },
       (event) => {
         if (
-          requestId !== streamRequestIdRef.current ||
-          streamThreadIdRef.current !== threadId ||
-          activeThreadIdRef.current !== threadId
+          !isCurrentStreamEvent(
+            requestId,
+            streamRequestIdRef.current,
+            streamThreadIdRef.current,
+            activeThreadIdRef.current,
+          )
         ) {
           return;
         }
@@ -966,7 +961,7 @@ export function TutorScreen({
     }));
     const lastUser = [...historyMessages].reverse().find((message) => message.role === "user");
     if (!lastUser) return;
-    const retryAsNewMessage = lastUser.id.startsWith("user-");
+    const retryAsNewMessage = !isPersistedMessageId(lastUser.id);
     const newAssistantId = `assistant-${Date.now()}`;
     setMessages((prev) => [
       ...prev.slice(0, idx),

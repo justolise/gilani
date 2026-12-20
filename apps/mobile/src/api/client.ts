@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
+import { parseApiErrorBody, parseSseLine } from "./stream-utils.mjs";
 import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
 export interface MeProfile {
@@ -378,84 +379,13 @@ export type StreamEvent =
   | { type: "done" };
 
 function dispatchSseLine(rawLine: string, onEvent: (event: StreamEvent) => void): boolean {
-  const line = rawLine.trim();
-  if (!line.startsWith("data:")) return false;
-  const rawPayload = line.slice(5).trim();
-  if (!rawPayload) return false;
-  if (rawPayload === "[DONE]") {
+  const parsed = parseSseLine(rawLine);
+  if (!parsed) return false;
+  if (parsed.done) {
     onEvent({ type: "done" });
     return true;
   }
-
-  try {
-    const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
-    const type = String(parsed.type ?? "");
-
-    if (type === "text-delta" && typeof parsed.textDelta === "string") {
-      onEvent({ type: "text-delta", textDelta: parsed.textDelta });
-    } else if (type === "step-start") {
-      onEvent({
-        type: "step-start",
-        step: typeof parsed.step === "string" ? parsed.step : undefined,
-      });
-    } else if (type === "tool-call") {
-      onEvent({
-        type: "tool-call",
-        toolCallId: String(parsed.toolCallId ?? Date.now()),
-        toolName: String(parsed.toolName ?? "tool"),
-      });
-    } else if (type === "tool-result") {
-      onEvent({
-        type: "tool-result",
-        toolCallId: String(parsed.toolCallId ?? ""),
-        toolName: String(parsed.toolName ?? "tool"),
-        ok: typeof parsed.ok === "boolean" ? parsed.ok : true,
-      });
-    } else if (type === "tool-status") {
-      onEvent({
-        type: "tool-status",
-        toolName: typeof parsed.toolName === "string" ? parsed.toolName : undefined,
-        status: typeof parsed.status === "string" ? parsed.status : undefined,
-        message: typeof parsed.message === "string" ? parsed.message : undefined,
-      });
-    } else if (type === "activity") {
-      onEvent({
-        type: "activity",
-        activityId: typeof parsed.activityId === "string" ? parsed.activityId : undefined,
-        label: typeof parsed.label === "string" ? parsed.label : undefined,
-        status: typeof parsed.status === "string" ? parsed.status : undefined,
-      });
-    } else if (type === "reasoning" && typeof parsed.text === "string") {
-      onEvent({ type: "reasoning", text: parsed.text });
-    } else if (type === "message-annotations" && Array.isArray(parsed.annotations)) {
-      const first = parsed.annotations[0] as Record<string, unknown> | undefined;
-      if (first) {
-        onEvent({
-          type: "annotations",
-          messageId: typeof first.messageId === "string" ? first.messageId : undefined,
-          userMessageId: typeof first.userMessageId === "string" ? first.userMessageId : undefined,
-          threadTitle: typeof first.threadTitle === "string" ? first.threadTitle : undefined,
-          sources: Array.isArray(first.sources) ? (first.sources as CitationSource[]) : undefined,
-          citationAudit:
-            first.citationAudit && typeof first.citationAudit === "object"
-              ? (first.citationAudit as CitationAudit)
-              : undefined,
-        });
-      }
-    } else if (type === "error") {
-      onEvent({
-        type: "error",
-        errorText:
-          typeof parsed.error === "string"
-            ? parsed.error
-            : typeof parsed.errorText === "string"
-              ? parsed.errorText
-              : "Tutor stream failed.",
-      });
-    }
-  } catch {
-    // Ignore malformed frames and SSE comments.
-  }
+  if (parsed.event) onEvent(parsed.event as StreamEvent);
   return false;
 }
 
@@ -519,30 +449,8 @@ function parseApiError(
   raw: string,
   retryAfterHeader?: string | null,
 ): ApiClientError {
-  let msg = raw || `Request failed (${status})`;
-  let code: string | undefined;
-  try {
-    const parsed = JSON.parse(raw) as {
-      detail?: string;
-      message?: string;
-      code?: string;
-      error?: { message?: string; code?: string };
-    };
-    if (parsed.error?.message) msg = String(parsed.error.message);
-    else if (parsed.detail) msg = String(parsed.detail);
-    else if (parsed.message) msg = String(parsed.message);
-    if (parsed.error?.code) code = String(parsed.error.code);
-    else if (parsed.code) code = String(parsed.code);
-  } catch {
-    // keep raw
-  }
-  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
-  return new ApiClientError(
-    status,
-    msg,
-    code,
-    Number.isFinite(retryAfter) ? retryAfter : undefined,
-  );
+  const parsed = parseApiErrorBody(raw, status, retryAfterHeader);
+  return new ApiClientError(status, parsed.message, parsed.code, parsed.retryAfter);
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -886,12 +794,14 @@ export const mobileApi = {
     });
   },
 
-  async listMessages(token: string, threadId: string, limit = 50, offset = 0) {
+  async listMessages(token: string, threadId: string, limit = 50, offset = 0, beforeId?: string) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (beforeId) query.set("before_id", beforeId);
     const raw = await requestJson<{
       messages?: Array<Record<string, unknown>>;
       items?: Array<Record<string, unknown>>;
       total?: number;
-    }>(`/v1/threads/${threadId}/messages?limit=${limit}&offset=${offset}`, token);
+    }>(`/v1/threads/${threadId}/messages?${query.toString()}`, token);
     const list = raw?.messages ?? raw?.items ?? [];
     return { messages: list, total: raw?.total ?? list.length };
   },
