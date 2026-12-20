@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
+import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
 export interface MeProfile {
   user_id: string;
@@ -10,6 +11,7 @@ export interface MeProfile {
   display_name?: string | null;
   curriculum?: string | null;
   grade_level?: string | null;
+  onboarding_completed: boolean;
 }
 
 export interface ThreadSummary {
@@ -326,9 +328,14 @@ export type StreamEvent =
   | { type: "done" };
 
 let onUnauthorizedHandler: (() => void) | null = null;
+let onTokenRefreshedHandler: ((accessToken: string) => void) | null = null;
 
 export function setOnUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorizedHandler = fn;
+}
+
+export function setOnTokenRefreshedHandler(fn: ((accessToken: string) => void) | null) {
+  onTokenRefreshedHandler = fn;
 }
 
 const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
@@ -375,6 +382,63 @@ function parseApiError(
   );
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await getStoredRefreshToken();
+      if (!refreshToken) {
+        await clearStoredToken();
+        onUnauthorizedHandler?.();
+        return null;
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(`${ENV.apiBaseUrl}/v1/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+      } catch {
+        throw new ApiClientError(
+          0,
+          "Unable to refresh the session because the network is unavailable.",
+        );
+      }
+
+      if (!response.ok) {
+        const raw = await response.text().catch(() => "");
+        if (response.status === 400 || response.status === 401) {
+          await clearStoredToken();
+          onUnauthorizedHandler?.();
+          return null;
+        }
+        throw parseApiError(response.status, raw, response.headers.get("Retry-After"));
+      }
+
+      const session = (await response.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+      };
+      if (!session.access_token || !session.refresh_token) {
+        throw new ApiClientError(
+          502,
+          "The authentication service returned an incomplete refreshed session.",
+        );
+      }
+      await setStoredSession(session.access_token, session.refresh_token);
+      clearApiCache();
+      onTokenRefreshedHandler?.(session.access_token);
+      return session.access_token;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
 async function requestJson<T>(
   path: string,
   token: string | null,
@@ -382,54 +446,61 @@ async function requestJson<T>(
 ): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const cacheKey = `${token || "anon"}:${path}`;
+  const cacheableGet = method === "GET" && !path.startsWith("/v1/auth/");
 
-  if (method === "GET") {
+  if (cacheableGet) {
     const cached = GET_CACHE.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data as T;
-    }
+    if (cached && cached.expiresAt > Date.now()) return cached.data as T;
     const inFlight = IN_FLIGHT_GETS.get(cacheKey);
-    if (inFlight) {
-      return inFlight as Promise<T>;
-    }
-  } else {
-    // Invalidate related cached GETs on mutations
+    if (inFlight) return inFlight as Promise<T>;
+  } else if (method !== "GET") {
     clearApiCache();
   }
 
-  const exec = (async (): Promise<T> => {
+  const perform = async (authToken: string | null, allowRefresh: boolean): Promise<T> => {
     const headers: Record<string, string> = {
       ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(init.headers as Record<string, string> | undefined),
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    let res: Response;
+    try {
+      res = await fetch(`${ENV.apiBaseUrl}${path}`, { ...init, headers });
+    } catch {
+      throw new ApiClientError(0, "Network error. Please check your connection and try again.");
     }
 
-    const res = await fetch(`${ENV.apiBaseUrl}${path}`, {
-      ...init,
-      headers,
-    });
-
     if (!res.ok) {
-      if (res.status === 401 && token && onUnauthorizedHandler) {
-        clearApiCache();
-        onUnauthorizedHandler();
-      }
       const raw = await res.text().catch(() => "");
-      throw parseApiError(res.status, raw, res.headers.get("Retry-After"));
+      const error = parseApiError(res.status, raw, res.headers.get("Retry-After"));
+
+      if (res.status === 401 && authToken && allowRefresh) {
+        clearApiCache();
+        const refreshedToken = await refreshAccessToken();
+        if (refreshedToken) return perform(refreshedToken, false);
+        throw error;
+      }
+
+      if (res.status === 401 && authToken) {
+        clearApiCache();
+        await clearStoredToken();
+        onUnauthorizedHandler?.();
+      }
+      throw error;
     }
 
     if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const parsed = (text ? JSON.parse(text) : undefined) as T;
-    if (method === "GET") {
+    const responseText = await res.text();
+    const parsed = (responseText ? JSON.parse(responseText) : undefined) as T;
+    if (cacheableGet) {
       GET_CACHE.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, data: parsed });
     }
     return parsed;
-  })();
+  };
 
-  if (method === "GET") {
+  const exec = perform(token, true);
+  if (cacheableGet) {
     IN_FLIGHT_GETS.set(cacheKey, exec);
     exec.finally(() => IN_FLIGHT_GETS.delete(cacheKey)).catch(() => {});
   }
@@ -439,35 +510,52 @@ async function requestJson<T>(
 function uploadMultipart<T>(path: string, token: string, form: FormData): Promise<T> {
   clearApiCache();
   return new Promise<T>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
-        } catch {
-          reject(new ApiClientError(xhr.status, "Invalid server response"));
+    const send = (authToken: string, hasRetried: boolean) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${ENV.apiBaseUrl}${path}`);
+      xhr.timeout = 30_000;
+      xhr.setRequestHeader("Authorization", `Bearer ${authToken}`);
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
+          } catch {
+            reject(new ApiClientError(xhr.status, "Invalid server response"));
+          }
+          return;
         }
-        return;
-      }
-      if (xhr.status === 401 && onUnauthorizedHandler) {
-        clearApiCache();
-        onUnauthorizedHandler();
-      }
-      reject(
-        parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
-      );
+        if (xhr.status === 401 && !hasRetried) {
+          refreshAccessToken()
+            .then((refreshedToken) => {
+              if (refreshedToken) send(refreshedToken, true);
+              else {
+                reject(new ApiClientError(401, "Your session has expired. Please sign in again."));
+              }
+            })
+            .catch(reject);
+          return;
+        }
+        if (xhr.status === 401) {
+          clearApiCache();
+          void clearStoredToken();
+          onUnauthorizedHandler?.();
+        }
+        reject(
+          parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
+        );
+      };
+      xhr.onerror = () => reject(new ApiClientError(0, "Network error while uploading file."));
+      xhr.ontimeout = () => reject(new ApiClientError(0, "Upload timed out. Please try again."));
+      xhr.send(form);
     };
-    xhr.onerror = () => {
-      reject(new ApiClientError(0, "Network error while uploading file."));
-    };
-    xhr.ontimeout = () => {
-      reject(new ApiClientError(0, "Upload timed out. Please try again."));
-    };
-    xhr.send(form);
+    send(token, false);
   });
 }
+
+const oauthCodeExchanges = new Map<
+  string,
+  Promise<{ access_token: string; refresh_token: string; is_new_user: boolean }>
+>();
 
 export const mobileApi = {
   // ── Auth & Identity ────────────────────────────────────────────────────────
@@ -481,6 +569,7 @@ export const mobileApi = {
   verifyOtp(destination: string, token: string, channel: "email" | "sms" = "email") {
     return requestJson<{
       access_token: string;
+      refresh_token: string;
       token_type?: string;
       is_new_user: boolean;
     }>("/v1/auth/otp/verify", null, {
@@ -490,20 +579,34 @@ export const mobileApi = {
   },
 
   getGoogleOAuthUrl(redirectTo: string) {
-    return requestJson<{ url: string; provider: string }>(
+    return requestJson<{ url: string; provider: string; code_verifier: string }>(
       `/v1/auth/google?redirect_to=${encodeURIComponent(redirectTo)}`,
       null,
     );
+  },
+
+  exchangeGoogleOAuthCode(code: string, codeVerifier: string) {
+    const existing = oauthCodeExchanges.get(code);
+    if (existing) return existing;
+    const exchange = requestJson<{
+      access_token: string;
+      refresh_token: string;
+      is_new_user: boolean;
+    }>("/v1/auth/google/exchange", null, {
+      method: "POST",
+      body: JSON.stringify({ code, code_verifier: codeVerifier }),
+    });
+    oauthCodeExchanges.set(code, exchange);
+    return exchange;
   },
 
   completeProfile(
     token: string,
     payload: {
       display_name: string;
-      role: "student" | "teacher";
       curriculum?: string;
       grade_level?: string;
-      age_confirmed_18_plus?: boolean;
+      age_confirmed_18_plus: boolean;
     },
   ) {
     return requestJson<MeProfile>("/v1/auth/complete-profile", token, {
@@ -656,19 +759,31 @@ export const mobileApi = {
 
     (async () => {
       try {
-        const res = await expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
+        const requestStream = (authToken: string) =>
+          expoFetch(`${ENV.apiBaseUrl}/v1/chat/${threadId}/message`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
 
-        if (res.status === 401 && onUnauthorizedHandler) {
-          onUnauthorizedHandler();
+        let res = await requestStream(token);
+        if (res.status === 401) {
+          const refreshedToken = await refreshAccessToken();
+          if (refreshedToken) {
+            res = await requestStream(refreshedToken);
+          } else {
+            onEvent({
+              type: "error",
+              errorText: "Your session has expired. Please sign in again.",
+            });
+            onEvent({ type: "done" });
+            return;
+          }
         }
 
         if (!res.ok || !res.body) {

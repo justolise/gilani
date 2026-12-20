@@ -21,14 +21,20 @@ import studentStudyingImg from "../../assets/student-studying.jpg";
 import { mobileApi } from "../api/client";
 import { SITE_LINKS } from "../config/siteLinks";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { extractAccessTokenFromUrl, extractOAuthErrorFromUrl } from "../lib/oauth";
+import { extractAuthorizationCodeFromUrl, extractOAuthErrorFromUrl } from "../lib/oauth";
+import { clearStoredOAuthCodeVerifier, setStoredOAuthCodeVerifier } from "../lib/session";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
 WebBrowser.maybeCompleteAuthSession();
 
 interface LoginScreenProps {
-  onAuthenticated: (accessToken: string, isNewUser?: boolean) => Promise<void>;
+  onAuthenticated: (
+    accessToken: string,
+    refreshToken: string,
+    isNewUser?: boolean,
+  ) => Promise<void>;
+  initialError?: string | null;
 }
 
 type Channel = "email" | "sms";
@@ -86,7 +92,7 @@ function ColoredGoogleLogo({ size = 18 }: { size?: number }) {
   );
 }
 
-export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -96,10 +102,23 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [step, setStep] = useState<"destination" | "otp">("destination");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const submittingOtpRef = useRef(false);
 
   const liveDetected = detectDestination(destination);
+
+  React.useEffect(() => {
+    if (initialError) setError(initialError);
+  }, [initialError]);
+
+  React.useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setResendCooldown((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleSendOtp = async () => {
     const detected = detectDestination(destination);
@@ -117,8 +136,24 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       setResolved(detected);
       setStep("otp");
       setOtp("");
+      setResendCooldown(60);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Could not send verification code."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!resolved || resendCooldown > 0 || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await mobileApi.sendOtp(resolved.normalized, resolved.channel);
+      setOtp("");
+      setResendCooldown(60);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Could not resend the verification code."));
     } finally {
       setLoading(false);
     }
@@ -140,7 +175,10 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       if (!res.access_token) {
         throw new Error("No access token returned by API.");
       }
-      await onAuthenticated(res.access_token, res.is_new_user === true);
+      if (!res.refresh_token) {
+        throw new Error("The authentication service did not return a refresh token.");
+      }
+      await onAuthenticated(res.access_token, res.refresh_token, res.is_new_user === true);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Invalid or expired code."));
     } finally {
@@ -155,23 +193,30 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     try {
       const callbackBridgeUrl = "https://gilaniai.site/callback";
       const appReturnUrl = Linking.createURL("callback");
-      const { url } = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
+      const { url, code_verifier } = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
+      await setStoredOAuthCodeVerifier(code_verifier);
       const result = await WebBrowser.openAuthSessionAsync(url, appReturnUrl);
 
       if (result.type === "success" && result.url) {
         const oauthErr = extractOAuthErrorFromUrl(result.url);
         if (oauthErr) {
+          await clearStoredOAuthCodeVerifier();
           setError(oauthErr);
           return;
         }
-        const token = extractAccessTokenFromUrl(result.url);
-        if (token) {
-          await onAuthenticated(token, false);
+        const code = extractAuthorizationCodeFromUrl(result.url);
+        if (code) {
+          const session = await mobileApi.exchangeGoogleOAuthCode(code, code_verifier);
+          await clearStoredOAuthCodeVerifier();
+          if (!session.refresh_token) {
+            throw new Error("The authentication service did not return a refresh token.");
+          }
+          await onAuthenticated(session.access_token, session.refresh_token, session.is_new_user);
           return;
         }
-        setError("Google sign-in completed, but no session token was returned.");
+        setError("Google sign-in returned an invalid callback. Please try again.");
       } else if (result.type === "dismiss" || result.type === "cancel") {
-        // User closed browser or Android intent already handled callback via Linking.
+        // Android App Links may deliver the callback through the app's URL listener.
       }
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Could not start Google sign-in."));
@@ -242,6 +287,10 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             {step === "otp" && (
               <>
                 <Text style={styles.label}>Verification Code</Text>
+                <Text style={styles.cardSub}>
+                  Code requested for {resolved?.normalized}. Delivery depends on your email or SMS
+                  provider; check spam or message filtering if it does not arrive.
+                </Text>
                 <TextInput
                   value={otp}
                   onChangeText={(txt) => {
@@ -257,6 +306,17 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   placeholderTextColor={colors.textMuted}
                   style={styles.input}
                 />
+                <Pressable
+                  onPress={handleResendOtp}
+                  disabled={loading || resendCooldown > 0}
+                  style={styles.backLink}
+                >
+                  <Text style={styles.backLinkText}>
+                    {resendCooldown > 0
+                      ? `Resend code in ${resendCooldown}s`
+                      : "Resend verification code"}
+                  </Text>
+                </Pressable>
               </>
             )}
 

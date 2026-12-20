@@ -4,7 +4,7 @@ FastAPI Authentication API Routes (/v1/auth).
 Exposes strictly passwordless authentication endpoints:
 - POST /v1/auth/otp/send: Unified login/registration sending 6-digit code via email or SMS
 - POST /v1/auth/otp/verify: Verifies code and returns Bearer session + onboarding status
-- POST /v1/auth/complete-profile: First-time onboarding (username, student/teacher role, curriculum)
+- POST /v1/auth/complete-profile: Learner onboarding (name, curriculum, age declaration)
 - POST /v1/auth/refresh: Session refresh
 - POST /v1/auth/logout: Revoke active session
 - GET /v1/auth/google: Google OAuth initiation
@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,7 @@ from api.schemas.auth import (
     AuthMessageResponse,
     AuthSessionResponse,
     CompleteProfileRequest,
+    OAuthCodeExchangeRequest,
     OAuthUrlResponse,
     RefreshSessionRequest,
     SendOtpRequest,
@@ -40,6 +41,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _bearer = HTTPBearer(auto_error=False)
+
+
+def _set_no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
 
 
 def get_auth_client() -> SupabaseAuthClient:
@@ -83,8 +89,10 @@ async def send_otp(
 )
 async def verify_otp(
     req: VerifyOtpRequest,
+    response: Response,
     service: AuthService = Depends(get_auth_service),
 ) -> Any:
+    _set_no_store(response)
     return await service.verify_otp(req)
 
 
@@ -94,8 +102,7 @@ async def verify_otp(
     status_code=status.HTTP_200_OK,
     summary="Complete onboarding profile",
     description=(
-        "Used by first-time users (or profile updates) to choose their username (display name), "
-        "specify their role ('student' or 'teacher'), and select their curriculum."
+        "Completes a learner profile. Privileged roles are assigned separately by administrators."
     ),
 )
 async def complete_profile(
@@ -115,8 +122,10 @@ async def complete_profile(
 )
 async def refresh_session(
     req: RefreshSessionRequest,
+    response: Response,
     service: AuthService = Depends(get_auth_service),
 ) -> Any:
+    _set_no_store(response)
     return await service.refresh_session(req)
 
 
@@ -143,7 +152,25 @@ async def logout(
     description="Returns the Google OAuth login authorization URL.",
 )
 async def google_oauth(
+    response: Response,
     redirect_to: str | None = Query(default=None, description="Client redirect URI"),
     service: AuthService = Depends(get_auth_service),
 ) -> Any:
+    _set_no_store(response)
     return service.get_google_oauth_url(redirect_to=redirect_to)
+
+
+@router.post(
+    "/google/exchange",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Exchange Google OAuth code",
+    description="Exchanges a one-time Google authorization code using its PKCE verifier.",
+)
+async def exchange_google_oauth_code(
+    req: OAuthCodeExchangeRequest,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> Any:
+    _set_no_store(response)
+    return await service.exchange_google_oauth_code(req)

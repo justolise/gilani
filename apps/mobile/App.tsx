@@ -6,14 +6,22 @@ import * as Linking from "expo-linking";
 import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { MeProfile, mobileApi, setOnUnauthorizedHandler } from "./src/api/client";
-import { extractAccessTokenFromUrl } from "./src/lib/oauth";
 import {
+  MeProfile,
+  mobileApi,
+  setOnTokenRefreshedHandler,
+  setOnUnauthorizedHandler,
+} from "./src/api/client";
+import { extractAuthorizationCodeFromUrl, extractOAuthErrorFromUrl } from "./src/lib/oauth";
+import { ApiClientError, getFriendlyErrorMessage } from "./src/lib/errors";
+import {
+  clearStoredOAuthCodeVerifier,
   clearStoredToken,
   getHasSeenWelcome,
+  getStoredOAuthCodeVerifier,
   getStoredToken,
   setHasSeenWelcome,
-  setStoredToken,
+  setStoredSession,
 } from "./src/lib/session";
 import { AdminScreen } from "./src/screens/AdminScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -36,6 +44,8 @@ function InnerApp() {
   const [token, setToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<MeProfile | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [sessionRecovery, setSessionRecovery] = useState(false);
+  const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
   const [hasSeenWelcome, setSeenWelcomeState] = useState(true);
   const [initializing, setInitializing] = useState(true);
   const [tab, setTab] = useState<MainTab>("home");
@@ -91,9 +101,8 @@ function InnerApp() {
         const result = await Updates.checkForUpdateAsync();
         if (result.isAvailable && active) {
           await Updates.fetchUpdateAsync();
-          if (active) {
-            await Updates.reloadAsync();
-          }
+          // Do not reload during startup or an OAuth callback. Expo applies this
+          // update on the next normal app launch.
         }
       } catch {
         // Silently ignore offline or transient OTA check errors
@@ -111,19 +120,50 @@ function InnerApp() {
       setToken(null);
       setProfile(null);
       setNeedsOnboarding(false);
+      setSessionRecovery(false);
       setTab("home");
     });
-    return () => setOnUnauthorizedHandler(null);
+    setOnTokenRefreshedHandler(setToken);
+    return () => {
+      setOnUnauthorizedHandler(null);
+      setOnTokenRefreshedHandler(null);
+    };
   }, []);
 
   useEffect(() => {
     const handleIncomingUrl = (url: string | null) => {
       if (!url) return;
-      const incomingToken = extractAccessTokenFromUrl(url);
-      if (incomingToken) {
+      const oauthError = extractOAuthErrorFromUrl(url);
+      if (oauthError) {
+        setAuthCallbackError(oauthError);
+        void clearStoredOAuthCodeVerifier();
         WebBrowser.dismissAuthSession();
-        void handleAuthenticated(incomingToken, false);
+        return;
       }
+      const code = extractAuthorizationCodeFromUrl(url);
+      if (!code) return;
+
+      WebBrowser.dismissAuthSession();
+      void (async () => {
+        const verifier = await getStoredOAuthCodeVerifier();
+        if (!verifier) {
+          setAuthCallbackError("The Google sign-in session expired. Please start sign-in again.");
+          return;
+        }
+        try {
+          const session = await mobileApi.exchangeGoogleOAuthCode(code, verifier);
+          await clearStoredOAuthCodeVerifier();
+          await handleAuthenticated(
+            session.access_token,
+            session.refresh_token,
+            session.is_new_user,
+          );
+        } catch (error) {
+          setAuthCallbackError(
+            getFriendlyErrorMessage(error, "Google sign-in could not be completed."),
+          );
+        }
+      })();
     };
 
     Linking.getInitialURL()
@@ -145,16 +185,30 @@ function InnerApp() {
         try {
           const me = await mobileApi.getMe(saved);
           if (!active) return;
-          setToken(saved);
+          setToken((await getStoredToken()) || saved);
           setProfile(me);
+          setNeedsOnboarding(!me.onboarding_completed || !me.display_name);
+          setSessionRecovery(false);
           mobileApi
             .listNotifications(saved)
             .then((n) => {
               if (active) setUnreadCount(n.unread_count ?? 0);
             })
             .catch(() => {});
-        } catch {
-          await clearStoredToken();
+        } catch (error) {
+          const transient =
+            error instanceof TypeError ||
+            (error instanceof ApiClientError &&
+              (error.status === 0 ||
+                error.status === 408 ||
+                error.status === 429 ||
+                error.status >= 500));
+          if (transient) {
+            setToken((await getStoredToken()) || saved);
+            setSessionRecovery(true);
+          } else {
+            await clearStoredToken();
+          }
         }
       }
       if (active) setInitializing(false);
@@ -166,21 +220,41 @@ function InnerApp() {
 
   const lastAuthTokenRef = useRef<string | null>(null);
 
-  const handleAuthenticated = async (accessToken: string, isNewUser?: boolean) => {
+  const handleAuthenticated = async (
+    accessToken: string,
+    refreshToken: string,
+    isNewUser?: boolean,
+  ) => {
     if (lastAuthTokenRef.current === accessToken) return;
     lastAuthTokenRef.current = accessToken;
-    await setStoredToken(accessToken);
-    setToken(accessToken);
+    await setStoredSession(accessToken, refreshToken);
     try {
       const me = await mobileApi.getMe(accessToken);
+      setToken((await getStoredToken()) || accessToken);
       setProfile(me);
-      setNeedsOnboarding(Boolean(isNewUser || !me.display_name));
+      setNeedsOnboarding(Boolean(isNewUser || !me.onboarding_completed || !me.display_name));
+      setSessionRecovery(false);
+      setAuthCallbackError(null);
       mobileApi
         .listNotifications(accessToken)
         .then((n) => setUnreadCount(n.unread_count ?? 0))
         .catch(() => {});
-    } catch {
-      setNeedsOnboarding(Boolean(isNewUser));
+    } catch (error) {
+      const transient =
+        error instanceof TypeError ||
+        (error instanceof ApiClientError &&
+          (error.status === 0 ||
+            error.status === 408 ||
+            error.status === 429 ||
+            error.status >= 500));
+      if (transient) {
+        setToken((await getStoredToken()) || accessToken);
+        setSessionRecovery(true);
+        return;
+      }
+      lastAuthTokenRef.current = null;
+      await clearStoredToken();
+      throw error;
     }
   };
 
@@ -193,8 +267,22 @@ function InnerApp() {
     setToken(null);
     setProfile(null);
     setNeedsOnboarding(false);
+    setSessionRecovery(false);
     setUnreadCount(0);
     setTab("home");
+  };
+
+  const retrySessionRecovery = async () => {
+    if (!token) return;
+    try {
+      const me = await mobileApi.getMe(token);
+      setProfile(me);
+      setNeedsOnboarding(!me.onboarding_completed || !me.display_name);
+      setSessionRecovery(false);
+      setAuthCallbackError(null);
+    } catch {
+      setSessionRecovery(true);
+    }
   };
 
   const handleAskTutorWithPrompt = (prompt: string) => {
@@ -223,8 +311,22 @@ function InnerApp() {
             }}
           />
         ) : (
-          <LoginScreen onAuthenticated={handleAuthenticated} />
+          <LoginScreen onAuthenticated={handleAuthenticated} initialError={authCallbackError} />
         )
+      ) : sessionRecovery ? (
+        <View style={styles.recovery}>
+          <Text style={styles.recoveryTitle}>Connection needed</Text>
+          <Text style={styles.recoveryText}>
+            Your sign-in is saved, but GilaniAI could not load your profile. Check your connection
+            and try again.
+          </Text>
+          <Pressable onPress={retrySessionRecovery} style={styles.recoveryButton}>
+            <Text style={styles.recoveryButtonText}>Retry</Text>
+          </Pressable>
+          <Pressable onPress={handleSignOut} style={styles.recoverySecondary}>
+            <Text style={styles.recoverySecondaryText}>Sign out</Text>
+          </Pressable>
+        </View>
       ) : needsOnboarding ? (
         <OnboardingScreen
           accessToken={token}
@@ -369,6 +471,33 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       backgroundColor: colors.bg,
     },
+    recovery: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 28,
+      gap: 12,
+      backgroundColor: colors.bg,
+    },
+    recoveryTitle: { fontSize: 20, fontWeight: "800", color: colors.text },
+    recoveryText: {
+      fontSize: 14,
+      lineHeight: 21,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
+    recoveryButton: {
+      marginTop: 8,
+      minWidth: 160,
+      paddingVertical: 12,
+      paddingHorizontal: 24,
+      borderRadius: 12,
+      alignItems: "center",
+      backgroundColor: colors.primary,
+    },
+    recoveryButtonText: { color: colors.white, fontWeight: "700" },
+    recoverySecondary: { padding: 10 },
+    recoverySecondaryText: { color: colors.textSecondary, fontWeight: "600" },
     body: { flex: 1, backgroundColor: colors.bg },
     tabBar: {
       flexDirection: "row",
