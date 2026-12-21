@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.gilaniai.app",
+      "sha256_cert_fingerprints": [
+        "CC:DE:BE:5F:06:9A:CF:F6:42:08:F8:D3:A6:E1:7B:FC:84:CD:76:EC:71:66:72:0C:50:5C:E4:5F:16:86:5E:B4"
+      ]
+    }
+  }
+]
