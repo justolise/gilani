@@ -123,7 +123,6 @@ export function StudyScreen({
     void refreshRateLimits();
   }, [refreshRateLimits, subTab]);
 
-
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (selectedNote) {
@@ -451,7 +450,8 @@ export function StudyScreen({
       {rateLimitStatusUnavailable ? (
         <View style={styles.errorBanner}>
           <Text style={styles.errorText}>
-            Daily usage status is unavailable. The server will verify your allowance when you submit.
+            Daily usage status is unavailable. The server will verify your allowance when you
+            submit.
           </Text>
         </View>
       ) : null}
@@ -478,7 +478,9 @@ export function StudyScreen({
                   <>
                     <Ionicons name="cloud-upload" size={18} color={colors.white} />
                     <Text style={styles.primaryBtnText}>
-                      {rateLimits?.notes.remaining === 0 ? "Daily note upload limit reached" : "Upload Study Note (PDF / DOCX / Image)"}
+                      {rateLimits?.notes.remaining === 0
+                        ? "Daily note upload limit reached"
+                        : "Upload Study Note (PDF / DOCX / Image)"}
                     </Text>
                   </>
                 )}
@@ -733,11 +735,17 @@ export function StudyScreen({
                     </View>
                     <Pressable
                       onPress={handleGenerateQuiz}
-                      disabled={generatingQuiz || Boolean(quizQuota && quizQuota.used >= quizQuota.max)}
+                      disabled={
+                        generatingQuiz || Boolean(quizQuota && quizQuota.used >= quizQuota.max)
+                      }
                       style={styles.primaryBtn}
                     >
                       <Text style={styles.primaryBtnText}>
-                        {generatingQuiz ? "Generating…" : quizQuota && quizQuota.used >= quizQuota.max ? "Daily quiz limit reached" : `Create ${quizCount}-Question Quiz`}
+                        {generatingQuiz
+                          ? "Generating…"
+                          : quizQuota && quizQuota.used >= quizQuota.max
+                            ? "Daily quiz limit reached"
+                            : `Create ${quizCount}-Question Quiz`}
                       </Text>
                     </Pressable>
                   </View>
@@ -833,7 +841,11 @@ export function StudyScreen({
                   style={styles.primaryBtn}
                 >
                   <Text style={styles.primaryBtnText}>
-                    {generatingPlan ? "Building Plan…" : rateLimits?.planners.remaining === 0 ? "Daily study plan limit reached" : "Generate Study Plan"}
+                    {generatingPlan
+                      ? "Building Plan…"
+                      : rateLimits?.planners.remaining === 0
+                        ? "Daily study plan limit reached"
+                        : "Generate Study Plan"}
                   </Text>
                 </Pressable>
               </View>
