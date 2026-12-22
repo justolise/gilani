@@ -193,19 +193,26 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
     try {
       const callbackBridgeUrl = "https://gilaniai.site/callback";
       const appReturnUrl = Linking.createURL("callback");
+      console.warn("[OAUTH_DIAG] Starting Google OAuth browser session");
       const { url, code_verifier } = await mobileApi.getGoogleOAuthUrl(callbackBridgeUrl);
+      console.warn("[OAUTH_DIAG] Google OAuth URL received from API");
       await setStoredOAuthCodeVerifier(code_verifier);
+      console.warn("[OAUTH_DIAG] PKCE verifier saved");
       const result = await WebBrowser.openAuthSessionAsync(url, appReturnUrl);
+      console.warn("[OAUTH_DIAG] Browser result:", result.type, "callback URL present:", Boolean(result.url));
 
       if (result.type === "success" && result.url) {
         const oauthErr = extractOAuthErrorFromUrl(result.url);
+        console.warn("[OAUTH_DIAG] Browser callback contains OAuth error:", Boolean(oauthErr));
         if (oauthErr) {
           await clearStoredOAuthCodeVerifier();
           setError(oauthErr);
           return;
         }
         const code = extractAuthorizationCodeFromUrl(result.url);
+        console.warn("[OAUTH_DIAG] Browser callback contains authorization code:", Boolean(code));
         if (code) {
+          console.warn("[OAUTH_DIAG] Starting browser-result code exchange");
           const session = await mobileApi.exchangeGoogleOAuthCode(code, code_verifier);
           await clearStoredOAuthCodeVerifier();
           if (!session.refresh_token) {
