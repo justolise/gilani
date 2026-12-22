@@ -50,6 +50,15 @@ export const QuizzesPage: React.FC = () => {
           if (optsRes.status === "fulfilled" && optsRes.value) {
             setOptions(optsRes.value);
           }
+          const failed = [listRes, optsRes].find((result) => result.status === "rejected");
+          if (failed?.status === "rejected") {
+            const msg = getFriendlyErrorMessage(
+              failed.reason,
+              "Some quiz information could not be loaded. You can retry or continue with the available data.",
+            );
+            setError(msg);
+            toast.error(msg);
+          }
         }
       } catch (err: unknown) {
         if (!ignore) {

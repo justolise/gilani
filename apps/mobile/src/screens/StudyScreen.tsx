@@ -64,6 +64,7 @@ export function StudyScreen({
   const [notesError, setNotesError] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<NoteItem | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
+  const noteRequestIdRef = useRef(0);
   const [uploadingNote, setUploadingNote] = useState(false);
   const [noteUploadProgress, setNoteUploadProgress] = useState(0);
   const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
@@ -87,8 +88,10 @@ export function StudyScreen({
   const [activeQuiz, setActiveQuiz] = useState<QuizResponse | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<Record<string, QuizAnswerFeedback>>({});
-  const answerCheckVersionsRef = useRef<Record<string, number>>({});
+  const [checkingAnswers, setCheckingAnswers] = useState<Record<string, boolean>>({});
+  const checkingAnswersRef = useRef(new Set<string>());
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [sectionLoading, setSectionLoading] = useState(false);
   const [quizResult, setQuizResult] = useState<{
     score: number;
     total: number;
@@ -102,6 +105,8 @@ export function StudyScreen({
   const [examDate, setExamDate] = useState("");
   const [dailyHours, setDailyHours] = useState(2);
   const [generatingPlan, setGeneratingPlan] = useState(false);
+  const [updatingPlanItems, setUpdatingPlanItems] = useState<Record<string, boolean>>({});
+  const updatingPlanItemsRef = useRef(new Set<string>());
 
   // Library state
   const [resources, setResources] = useState<LearningResourceItem[]>([]);
@@ -143,6 +148,7 @@ export function StudyScreen({
 
   const loadNotes = useCallback(
     async (offset = 0, append = false) => {
+      const requestId = ++noteRequestIdRef.current;
       setNotesLoading(true);
       setNotesError(null);
       setSectionError(null);
@@ -154,73 +160,90 @@ export function StudyScreen({
           offset,
           noteFilter === "all" ? undefined : noteFilter,
         );
-        setNotes((prev) => {
-          if (!append) return res.items || [];
-          const seen = new Set(prev.map((note) => note.id));
-          return [...prev, ...(res.items || []).filter((note) => !seen.has(note.id))];
-        });
-        setNotesTotal(res.total ?? (res.items || []).length);
+        if (requestId === noteRequestIdRef.current) {
+          setNotes((prev) => {
+            if (!append) return res.items || [];
+            const seen = new Set(prev.map((note) => note.id));
+            return [...prev, ...(res.items || []).filter((note) => !seen.has(note.id))];
+          });
+          setNotesTotal(res.total ?? (res.items || []).length);
+        }
       } catch (err) {
-        setNotesError(getFriendlyErrorMessage(err, "Could not load your study notes."));
+        if (requestId === noteRequestIdRef.current) {
+          setNotesError(getFriendlyErrorMessage(err, "Could not load your study notes."));
+        }
       } finally {
-        setNotesLoading(false);
+        if (requestId === noteRequestIdRef.current) setNotesLoading(false);
       }
     },
     [accessToken, debouncedNoteQuery, noteFilter],
   );
 
   const loadQuizzes = useCallback(async () => {
+    setSectionLoading(true);
     setSectionError(null);
-    const [listRes, optRes, progRes] = await Promise.allSettled([
-      mobileApi.listQuizzes(accessToken),
-      mobileApi.getQuizOptions(accessToken),
-      mobileApi.getQuizProgress(accessToken),
-    ]);
-    if (listRes.status === "fulfilled") setQuizzes(listRes.value.quizzes || []);
-    if (optRes.status === "fulfilled") {
-      if (optRes.value.usage_available === false) {
-        setRateLimitStatusUnavailable(true);
-      } else {
-        setQuizQuota({
-          used: optRes.value.quizzes_used_today,
-          max: optRes.value.quizzes_max_today,
-          maxQuestions: optRes.value.max_questions,
-        });
+    try {
+      const [listRes, optRes, progRes] = await Promise.allSettled([
+        mobileApi.listQuizzes(accessToken),
+        mobileApi.getQuizOptions(accessToken),
+        mobileApi.getQuizProgress(accessToken),
+      ]);
+      if (listRes.status === "fulfilled") setQuizzes(listRes.value.quizzes || []);
+      if (optRes.status === "fulfilled") {
+        if (optRes.value.usage_available === false) {
+          setRateLimitStatusUnavailable(true);
+        } else {
+          setQuizQuota({
+            used: optRes.value.quizzes_used_today,
+            max: optRes.value.quizzes_max_today,
+            maxQuestions: optRes.value.max_questions,
+          });
+        }
       }
-    }
-    if (progRes.status === "fulfilled") setQuizProgress(progRes.value);
-    const failed = [listRes, optRes, progRes].find((result) => result.status === "rejected");
-    if (failed?.status === "rejected") {
-      setSectionError(
-        getFriendlyErrorMessage(failed.reason, "Some quiz information could not load."),
-      );
+      if (progRes.status === "fulfilled") setQuizProgress(progRes.value);
+      const failed = [listRes, optRes, progRes].find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") {
+        setSectionError(
+          getFriendlyErrorMessage(failed.reason, "Some quiz information could not load."),
+        );
+      }
+    } finally {
+      setSectionLoading(false);
     }
   }, [accessToken]);
 
   const loadPlanner = useCallback(async () => {
+    setSectionLoading(true);
     setSectionError(null);
-    const [p, r] = await Promise.allSettled([
-      mobileApi.listStudyPlans(accessToken),
-      mobileApi.getRevisionSchedule(accessToken),
-    ]);
-    if (p.status === "fulfilled") setPlans(p.value.plans || []);
-    if (r.status === "fulfilled") setRevisions(r.value.items || []);
-    const failed = [p, r].find((result) => result.status === "rejected");
-    if (failed?.status === "rejected") {
-      setSectionError(
-        getFriendlyErrorMessage(failed.reason, "Some planner information could not load."),
-      );
+    try {
+      const [p, r] = await Promise.allSettled([
+        mobileApi.listStudyPlans(accessToken),
+        mobileApi.getRevisionSchedule(accessToken),
+      ]);
+      if (p.status === "fulfilled") setPlans(p.value.plans || []);
+      if (r.status === "fulfilled") setRevisions(r.value.items || []);
+      const failed = [p, r].find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") {
+        setSectionError(
+          getFriendlyErrorMessage(failed.reason, "Some planner information could not load."),
+        );
+      }
+    } finally {
+      setSectionLoading(false);
     }
   }, [accessToken]);
 
   const loadResources = useCallback(
     async (query?: string, curriculum?: string) => {
+      setSectionLoading(true);
       setSectionError(null);
       try {
         const res = await mobileApi.listResources(accessToken, query, curriculum);
         setResources(res.items || []);
       } catch (err) {
         setSectionError(getFriendlyErrorMessage(err, "Could not load learning resources."));
+      } finally {
+        setSectionLoading(false);
       }
     },
     [accessToken],
@@ -257,6 +280,7 @@ export function StudyScreen({
     if (subTab !== "notes") return;
     const hasPending = notes.some((n) => n.status === "processing" || n.status === "pending");
     if (!hasPending) return;
+    let cancelled = false;
     const timer = setInterval(() => {
       mobileApi
         .listNotes(
@@ -267,14 +291,20 @@ export function StudyScreen({
           noteFilter === "all" ? undefined : noteFilter,
         )
         .then((res) => {
+          if (cancelled) return;
           const refreshed = new Map((res.items || []).map((note) => [note.id, note] as const));
           setNotes((prev) => prev.map((note) => refreshed.get(note.id) || note));
           setNotesTotal(res.total ?? (res.items || []).length);
           setNotesError(null);
         })
-        .catch((err) => setNotesError(getFriendlyErrorMessage(err)));
+        .catch((err) => {
+          if (!cancelled) setNotesError(getFriendlyErrorMessage(err));
+        });
     }, 5000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
 
   const handleUploadNote = async () => {
@@ -344,30 +374,45 @@ export function StudyScreen({
   };
 
   const handleSelectOption = async (quizId: string, questionId: string, optionIdx: number) => {
-    if (submittingQuiz || quizResult) return;
-    const requestVersion = (answerCheckVersionsRef.current[questionId] || 0) + 1;
-    answerCheckVersionsRef.current[questionId] = requestVersion;
-    setAnswers((prev) => ({ ...prev, [questionId]: optionIdx }));
-    setFeedback((prev) => {
-      const next = { ...prev };
-      delete next[questionId];
-      return next;
-    });
+    if (
+      submittingQuiz ||
+      quizResult ||
+      feedback[questionId] ||
+      checkingAnswersRef.current.has(questionId)
+    )
+      return;
+    checkingAnswersRef.current.add(questionId);
+    setCheckingAnswers((previous) => ({ ...previous, [questionId]: true }));
     try {
       const fb = await mobileApi.checkQuizAnswer(accessToken, quizId, {
         question_id: questionId,
         selected_index: optionIdx,
       });
-      if (answerCheckVersionsRef.current[questionId] === requestVersion) {
-        setFeedback((prev) => ({ ...prev, [questionId]: fb }));
-      }
-    } catch {
-      // Submission remains available even when optional live feedback is unavailable.
+      setAnswers((previous) => ({ ...previous, [questionId]: optionIdx }));
+      setFeedback((previous) => ({ ...previous, [questionId]: fb }));
+    } catch (err) {
+      Alert.alert(
+        "Answer not recorded",
+        getFriendlyErrorMessage(err, "Please try that answer again."),
+      );
+    } finally {
+      checkingAnswersRef.current.delete(questionId);
+      setCheckingAnswers((previous) => {
+        const next = { ...previous };
+        delete next[questionId];
+        return next;
+      });
     }
   };
 
   const handleSubmitQuiz = async () => {
-    if (!activeQuiz || submittingQuiz || Object.keys(answers).length === 0) return;
+    if (
+      !activeQuiz ||
+      submittingQuiz ||
+      activeQuiz.questions.length === 0 ||
+      activeQuiz.questions.some((question) => feedback[question.id] === undefined)
+    )
+      return;
     setSubmittingQuiz(true);
     try {
       const res = await mobileApi.submitQuizAttempt(accessToken, activeQuiz.id, answers);
@@ -410,6 +455,46 @@ export function StudyScreen({
       Alert.alert("Planner Error", getFriendlyErrorMessage(err));
     } finally {
       setGeneratingPlan(false);
+    }
+  };
+
+  const handleTogglePlanItem = async (itemId: string, completed: boolean) => {
+    if (updatingPlanItemsRef.current.has(itemId)) return;
+    updatingPlanItemsRef.current.add(itemId);
+    setUpdatingPlanItems((previous) => ({ ...previous, [itemId]: true }));
+    try {
+      await mobileApi.toggleStudyPlanItem(accessToken, itemId, !completed);
+      await loadPlanner();
+      toast.success(!completed ? "Session marked complete!" : "Session reopened.");
+    } catch (err) {
+      Alert.alert("Could not update study plan", getFriendlyErrorMessage(err));
+    } finally {
+      updatingPlanItemsRef.current.delete(itemId);
+      setUpdatingPlanItems((previous) => {
+        const next = { ...previous };
+        delete next[itemId];
+        return next;
+      });
+    }
+  };
+
+  const handleDeletePlan = async (planId: string) => {
+    try {
+      await mobileApi.deleteStudyPlan(accessToken, planId);
+      await loadPlanner();
+      toast.success("Study plan deleted.");
+    } catch (err) {
+      Alert.alert("Could not delete study plan", getFriendlyErrorMessage(err));
+    }
+  };
+
+  const handleDeleteQuiz = async (quizId: string) => {
+    try {
+      await mobileApi.deleteQuiz(accessToken, quizId);
+      await loadQuizzes();
+      toast.success("Quiz deleted.");
+    } catch (err) {
+      Alert.alert("Could not delete quiz", getFriendlyErrorMessage(err));
     }
   };
 
@@ -475,6 +560,13 @@ export function StudyScreen({
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
+          {sectionLoading && subTab !== "notes" ? (
+            <ActivityIndicator
+              color={colors.primary}
+              accessibilityLabel={`Loading ${subTab}`}
+              style={{ marginTop: 12 }}
+            />
+          ) : null}
           {subTab === "notes" && (
             <>
               <Pressable
@@ -655,14 +747,24 @@ export function StudyScreen({
                             <Pressable
                               key={optIdx}
                               onPress={() => handleSelectOption(activeQuiz.id, q.id, optIdx)}
-                              disabled={submittingQuiz || !!quizResult}
+                              disabled={
+                                submittingQuiz ||
+                                !!quizResult ||
+                                !!feedback[q.id] ||
+                                !!checkingAnswers[q.id]
+                              }
                               style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                             >
                               <RichMessageText content={opt} />
                             </Pressable>
                           );
                         })}
-                        {fb ? (
+                        {checkingAnswers[q.id] ? (
+                          <View style={styles.quizFeedback} accessibilityRole="progressbar">
+                            <ActivityIndicator size="small" color={colors.primary} />
+                            <Text style={styles.feedbackLabel}>Checking answer…</Text>
+                          </View>
+                        ) : fb ? (
                           <View style={styles.quizFeedback}>
                             <Text
                               style={[
@@ -697,7 +799,12 @@ export function StudyScreen({
                   })}
                   <Pressable
                     onPress={handleSubmitQuiz}
-                    disabled={submittingQuiz || !!quizResult || Object.keys(answers).length === 0}
+                    disabled={
+                      submittingQuiz ||
+                      !!quizResult ||
+                      activeQuiz.questions.length === 0 ||
+                      activeQuiz.questions.some((question) => feedback[question.id] === undefined)
+                    }
                     style={styles.primaryBtn}
                   >
                     <Text style={styles.primaryBtnText}>
@@ -802,14 +909,17 @@ export function StudyScreen({
                         <Text style={styles.cardSub}>
                           {q.questions.length} questions · Tap to practice
                         </Text>
-                        <Pressable
-                          onPress={() => mobileApi.deleteQuiz(accessToken, q.id).then(loadQuizzes)}
-                        >
+                        <Pressable onPress={() => void handleDeleteQuiz(q.id)}>
                           <Ionicons name="trash-outline" size={15} color={colors.danger} />
                         </Pressable>
                       </View>
                     </Pressable>
                   ))}
+                  {!sectionLoading && quizzes.length === 0 ? (
+                    <Text style={styles.emptyText}>
+                      No quizzes yet. Choose a topic above to create your first practice set.
+                    </Text>
+                  ) : null}
                 </>
               )}
             </>
@@ -893,14 +1003,7 @@ export function StudyScreen({
                       <View style={{ flex: 1 }}>
                         <RichMessageText content={`**${p.goal}**`} />
                       </View>
-                      <Pressable
-                        onPress={() =>
-                          mobileApi.deleteStudyPlan(accessToken, p.id).then(async () => {
-                            await loadPlanner();
-                            toast.success("Study plan deleted.");
-                          })
-                        }
-                      >
+                      <Pressable onPress={() => void handleDeletePlan(p.id)}>
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
                       </Pressable>
                     </View>
@@ -919,16 +1022,9 @@ export function StudyScreen({
                     {p.items.map((item) => (
                       <Pressable
                         key={item.id}
-                        onPress={() =>
-                          mobileApi
-                            .toggleStudyPlanItem(accessToken, item.id, !item.completed)
-                            .then(async () => {
-                              await loadPlanner();
-                              toast.success(
-                                !item.completed ? "Session marked complete!" : "Session reopened.",
-                              );
-                            })
-                        }
+                        onPress={() => void handleTogglePlanItem(item.id, item.completed)}
+                        disabled={!!updatingPlanItems[item.id]}
+                        accessibilityState={{ disabled: !!updatingPlanItems[item.id] }}
                         style={styles.planItemRow}
                       >
                         <Ionicons
@@ -946,6 +1042,11 @@ export function StudyScreen({
                   </View>
                 );
               })}
+              {!sectionLoading && plans.length === 0 && revisions.length === 0 ? (
+                <Text style={styles.emptyText}>
+                  No study plans yet. Create a plan above to get started.
+                </Text>
+              ) : null}
             </>
           )}
 
@@ -977,9 +1078,9 @@ export function StudyScreen({
                   </Pressable>
                 ))}
               </View>
-              {resources.length === 0 ? (
+              {resources.length === 0 && !sectionLoading ? (
                 <Text style={styles.emptyText}>No curriculum resources found.</Text>
-              ) : (
+              ) : resources.length > 0 ? (
                 resources.map((r) => (
                   <Pressable
                     key={r.id}
@@ -1002,7 +1103,7 @@ export function StudyScreen({
                     </Text>
                   </Pressable>
                 ))
-              )}
+              ) : null}
             </>
           )}
         </ScrollView>

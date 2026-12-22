@@ -33,9 +33,13 @@ export const NotesPage: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hasProcessingNotes = notes.some((note) => note.status === "processing");
+  const hasProcessingNotes = notes.some(
+    (note) => note.status === "pending" || note.status === "processing",
+  );
 
   const fetchNotes = async () => {
+    setLoading(true);
+    setError(null);
     try {
       const res = await api.listNotes({ limit: 50 });
       if (res?.items) {
@@ -88,7 +92,7 @@ export const NotesPage: React.FC = () => {
       !noteId ||
       !selectedNote ||
       selectedNote.id !== noteId ||
-      selectedNote.status !== "processing"
+      (selectedNote.status !== "pending" && selectedNote.status !== "processing")
     ) {
       return;
     }
@@ -382,6 +386,20 @@ export const NotesPage: React.FC = () => {
             className="hidden"
             accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
           />
+          {uploading ? (
+            <div className="mt-3 w-full max-w-xs space-y-1" role="status" aria-live="polite">
+              <div className="flex justify-between text-xs text-foreground-muted">
+                <span>Uploading document</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <progress
+                className="h-2 w-full accent-primary"
+                value={uploadProgress}
+                max={100}
+                aria-label="Note upload progress"
+              />
+            </div>
+          ) : null}
         </label>
       </Card>
 

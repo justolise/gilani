@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/useAuth";
 import { Calendar, Plus, CheckCircle2, Circle, Trash2, AlertCircle } from "lucide-react";
 import { Card, Button, Input, EmptyState, Loader, Badge } from "../components/ui";
@@ -15,6 +15,8 @@ export const PlannerPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingActions, setPendingActions] = useState<Set<string>>(() => new Set());
+  const pendingActionsRef = useRef(new Set<string>());
 
   const [goal, setGoal] = useState("Prepare for end-of-term Mathematics and Chemistry exams");
   const [examDate, setExamDate] = useState("");
@@ -90,6 +92,10 @@ export const PlannerPage: React.FC = () => {
   };
 
   const handleToggle = async (planId: string, itemId: string, currentCompleted: boolean) => {
+    const actionKey = `item:${itemId}`;
+    if (pendingActionsRef.current.has(actionKey)) return;
+    pendingActionsRef.current.add(actionKey);
+    setPendingActions((previous) => new Set(previous).add(actionKey));
     setError(null);
     try {
       const updatedItem = await api.toggleStudyPlanItem(itemId, !currentCompleted);
@@ -108,10 +114,21 @@ export const PlannerPage: React.FC = () => {
       const msg = getFriendlyErrorMessage(err, "Could not update study task.");
       setError(msg);
       toast.error(msg);
+    } finally {
+      pendingActionsRef.current.delete(actionKey);
+      setPendingActions((previous) => {
+        const next = new Set(previous);
+        next.delete(actionKey);
+        return next;
+      });
     }
   };
 
   const handleDeletePlan = async (planId: string) => {
+    const actionKey = `plan:${planId}`;
+    if (pendingActionsRef.current.has(actionKey)) return;
+    pendingActionsRef.current.add(actionKey);
+    setPendingActions((previous) => new Set(previous).add(actionKey));
     setError(null);
     try {
       await api.deleteStudyPlan(planId);
@@ -121,6 +138,13 @@ export const PlannerPage: React.FC = () => {
       const msg = getFriendlyErrorMessage(err, "Could not delete study plan.");
       setError(msg);
       toast.error(msg);
+    } finally {
+      pendingActionsRef.current.delete(actionKey);
+      setPendingActions((previous) => {
+        const next = new Set(previous);
+        next.delete(actionKey);
+        return next;
+      });
     }
   };
 
@@ -150,7 +174,8 @@ export const PlannerPage: React.FC = () => {
           role="alert"
           className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-foreground"
         >
-          You have used all your study-plan generations for today. Your planner quota resets at midnight EAT.
+          You have used all your study-plan generations for today. Your planner quota resets at
+          midnight EAT.
         </div>
       )}
 
@@ -236,6 +261,7 @@ export const PlannerPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleDeletePlan(p.id)}
+                      disabled={pendingActions.has(`plan:${p.id}`)}
                       aria-label={`Delete plan ${p.goal}`}
                       className="p-1.5 rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
                     >
@@ -250,6 +276,10 @@ export const PlannerPage: React.FC = () => {
                       key={it.id}
                       type="button"
                       onClick={() => handleToggle(p.id, it.id, it.completed)}
+                      disabled={
+                        pendingActions.has(`item:${it.id}`) || pendingActions.has(`plan:${p.id}`)
+                      }
+                      aria-busy={pendingActions.has(`item:${it.id}`)}
                       className={`w-full text-left flex items-center gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
                         it.completed
                           ? "bg-success/8 border-success/30 text-foreground"
