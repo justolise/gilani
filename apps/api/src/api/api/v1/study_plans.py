@@ -19,7 +19,6 @@ from api.schemas.learning import (
 )
 from api.services.rate_limiter_service import (
     RateLimiterService,
-    get_eat_midnight_seconds,
     resolve_user_plan_key,
 )
 from api.services.study_planner_service import StudyPlannerService
@@ -59,10 +58,7 @@ async def generate_study_plan(
 ) -> StudyPlanResponse:
     plan_key = await resolve_user_plan_key(db, user_id)
     limiter = RateLimiterService(redis_client)
-    reservation_date = get_eat_midnight_seconds()[0]
-    await limiter.check_and_consume(
-        user_id, "planners", plan_key=plan_key, reservation_date=reservation_date
-    )
+    await limiter.check_and_consume(user_id, "planners", plan_key=plan_key)
     try:
         plan = await service.generate_plan(
             user_id,
@@ -72,7 +68,7 @@ async def generate_study_plan(
             daily_hours=body.daily_hours,
         )
     except Exception:
-        await limiter.refund(user_id, "planners", reservation_date=reservation_date)
+        await limiter.refund(user_id, "planners")
         raise
     return StudyPlanResponse.model_validate(plan)
 

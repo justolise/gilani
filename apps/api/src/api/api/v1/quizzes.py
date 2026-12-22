@@ -24,7 +24,6 @@ from api.schemas.learning import (
 from api.services.quiz_service import QuizService
 from api.services.rate_limiter_service import (
     RateLimiterService,
-    get_eat_midnight_seconds,
     resolve_user_plan_key,
 )
 
@@ -72,10 +71,7 @@ async def generate_quiz(
 ) -> QuizResponse:
     plan_key = await resolve_user_plan_key(db, user_id)
     limiter = RateLimiterService(redis_client)
-    reservation_date = get_eat_midnight_seconds()[0]
-    await limiter.check_and_consume(
-        user_id, "quizzes", plan_key=plan_key, reservation_date=reservation_date
-    )
+    await limiter.check_and_consume(user_id, "quizzes", plan_key=plan_key)
     try:
         quiz = await service.generate_quiz(
             user_id,
@@ -84,7 +80,7 @@ async def generate_quiz(
             question_count=body.question_count,
         )
     except Exception:
-        await limiter.refund(user_id, "quizzes", reservation_date=reservation_date)
+        await limiter.refund(user_id, "quizzes")
         raise
     return QuizResponse.model_validate(quiz)
 

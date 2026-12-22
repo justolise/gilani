@@ -92,8 +92,12 @@ class ServiceUnavailableError(AppError):
         super().__init__("SERVICE_UNAVAILABLE", message, status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
+def _request_id(request: Request) -> str:
+    return getattr(request.state, "request_id", "") or request_id_ctx.get() or str(uuid.uuid4())
+
+
 def _error_envelope(request: Request, code: str, message: str) -> dict[str, dict[str, str]]:
-    req_id = getattr(request.state, "request_id", "") or request_id_ctx.get() or str(uuid.uuid4())
+    req_id = _request_id(request)
     return {
         "error": {
             "code": code,
@@ -112,7 +116,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content=_error_envelope(request, exc.code, exc.message),
         )
-        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Request-ID"] = _request_id(request)
         return response
 
     @app.exception_handler(HTTPException)
@@ -121,7 +125,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content=_error_envelope(request, f"HTTP_{exc.status_code}", exc.detail),
         )
-        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Request-ID"] = _request_id(request)
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -132,7 +136,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content=_error_envelope(request, "VALIDATION_ERROR", "Invalid request payload."),
         )
-        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Request-ID"] = _request_id(request)
         return response
 
     @app.exception_handler(Exception)
