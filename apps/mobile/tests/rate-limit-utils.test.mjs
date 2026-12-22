@@ -29,7 +29,7 @@ test("maps the backend flat quota response into mobile usage buckets", () => {
 
 test("rejects malformed quota status instead of displaying invented usage", () => {
   assert.throws(
-    () => normalizeRateLimitStatus({ plan: "free", daily_messages_limit: 10 }),
+    () => normalizeRateLimitStatus({ plan: "free", resets_in_seconds: 1200, daily_messages_limit: 10 }),
     /Rate limit values are invalid/,
   );
   assert.throws(() => normalizeRateLimitStatus(null), /must be an object/);
