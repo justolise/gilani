@@ -482,7 +482,13 @@ function parseApiError(
   retryAfterHeader?: string | null,
 ): ApiClientError {
   const parsed = parseApiErrorBody(raw, status, retryAfterHeader);
-  return new ApiClientError(status, parsed.message, parsed.code, parsed.retryAfter);
+  return new ApiClientError(
+    status,
+    parsed.message,
+    parsed.code,
+    parsed.retryAfter,
+    parsed.requestId,
+  );
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -657,7 +663,12 @@ async function requestJson<T>(
   return exec;
 }
 
-function uploadMultipart<T>(path: string, token: string, form: FormData): Promise<T> {
+function uploadMultipart<T>(
+  path: string,
+  token: string,
+  form: FormData,
+  onProgress?: (progress: number) => void,
+): Promise<T> {
   clearApiCache();
   return new Promise<T>((resolve, reject) => {
     const send = (authToken: string, hasRetried: boolean) => {
@@ -693,6 +704,11 @@ function uploadMultipart<T>(path: string, token: string, form: FormData): Promis
         reject(
           parseApiError(xhr.status, xhr.responseText || "", xhr.getResponseHeader("Retry-After")),
         );
+      };
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
       };
       xhr.onerror = () => reject(new ApiClientError(0, "Network error while uploading file."));
       xhr.ontimeout = () => reject(new ApiClientError(0, "Upload timed out. Please try again."));
@@ -881,7 +897,11 @@ export const mobileApi = {
     );
   },
 
-  async uploadChatAttachment(token: string, file: { uri: string; name: string; type: string }) {
+  async uploadChatAttachment(
+    token: string,
+    file: { uri: string; name: string; type: string },
+    onProgress?: (progress: number) => void,
+  ) {
     const form = new FormData();
     form.append("file", {
       uri: file.uri,
@@ -894,7 +914,7 @@ export const mobileApi = {
       filename: string;
       content_type: string;
       url: string;
-    }>("/v1/chat/attachments/upload", token, form);
+    }>("/v1/chat/attachments/upload", token, form, onProgress);
   },
 
   streamChatMessage(
@@ -1012,7 +1032,12 @@ export const mobileApi = {
     return requestJson<NoteItem>(`/v1/notes/${noteId}`, token);
   },
 
-  uploadNote(token: string, file: { uri: string; name: string; type: string }, title?: string) {
+  uploadNote(
+    token: string,
+    file: { uri: string; name: string; type: string },
+    title?: string,
+    onProgress?: (progress: number) => void,
+  ) {
     const form = new FormData();
     form.append("file", {
       uri: file.uri,
@@ -1020,7 +1045,7 @@ export const mobileApi = {
       type: file.type,
     } as unknown as Blob);
     if (title) form.append("title", title);
-    return uploadMultipart<NoteItem>("/v1/notes/upload", token, form);
+    return uploadMultipart<NoteItem>("/v1/notes/upload", token, form, onProgress);
   },
 
   retryNote(token: string, noteId: string) {

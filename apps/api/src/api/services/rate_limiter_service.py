@@ -84,6 +84,7 @@ class RateLimiterService:
         action: str,  # messages, quizzes, planners, notes
         plan_key: str = "free",
         cost: int = 1,
+        reservation_date: str | None = None,
     ) -> tuple[bool, int, int]:
         """
         Atomically check and consume quota for an action.
@@ -95,7 +96,8 @@ class RateLimiterService:
           for local/unit-test ergonomics without maintaining process-local counters.
         - If a configured Redis client fails mid-request, fails closed with 503.
         """
-        date_str, expire_secs = get_eat_midnight_seconds()
+        current_date, expire_secs = get_eat_midnight_seconds()
+        date_str = reservation_date or current_date
         limit = PLAN_LIMITS.get(plan_key, PLAN_LIMITS["free"]).get(action, 10)
 
         if self._redis is None:
@@ -192,12 +194,16 @@ class RateLimiterService:
         user_id: uuid.UUID,
         action: str,
         amount: int = 1,
+        reservation_date: str | None = None,
     ) -> None:
         """Atomically refund requests on pre-generation failures."""
         if self._redis is None:
             return
 
-        date_str, _ = get_eat_midnight_seconds()
+        # Refund the day on which the reservation was made. A slow generation
+        # can cross EAT midnight; refunding today's key would corrupt tomorrow's
+        # quota and leave yesterday's reservation charged.
+        date_str = reservation_date or get_eat_midnight_seconds()[0]
         key = f"ratelimit:{user_id}:{action}:{date_str}"
         try:
             await self._redis.decrby(key, amount)

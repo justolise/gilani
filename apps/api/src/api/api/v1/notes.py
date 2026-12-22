@@ -29,7 +29,11 @@ from api.schemas.knowledge import (
     NoteUploadResponse,
 )
 from api.services.knowledge_service import KnowledgeService
-from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
+from api.services.rate_limiter_service import (
+    RateLimiterService,
+    get_eat_midnight_seconds,
+    resolve_user_plan_key,
+)
 
 notes_router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -70,7 +74,10 @@ async def upload_note(
 
     plan_key = await resolve_user_plan_key(db, principal.user_id)
     limiter = RateLimiterService(redis)
-    await limiter.check_and_consume(principal.user_id, "notes", plan_key=plan_key)
+    reservation_date = get_eat_midnight_seconds()[0]
+    await limiter.check_and_consume(
+        principal.user_id, "notes", plan_key=plan_key, reservation_date=reservation_date
+    )
 
     try:
         data = await file.read(settings.note_max_upload_bytes + 1)
@@ -86,7 +93,7 @@ async def upload_note(
             data=data,
         )
     except Exception:
-        await limiter.refund(principal.user_id, "notes")
+        await limiter.refund(principal.user_id, "notes", reservation_date=reservation_date)
         raise
 
 
