@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import BadRequestError, NotFoundError
+from api.core.errors import BadRequestError, NotFoundError, ServiceUnavailableError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import Payment, Subscription
 from api.db.models.communications import (
