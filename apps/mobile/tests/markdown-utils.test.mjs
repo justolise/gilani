@@ -23,7 +23,11 @@ test("parses nested inline emphasis without losing the inner markdown", () => {
 
 test("parses GFM strikethrough, inline code, links, and bare URLs", () => {
   const tokens = parseInlineMarkdown(
-    "~~removed~~ " + tick + "const x = 1" + tick + " [Open](https://example.com) https://example.org.",
+    "~~removed~~ " +
+      tick +
+      "const x = 1" +
+      tick +
+      " [Open](https://example.com) https://example.org.",
   );
   assert.deepEqual(
     tokens.filter((token) => token.type !== "text").map((token) => token.type),

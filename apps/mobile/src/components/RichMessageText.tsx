@@ -196,7 +196,9 @@ function renderInlineSpans(
   depth = 0,
 ): React.ReactNode[] {
   const nested = (value: string, suffix: string) =>
-    depth < 4 ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1) : value;
+    depth < 4
+      ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1)
+      : value;
   const cleaned = text
     .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
     .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
@@ -796,8 +798,7 @@ export function RichMessageText({
           }
 
           const tableHeader = parseMarkdownTableRow(line);
-          const tableSeparator =
-            i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
+          const tableSeparator = i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
           if (tableHeader && isMarkdownTableSeparator(tableSeparator)) {
             const tableRows: string[][] = [tableHeader];
             i += 2;
