@@ -133,8 +133,21 @@ function InnerApp() {
 
   useEffect(() => {
     const handleIncomingUrl = (url: string | null) => {
-      if (!url) return;
+      if (!url) {
+        console.warn("[OAUTH_DIAG] Callback handler received an empty URL");
+        return;
+      }
+      let callbackPath = "unparseable URL";
+      try {
+        const parsedUrl = new URL(url);
+        callbackPath = `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
+      } catch {
+        // Never print callback query parameters; they may contain OAuth credentials.
+      }
+      console.warn("[OAUTH_DIAG] Incoming callback:", callbackPath);
+
       const oauthError = extractOAuthErrorFromUrl(url);
+      console.warn("[OAUTH_DIAG] OAuth error present:", Boolean(oauthError));
       if (oauthError) {
         setAuthCallbackError(oauthError);
         void clearStoredOAuthCodeVerifier();
@@ -142,16 +155,19 @@ function InnerApp() {
         return;
       }
       const code = extractAuthorizationCodeFromUrl(url);
+      console.warn("[OAUTH_DIAG] Authorization code present:", Boolean(code));
       if (!code) return;
 
       WebBrowser.dismissAuthSession();
       void (async () => {
         const verifier = await getStoredOAuthCodeVerifier();
+        console.warn("[OAUTH_DIAG] PKCE verifier found:", Boolean(verifier));
         if (!verifier) {
           setAuthCallbackError("The Google sign-in session expired. Please start sign-in again.");
           return;
         }
         try {
+          console.warn("[OAUTH_DIAG] Starting Google OAuth code exchange");
           const session = await mobileApi.exchangeGoogleOAuthCode(code, verifier);
           await clearStoredOAuthCodeVerifier();
           await handleAuthenticated(
@@ -168,9 +184,15 @@ function InnerApp() {
     };
 
     Linking.getInitialURL()
-      .then(handleIncomingUrl)
-      .catch(() => {});
+      .then((url) => {
+        console.warn("[OAUTH_DIAG] Initial URL available:", Boolean(url));
+        handleIncomingUrl(url);
+      })
+      .catch(() => {
+        console.warn("[OAUTH_DIAG] Failed to read initial URL");
+      });
     const sub = Linking.addEventListener("url", (event) => {
+      console.warn("[OAUTH_DIAG] React Native URL event received");
       handleIncomingUrl(event.url);
     });
     return () => sub.remove();
