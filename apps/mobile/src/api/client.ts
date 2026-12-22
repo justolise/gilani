@@ -172,6 +172,9 @@ export interface RevisionScheduleItem {
   id: string;
   topic: string;
   interval_days: number;
+  repetitions: number;
+  last_accuracy: number;
+  last_reviewed_at: string;
   next_review_at: string;
   is_due: boolean;
 }
@@ -1087,8 +1090,12 @@ export const mobileApi = {
   },
 
   // ── Planner & Spaced Repetition ────────────────────────────────────────────
-  listStudyPlans(token: string) {
-    return requestJson<{ plans: StudyPlanResponse[]; total: number }>("/v1/study-plans", token);
+  listStudyPlans(token: string, limit = 20, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<{ plans: StudyPlanResponse[]; total: number }>(
+      `/v1/study-plans?${qs.toString()}`,
+      token,
+    );
   },
 
   generateStudyPlan(
