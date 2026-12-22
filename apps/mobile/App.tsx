@@ -4,7 +4,6 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import * as Updates from "expo-updates";
-import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
   MeProfile,
@@ -49,6 +48,7 @@ function InnerApp() {
   const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
   const [hasSeenWelcome, setSeenWelcomeState] = useState(true);
   const [initializing, setInitializing] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
   const [tab, setTab] = useState<MainTab>("home");
   const [tabHistory, setTabHistory] = useState<MainTab[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
@@ -133,25 +133,39 @@ function InnerApp() {
 
   useEffect(() => {
     const handleIncomingUrl = (url: string | null) => {
-      if (!url) return;
+      if (!url) {
+        console.warn("[OAUTH_DIAG] Callback handler received an empty URL");
+        return;
+      }
+      let callbackPath = "unparseable URL";
+      try {
+        const parsedUrl = new URL(url);
+        callbackPath = `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
+      } catch {
+        // Never print callback query parameters; they may contain OAuth credentials.
+      }
+      console.warn("[OAUTH_DIAG] Incoming callback:", callbackPath);
+
       const oauthError = extractOAuthErrorFromUrl(url);
+      console.warn("[OAUTH_DIAG] OAuth error present:", Boolean(oauthError));
       if (oauthError) {
         setAuthCallbackError(oauthError);
         void clearStoredOAuthCodeVerifier();
-        WebBrowser.dismissAuthSession();
         return;
       }
       const code = extractAuthorizationCodeFromUrl(url);
+      console.warn("[OAUTH_DIAG] Authorization code present:", Boolean(code));
       if (!code) return;
 
-      WebBrowser.dismissAuthSession();
       void (async () => {
         const verifier = await getStoredOAuthCodeVerifier();
+        console.warn("[OAUTH_DIAG] PKCE verifier found:", Boolean(verifier));
         if (!verifier) {
           setAuthCallbackError("The Google sign-in session expired. Please start sign-in again.");
           return;
         }
         try {
+          console.warn("[OAUTH_DIAG] Starting Google OAuth code exchange");
           const session = await mobileApi.exchangeGoogleOAuthCode(code, verifier);
           await clearStoredOAuthCodeVerifier();
           await handleAuthenticated(
@@ -168,9 +182,15 @@ function InnerApp() {
     };
 
     Linking.getInitialURL()
-      .then(handleIncomingUrl)
-      .catch(() => {});
+      .then((url) => {
+        console.warn("[OAUTH_DIAG] Initial URL available:", Boolean(url));
+        handleIncomingUrl(url);
+      })
+      .catch(() => {
+        console.warn("[OAUTH_DIAG] Failed to read initial URL");
+      });
     const sub = Linking.addEventListener("url", (event) => {
+      console.warn("[OAUTH_DIAG] React Native URL event received");
       handleIncomingUrl(event.url);
     });
     return () => sub.remove();
@@ -228,14 +248,24 @@ function InnerApp() {
   ) => {
     if (lastAuthTokenRef.current === accessToken) return;
     lastAuthTokenRef.current = accessToken;
-    await setStoredSession(accessToken, refreshToken);
+    setAuthenticating(true);
+    const authStartedAt = Date.now();
     try {
+      const storageStartedAt = Date.now();
+      await setStoredSession(accessToken, refreshToken);
+      console.warn("[AUTH_DIAG] Session saved in", Date.now() - storageStartedAt, "ms");
+
+      const profileStartedAt = Date.now();
       const me = await mobileApi.getMe(accessToken);
-      setToken((await getStoredToken()) || accessToken);
+      console.warn("[AUTH_DIAG] Profile loaded in", Date.now() - profileStartedAt, "ms");
+
       setProfile(me);
       setNeedsOnboarding(Boolean(isNewUser || !me.onboarding_completed || !me.display_name));
       setSessionRecovery(false);
       setAuthCallbackError(null);
+      setToken(accessToken);
+      console.warn("[AUTH_DIAG] Authentication completed in", Date.now() - authStartedAt, "ms");
+
       mobileApi
         .listNotifications(accessToken)
         .then((n) => setUnreadCount(n.unread_count ?? 0))
@@ -249,13 +279,15 @@ function InnerApp() {
             error.status === 429 ||
             error.status >= 500));
       if (transient) {
-        setToken((await getStoredToken()) || accessToken);
+        setToken(accessToken);
         setSessionRecovery(true);
         return;
       }
       lastAuthTokenRef.current = null;
       await clearStoredToken();
       throw error;
+    } finally {
+      setAuthenticating(false);
     }
   };
 
@@ -302,6 +334,11 @@ function InnerApp() {
       {initializing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : authenticating ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.authenticatingText}>Signing you in securely…</Text>
         </View>
       ) : !token ? (
         !hasSeenWelcome ? (
@@ -473,6 +510,12 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       alignItems: "center",
       backgroundColor: colors.bg,
+    },
+    authenticatingText: {
+      marginTop: 14,
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textSecondary,
     },
     recovery: {
       flex: 1,
