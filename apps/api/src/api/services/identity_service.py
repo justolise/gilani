@@ -7,6 +7,7 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import NotFoundError, request_id_ctx
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
+from api.db.session import set_rls_user_context
 from api.schemas.identity import MeResponse, MeUpdateRequest
 
 
@@ -67,4 +68,5 @@ class IdentityService:
         )
 
         await self._session.commit()
+        await set_rls_user_context(self._session, principal.user_id)
         return await self.get_me(principal)

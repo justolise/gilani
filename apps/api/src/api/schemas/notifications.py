@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -54,7 +54,8 @@ class WeeklyDigestDispatchResponse(BaseModel):
 
 class SendNotificationEmailRequest(BaseModel):
     target_user_id: uuid.UUID
-    type: str = Field(..., description="'teacher_reply' or 'study_reminder'")
+    type: Literal["teacher_reply", "study_reminder"]
+    escalation_id: uuid.UUID | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
 
 

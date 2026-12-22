@@ -116,3 +116,27 @@ def test_verify_rejects_missing_issuer_or_audience_configuration():
     )
     with pytest.raises(UnauthorizedError, match="issuer and audience"):
         verifier.verify("any.token.here")
+
+
+
+def test_verify_does_not_coerce_string_email_verified_to_true():
+    verifier = JWTTokenVerifier(
+        issuer=TEST_ISSUER,
+        audience=TEST_AUDIENCE,
+        jwt_secret=TEST_SECRET,
+    )
+    token = _make_token(
+        {
+            "sub": "11111111-1111-1111-1111-111111111111",
+            "iss": TEST_ISSUER,
+            "aud": TEST_AUDIENCE,
+            "email": "student@example.test",
+            "email_verified": "false",
+            "iat": datetime.now(UTC),
+            "exp": datetime.now(UTC) + timedelta(minutes=10),
+        }
+    )
+
+    claims = verifier.verify(token)
+
+    assert claims.email_verified is False

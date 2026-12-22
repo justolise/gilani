@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from api.auth.provisioning import provision_or_resolve_user
+from api.auth.provisioning import _parse_uuid_or_new, provision_or_resolve_user
 from api.auth.token_verifier import TokenClaims
 from api.core.errors import UnauthorizedError
 from api.services.auth_service import AuthService
@@ -132,3 +132,86 @@ async def test_logout_keeps_local_revocation_when_provider_signout_fails():
     assert response.message == "Successfully logged out."
     identity_repo.revoke_sessions.assert_awaited_once()
     db.commit.assert_awaited_once()
+
+
+
+def test_external_subject_uuid_is_stable_and_namespaced_by_issuer():
+    first = _parse_uuid_or_new("provider-subject-123", "https://issuer-a.example.test")
+    second = _parse_uuid_or_new("provider-subject-123", "https://issuer-a.example.test")
+    other_issuer = _parse_uuid_or_new("provider-subject-123", "https://issuer-b.example.test")
+
+    assert first == second
+    assert first != other_issuer
+
+
+def test_uuid_shaped_external_subject_is_preserved():
+    subject = "11111111-1111-1111-1111-111111111111"
+
+    assert _parse_uuid_or_new(subject, "https://issuer.example.test") == uuid.UUID(subject)
+
+
+
+@pytest.mark.asyncio
+async def test_uuid_subject_collision_does_not_attach_identity_to_another_user(monkeypatch):
+    issuer = "https://auth.example.test"
+    subject = "11111111-1111-1111-1111-111111111111"
+    existing_user_id = uuid.UUID(subject)
+    expected_fallback_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"gilaniai:{issuer}:{subject}:collision:0",
+    )
+    unrelated_user = SimpleNamespace(id=existing_user_id)
+    created_user = SimpleNamespace(
+        id=expected_fallback_id,
+        email="new-learner@example.test",
+        status="active",
+        tokens_valid_after=None,
+    )
+    profile = SimpleNamespace(onboarding_completed=False, preferences={})
+
+    def result(value=None, *, roles=None):
+        item = MagicMock()
+        item.scalar_one_or_none.return_value = value
+        item.scalar_one.return_value = value
+        item.scalars.return_value.all.return_value = roles or []
+        return item
+
+    session = MagicMock()
+    session.execute = AsyncMock(
+        side_effect=[
+            result(),  # Initial identity lookup.
+            result(),  # Advisory lock.
+            result(),  # Re-check after acquiring the identity lock.
+            result(unrelated_user.id),  # Provider UUID is already another account's ID.
+            result(),  # Deterministic fallback UUID is available.
+            result(),  # Insert new user.
+            result(),  # Insert external identity.
+            result(created_user),  # Resolve the newly-created identity.
+            result(),  # Insert profile.
+            result(profile),  # Read profile.
+            result(roles=[]),  # Active roles.
+            result(),  # Role history.
+            result(),  # Ensure default role.
+            result(),  # Assign default role.
+        ]
+    )
+    session.commit = AsyncMock()
+    monkeypatch.setattr(
+        "api.auth.provisioning.set_rls_user_context",
+        AsyncMock(),
+    )
+    claims = TokenClaims(
+        issuer=issuer,
+        subject=subject,
+        email="new-learner@example.test",
+        email_verified=True,
+        issued_at=int(datetime.now(UTC).timestamp()),
+    )
+
+    principal = await provision_or_resolve_user(session, claims)
+
+    assert principal.user_id == expected_fallback_id
+    assert principal.user_id != existing_user_id
+    assert principal.is_new_user is True
+    session.commit.assert_awaited_once()
+    assert session.execute.await_count == 14

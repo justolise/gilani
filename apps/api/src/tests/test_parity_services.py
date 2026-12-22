@@ -202,6 +202,7 @@ async def test_teacher_reply_email_dispatch(test_app, teacher_principal):
     from api.core.dependencies import get_db
 
     target_id = uuid.uuid4()
+    escalation_id = uuid.uuid4()
     target_user = User(id=target_id, email="recipient@test.com")
     target_prof = UserProfile(user_id=target_id, display_name="Recipient Student")
 
@@ -212,6 +213,7 @@ async def test_teacher_reply_email_dispatch(test_app, teacher_principal):
 
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(side_effect=[mock_user_res, mock_prof_res])
+    mock_db.scalar = AsyncMock(return_value=escalation_id)
 
     test_app.dependency_overrides[get_current_principal] = lambda: teacher_principal
     test_app.dependency_overrides[get_db] = lambda: mock_db
@@ -226,6 +228,7 @@ async def test_teacher_reply_email_dispatch(test_app, teacher_principal):
                 json={
                     "target_user_id": str(target_id),
                     "type": "teacher_reply",
+                    "escalation_id": str(escalation_id),
                     "payload": {
                         "teacher_name": "Mr. Kamau",
                         "thread_title": "Quadratic Equations",

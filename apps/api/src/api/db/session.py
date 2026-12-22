@@ -1,12 +1,14 @@
 from collections.abc import AsyncGenerator
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import Session
 
 from api.core.config import settings
 
@@ -41,8 +43,24 @@ async_session_factory = async_sessionmaker(
 )
 
 
+@event.listens_for(Session, "after_begin")
+def _apply_rls_user_context(
+    session: Session,
+    _transaction: object,
+    connection: Connection,
+) -> None:
+    """Reapply the principal to every transaction after commit or rollback."""
+    user_id = session.info.get("rls_user_id")
+    if user_id:
+        connection.execute(
+            text("SELECT set_config('app.user_id', :user_id, true)"),
+            {"user_id": user_id},
+        )
+
+
 async def set_rls_user_context(session: AsyncSession, user_id: UUID | str) -> None:
-    """Set transaction-local app.user_id for portable PostgreSQL RLS policies."""
+    """Set transaction-local app.user_id and retain it for later transactions."""
+    session.info["rls_user_id"] = str(user_id)
     await session.execute(
         text("SELECT set_config('app.user_id', :user_id, true)"),
         {"user_id": str(user_id)},
@@ -52,3 +70,18 @@ async def set_rls_user_context(session: AsyncSession, user_id: UUID | str) -> No
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with async_session_factory() as session:
         yield session
+
+
+_ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
+    {"payments_callback", "weekly_digest", "revision_reminders"}
+)
+
+
+async def set_rls_service_context(session: AsyncSession, service_context: str) -> None:
+    """Set an allow-listed, transaction-local context for authenticated workers."""
+    if service_context not in _ALLOWED_RLS_SERVICE_CONTEXTS:
+        raise ValueError("Unsupported RLS service context.")
+    await session.execute(
+        text("SELECT set_config('app.service_context', :service_context, true)"),
+        {"service_context": service_context},
+    )

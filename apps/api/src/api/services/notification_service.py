@@ -11,6 +11,7 @@ Encapsulates all business logic for:
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -23,8 +24,9 @@ from api.core.errors import BadRequestError, ForbiddenError, NotFoundError
 from api.db.models.communications import Notification
 from api.db.models.identity import User, UserProfile, UserSettings
 from api.db.models.knowledge import Note
-from api.db.models.learning import Message
+from api.db.models.learning import Escalation, Message
 from api.db.repositories.identity_repository import IdentityRepository
+from api.db.session import set_rls_service_context
 from api.email.templates import base_email_template, escape_html, weekly_digest_email
 from api.schemas.notifications import (
     MarkReadRequest,
@@ -38,6 +40,7 @@ from api.schemas.notifications import (
     WeeklyDigestDispatchResponse,
 )
 from api.services.email_service import EmailService
+from api.services.push_service import validate_push_subscription
 
 logger = logging.getLogger(__name__)
 
@@ -143,13 +146,18 @@ class NotificationService:
         payload: PushSubscribeRequest,
     ) -> PushSubscribeResponse:
         """Persist W3C PushSubscription in the user's permanent settings."""
+        try:
+            subscription = validate_push_subscription(payload.subscription)
+        except ValueError as exc:
+            raise BadRequestError(str(exc)) from exc
+
         settings = await self.identity_repo.get_or_create_settings(principal.user_id)
         prefs = (
             dict(settings.custom_preferences)
             if isinstance(settings.custom_preferences, dict)
             else {}
         )
-        prefs["push_subscription"] = payload.subscription
+        prefs["push_subscription"] = subscription
         settings.custom_preferences = prefs
         await self.db.commit()
         return PushSubscribeResponse(ok=True)
@@ -176,6 +184,7 @@ class NotificationService:
 
     async def dispatch_weekly_digest(self) -> WeeklyDigestDispatchResponse:
         """Query 7-day learning statistics and dispatch weekly digest emails to subscribers."""
+        await set_rls_service_context(self.db, "weekly_digest")
         now = datetime.now(UTC)
         week_start = now - timedelta(days=7)
         week_of = f"{week_start.strftime('%d %b')} - {now.strftime('%d %b %Y')}"
@@ -236,12 +245,14 @@ class NotificationService:
                 # EmailService flushes the delivery log; this workflow owns the
                 # transaction and must commit it for the log to survive session close.
                 await self.db.commit()
+                await set_rls_service_context(self.db, "weekly_digest")
                 if delivered:
                     sent += 1
                 else:
                     failed += 1
             except Exception as exc:
                 await self.db.rollback()
+                await set_rls_service_context(self.db, "weekly_digest")
                 logger.error("Failed to send weekly digest to user %s: %s", user.id, exc)
                 failed += 1
 
@@ -266,6 +277,25 @@ class NotificationService:
         if not ({"teacher", "admin"}.intersection(user_roles)):
             raise ForbiddenError("Only teachers and admins can dispatch notification emails.")
 
+        if "teacher" in user_roles and "admin" not in user_roles:
+            if payload.escalation_id is None:
+                raise ForbiddenError("Teachers may only message students from assigned escalations.")
+            allowed_statuses = (
+                ("resolved",)
+                if payload.type == "teacher_reply"
+                else ("in_review", "resolved")
+            )
+            assigned_escalation = await self.db.scalar(
+                select(Escalation.id).where(
+                    Escalation.id == payload.escalation_id,
+                    Escalation.user_id == payload.target_user_id,
+                    Escalation.reviewer_id == principal.user_id,
+                    Escalation.status.in_(allowed_statuses),
+                )
+            )
+            if assigned_escalation is None:
+                raise ForbiddenError("You are not assigned to this student's escalation.")
+
         target_user = (
             await self.db.execute(select(User).where(User.id == payload.target_user_id))
         ).scalar_one_or_none()
@@ -284,7 +314,13 @@ class NotificationService:
             teacher_name = payload.payload.get("teacher_name", "Your Teacher")
             thread_title = payload.payload.get("thread_title", "Study Session")
             preview = payload.payload.get("preview_text", "")
-            thread_url = payload.payload.get("thread_url", "/tutor")
+            requested_thread_url = str(payload.payload.get("thread_url", "/tutor"))
+            thread_url = (
+                requested_thread_url
+                if re.fullmatch(r"/[A-Za-z0-9/_?&=.%#~-]*", requested_thread_url)
+                and not requested_thread_url.startswith("//")
+                else "/tutor"
+            )
 
             blockquote_style = (
                 "margin:0 0 20px;padding:12px 16px;border-left:3px solid #C96A3D;"

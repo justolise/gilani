@@ -44,3 +44,105 @@ async def test_weekly_digest_commits_delivery_log_and_counts_result(
     assert result.total_eligible == 1
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_send_targeted_email_without_an_escalation():
+    from api.auth.provisioning import AuthenticatedPrincipal
+    from api.core.errors import ForbiddenError
+    from api.schemas.notifications import SendNotificationEmailRequest
+
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=None)
+    db.execute = AsyncMock()
+    service = NotificationService(db)
+    service.email_service.send_email = AsyncMock()
+    teacher = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    payload = SendNotificationEmailRequest(
+        target_user_id=uuid.uuid4(),
+        type="teacher_reply",
+    )
+
+    with pytest.raises(ForbiddenError, match="assigned escalations"):
+        await service.send_notification_email(teacher, payload)
+
+    db.execute.assert_not_awaited()
+    service.email_service.send_email.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_email_a_student_outside_their_escalation():
+    from api.auth.provisioning import AuthenticatedPrincipal
+    from api.core.errors import ForbiddenError
+    from api.schemas.notifications import SendNotificationEmailRequest
+
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=None)
+    db.execute = AsyncMock()
+    service = NotificationService(db)
+    teacher = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    payload = SendNotificationEmailRequest(
+        target_user_id=uuid.uuid4(),
+        type="study_reminder",
+        escalation_id=uuid.uuid4(),
+    )
+
+    with pytest.raises(ForbiddenError, match="not assigned"):
+        await service.send_notification_email(teacher, payload)
+
+    db.execute.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_teacher_reply_email_rejects_html_injection_in_thread_url():
+    from types import SimpleNamespace
+
+    from api.auth.provisioning import AuthenticatedPrincipal
+    from api.schemas.notifications import SendNotificationEmailRequest
+
+    target_id = uuid.uuid4()
+    escalation_id = uuid.uuid4()
+    user_result = MagicMock()
+    user_result.scalar_one_or_none.return_value = SimpleNamespace(
+        id=target_id,
+        email="learner@example.test",
+    )
+    profile_result = MagicMock()
+    profile_result.scalar_one_or_none.return_value = SimpleNamespace(display_name="Learner")
+
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=escalation_id)
+    db.execute = AsyncMock(side_effect=[user_result, profile_result])
+    db.commit = AsyncMock()
+    service = NotificationService(db)
+    service.email_service.send_email = AsyncMock(return_value=True)
+    teacher = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    payload = SendNotificationEmailRequest(
+        target_user_id=target_id,
+        type="teacher_reply",
+        escalation_id=escalation_id,
+        payload={"thread_url": '"/><img src=x onerror=alert(1)>'},
+    )
+
+    await service.send_notification_email(teacher, payload)
+
+    html_content = service.email_service.send_email.await_args.kwargs["html_content"]
+    assert 'href="/tutor"' in html_content
+    assert "onerror=alert(1)" not in html_content

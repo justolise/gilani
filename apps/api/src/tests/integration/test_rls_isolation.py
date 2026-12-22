@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from api.db.models.identity import User, UserProfile
-from api.db.session import set_rls_user_context
+from api.db.models.communications import Notification, RevisionReminderDelivery
+from api.db.models.identity import User, UserProfile, UserRole, UserSettings
+from api.db.models.learning import RevisionSchedule
+from api.db.session import set_rls_service_context, set_rls_user_context
 
 pytestmark = pytest.mark.integration
 
@@ -105,12 +108,207 @@ async def test_rls_isolates_user_profiles_across_users() -> None:
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
                 await cleanup_session.execute(
+                    text(
+                        "DELETE FROM communications.revision_reminder_deliveries "
+                        "WHERE user_id IN (:a, :b)"
+                    ),
+                    {"a": learner_a, "b": learner_b},
+                )
+                await cleanup_session.execute(
+                    text("DELETE FROM communications.notifications WHERE user_id IN (:a, :b)"),
+                    {"a": learner_a, "b": learner_b},
+                )
+                await cleanup_session.execute(
+                    text("DELETE FROM learning.revision_schedules WHERE user_id IN (:a, :b)"),
+                    {"a": learner_a, "b": learner_b},
+                )
+                await cleanup_session.execute(
+                    text("DELETE FROM identity.user_settings WHERE user_id IN (:a, :b)"),
+                    {"a": learner_a, "b": learner_b},
+                )
+                await cleanup_session.execute(
                     text("DELETE FROM identity.user_profiles WHERE user_id IN (:a, :b)"),
                     {"a": user_a, "b": user_b},
                 )
                 await cleanup_session.execute(
                     text("DELETE FROM identity.users WHERE id IN (:a, :b)"),
                     {"a": user_a, "b": user_b},
+                )
+                await cleanup_session.commit()
+    finally:
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
+    db_url = _live_database_url()
+    if not db_url:
+        pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
+
+    engine = create_async_engine(db_url, pool_pre_ping=True)
+    admin_id = uuid.uuid4()
+    learner_a = uuid.uuid4()
+    learner_b = uuid.uuid4()
+
+    try:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+                can_set_runtime_role = (
+                    await conn.execute(
+                        text(
+                            """
+                            SELECT pg_has_role(
+                                current_user,
+                                'gilani_runtime',
+                                'SET'
+                            )
+                            """
+                        )
+                    )
+                ).scalar_one()
+                if not can_set_runtime_role:
+                    pytest.skip(
+                        "Connected database role cannot SET ROLE gilani_runtime; "
+                        "RLS integration test requires an appropriately configured test role."
+                    )
+        except pytest.skip.Exception:
+            raise
+        except Exception as exc:
+            pytest.skip(f"PostgreSQL not reachable: {exc}")
+
+        async with AsyncSession(engine, expire_on_commit=False) as setup_session:
+            setup_session.add_all(
+                [
+                    User(id=admin_id, email=f"{admin_id}@test.local", status="active"),
+                    User(id=learner_a, email=f"{learner_a}@test.local", status="active"),
+                    User(id=learner_b, email=f"{learner_b}@test.local", status="active"),
+                    UserProfile(user_id=admin_id, display_name="Admin RLS"),
+                    UserProfile(user_id=learner_a, display_name="Learner A"),
+                    UserProfile(user_id=learner_b, display_name="Learner B"),
+                    UserSettings(user_id=learner_a, custom_preferences={"notificationsDigest": True}),
+                    UserSettings(user_id=learner_b, custom_preferences={"notificationsDigest": True}),
+                    RevisionSchedule(
+                        id=uuid.uuid4(),
+                        user_id=learner_a,
+                        topic="Algebra",
+                        topic_key="algebra",
+                        last_accuracy=0.7,
+                        last_reviewed_at=datetime.now(UTC),
+                        next_review_at=datetime.now(UTC),
+                    ),
+                    UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
+                ]
+            )
+            await setup_session.commit()
+
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+                await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_user_context(admin_session, admin_id)
+                admin_rows = (
+                    await admin_session.execute(
+                        select(UserProfile).where(UserProfile.user_id == learner_a)
+                    )
+                ).scalars().all()
+                assert len(admin_rows) == 1
+                assert admin_rows[0].display_name == "Learner A"
+                admin_settings = (
+                    await admin_session.execute(
+                        select(UserSettings).where(UserSettings.user_id == learner_a)
+                    )
+                ).scalars().all()
+                assert len(admin_settings) == 1
+
+            async with AsyncSession(engine, expire_on_commit=False) as digest_session:
+                await digest_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_service_context(digest_session, "weekly_digest")
+                digest_rows = (
+                    await digest_session.execute(
+                        select(UserProfile).where(
+                            UserProfile.user_id.in_([learner_a, learner_b])
+                        )
+                    )
+                ).scalars().all()
+                digest_settings = (
+                    await digest_session.execute(
+                        select(UserSettings).where(
+                            UserSettings.user_id.in_([learner_a, learner_b])
+                        )
+                    )
+                ).scalars().all()
+                assert {row.user_id for row in digest_rows} == {learner_a, learner_b}
+                assert {row.user_id for row in digest_settings} == {learner_a, learner_b}
+
+            async with AsyncSession(engine, expire_on_commit=False) as reminder_session:
+                await reminder_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_service_context(reminder_session, "revision_reminders")
+                schedule_rows = (
+                    await reminder_session.execute(
+                        select(RevisionSchedule).where(RevisionSchedule.user_id == learner_a)
+                    )
+                ).scalars().all()
+                assert len(schedule_rows) == 1
+                worker_settings = (
+                    await reminder_session.execute(
+                        select(UserSettings).where(UserSettings.user_id == learner_a)
+                    )
+                ).scalar_one()
+                worker_settings.custom_preferences = {
+                    **worker_settings.custom_preferences,
+                    "revisionWorkerTouched": True,
+                }
+
+                reminder_session.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=learner_a,
+                        title="Time to revise",
+                        body="Review Algebra.",
+                        type="revision_reminder",
+                        link="/quizzes",
+                        read=False,
+                    )
+                )
+                reminder_session.add(
+                    RevisionReminderDelivery(
+                        id=uuid.uuid4(),
+                        schedule_id=schedule_rows[0].id,
+                        user_id=learner_a,
+                        scheduled_for=schedule_rows[0].next_review_at,
+                        push_status="skipped",
+                        push_attempts=0,
+                    )
+                )
+                await reminder_session.commit()
+        finally:
+            async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+                await cleanup_session.execute(
+                    text("DELETE FROM identity.user_roles WHERE user_id = :admin_id"),
+                    {"admin_id": admin_id},
+                )
+                await cleanup_session.execute(
+                    text(
+                        "DELETE FROM identity.user_profiles "
+                        "WHERE user_id IN (:admin_id, :learner_a, :learner_b)"
+                    ),
+                    {
+                        "admin_id": admin_id,
+                        "learner_a": learner_a,
+                        "learner_b": learner_b,
+                    },
+                )
+                await cleanup_session.execute(
+                    text(
+                        "DELETE FROM identity.users "
+                        "WHERE id IN (:admin_id, :learner_a, :learner_b)"
+                    ),
+                    {
+                        "admin_id": admin_id,
+                        "learner_a": learner_a,
+                        "learner_b": learner_b,
+                    },
                 )
                 await cleanup_session.commit()
     finally:

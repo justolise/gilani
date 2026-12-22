@@ -107,7 +107,7 @@ class JWTTokenVerifier:
 
         email_raw = payload.get("email")
         email = str(email_raw) if email_raw else None
-        email_verified = bool(payload.get("email_verified", False))
+        email_verified = payload.get("email_verified") is True
 
         return TokenClaims(
             issuer=iss,

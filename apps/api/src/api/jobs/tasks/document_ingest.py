@@ -36,7 +36,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
     from api.core.config import settings
     from api.db.models.knowledge import NoteChunk
     from api.db.repositories.knowledge_repository import KnowledgeRepository
-    from api.db.session import async_session_factory
+    from api.db.session import async_session_factory, set_rls_user_context
     from api.schemas.knowledge import IngestDocumentPayload
     from api.services.knowledge_service import EmbeddingQuotaExceededError
     from api.storage.factory import get_storage_adapter
@@ -48,6 +48,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
         try:
             # A retry should move the note back to processing.
             async with session.begin():
+                await set_rls_user_context(session, job.user_id)
                 repo = KnowledgeRepository(session)
                 await repo.set_note_status(note_id=job.note_id, status="processing")
 
@@ -88,6 +89,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             ]
 
             async with session.begin():
+                await set_rls_user_context(session, job.user_id)
                 repo = KnowledgeRepository(session)
                 # Make retries idempotent if an earlier attempt partially completed.
                 await repo.delete_note_chunks(note_id=job.note_id)
@@ -104,6 +106,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             logger.exception("ingest_document failed note_id=%s", job.note_id)
             try:
                 async with session.begin():
+                    await set_rls_user_context(session, job.user_id)
                     repo = KnowledgeRepository(session)
                     await repo.set_note_status(note_id=job.note_id, status="failed")
             except Exception:

@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,12 +43,12 @@ def invalidate_principal_cache(user_id: uuid.UUID | None = None) -> None:
         _principal_cache.pop(k, None)
 
 
-def _parse_uuid_or_new(subject: str) -> uuid.UUID:
-    """Preserve existing external UUIDs (e.g. Supabase Auth UUID) when valid."""
+def _parse_uuid_or_new(subject: str, issuer: str) -> uuid.UUID:
+    """Use a stable UUID for external subjects that are not UUID-shaped."""
     try:
         return uuid.UUID(subject)
     except ValueError:
-        return uuid.uuid4()
+        return uuid.uuid5(uuid.NAMESPACE_URL, f"gilaniai:{issuer}:{subject}")
 
 
 async def provision_or_resolve_user(
@@ -87,12 +87,42 @@ async def provision_or_resolve_user(
     user = (await session.execute(user_stmt)).scalar_one_or_none()
 
     if user is None:
+        # Serialize first-login provisioning for this external identity. This
+        # prevents concurrent requests from creating orphan user rows.
+        identity_lock_key = f"{claims.issuer}:{claims.subject}"
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:identity_key, 0))"),
+            {"identity_key": identity_lock_key},
+        )
+        user = (await session.execute(user_stmt)).scalar_one_or_none()
+
+    if user is None:
+        candidate_user_id = _parse_uuid_or_new(claims.subject, claims.issuer)
+        candidate_owner = (
+            await session.execute(select(User.id).where(User.id == candidate_user_id))
+        ).scalar_one_or_none()
+
+        if candidate_owner is not None:
+            # A provider subject that happens to look like another account's
+            # UUID must never attach a new external identity to that account.
+            attempt = 0
+            while True:
+                fallback_id = uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"gilaniai:{claims.issuer}:{claims.subject}:collision:{attempt}",
+                )
+                fallback_owner = (
+                    await session.execute(select(User.id).where(User.id == fallback_id))
+                ).scalar_one_or_none()
+                if fallback_owner is None:
+                    candidate_user_id = fallback_id
+                    break
+                attempt += 1
+
         mutated = True
         created_user = True
-        candidate_user_id = _parse_uuid_or_new(claims.subject)
         now = datetime.now(UTC)
 
-        # Upsert user idempotently
         user_insert = (
             pg_insert(User)
             .values(
@@ -105,7 +135,6 @@ async def provision_or_resolve_user(
         )
         await session.execute(user_insert)
 
-        # Link external identity idempotently
         ident_insert = (
             pg_insert(UserIdentity)
             .values(
@@ -119,10 +148,8 @@ async def provision_or_resolve_user(
         )
         await session.execute(ident_insert)
 
-        # Re-read in case of concurrent first login
         user = (await session.execute(user_stmt)).scalar_one()
 
-        # Ensure profile exists
         profile_insert = (
             pg_insert(UserProfile)
             .values(user_id=user.id)
@@ -132,6 +159,9 @@ async def provision_or_resolve_user(
 
     if user.status != "active":
         raise ForbiddenError("Account is not active.")
+
+    # Profile reads below are protected by the user-owned RLS policy.
+    await set_rls_user_context(session, user.id)
 
     if user.tokens_valid_after is not None:
         token_issued_at = datetime.fromtimestamp(claims.issued_at, UTC)

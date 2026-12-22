@@ -24,6 +24,7 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db
 from api.core.errors import ForbiddenError
+from api.db.session import set_rls_service_context
 from api.schemas.commerce import (
     MpesaCallbackPayload,
     MpesaInitiateRequest,
@@ -113,6 +114,7 @@ def _is_ip_allowed(client_ip: str | None, allowed_entries: list[str]) -> bool:
 async def mpesa_callback(
     request: Request,
     payload: MpesaCallbackPayload,
+    db: AsyncSession = Depends(get_db),
     service: PaymentService = Depends(get_payment_service),
 ) -> Any:
     expected_secret = getattr(settings, "mpesa_callback_secret", "")
@@ -137,6 +139,9 @@ async def mpesa_callback(
         if not _is_ip_allowed(client_ip, allowed_list):
             raise ForbiddenError("Callback source IP not allowlisted.")
 
+    # Callback credentials and the optional source-IP allow-list are verified
+    # above. Grant this transaction only the commerce access it needs.
+    await set_rls_service_context(db, "payments_callback")
     return await service.process_callback(payload)
 
 

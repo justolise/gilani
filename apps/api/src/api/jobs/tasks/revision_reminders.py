@@ -44,7 +44,7 @@ async def dispatch_due_revision_reminders(ctx: dict[str, object]) -> dict[str, i
     from api.db.models.communications import Notification, RevisionReminderDelivery
     from api.db.models.identity import User, UserSettings
     from api.db.models.learning import RevisionSchedule
-    from api.db.session import async_session_factory
+    from api.db.session import async_session_factory, set_rls_service_context
     from api.services.push_service import send_web_push_detailed
 
     now = datetime.now(UTC)
@@ -53,6 +53,7 @@ async def dispatch_due_revision_reminders(ctx: dict[str, object]) -> dict[str, i
     failed = 0
 
     async with async_session_factory() as session:
+        await set_rls_service_context(session, "revision_reminders")
         due_rows = (
             await session.execute(
                 select(RevisionSchedule, User, UserSettings)
@@ -131,6 +132,7 @@ async def dispatch_due_revision_reminders(ctx: dict[str, object]) -> dict[str, i
 
         # Inbox creation and its idempotency record commit together.
         await session.commit()
+        await set_rls_service_context(session, "revision_reminders")
 
         # Lock claimed push rows so concurrent workers cannot send duplicates.
         pending_rows = (

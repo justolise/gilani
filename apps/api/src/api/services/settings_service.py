@@ -25,6 +25,7 @@ from api.db.models.audit import AuditLog
 from api.db.models.knowledge import Note
 from api.db.models.learning import Conversation, Message, Quiz, StudyPlan
 from api.db.repositories.identity_repository import IdentityRepository
+from api.db.session import set_rls_user_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -229,6 +230,7 @@ class SettingsService:
         )
 
         await self._s.commit()
+        await set_rls_user_context(self._s, principal.user_id)
         return await self.get_settings(principal)
 
     async def clear_chat_history(self, principal: AuthenticatedPrincipal) -> dict[str, Any]:

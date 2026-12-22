@@ -4,6 +4,7 @@ Unit tests for Teacher Lookup, Chat Attachment Upload, and Web Push Subscription
 
 from __future__ import annotations
 
+import base64
 import io
 import uuid
 from datetime import UTC, datetime
@@ -290,7 +291,10 @@ async def test_push_subscribe_and_unsubscribe():
 
     sub_payload = {
         "endpoint": "https://fcm.googleapis.com/fcm/send/fake-endpoint",
-        "keys": {"p256dh": "key123", "auth": "auth456"},
+        "keys": {
+            "p256dh": base64.urlsafe_b64encode(b"\x04" + b"p" * 64).decode().rstrip("="),
+            "auth": base64.urlsafe_b64encode(b"a" * 16).decode().rstrip("="),
+        },
     }
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
