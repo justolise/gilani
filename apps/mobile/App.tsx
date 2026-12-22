@@ -4,7 +4,6 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import * as Updates from "expo-updates";
-import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
   MeProfile,
@@ -151,14 +150,12 @@ function InnerApp() {
       if (oauthError) {
         setAuthCallbackError(oauthError);
         void clearStoredOAuthCodeVerifier();
-        WebBrowser.dismissAuthSession();
         return;
       }
       const code = extractAuthorizationCodeFromUrl(url);
       console.warn("[OAUTH_DIAG] Authorization code present:", Boolean(code));
       if (!code) return;
 
-      WebBrowser.dismissAuthSession();
       void (async () => {
         const verifier = await getStoredOAuthCodeVerifier();
         console.warn("[OAUTH_DIAG] PKCE verifier found:", Boolean(verifier));
