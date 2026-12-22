@@ -15,7 +15,20 @@ export function parseInlineMarkdown(input) {
 
   for (let match = INLINE_PATTERN.exec(input); match; match = INLINE_PATTERN.exec(input)) {
     if (match.index > cursor) tokens.push({ type: "text", text: input.slice(cursor, match.index) });
-    const [, label, markdownUrl, angleUrl, bareUrl, wwwUrl, strike, boldA, boldB, code, italicA, italicB] = match;
+    const [
+      ,
+      label,
+      markdownUrl,
+      angleUrl,
+      bareUrl,
+      wwwUrl,
+      strike,
+      boldA,
+      boldB,
+      code,
+      italicA,
+      italicB,
+    ] = match;
     if (markdownUrl) {
       tokens.push({ type: "link", text: label, href: markdownUrl });
     } else if (angleUrl || bareUrl || wwwUrl) {

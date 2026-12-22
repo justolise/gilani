@@ -167,12 +167,7 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
     case "PRACTICE_GROUP":
     case "STEP":
       return {
-        label:
-          kind === "SUMMARY"
-            ? "Summary"
-            : kind === "STEP"
-              ? "Step"
-              : "Practice",
+        label: kind === "SUMMARY" ? "Summary" : kind === "STEP" ? "Step" : "Practice",
         bg: colors.primarySoft,
         border: colors.primary,
         titleColor: colors.primaryDark,
@@ -194,12 +189,8 @@ function renderInlineSpans(
   styles: ReturnType<typeof createStyles>,
 ): React.ReactNode[] {
   const cleaned = text
-    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) =>
-      formatMathText(b ?? i ?? ""),
-    )
-    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) =>
-      formatChemBody(inner),
-    );
+    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
+    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
 
   return parseInlineMarkdown(cleaned).map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -848,7 +839,7 @@ export function RichMessageText({
               i++;
             }
             const firstLine = quoteLines[0] || "";
-            const calloutMatch = /^\[!([A-Za-z]+)\]\s*(.*)$/.exec(firstLine);
+            const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
             if (calloutMatch) {
               const kind = calloutMatch[1].toUpperCase();
               const styleDef = getCalloutStyle(kind, colors);

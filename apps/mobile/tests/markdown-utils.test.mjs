@@ -3,18 +3,15 @@ import test from "node:test";
 import { parseInlineMarkdown, parseListItem } from "../src/lib/markdown/markdownUtils.mjs";
 
 test("parses CommonMark emphasis, strong, strike-through, and inline code", () => {
-  assert.deepEqual(
-    parseInlineMarkdown("**bold** _italic_ ~~removed~~ \x60code\x60"),
-    [
-      { type: "bold", text: "bold" },
-      { type: "text", text: " " },
-      { type: "italic", text: "italic" },
-      { type: "text", text: " " },
-      { type: "strike", text: "removed" },
-      { type: "text", text: " " },
-      { type: "code", text: "code" },
-    ],
-  );
+  assert.deepEqual(parseInlineMarkdown("**bold** _italic_ ~~removed~~ \x60code\x60"), [
+    { type: "bold", text: "bold" },
+    { type: "text", text: " " },
+    { type: "italic", text: "italic" },
+    { type: "text", text: " " },
+    { type: "strike", text: "removed" },
+    { type: "text", text: " " },
+    { type: "code", text: "code" },
+  ]);
 });
 
 test("supports GFM-style bare, angle-bracket, www, and Markdown links", () => {
@@ -36,10 +33,9 @@ test("supports GFM-style bare, angle-bracket, www, and Markdown links", () => {
 });
 
 test("leaves unsafe Markdown link schemes as plain text", () => {
-  assert.deepEqual(
-    parseInlineMarkdown("[bad](javascript:alert(1))"),
-    [{ type: "text", text: "[bad](javascript:alert(1))" }],
-  );
+  assert.deepEqual(parseInlineMarkdown("[bad](javascript:alert(1))"), [
+    { type: "text", text: "[bad](javascript:alert(1))" },
+  ]);
 });
 
 test("parses unordered and ordered list markers", () => {
