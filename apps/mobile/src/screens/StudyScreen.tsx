@@ -300,6 +300,7 @@ export function StudyScreen({
       await refreshRateLimits();
       toast.success("Note uploaded and queued for indexing.");
     } catch (err) {
+      void refreshRateLimits();
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload note."));
     } finally {
       setUploadingNote(false);
@@ -328,6 +329,7 @@ export function StudyScreen({
       await refreshRateLimits();
       toast.success("Practice quiz ready!");
     } catch (err) {
+      void refreshRateLimits();
       Alert.alert("Quiz Error", getFriendlyErrorMessage(err));
     } finally {
       setGeneratingQuiz(false);
@@ -397,6 +399,7 @@ export function StudyScreen({
       await refreshRateLimits();
       toast.success("Study plan created!");
     } catch (err) {
+      void refreshRateLimits();
       Alert.alert("Planner Error", getFriendlyErrorMessage(err));
     } finally {
       setGeneratingPlan(false);

@@ -885,7 +885,7 @@ export function TutorScreen({
     const text = input.trim();
     if ((!text && !attachment) || !activeThreadId || streamingRef.current || uploading) return;
     if (messageQuotaRemaining === 0) {
-      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT.";
       setQuotaError(message);
       toast.error(message);
       return;
@@ -948,7 +948,7 @@ export function TutorScreen({
   const handleRegenerate = (assistantMsgId: string) => {
     if (streamingRef.current || !activeThreadId) return;
     if (messageQuotaRemaining === 0) {
-      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT.";
       setQuotaError(message);
       toast.error(message);
       return;
@@ -1042,7 +1042,7 @@ export function TutorScreen({
       return;
     }
     if (messageQuotaRemaining === 0) {
-      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT.";
       setQuotaError(message);
       toast.error(message);
       return;
