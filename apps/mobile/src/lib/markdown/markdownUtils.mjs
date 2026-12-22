@@ -9,7 +9,7 @@ function trimUrlPunctuation(value) {
 
 /** Tokenize the CommonMark/GFM inline features used by the web tutor renderer. */
 export function parseInlineMarkdown(input) {
-  const tokens: InlineMarkdownToken[] = [];
+  const tokens = [];
   let cursor = 0;
   INLINE_PATTERN.lastIndex = 0;
 
@@ -39,14 +39,6 @@ export function parseInlineMarkdown(input) {
   if (cursor < input.length) tokens.push({ type: "text", text: input.slice(cursor) });
   return tokens;
 }
-
-export type MarkdownListItem = {
-  kind: "bullet" | "ordered" | "task";
-  marker: string;
-  content: string;
-  indent: number;
-  checked: boolean;
-};
 
 /** Parse GFM task items and CommonMark ordered, unordered, and nested list markers. */
 export function parseListItem(line) {
