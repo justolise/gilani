@@ -46,7 +46,7 @@ import { ThemeColors } from "../theme/colors";
 import { ThemeMode, useTheme } from "../theme/ThemeContext";
 
 export type MoreSection =
-  | "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher"
+  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher"
   | "support";
 
 function formatNotificationDate(value?: string | null): string {
