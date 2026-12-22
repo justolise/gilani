@@ -305,8 +305,11 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                         "learner_b": learner_b,
                     },
                 )
+                delete_users_statement = (
+                    "DELETE FROM identity.users WHERE id IN (:admin_id, :learner_a, :learner_b)"
+                )
                 await cleanup_session.execute(
-                    text("DELETE FROM identity.users WHERE id IN (:admin_id, :learner_a, :learner_b)"),
+                    text(delete_users_statement),
                     {
                         "admin_id": admin_id,
                         "learner_a": learner_a,
