@@ -1402,7 +1402,6 @@ export function TutorScreen({
                         ) : null}
                       </View>
                     ) : null}
-
                   </View>
                   {item.role === "assistant" &&
                   !isLastStreaming &&

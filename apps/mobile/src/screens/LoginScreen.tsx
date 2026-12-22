@@ -206,7 +206,12 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
       await setStoredOAuthCodeVerifier(code_verifier);
       console.warn("[OAUTH_DIAG] PKCE verifier saved");
       const result = await WebBrowser.openAuthSessionAsync(url, appReturnUrl);
-      console.warn("[OAUTH_DIAG] Browser result:", result.type, "callback URL present:", "url" in result && Boolean(result.url));
+      console.warn(
+        "[OAUTH_DIAG] Browser result:",
+        result.type,
+        "callback URL present:",
+        "url" in result && Boolean(result.url),
+      );
 
       if (result.type === "success" && result.url) {
         const oauthErr = extractOAuthErrorFromUrl(result.url);
