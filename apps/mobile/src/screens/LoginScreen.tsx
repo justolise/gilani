@@ -131,8 +131,10 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
 
     setLoading(true);
     setError(null);
+    const startedAt = Date.now();
     try {
       await mobileApi.sendOtp(detected.normalized, detected.channel);
+      console.warn("[AUTH_DIAG] OTP send completed in", Date.now() - startedAt, "ms");
       setResolved(detected);
       setStep("otp");
       setOtp("");
@@ -170,8 +172,11 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
     submittingOtpRef.current = true;
     setLoading(true);
     setError(null);
+    const startedAt = Date.now();
     try {
+      console.warn("[AUTH_DIAG] OTP verification started");
       const res = await mobileApi.verifyOtp(resolved.normalized, code, resolved.channel);
+      console.warn("[AUTH_DIAG] OTP API verification completed in", Date.now() - startedAt, "ms");
       if (!res.access_token) {
         throw new Error("No access token returned by API.");
       }
@@ -179,9 +184,11 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
         throw new Error("The authentication service did not return a refresh token.");
       }
       await onAuthenticated(res.access_token, res.refresh_token, res.is_new_user === true);
+      console.warn("[AUTH_DIAG] OTP sign-in transition completed in", Date.now() - startedAt, "ms");
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Invalid or expired code."));
     } finally {
+      console.warn("[AUTH_DIAG] OTP sign-in flow finished in", Date.now() - startedAt, "ms");
       submittingOtpRef.current = false;
       setLoading(false);
     }
