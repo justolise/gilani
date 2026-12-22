@@ -1,0 +1,12 @@
+import { groupPracticeCallouts } from "./groupPracticeCallouts.ts";
+import { preprocessLatex } from "./latexPreprocessor.ts";
+import { healStreamingMarkdown } from "./streamingAutoHealer.ts";
+
+export { groupPracticeCallouts } from "./groupPracticeCallouts.ts";
+export { preprocessLatex } from "./latexPreprocessor.ts";
+export { healStreamingMarkdown } from "./streamingAutoHealer.ts";
+
+export function prepareTutorMarkdown(content: string, streaming = false): string {
+  const healed = streaming ? healStreamingMarkdown(content) : content;
+  return groupPracticeCallouts(preprocessLatex(healed));
+}
