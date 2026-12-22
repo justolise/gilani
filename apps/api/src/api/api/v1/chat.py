@@ -489,7 +489,9 @@ async def _stream_chat(
             if not completed:
                 yield ": keepalive\n\n"
         profile, has_notes, rag_ctx = context_task.result()
-        _log_chat_timing("profile_and_rag_retrieval", context_started_at, citations=len(rag_ctx.citations))
+        _log_chat_timing(
+            "profile_and_rag_retrieval", context_started_at, citations=len(rag_ctx.citations)
+        )
     except asyncio.CancelledError:
         context_task.cancel()
         await asyncio.gather(context_task, return_exceptions=True)
@@ -1050,7 +1052,11 @@ async def _stream_chat(
             )
         )
         await db.commit()
-        _log_chat_timing("assistant_persist_and_audit", persistence_started_at, response_chars=len(safe_response))
+        _log_chat_timing(
+            "assistant_persist_and_audit",
+            persistence_started_at,
+            response_chars=len(safe_response),
+        )
         # The message ID was sent before generation so interrupted turns remain addressable.
         yield _sse_data(
             {
