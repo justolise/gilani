@@ -88,6 +88,8 @@ class GilaniChatUser(HttpUser):
     def stream_one_chat_turn(self) -> None:
         started = time.perf_counter()
         first_text_delta_seen = False
+        done_seen = False
+        total_response_bytes = 0
         payload = {
             "messages": [
                 {
@@ -117,10 +119,12 @@ class GilaniChatUser(HttpUser):
                         if not raw_line:
                             continue
                         line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else raw_line
+                        total_response_bytes += len(raw_line) if isinstance(raw_line, bytes) else len(line.encode("utf-8"))
                         if not line.startswith("data:"):
                             continue
                         data = line[5:].strip()
                         if data == "[DONE]":
+                            done_seen = True
                             break
                         if first_text_delta_seen:
                             continue
@@ -141,6 +145,16 @@ class GilaniChatUser(HttpUser):
                             )
                     if not first_text_delta_seen:
                         response.failure("Stream completed without a text-delta event")
+                    if done_seen:
+                        events.request.fire(
+                            request_type="SSE",
+                            name="chat total stream delivery",
+                            response_time=(time.perf_counter() - started) * 1000,
+                            response_length=total_response_bytes,
+                            response=response,
+                            context={},
+                            exception=None,
+                        )
                 except Exception as exc:
                     response.failure(f"Could not consume SSE response: {exc}")
 

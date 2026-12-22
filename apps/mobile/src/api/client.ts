@@ -2,6 +2,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
 import { parseApiErrorBody, parseSseLine } from "./stream-utils.mjs";
+import { normalizeRateLimitStatus } from "./rate-limit-utils.mjs";
 import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
 export interface MeProfile {
@@ -211,10 +212,24 @@ export interface RateLimitBucket {
 
 export interface RateLimitStatusResponse {
   plan: string;
-  messages?: RateLimitBucket;
-  quizzes?: RateLimitBucket;
-  planners?: RateLimitBucket;
-  notes?: RateLimitBucket;
+  messages: RateLimitBucket;
+  quizzes: RateLimitBucket;
+  planners: RateLimitBucket;
+  notes: RateLimitBucket;
+  resets_in_seconds: number;
+}
+
+interface RateLimitApiResponse {
+  plan: string;
+  daily_messages_limit: number;
+  daily_messages_remaining: number;
+  daily_quizzes_limit: number;
+  daily_quizzes_remaining: number;
+  daily_planners_limit: number;
+  daily_planners_remaining: number;
+  daily_notes_limit: number;
+  daily_notes_remaining: number;
+  resets_in_seconds: number;
 }
 
 export interface MpesaInitiateResponse {
@@ -527,7 +542,8 @@ async function requestJson<T>(
     method === "GET" &&
     !path.startsWith("/v1/auth/") &&
     !path.startsWith("/v1/payments/") &&
-    path !== "/v1/payments";
+    path !== "/v1/payments" &&
+    path !== "/v1/rate-limits/status";
 
   if (cacheableGet) {
     const cached = GET_CACHE.get(cacheKey);
@@ -1120,8 +1136,9 @@ export const mobileApi = {
     return requestJson<PlanDetailsResponse[]>("/v1/payments/plans", token);
   },
 
-  getRateLimits(token: string) {
-    return requestJson<RateLimitStatusResponse>("/v1/rate-limits/status", token);
+  async getRateLimits(token: string): Promise<RateLimitStatusResponse> {
+    const status = await requestJson<RateLimitApiResponse>("/v1/rate-limits/status", token);
+    return normalizeRateLimitStatus(status);
   },
 
   initiateMpesaPayment(

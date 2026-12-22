@@ -153,21 +153,25 @@ class RateLimiterService:
             "resets_in_seconds": expire_secs,
         }
 
+        if self._redis is None:
+            logger.error("Redis unavailable while reading rate limit usage status")
+            raise ServiceUnavailableError(
+                "Daily usage status is temporarily unavailable. Please try again shortly."
+            )
+
         for action, limit in limits.items():
-            current = 0
-            if self._redis is not None:
-                key = f"ratelimit:{user_id}:{action}:{date_str}"
-                try:
-                    val = await self._redis.get(key)
-                    if val:
-                        current = int(val)
-                except Exception as exc:
-                    logger.warning("Failed to read rate limit status for %s: %s", action, exc)
-                    current = 0
+            key = f"ratelimit:{user_id}:{action}:{date_str}"
+            try:
+                val = await self._redis.get(key)
+                current = int(val) if val else 0
+            except Exception as exc:
+                logger.exception("Failed to read rate limit status for %s", action)
+                raise ServiceUnavailableError(
+                    "Daily usage status is temporarily unavailable. Please try again shortly."
+                ) from exc
 
             status[f"daily_{action}_limit"] = limit
             status[f"daily_{action}_remaining"] = max(0, limit - current)
-
         return status
 
     async def refund(

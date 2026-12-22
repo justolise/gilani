@@ -23,6 +23,7 @@ import {
   QuizAnswerFeedback,
   QuizProgressResponse,
   QuizResponse,
+  RateLimitStatusResponse,
   RevisionScheduleItem,
   StudyPlanResponse,
 } from "../api/client";
@@ -64,6 +65,8 @@ export function StudyScreen({
   const [selectedNote, setSelectedNote] = useState<NoteItem | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const [uploadingNote, setUploadingNote] = useState(false);
+  const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
+  const [rateLimitStatusUnavailable, setRateLimitStatusUnavailable] = useState(false);
 
   // Quizzes state
   const [quizzes, setQuizzes] = useState<QuizResponse[]>([]);
@@ -106,6 +109,21 @@ export function StudyScreen({
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  const refreshRateLimits = useCallback(async () => {
+    try {
+      setRateLimits(await mobileApi.getRateLimits(accessToken));
+      setRateLimitStatusUnavailable(false);
+    } catch {
+      setRateLimits(null);
+      setRateLimitStatusUnavailable(true);
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    void refreshRateLimits();
+  }, [refreshRateLimits, subTab]);
+
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -255,6 +273,10 @@ export function StudyScreen({
   }, [subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
 
   const handleUploadNote = async () => {
+    if (rateLimits?.notes.remaining === 0) {
+      setSectionError("Daily note upload limit reached. Try again after midnight EAT.");
+      return;
+    }
     const picked = await DocumentPicker.getDocumentAsync({
       type: NOTES_PICKER_MIME_TYPES,
       copyToCacheDirectory: true,
@@ -270,6 +292,7 @@ export function StudyScreen({
         type: resolveUploadMimeType(name, asset.mimeType),
       });
       await loadNotes();
+      await refreshRateLimits();
       toast.success("Note uploaded and queued for indexing.");
     } catch (err) {
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload note."));
@@ -280,6 +303,10 @@ export function StudyScreen({
 
   const handleGenerateQuiz = async () => {
     if (!quizTopic.trim() || generatingQuiz) return;
+    if (quizQuota && quizQuota.used >= quizQuota.max) {
+      setSectionError("Daily quiz limit reached. Try again after midnight EAT.");
+      return;
+    }
     setGeneratingQuiz(true);
     try {
       const q = await mobileApi.generateQuiz(accessToken, {
@@ -293,6 +320,7 @@ export function StudyScreen({
       setFeedback({});
       setQuizResult(null);
       await loadQuizzes();
+      await refreshRateLimits();
       toast.success("Practice quiz ready!");
     } catch (err) {
       Alert.alert("Quiz Error", getFriendlyErrorMessage(err));
@@ -341,6 +369,10 @@ export function StudyScreen({
 
   const handleGeneratePlan = async () => {
     if (!planGoal.trim()) return;
+    if (rateLimits?.planners.remaining === 0) {
+      setSectionError("Daily study plan limit reached. Try again after midnight EAT.");
+      return;
+    }
     setGeneratingPlan(true);
     try {
       const subjects = planSubjects
@@ -357,6 +389,7 @@ export function StudyScreen({
       setPlanSubjects("");
       setExamDate("");
       await loadPlanner();
+      await refreshRateLimits();
       toast.success("Study plan created!");
     } catch (err) {
       Alert.alert("Planner Error", getFriendlyErrorMessage(err));
@@ -409,6 +442,13 @@ export function StudyScreen({
           </Pressable>
         </View>
       ) : null}
+      {rateLimitStatusUnavailable ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>
+            Daily usage status is unavailable. The server will verify your allowance when you submit.
+          </Text>
+        </View>
+      ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -423,7 +463,7 @@ export function StudyScreen({
             <>
               <Pressable
                 onPress={handleUploadNote}
-                disabled={uploadingNote}
+                disabled={uploadingNote || rateLimits?.notes.remaining === 0}
                 style={styles.primaryBtn}
               >
                 {uploadingNote ? (
@@ -432,7 +472,7 @@ export function StudyScreen({
                   <>
                     <Ionicons name="cloud-upload" size={18} color={colors.white} />
                     <Text style={styles.primaryBtnText}>
-                      Upload Study Note (PDF / DOCX / Image)
+                      {rateLimits?.notes.remaining === 0 ? "Daily note upload limit reached" : "Upload Study Note (PDF / DOCX / Image)"}
                     </Text>
                   </>
                 )}
@@ -687,11 +727,11 @@ export function StudyScreen({
                     </View>
                     <Pressable
                       onPress={handleGenerateQuiz}
-                      disabled={generatingQuiz}
+                      disabled={generatingQuiz || Boolean(quizQuota && quizQuota.used >= quizQuota.max)}
                       style={styles.primaryBtn}
                     >
                       <Text style={styles.primaryBtnText}>
-                        {generatingQuiz ? "Generating…" : `Create ${quizCount}-Question Quiz`}
+                        {generatingQuiz ? "Generating…" : quizQuota && quizQuota.used >= quizQuota.max ? "Daily quiz limit reached" : `Create ${quizCount}-Question Quiz`}
                       </Text>
                     </Pressable>
                   </View>
@@ -783,11 +823,11 @@ export function StudyScreen({
                 </View>
                 <Pressable
                   onPress={handleGeneratePlan}
-                  disabled={generatingPlan}
+                  disabled={generatingPlan || rateLimits?.planners.remaining === 0}
                   style={styles.primaryBtn}
                 >
                   <Text style={styles.primaryBtnText}>
-                    {generatingPlan ? "Building Plan…" : "Generate Study Plan"}
+                    {generatingPlan ? "Building Plan…" : rateLimits?.planners.remaining === 0 ? "Daily study plan limit reached" : "Generate Study Plan"}
                   </Text>
                 </Pressable>
               </View>

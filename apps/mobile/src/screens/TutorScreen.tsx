@@ -128,6 +128,8 @@ export function TutorScreen({
   const [loading, setLoading] = useState(true);
   const [streaming, setStreaming] = useState(false);
   const [quotaError, setQuotaError] = useState<string | null>(null);
+  const [messageQuotaRemaining, setMessageQuotaRemaining] = useState<number | null>(null);
+  const [quotaStatusUnavailable, setQuotaStatusUnavailable] = useState(false);
   const [threadsModalOpen, setThreadsModalOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
@@ -162,6 +164,26 @@ export function TutorScreen({
   const streamErrorRef = useRef(false);
   const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUserMessagesRef = useRef(new Map<string, PendingUserMessage>());
+
+  const refreshMessageQuota = useCallback(async () => {
+    try {
+      const status = await mobileApi.getRateLimits(accessToken);
+      setMessageQuotaRemaining(status.messages.remaining);
+      setQuotaStatusUnavailable(false);
+      setQuotaError(
+        status.messages.remaining === 0
+          ? "Daily tutor message limit reached. Upgrade or try again after midnight EAT."
+          : null,
+      );
+    } catch {
+      setMessageQuotaRemaining(null);
+      setQuotaStatusUnavailable(true);
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    void refreshMessageQuota();
+  }, [refreshMessageQuota]);
 
   useEffect(() => {
     if (initialThreadId) setActiveThreadId(initialThreadId);
@@ -798,7 +820,10 @@ export function TutorScreen({
           setStreaming(false);
           abortRef.current = null;
           const friendlyError = getFriendlyStreamErrorMessage(event.errorText);
-          if (/daily tutor limit|quota/i.test(friendlyError)) setQuotaError(friendlyError);
+          if (/daily .*message limit|daily tutor limit|quota/i.test(friendlyError)) {
+            setQuotaError(friendlyError);
+            setMessageQuotaRemaining(0);
+          }
           setMessages((prev) =>
             prev.map((message) =>
               message.id === targetId
@@ -813,6 +838,7 @@ export function TutorScreen({
           );
           scheduleMessageReconciliation(threadId);
         } else if (event.type === "done") {
+          void refreshMessageQuota();
           streamDoneRef.current = true;
           if (!streamErrorRef.current) refreshMessageTotal(threadId);
           setMessages((prev) =>
@@ -858,6 +884,12 @@ export function TutorScreen({
   const handleSend = () => {
     const text = input.trim();
     if ((!text && !attachment) || !activeThreadId || streamingRef.current || uploading) return;
+    if (messageQuotaRemaining === 0) {
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      setQuotaError(message);
+      toast.error(message);
+      return;
+    }
     if (pendingUserMessagesRef.current.has(activeThreadId)) {
       toast.error("Retry your previous message before sending another.");
       return;
@@ -915,6 +947,12 @@ export function TutorScreen({
 
   const handleRegenerate = (assistantMsgId: string) => {
     if (streamingRef.current || !activeThreadId) return;
+    if (messageQuotaRemaining === 0) {
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      setQuotaError(message);
+      toast.error(message);
+      return;
+    }
     const idx = messages.findIndex((message) => message.id === assistantMsgId);
     if (idx <= 0) return;
     const historyMessages = messages.slice(0, idx);
@@ -1001,6 +1039,12 @@ export function TutorScreen({
 
   const handleSaveEditedMessage = async () => {
     if (!activeThreadId || streamingRef.current || !editingMessageId || !editingText.trim()) {
+      return;
+    }
+    if (messageQuotaRemaining === 0) {
+      const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT."; 
+      setQuotaError(message);
+      toast.error(message);
       return;
     }
     const threadId = activeThreadId;
@@ -1138,6 +1182,14 @@ export function TutorScreen({
           <Text style={styles.quotaBannerText}>{quotaError}</Text>
           <Text style={styles.quotaUpgrade}>Upgrade</Text>
         </Pressable>
+      ) : null}
+      {quotaStatusUnavailable && !quotaError ? (
+        <View style={styles.quotaBanner}>
+          <Ionicons name="information-circle-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.quotaBannerText}>
+            Usage status is unavailable. The server will verify your allowance when you send.
+          </Text>
+        </View>
       ) : null}
 
       {loading ? (

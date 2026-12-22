@@ -23,6 +23,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
@@ -70,6 +71,16 @@ from api.services.safety_service import SafetyService
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
+
+
+def _log_chat_timing(stage: str, started_at: float, **details: object) -> None:
+    logger.info(
+        "[chat.performance] stage=%s duration_ms=%.2f request_id=%s details=%s",
+        stage,
+        (time.perf_counter() - started_at) * 1000,
+        request_id_ctx.get() or "-",
+        details or "-",
+    )
 
 # Whitelist of model identifiers clients may request via the request body.
 # Adding a new model: append here + configure in .env.
@@ -338,10 +349,13 @@ async def _stream_chat(
     Core streaming generator. Yields SSE-formatted strings.
     Handles pre-stream DB writes, LLM streaming, and post-stream persistence.
     """
+    pipeline_started_at = time.perf_counter()
     repo = LearningRepository(db)
 
     # 1. Ownership check
+    lookup_started_at = time.perf_counter()
     thread = await repo.get_thread(thread_id, principal.user_id)
+    _log_chat_timing("thread_lookup", lookup_started_at)
     if thread is None:
         yield _sse_error("Thread not found.")
         yield _sse_done()
@@ -351,6 +365,7 @@ async def _stream_chat(
     model = _resolve_chat_model(payload.model)
 
     # 3. Persist user message (pre-stream, best-effort on retry)
+    user_persist_started_at = time.perf_counter()
     last_input = payload.messages[-1]
     safety_assessment = SafetyService().assess(last_input.content)
     if last_input.role != "user":
@@ -395,6 +410,7 @@ async def _stream_chat(
         )
         user_message_id = str(user_message.id)
     await db.commit()
+    _log_chat_timing("user_message_persist", user_persist_started_at, retry=payload.is_retry)
     if user_message_id:
         yield _sse_user_message_id(user_message_id)
 
@@ -449,6 +465,7 @@ async def _stream_chat(
     knowledge_svc = KnowledgeService(db)
     last_user_text = safety_assessment.sanitized_text
     yield _sse_activity("context", "Preparing your study context…", "active")
+    context_started_at = time.perf_counter()
 
     async def load_context():
         # AsyncSession is not safe for concurrent use; keep these queries sequential.
@@ -472,6 +489,7 @@ async def _stream_chat(
             if not completed:
                 yield ": keepalive\n\n"
         profile, has_notes, rag_ctx = context_task.result()
+        _log_chat_timing("profile_and_rag_retrieval", context_started_at, citations=len(rag_ctx.citations))
     except asyncio.CancelledError:
         context_task.cancel()
         await asyncio.gather(context_task, return_exceptions=True)
@@ -542,6 +560,7 @@ async def _stream_chat(
         )
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
+    grounding_started_at = time.perf_counter()
     grounding_task = asyncio.create_task(
         run_pre_stream_grounding(
             user_prompt=last_user_text,
@@ -556,6 +575,7 @@ async def _stream_chat(
             if not completed:
                 yield ": keepalive\n\n"
         grounding = grounding_task.result()
+        _log_chat_timing("pre_stream_tools", grounding_started_at, sources=len(grounding.sources))
     except asyncio.CancelledError:
         grounding_task.cancel()
         await asyncio.gather(grounding_task, return_exceptions=True)
@@ -673,6 +693,7 @@ async def _stream_chat(
         tutor_style = "socratic"
         tutor_depth = "standard"
 
+    prompt_build_started_at = time.perf_counter()
     final_messages = build_chat_messages(
         history,
         student_name=student_name,
@@ -683,6 +704,7 @@ async def _stream_chat(
         tutor_depth=tutor_depth,
         notes_context=grounded_context,
     )
+    _log_chat_timing("prompt_build", prompt_build_started_at, message_count=len(final_messages))
 
     # Release the read transaction/pooled connection before waiting on the LLM.
     await db.commit()
@@ -716,6 +738,8 @@ async def _stream_chat(
     await db.commit()
     last_checkpoint_length = 0
     provider = None
+    llm_started_at = time.perf_counter()
+    first_token_logged = False
 
     try:
         yield _sse_message_id(str(assistant_msg.id))
@@ -738,6 +762,10 @@ async def _stream_chat(
                     active_step = chunk.step
                     yield _sse_data({"type": "step-start", "step": active_step})
                 if chunk.text:
+                    if not first_token_logged:
+                        _log_chat_timing("first_token_from_request", pipeline_started_at)
+                        _log_chat_timing("first_token_from_llm_start", llm_started_at)
+                        first_token_logged = True
                     full_text += chunk.text
                     if len(full_text) - last_checkpoint_length >= 1200:
                         await repo.update_message_state(
@@ -909,6 +937,7 @@ async def _stream_chat(
                     }
                 )
                 active_step = None
+        _log_chat_timing("llm_generation", llm_started_at, first_token_seen=first_token_logged)
     except (asyncio.CancelledError, GeneratorExit):
         # The client disconnected. Preserve everything generated so far.
         try:
@@ -987,6 +1016,7 @@ async def _stream_chat(
         "citation_audit": citation_audit,
         **usage_metrics,
     }
+    persistence_started_at = time.perf_counter()
     try:
         msg = await repo.update_message_state(
             assistant_msg,
@@ -1020,6 +1050,7 @@ async def _stream_chat(
             )
         )
         await db.commit()
+        _log_chat_timing("assistant_persist_and_audit", persistence_started_at, response_chars=len(safe_response))
         # The message ID was sent before generation so interrupted turns remain addressable.
         yield _sse_data(
             {
@@ -1101,6 +1132,7 @@ async def send_message(
             "Wait for it to finish or stop it before sending another message."
         )
 
+    quota_started_at = time.perf_counter()
     try:
         plan_key = await resolve_user_plan_key(db, principal.user_id)
         await RateLimiterService(redis).check_and_consume(
@@ -1108,6 +1140,7 @@ async def send_message(
             "messages",
             plan_key=plan_key,
         )
+        _log_chat_timing("quota_check", quota_started_at, plan=plan_key)
     except Exception:
         try:
             if lock.owned():

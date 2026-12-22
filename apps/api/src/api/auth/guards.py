@@ -15,6 +15,8 @@ from __future__ import annotations
 import functools
 import hmac
 import inspect
+import logging
+import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -27,6 +29,8 @@ from api.auth.token_verifier import JWTTokenVerifier, TokenVerifier
 from api.core.config import settings
 from api.core.errors import ForbiddenError, UnauthorizedError
 from api.db.session import get_db
+
+logger = logging.getLogger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -44,15 +48,29 @@ class JWTGuard:
 
     async def __call__(
         self,
+        request: Request,
         creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
         db: AsyncSession = Depends(get_db),
     ) -> AuthenticatedPrincipal:
         if creds is None or not creds.credentials:
             raise UnauthorizedError("Missing bearer token.")
 
+        started_at = time.perf_counter()
         verifier = self._verifier_factory()
+        verify_started_at = time.perf_counter()
         claims = verifier.verify(creds.credentials)
-        return await provision_or_resolve_user(db, claims, use_cache=False)
+        verify_ms = (time.perf_counter() - verify_started_at) * 1000
+        resolve_started_at = time.perf_counter()
+        principal = await provision_or_resolve_user(db, claims, use_cache=False)
+        resolve_ms = (time.perf_counter() - resolve_started_at) * 1000
+        if request.url.path.startswith("/v1/chat/"):
+            logger.info(
+                "[auth.performance] jwt_verify_ms=%.2f principal_resolve_ms=%.2f total_ms=%.2f",
+                verify_ms,
+                resolve_ms,
+                (time.perf_counter() - started_at) * 1000,
+            )
+        return principal
 
 
 @functools.lru_cache(maxsize=4)
