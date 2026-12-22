@@ -3,16 +3,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
+import { prepareTutorMarkdown } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
-import { preprocessLatex } from "../lib/markdown/latexPreprocessor";
 import {
-  groupPracticeCallouts,
   isMarkdownTableSeparator,
   parseInlineMarkdown,
   parseListItem,
   parseMarkdownTableRow,
 } from "../lib/markdown/markdownUtils.mjs";
-import { healStreamingMarkdown } from "../lib/markdown/streamingAutoHealer";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
@@ -672,8 +670,7 @@ export function RichMessageText({
 
   const normalized = useMemo<string>(() => {
     if (!content) return "";
-    const healed = streaming ? healStreamingMarkdown(content) : content;
-    return groupPracticeCallouts(preprocessLatex(healed));
+    return prepareTutorMarkdown(content, streaming);
   }, [content, streaming]);
 
   if (!normalized) {
