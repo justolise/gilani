@@ -51,3 +51,32 @@ export async function scheduleDailyRevisionReminder(hour = 19, minute = 0): Prom
     return false;
   }
 }
+
+
+export async function hasDailyRevisionReminderScheduled(): Promise<boolean> {
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return scheduled.some(
+      (notification) => notification.content.data?.kind === "gilani-revision-reminder",
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelDailyRevisionReminder(): Promise<boolean> {
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const reminders = scheduled.filter(
+      (notification) => notification.content.data?.kind === "gilani-revision-reminder",
+    );
+    await Promise.all(
+      reminders.map((notification) =>
+        Notifications.cancelScheduledNotificationAsync(notification.identifier),
+      ),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

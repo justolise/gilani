@@ -202,6 +202,8 @@ export function inferLevelFromCurriculum(
   const normalizedCurriculum = curriculum.trim().toLowerCase();
   const normalizedGrade = (gradeLevel ?? "").trim().toLowerCase();
 
+  if (normalizedCurriculum === "knec kcse") return "secondary";
+
   if (normalizedCurriculum === "cbc" || normalizedCurriculum === "cbe") {
     const gradeNumber = normalizedGrade.match(/(?:grade|standard|class)\s*(\d+)/)?.[1];
     const formNumber = normalizedGrade.match(/form\s*(\d+)/)?.[1];

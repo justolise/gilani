@@ -15,6 +15,8 @@ import {
   QuizProgressResponse,
   RateLimitStatusResponse,
   ThreadSummary,
+  StudyPlanResponse,
+  RevisionScheduleItem,
   WalletBalanceResponse,
 } from "../api/client";
 import { ThemeColors } from "../theme/colors";
@@ -44,25 +46,32 @@ export function DashboardScreen({
   const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [dueCount, setDueCount] = useState<number | null>(null);
+  const [revisionItems, setRevisionItems] = useState<RevisionScheduleItem[]>([]);
+  const [activePlan, setActivePlan] = useState<StudyPlanResponse | null>(null);
   const [quizProgress, setQuizProgress] = useState<QuizProgressResponse | null>(null);
   const [notesCount, setNotesCount] = useState<number | null>(null);
   const [failedWidgets, setFailedWidgets] = useState<string[]>([]);
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [w, rl, t, rev, qp, n] = await Promise.allSettled([
+      const [w, rl, t, rev, qp, n, plans] = await Promise.allSettled([
         mobileApi.getWallet(accessToken),
         mobileApi.getRateLimits(accessToken),
         mobileApi.listThreads(accessToken, 5, 0),
         mobileApi.getRevisionSchedule(accessToken),
         mobileApi.getQuizProgress(accessToken),
         mobileApi.listNotes(accessToken),
+        mobileApi.listStudyPlans(accessToken, 1, 0),
       ]);
       if (w.status === "fulfilled") setWallet(w.value);
       if (rl.status === "fulfilled") setRateLimits(rl.value);
       if (t.status === "fulfilled") setThreads(t.value.threads || []);
-      if (rev.status === "fulfilled") setDueCount(rev.value.due_count || 0);
+      if (rev.status === "fulfilled") {
+        setDueCount(rev.value.due_count || 0);
+        setRevisionItems(rev.value.items || []);
+      }
       if (qp.status === "fulfilled") setQuizProgress(qp.value);
+      if (plans.status === "fulfilled") setActivePlan(plans.value.plans?.[0] ?? null);
       if (n.status === "fulfilled") {
         setNotesCount(n.value.total ?? (n.value.items || []).length);
       }
@@ -74,6 +83,7 @@ export function DashboardScreen({
       if (rev.status === "rejected") failures.push("revision schedule");
       if (qp.status === "rejected") failures.push("quiz progress");
       if (n.status === "rejected") failures.push("study notes");
+      if (plans.status === "rejected") failures.push("study plans");
       setFailedWidgets(failures);
     } finally {
       setLoading(false);
@@ -204,6 +214,94 @@ export function DashboardScreen({
           <Text style={styles.actionTitle}>Study Planner</Text>
           <Text style={styles.actionSub}>Daily revision</Text>
         </Pressable>
+      </View>
+
+      {activePlan ? (
+        <View style={styles.card}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Current Study Plan</Text>
+            <Pressable onPress={() => onOpenStudyTab("planner")}>
+              <Text style={styles.linkText}>View planner</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.threadTitle}>{activePlan.goal}</Text>
+          <Text style={styles.threadSub}>
+            {activePlan.items.filter((item) => item.completed).length}/{activePlan.items.length}{" "}
+            tasks complete
+            {activePlan.exam_date ? ` · Exam: ${activePlan.exam_date}` : ""}
+          </Text>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${
+                    activePlan.items.length
+                      ? Math.round(
+                          (activePlan.items.filter((item) => item.completed).length /
+                            activePlan.items.length) *
+                            100,
+                        )
+                      : 0
+                  }%`,
+                  backgroundColor: colors.success,
+                },
+              ]}
+            />
+          </View>
+          {activePlan.items.slice(0, 3).map((item) => (
+            <View key={item.id} style={styles.topicRow}>
+              <Ionicons
+                name={item.completed ? "checkbox" : "square-outline"}
+                size={16}
+                color={item.completed ? colors.success : colors.textMuted}
+              />
+              <Text style={styles.threadSub} numberOfLines={1}>
+                {item.subject}: {item.topic}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={styles.card}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Due for Spaced Repetition</Text>
+          <Pressable onPress={() => onOpenStudyTab("planner")}>
+            <Text style={styles.linkText}>Open planner</Text>
+          </Pressable>
+        </View>
+        {failedWidgets.includes("revision schedule") ? (
+          <Text style={styles.threadSub}>Your revision schedule is temporarily unavailable.</Text>
+        ) : revisionItems.filter((item) => item.is_due).length > 0 ? (
+          revisionItems
+            .filter((item) => item.is_due)
+            .slice(0, 5)
+            .map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => onOpenStudyTab("planner")}
+                style={styles.topicRow}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.topicName}>{item.topic}</Text>
+                  <Text style={styles.threadSub}>
+                    {item.last_accuracy}% last accuracy · {item.interval_days}-day interval
+                  </Text>
+                </View>
+                <Text style={styles.reviewPill}>Due now</Text>
+              </Pressable>
+            ))
+        ) : revisionItems.length > 0 ? (
+          <Text style={styles.threadSub}>
+            You are up to date. Your next revision is scheduled for{" "}
+            {new Date(revisionItems[0].next_review_at).toLocaleDateString()}.
+          </Text>
+        ) : (
+          <Text style={styles.threadSub}>
+            Complete a practice quiz to build your spaced-revision schedule.
+          </Text>
+        )}
       </View>
 
       {quizProgress && quizProgress.topic_performance.length > 0 && (

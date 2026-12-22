@@ -31,12 +31,35 @@ import { RichMessageText } from "../components/RichMessageText";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { scheduleDailyRevisionReminder } from "../lib/notifications";
+import {
+  EDUCATION_LEVELS,
+  inferLevelFromCurriculum,
+  isPresetClass,
+  isPresetCurriculum,
+} from "../lib/education.mjs";
+import {
+  cancelDailyRevisionReminder,
+  hasDailyRevisionReminderScheduled,
+  scheduleDailyRevisionReminder,
+} from "../lib/notifications";
 import { ThemeColors } from "../theme/colors";
 import { ThemeMode, useTheme } from "../theme/ThemeContext";
 
 export type MoreSection =
-  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher" | "support";
+  | "menu"
+  | "billing"
+  | "notifications"
+  | "settings"
+  | "studentEscalations"
+  | "teacher"
+  | "support";
+
+function formatNotificationDate(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString();
+}
 
 interface MoreScreenProps {
   accessToken: string;
@@ -117,11 +140,36 @@ export function MoreScreen({
 
   // Notifications
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [revisionRemindersEnabled, setRevisionRemindersEnabled] = useState(true);
+  const [savingRevisionReminders, setSavingRevisionReminders] = useState(false);
+  const [deviceReminderEnabled, setDeviceReminderEnabled] = useState(false);
+  const [savingDeviceReminder, setSavingDeviceReminder] = useState(false);
 
   // Settings / Profile
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
-  const [curriculum, setCurriculum] = useState(profile?.curriculum || "");
-  const [gradeLevel, setGradeLevel] = useState(profile?.grade_level || "");
+  const [educationLevel, setEducationLevel] = useState(() =>
+    inferLevelFromCurriculum(profile?.curriculum, profile?.grade_level),
+  );
+  const [curriculum, setCurriculum] = useState(() =>
+    profile?.curriculum && !isPresetCurriculum(profile.curriculum)
+      ? "__custom__"
+      : profile?.curriculum || "",
+  );
+  const [customCurriculum, setCustomCurriculum] = useState(() =>
+    profile?.curriculum && !isPresetCurriculum(profile.curriculum) ? profile.curriculum : "",
+  );
+  const [gradeLevel, setGradeLevel] = useState(() =>
+    profile?.grade_level && !isPresetClass(profile.grade_level)
+      ? "__custom__"
+      : profile?.grade_level || "",
+  );
+  const [customGradeLevel, setCustomGradeLevel] = useState(() =>
+    profile?.grade_level && !isPresetClass(profile.grade_level) ? profile.grade_level : "",
+  );
+  const [customPreferences, setCustomPreferences] = useState<Record<string, unknown>>({});
   const [tutorTone, setTutorTone] = useState("encouraging");
   const [tutorStyle, setTutorStyle] = useState("step_by_step");
   const [tutorDepth, setTutorDepth] = useState("balanced");
@@ -152,6 +200,20 @@ export function MoreScreen({
   const [sendingSupport, setSendingSupport] = useState(false);
 
   const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
+  const selectedEducationLevel = useMemo(
+    () => EDUCATION_LEVELS.find((level) => level.id === educationLevel) ?? EDUCATION_LEVELS[2],
+    [educationLevel],
+  );
+
+  const handleEducationLevelChange = (nextLevelId: string) => {
+    const nextLevel = EDUCATION_LEVELS.find((level) => level.id === nextLevelId);
+    if (!nextLevel) return;
+    setEducationLevel(nextLevelId);
+    setCurriculum(nextLevel.curricula[0]?.id ?? "");
+    setCustomCurriculum("");
+    setGradeLevel(nextLevel.classSuggestions[0] ?? "");
+    setCustomGradeLevel("");
+  };
 
   useEffect(() => {
     setSection(initialSection);
@@ -167,9 +229,19 @@ export function MoreScreen({
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {
-    const res = await mobileApi.listNotifications(accessToken);
-    setNotifications(res.items || []);
-    onUnreadCountChange?.(res.unread_count ?? 0);
+    setNotificationsLoading(true);
+    setNotificationsError(null);
+    try {
+      const res = await mobileApi.listNotifications(accessToken);
+      setNotifications(res.items || []);
+      setNotificationUnreadCount(res.unread_count ?? 0);
+      onUnreadCountChange?.(res.unread_count ?? 0);
+      setDeviceReminderEnabled(await hasDailyRevisionReminderScheduled());
+    } catch (err) {
+      setNotificationsError(getFriendlyErrorMessage(err, "Could not load notifications."));
+    } finally {
+      setNotificationsLoading(false);
+    }
   }, [accessToken, onUnreadCountChange]);
 
   const loadSettings = useCallback(async () => {
@@ -183,6 +255,9 @@ export function MoreScreen({
     if (typeof res.pedagogy?.code_execution_enabled === "boolean") {
       setCodeExecutionEnabled(res.pedagogy.code_execution_enabled);
     }
+    const preferences = res.custom_preferences ?? {};
+    setCustomPreferences(preferences);
+    setRevisionRemindersEnabled(preferences.revisionReminders !== false);
   }, [accessToken]);
 
   const loadTeacherQueue = useCallback(async () => {
@@ -192,8 +267,10 @@ export function MoreScreen({
 
   useEffect(() => {
     if (section === "billing") loadBilling().catch(() => {});
-    else if (section === "notifications") loadNotifications().catch(() => {});
-    else if (section === "settings") loadSettings().catch(() => {});
+    else if (section === "notifications") {
+      loadNotifications().catch(() => {});
+      if (!isTeacherOrAdmin) loadSettings().catch(() => {});
+    } else if (section === "settings") loadSettings().catch(() => {});
     else if (section === "teacher") loadTeacherQueue().catch(() => {});
     else if (section === "studentEscalations") {
       mobileApi
@@ -215,6 +292,7 @@ export function MoreScreen({
     loadNotifications,
     loadSettings,
     loadTeacherQueue,
+    isTeacherOrAdmin,
   ]);
 
   useEffect(() => {
@@ -313,7 +391,80 @@ export function MoreScreen({
     }
   };
 
+  const handleRevisionRemindersChange = async (enabled: boolean) => {
+    const previous = revisionRemindersEnabled;
+    setRevisionRemindersEnabled(enabled);
+    setSavingRevisionReminders(true);
+    try {
+      const currentSettings = await mobileApi.getSettings(accessToken);
+      const nextPreferences = {
+        ...(currentSettings.custom_preferences ?? customPreferences),
+        revisionReminders: enabled,
+      };
+      const updated = await mobileApi.updateSettings(accessToken, {
+        custom_preferences: nextPreferences,
+      });
+      const savedPreferences = updated.custom_preferences ?? nextPreferences;
+      setCustomPreferences(savedPreferences);
+      setRevisionRemindersEnabled(savedPreferences.revisionReminders !== false);
+      toast.success(enabled ? "Revision reminders enabled." : "Revision reminders disabled.");
+    } catch (err) {
+      setRevisionRemindersEnabled(previous);
+      Alert.alert(
+        "Could not update reminders",
+        getFriendlyErrorMessage(err, "Your reminder preference was not changed."),
+      );
+    } finally {
+      setSavingRevisionReminders(false);
+    }
+  };
+
+  const handleDeviceReminderChange = async (enabled: boolean) => {
+    setSavingDeviceReminder(true);
+    try {
+      const updated = enabled
+        ? await scheduleDailyRevisionReminder(19, 0)
+        : await cancelDailyRevisionReminder();
+      if (updated) setDeviceReminderEnabled(enabled);
+      if (!updated) {
+        Alert.alert(
+          enabled ? "Permission needed" : "Could not update reminder",
+          enabled
+            ? "Allow notifications in device settings to schedule the daily reminder."
+            : "The device reminder could not be changed. Please try again.",
+        );
+      } else {
+        toast.success(
+          enabled ? "Daily 7:00 PM reminder enabled." : "Daily device reminder disabled.",
+        );
+      }
+    } finally {
+      setSavingDeviceReminder(false);
+    }
+  };
+
+  const markNotificationRead = async (id: string) => {
+    try {
+      await mobileApi.markNotificationsRead(accessToken, [id]);
+      await loadNotifications();
+    } catch (err) {
+      Alert.alert("Could not update notification", getFriendlyErrorMessage(err));
+    }
+  };
+
   const handleSaveSettings = async () => {
+    const finalCurriculum =
+      curriculum === "__custom__" ? customCurriculum.trim() : curriculum.trim();
+    const finalGradeLevel =
+      gradeLevel === "__custom__" ? customGradeLevel.trim() : gradeLevel.trim();
+    if (curriculum === "__custom__" && !finalCurriculum) {
+      Alert.alert("Curriculum required", "Enter the name of your curriculum or institution.");
+      return;
+    }
+    if (gradeLevel === "__custom__" && !finalGradeLevel) {
+      Alert.alert("Study level required", "Enter your grade, form, year, or study stage.");
+      return;
+    }
     setSavingSettings(true);
     try {
       const updated = await mobileApi.updateMe(accessToken, {
@@ -321,8 +472,8 @@ export function MoreScreen({
         ...(isTeacherOrAdmin
           ? {}
           : {
-              curriculum: curriculum.trim() || undefined,
-              grade_level: gradeLevel.trim() || undefined,
+              curriculum: finalCurriculum || undefined,
+              grade_level: finalGradeLevel || undefined,
             }),
       });
       if (!isTeacherOrAdmin) {
@@ -486,39 +637,59 @@ export function MoreScreen({
             {section === "notifications" && (
               <>
                 {!isTeacherOrAdmin && (
-                  <Pressable
-                    onPress={async () => {
-                      const ok = await scheduleDailyRevisionReminder(19, 0);
-                      Alert.alert(
-                        ok ? "Reminder Enabled" : "Permission Needed",
-                        ok
-                          ? "Daily 7:00 PM revision reminder scheduled on this device."
-                          : "Enable notifications in device settings to receive daily reminders.",
-                      );
-                    }}
-                    style={styles.primaryBtn}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      Enable Daily 7:00 PM Revision Reminder
-                    </Text>
-                  </Pressable>
+                  <>
+                    <View style={styles.card}>
+                      <View style={styles.switchRow}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={styles.cardTitle}>In-app revision reminders</Text>
+                          <Text style={styles.cardSub}>
+                            Receive reminders when a spaced-revision topic is due.
+                          </Text>
+                        </View>
+                        <Switch
+                          value={revisionRemindersEnabled}
+                          onValueChange={handleRevisionRemindersChange}
+                          disabled={savingRevisionReminders}
+                          trackColor={{ true: colors.primary }}
+                        />
+                      </View>
+                      <View style={styles.switchRow}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={styles.cardTitle}>Daily 7:00 PM device reminder</Text>
+                          <Text style={styles.cardSub}>
+                            A local reminder scheduled on this phone.
+                          </Text>
+                        </View>
+                        <Switch
+                          value={deviceReminderEnabled}
+                          onValueChange={handleDeviceReminderChange}
+                          disabled={savingDeviceReminder}
+                          trackColor={{ true: colors.primary }}
+                        />
+                      </View>
+                    </View>
+                  </>
                 )}
                 <View style={styles.rowBetween}>
-                  <Pressable
-                    onPress={() => {
-                      void mobileApi
-                        .markNotificationsRead(accessToken)
-                        .then(loadNotifications)
-                        .catch((err) =>
+                  {notificationUnreadCount > 0 ? (
+                    <Pressable
+                      onPress={async () => {
+                        try {
+                          await mobileApi.markNotificationsRead(accessToken);
+                          await loadNotifications();
+                        } catch (err) {
                           Alert.alert(
                             "Could not update notifications",
                             getFriendlyErrorMessage(err),
-                          ),
-                        );
-                    }}
-                  >
-                    <Text style={styles.linkText}>Mark all read</Text>
-                  </Pressable>
+                          );
+                        }
+                      }}
+                    >
+                      <Text style={styles.linkText}>Mark all read ({notificationUnreadCount})</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.cardSub}>All caught up</Text>
+                  )}
                   <Pressable
                     onPress={() => {
                       Alert.alert("Clear notifications?", "This removes all your notifications.", [
@@ -544,30 +715,77 @@ export function MoreScreen({
                     <Text style={[styles.linkText, { color: colors.danger }]}>Clear all</Text>
                   </Pressable>
                 </View>
-                {notifications.length === 0 ? (
+                {notificationsError ? (
+                  <View style={styles.infoBanner}>
+                    <Text style={{ color: colors.danger }}>{notificationsError}</Text>
+                    <Pressable onPress={() => void loadNotifications()}>
+                      <Text style={styles.linkText}>Try again</Text>
+                    </Pressable>
+                  </View>
+                ) : notificationsLoading && notifications.length === 0 ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : notifications.length === 0 ? (
                   <Text style={styles.emptyText}>No notifications yet.</Text>
                 ) : (
                   notifications.map((n) => (
-                    <View key={n.id} style={styles.card}>
+                    <View
+                      key={n.id}
+                      style={[
+                        styles.card,
+                        !n.read && {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.primarySoft,
+                        },
+                      ]}
+                    >
                       <View style={styles.rowBetween}>
-                        <Text style={styles.cardTitle}>{n.title}</Text>
-                        <Pressable
-                          onPress={() => {
-                            void mobileApi
-                              .deleteNotification(accessToken, n.id)
-                              .then(loadNotifications)
-                              .catch((err) =>
-                                Alert.alert(
-                                  "Could not delete notification",
-                                  getFriendlyErrorMessage(err),
-                                ),
-                              );
+                        <View
+                          style={{
+                            flex: 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
                           }}
                         >
-                          <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                        </Pressable>
+                          {!n.read ? (
+                            <View
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 4,
+                                backgroundColor: colors.primary,
+                              }}
+                            />
+                          ) : null}
+                          <Text style={styles.cardTitle}>{n.title}</Text>
+                        </View>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                          {!n.read ? (
+                            <Pressable onPress={() => void markNotificationRead(n.id)}>
+                              <Text style={styles.linkText}>Mark read</Text>
+                            </Pressable>
+                          ) : null}
+                          <Pressable
+                            onPress={() => {
+                              void mobileApi
+                                .deleteNotification(accessToken, n.id)
+                                .then(loadNotifications)
+                                .catch((err) =>
+                                  Alert.alert(
+                                    "Could not delete notification",
+                                    getFriendlyErrorMessage(err),
+                                  ),
+                                );
+                            }}
+                          >
+                            <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                          </Pressable>
+                        </View>
                       </View>
                       <Text style={styles.cardSub}>{n.message}</Text>
+                      {n.created_at ? (
+                        <Text style={styles.subLabel}>{formatNotificationDate(n.created_at)}</Text>
+                      ) : null}
                     </View>
                   ))
                 )}
@@ -615,6 +833,14 @@ export function MoreScreen({
                 </View>
 
                 <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Account Information</Text>
+                  <Text style={styles.cardSub}>Email: {profile?.email || "Not available"}</Text>
+                  <Text style={styles.cardSub}>
+                    Role: {profile?.roles?.join(", ") || "student"}
+                  </Text>
+                </View>
+
+                <View style={styles.card}>
                   <Text style={styles.cardTitle}>
                     {isTeacherOrAdmin ? "Teacher Profile" : "Profile & Tutor Preferences"}
                   </Text>
@@ -627,20 +853,110 @@ export function MoreScreen({
                   />
                   {!isTeacherOrAdmin && (
                     <>
-                      <TextInput
-                        value={curriculum}
-                        onChangeText={setCurriculum}
-                        placeholder="Curriculum (e.g. KNEC KCSE)"
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.input}
-                      />
-                      <TextInput
-                        value={gradeLevel}
-                        onChangeText={setGradeLevel}
-                        placeholder="Grade / Form"
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.input}
-                      />
+                      <Text style={styles.subLabel}>Education Level</Text>
+                      <View style={styles.row}>
+                        {EDUCATION_LEVELS.map((level) => (
+                          <Pressable
+                            key={level.id}
+                            onPress={() => handleEducationLevelChange(level.id)}
+                            style={[styles.chip, educationLevel === level.id && styles.chipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                educationLevel === level.id && { color: colors.primary },
+                              ]}
+                            >
+                              {level.label}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      <Text style={styles.subLabel}>Curriculum, Exam Board, or Programme</Text>
+                      <View style={styles.row}>
+                        {selectedEducationLevel.curricula.map((option) => (
+                          <Pressable
+                            key={option.id}
+                            onPress={() => setCurriculum(option.id)}
+                            style={[styles.chip, curriculum === option.id && styles.chipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                curriculum === option.id && { color: colors.primary },
+                              ]}
+                            >
+                              {option.label}
+                            </Text>
+                          </Pressable>
+                        ))}
+                        <Pressable
+                          onPress={() => setCurriculum("__custom__")}
+                          style={[styles.chip, curriculum === "__custom__" && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              curriculum === "__custom__" && { color: colors.primary },
+                            ]}
+                          >
+                            Other / Custom
+                          </Text>
+                        </Pressable>
+                      </View>
+                      {curriculum === "__custom__" ? (
+                        <TextInput
+                          value={customCurriculum}
+                          onChangeText={setCustomCurriculum}
+                          placeholder="Enter your curriculum or institution"
+                          placeholderTextColor={colors.textMuted}
+                          style={styles.input}
+                        />
+                      ) : null}
+                      <Text style={styles.subLabel}>Grade / Form / Year</Text>
+                      <View style={styles.row}>
+                        {selectedEducationLevel.classSuggestions.map((suggestion) => (
+                          <Pressable
+                            key={suggestion}
+                            onPress={() => {
+                              setGradeLevel(suggestion);
+                              setCustomGradeLevel("");
+                            }}
+                            style={[styles.chip, gradeLevel === suggestion && styles.chipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                gradeLevel === suggestion && { color: colors.primary },
+                              ]}
+                            >
+                              {suggestion}
+                            </Text>
+                          </Pressable>
+                        ))}
+                        <Pressable
+                          onPress={() => setGradeLevel("__custom__")}
+                          style={[styles.chip, gradeLevel === "__custom__" && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              gradeLevel === "__custom__" && { color: colors.primary },
+                            ]}
+                          >
+                            Other
+                          </Text>
+                        </Pressable>
+                      </View>
+                      {gradeLevel === "__custom__" ? (
+                        <TextInput
+                          value={customGradeLevel}
+                          onChangeText={setCustomGradeLevel}
+                          placeholder={selectedEducationLevel.classPlaceholder}
+                          placeholderTextColor={colors.textMuted}
+                          style={styles.input}
+                        />
+                      ) : null}
                       <Text style={styles.subLabel}>Tutor Tone</Text>
                       <View style={styles.row}>
                         {["encouraging", "concise", "socratic"].map((tone) => (

@@ -267,9 +267,23 @@ export interface PedagogicalSettings {
   code_execution_enabled?: boolean;
 }
 
+export interface ConsentSettings {
+  disclaimer_accepted?: boolean;
+  cookie_consent?: boolean;
+  cookie_categories?: string[];
+  analytics_consent?: boolean;
+}
+
 export interface SettingsResponse {
   user_id: string;
+  email?: string | null;
+  roles?: string[];
+  display_name?: string | null;
+  curriculum?: string | null;
+  grade_level?: string | null;
   pedagogy: PedagogicalSettings;
+  consent?: ConsentSettings;
+  custom_preferences?: Record<string, unknown>;
 }
 
 export interface EscalationItem {
@@ -1196,7 +1210,11 @@ export const mobileApi = {
 
   updateSettings(
     token: string,
-    payload: { pedagogy?: Partial<PedagogicalSettings>; notifications?: Record<string, boolean> },
+    payload: {
+      pedagogy?: Partial<PedagogicalSettings>;
+      consent?: Partial<ConsentSettings>;
+      custom_preferences?: Record<string, unknown>;
+    },
   ) {
     return requestJson<SettingsResponse>("/v1/settings", token, {
       method: "PATCH",
