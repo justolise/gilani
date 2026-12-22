@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { useToast } from "../context/ToastContext";
 import { preprocessLatex } from "../lib/markdown/latexPreprocessor";
+import { parseInlineMarkdown, parseListItem } from "../lib/markdown/markdownUtils.mjs";
 import { healStreamingMarkdown } from "../lib/markdown/streamingAutoHealer";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -144,6 +145,7 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
         titleColor: colors.primaryDark,
       };
     case "TIP":
+    case "HINT":
       return {
         label: "Study Tip",
         bg: colors.successSoft,
@@ -152,12 +154,30 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
       };
     case "WARNING":
     case "WATCHOUT":
+    case "CAUTION":
+    case "IMPORTANT":
       return {
-        label: "Watch Out",
+        label: kind === "IMPORTANT" ? "Important" : "Watch Out",
         bg: colors.warningSoft,
         border: colors.warning,
         titleColor: colors.warning,
       };
+    case "SUMMARY":
+    case "PRACTICE":
+    case "PRACTICE_GROUP":
+    case "STEP":
+      return {
+        label:
+          kind === "SUMMARY"
+            ? "Summary"
+            : kind === "STEP"
+              ? "Step"
+              : "Practice",
+        bg: colors.primarySoft,
+        border: colors.primary,
+        titleColor: colors.primaryDark,
+      };
+    case "NOTE":
     default:
       return {
         label: "Note",
@@ -167,7 +187,6 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
       };
   }
 }
-
 function renderInlineSpans(
   text: string,
   isUser: boolean,
@@ -175,48 +194,57 @@ function renderInlineSpans(
   styles: ReturnType<typeof createStyles>,
 ): React.ReactNode[] {
   const cleaned = text
-    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
-    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
-  const parts = cleaned.split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
-  return parts.map((part, idx) => {
+    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) =>
+      formatMathText(b ?? i ?? ""),
+    )
+    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) =>
+      formatChemBody(inner),
+    );
+
+  return parseInlineMarkdown(cleaned).map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
-    const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(part);
-    if (linkMatch) {
+    if (token.type === "link" && token.href) {
       return (
         <Text
           key={key}
-          onPress={() => WebBrowser.openBrowserAsync(linkMatch[2])}
+          onPress={() => WebBrowser.openBrowserAsync(token.href!)}
           style={[styles.link, isUser && styles.linkUser]}
         >
-          {linkMatch[1]}
+          {token.text}
         </Text>
       );
     }
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+    if (token.type === "bold") {
       return (
         <Text key={key} style={styles.bold}>
-          {part.slice(2, -2)}
+          {token.text}
         </Text>
       );
     }
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return (
-        <Text key={key} style={[styles.inlineCode, isUser && styles.inlineCodeUser]}>
-          {part.slice(1, -1)}
-        </Text>
-      );
-    }
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+    if (token.type === "italic") {
       return (
         <Text key={key} style={styles.italic}>
-          {part.slice(1, -1)}
+          {token.text}
         </Text>
       );
     }
-    return <Text key={key}>{part}</Text>;
+    if (token.type === "strike") {
+      return (
+        <Text key={key} style={styles.strikethrough}>
+          {token.text}
+        </Text>
+      );
+    }
+    if (token.type === "code") {
+      return (
+        <Text key={key} style={[styles.inlineCode, isUser && styles.inlineCodeUser]}>
+          {token.text}
+        </Text>
+      );
+    }
+    return <Text key={key}>{token.text}</Text>;
   });
 }
-
 // ── Syntax Highlighting (OneDark palette matching web MarkdownCode.tsx) ──────
 const ONE_DARK = {
   bg: "#282c34",
@@ -535,7 +563,12 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
               );
             })}
             {chosen !== undefined && q.explanation ? (
-              <RichMessageText content={q.explanation} />
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
+                  Explanation
+                </Text>
+                <RichMessageText content={q.explanation} />
+              </View>
             ) : null}
           </View>
         );
@@ -718,7 +751,7 @@ export function RichMessageText({
             continue;
           }
 
-          if (/^---+$/.test(trimmed)) {
+          if (/^(?:[-*_])(?:\s*[-*_]){2,}$/.test(trimmed)) {
             blocks.push(<View key={key} style={styles.hr} />);
             i++;
             continue;
@@ -856,6 +889,25 @@ export function RichMessageText({
             continue;
           }
 
+          if (/^#{4,6}\s+/.test(trimmed)) {
+            blocks.push(
+              <Text key={key} selectable style={[styles.h4, isUser && styles.bodyUser]}>
+                {renderInlineSpans(trimmed.replace(/^#{4,6}\s+/, ""), isUser, key, styles)}
+              </Text>,
+            );
+            i++;
+            continue;
+          }
+
+          if (trimmed.startsWith("# ")) {
+            blocks.push(
+              <Text key={key} selectable style={[styles.h1, isUser && styles.bodyUser]}>
+                {renderInlineSpans(trimmed.slice(2), isUser, key, styles)}
+              </Text>,
+            );
+            i++;
+            continue;
+          }
           if (trimmed.startsWith("### ")) {
             blocks.push(
               <Text key={key} selectable style={[styles.h3, isUser && styles.bodyUser]}>
@@ -877,33 +929,30 @@ export function RichMessageText({
             continue;
           }
 
-          if (/^[-*]\s+/.test(trimmed)) {
+          const listItem = parseListItem(line);
+          if (listItem) {
             blocks.push(
-              <View key={key} style={styles.bulletRow}>
-                <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>•</Text>
+              <View
+                key={key}
+                style={[styles.bulletRow, { marginLeft: Math.min(listItem.indent, 12) * 4 }]}
+              >
+                <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>
+                  {listItem.kind === "task"
+                    ? listItem.checked
+                      ? "☑"
+                      : "☐"
+                    : listItem.kind === "ordered"
+                      ? listItem.marker
+                      : "•"}
+                </Text>
                 <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                  {renderInlineSpans(trimmed.replace(/^[-*]\s+/, ""), isUser, key, styles)}
+                  {renderInlineSpans(listItem.content, isUser, key, styles)}
                 </Text>
               </View>,
             );
             i++;
             continue;
           }
-
-          const numMatch = /^(\d+\.)\s+(.*)$/.exec(trimmed);
-          if (numMatch) {
-            blocks.push(
-              <View key={key} style={styles.bulletRow}>
-                <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>{numMatch[1]}</Text>
-                <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                  {renderInlineSpans(numMatch[2], isUser, key, styles)}
-                </Text>
-              </View>,
-            );
-            i++;
-            continue;
-          }
-
           blocks.push(
             <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
               {renderInlineSpans(line, isUser, key, styles)}
@@ -926,14 +975,17 @@ const createStyles = (colors: ThemeColors) =>
     bodyUser: { color: colors.white },
     bold: { fontWeight: "700" },
     italic: { fontStyle: "italic" },
+    strikethrough: { textDecorationLine: "line-through" },
     link: {
       color: colors.primary,
       textDecorationLine: "underline",
       fontWeight: "600",
     },
     linkUser: { color: colors.white },
+    h1: { fontSize: 22, fontWeight: "800", color: colors.text, marginTop: 8 },
     h2: { fontSize: 19, fontWeight: "800", color: colors.text, marginTop: 6 },
     h3: { fontSize: 17, fontWeight: "700", color: colors.text, marginTop: 4 },
+    h4: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 3 },
     hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
     inlineCode: {
       fontFamily: "monospace",
