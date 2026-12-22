@@ -3,6 +3,7 @@
   "version": "4.3.46",
   "main": "index.ts",
   "dependencies": {
+    "@gilaniai/markdown-core": "workspace:*",
     "@expo/vector-icons": "^15.0.2",
     "expo": "~58.1.4",
     "expo-clipboard": "~58.0.4",

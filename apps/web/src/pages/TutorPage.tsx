@@ -33,6 +33,7 @@ import {
   type Message as ChatMessage,
   type MessageAttachment,
 } from "../features/tutor/MessageBubble";
+import { formatToolActivityLabel } from "../features/tutor/activityUtils";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type { CitationAudit, CitationSource, ThreadResponse } from "../api/client";
@@ -42,6 +43,7 @@ type StreamPhase =
   null | { kind: "thinking" } | { kind: "tool"; label: string } | { kind: "writing" };
 type TutorActivityStep = {
   id: string;
+  toolName?: string;
   label: string;
   status: "waiting" | "active" | "completed" | "error";
 };
@@ -67,18 +69,6 @@ interface SpeechRecognitionInstance {
   start: () => void;
   stop: () => void;
 }
-
-const TOOL_STATUS_LABELS: Record<string, string> = {
-  searchCurriculumNotes: "Checking your curriculum notes…",
-  searchWeb: "Searching verified web sources…",
-  searchWikipedia: "Checking reference encyclopedia…",
-  fetchUrl: "Reading webpage…",
-  evaluateCode: "Verifying calculation…",
-  solveSymbolicMath: "Verifying math with SymPy…",
-  balanceChemicalEquation: "Balancing chemical equation…",
-  convertUnits: "Verifying unit conversion…",
-  computeNumerical: "Computing statistics…",
-};
 
 function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
   if (!Array.isArray(parts)) return undefined;
@@ -456,22 +446,61 @@ export const TutorPage: React.FC = () => {
           onStepStart: () => {
             setStreamPhase((prev) => (prev?.kind === "writing" ? prev : { kind: "thinking" }));
           },
-          onActivity: () => {
-            // Steps are driven strictly by real AI tool calls, not hardcoded backend phases.
+          onActivity: ({ activityId, label, status }) => {
+            if (
+              typeof activityId !== "string" ||
+              !activityId ||
+              typeof label !== "string" ||
+              !label.trim() ||
+              !["waiting", "active", "completed", "error"].includes(status)
+            ) {
+              return;
+            }
+            const id = activityId.slice(0, 100);
+            setActivitySteps((prev) => {
+              const step = { id, label: label.trim().slice(0, 160), status };
+              const existingIndex = prev.findIndex((item) => item.id === id);
+              if (existingIndex < 0) return [...prev, step];
+              return prev.map((item, index) => (index === existingIndex ? step : item));
+            });
           },
           onToolCall: ({ toolCallId, toolName }) => {
-            const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
+            if (
+              typeof toolCallId !== "string" ||
+              !toolCallId ||
+              toolCallId.length > 100 ||
+              typeof toolName !== "string"
+            ) {
+              return;
+            }
+            const label = formatToolActivityLabel(toolName);
+            if (!label) return;
             setStreamPhase({ kind: "tool", label });
-            setActivitySteps((prev) => [
-              ...prev,
-              { id: `tool-${toolCallId}`, label, status: "active" },
-            ]);
+            setActivitySteps((prev) => {
+              const id = `tool-${toolCallId}`;
+              const step = { id, toolName, label, status: "active" as const };
+              const existingIndex = prev.findIndex((item) => item.id === id);
+              if (existingIndex < 0) return [...prev, step];
+              return prev.map((item, index) => (index === existingIndex ? step : item));
+            });
           },
-          onToolResult: ({ toolCallId, ok }) => {
+          onToolResult: ({ toolCallId, toolName, ok }) => {
+            if (
+              typeof toolCallId !== "string" ||
+              !toolCallId ||
+              toolCallId.length > 100 ||
+              typeof toolName !== "string"
+            ) {
+              return;
+            }
+            if (!formatToolActivityLabel(toolName)) return;
             setActivitySteps((prev) =>
               prev.map((step) =>
                 step.id === `tool-${toolCallId}`
-                  ? { ...step, status: ok === false ? "error" : "completed" }
+                  ? {
+                      ...step,
+                      status: ok === false ? "error" : "completed",
+                    }
                   : step,
               ),
             );
@@ -479,19 +508,24 @@ export const TutorPage: React.FC = () => {
           },
           onToolStatus: ({ toolName, status }) => {
             if (status === "unavailable") {
-              const label = TOOL_STATUS_LABELS[toolName] || "Verifying information…";
+              if (typeof toolName !== "string") return;
+              const label = formatToolActivityLabel(toolName);
+              if (!label) return;
               setActivitySteps((prev) => {
                 let updated = false;
-                return [...prev]
+                const next = [...prev]
                   .reverse()
                   .map((step) => {
-                    if (!updated && step.label === label && step.status === "active") {
+                    if (!updated && step.toolName === toolName && step.status === "active") {
                       updated = true;
                       return { ...step, status: "error" as const };
                     }
                     return step;
                   })
                   .reverse();
+                return updated
+                  ? next
+                  : [...next, { id: `tool-status-${toolName}`, toolName, label, status: "error" }];
               });
             }
           },
@@ -1185,21 +1219,36 @@ export const TutorPage: React.FC = () => {
                 const isOpen = expandedStepId === step.id;
                 return (
                   <div key={step.id} className="text-xs">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedStepId((prev) => (prev === step.id ? null : step.id))
-                      }
-                      className="flex items-center gap-1.5 text-left cursor-pointer hover:opacity-85"
-                      aria-expanded={isOpen}
-                    >
+                    {step.id === "thinking" ? (
                       <span className="activity-shimmer font-medium">{step.label}</span>
-                    </button>
-                    {isOpen && (
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedStepId((prev) => (prev === step.id ? null : step.id))
+                        }
+                        className="flex items-center gap-1.5 text-left cursor-pointer hover:opacity-85"
+                        aria-expanded={isOpen}
+                      >
+                        {step.status === "completed" ? (
+                          <CheckCircle2 aria-hidden="true" className="size-3.5 text-success" />
+                        ) : step.status === "error" ? (
+                          <AlertCircle aria-hidden="true" className="size-3.5 text-danger" />
+                        ) : null}
+                        <span
+                          className={
+                            step.status === "active" || step.status === "waiting"
+                              ? "activity-shimmer font-medium"
+                              : "font-medium"
+                          }
+                        >
+                          {step.label}
+                        </span>
+                      </button>
+                    )}
+                    {isOpen && step.id !== "thinking" && (
                       <p className="mt-1 pl-2 text-[11px] text-foreground-muted">
-                        {step.id === "thinking"
-                          ? "Planning the explanation and deciding which curriculum or verification tools to run."
-                          : `Status: ${step.status} — running live verification before streaming the final answer.`}
+                        Status: {step.status}
                       </p>
                     )}
                   </div>
