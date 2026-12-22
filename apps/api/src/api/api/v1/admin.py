@@ -411,6 +411,8 @@ async def get_user_rate_limits(
 
     rate_limiter = RateLimiterService(redis=redis)
     usage = await rate_limiter.get_usage_status(user_id, plan_key=plan_key)
+    if not usage.get("available", True):
+        raise ServiceUnavailableError("Rate limit usage is temporarily unavailable.")
 
     quotas = []
     for action in ("messages", "quizzes", "planners", "notes"):
