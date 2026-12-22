@@ -43,6 +43,7 @@ import {
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage, getFriendlyStreamErrorMessage } from "../lib/errors";
+import { formatStreamToolLabel, parseStreamActivity } from "../lib/streamActivity";
 import { resolveUploadMimeType, TUTOR_PICKER_MIME_TYPES } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -691,20 +692,43 @@ export function TutorScreen({
         if (!targetId) return;
 
         if (event.type === "tool-call") {
+          if (
+            typeof event.toolCallId !== "string" ||
+            !event.toolCallId ||
+            event.toolCallId.length > 100
+          ) {
+            return;
+          }
+          const label = formatStreamToolLabel(event.toolName);
+          if (!label) return;
           const step: TutorActivityStep = {
             id: `tool-${event.toolCallId}`,
             toolName: event.toolName,
-            label: `Using ${event.toolName}`,
+            label,
             status: "active",
           };
           setMessages((prev) =>
-            prev.map((message) =>
-              message.id === targetId
-                ? { ...message, activitySteps: [...(message.activitySteps || []), step] }
-                : message,
-            ),
+            prev.map((message) => {
+              if (message.id !== targetId) return message;
+              const steps = message.activitySteps || [];
+              const existingIndex = steps.findIndex((item) => item.id === step.id);
+              return {
+                ...message,
+                activitySteps:
+                  existingIndex < 0
+                    ? [...steps, step]
+                    : steps.map((item, index) => (index === existingIndex ? step : item)),
+              };
+            }),
           );
         } else if (event.type === "tool-result") {
+          if (
+            typeof event.toolCallId !== "string" ||
+            !event.toolCallId ||
+            event.toolCallId.length > 100
+          ) {
+            return;
+          }
           setMessages((prev) =>
             prev.map((message) =>
               message.id === targetId
@@ -720,8 +744,9 @@ export function TutorScreen({
             ),
           );
         } else if (event.type === "tool-status") {
-          const toolName = event.toolName || "tool";
-          const label = event.message || `Using ${toolName}`;
+          const toolName = event.toolName;
+          const label = formatStreamToolLabel(toolName);
+          if (!toolName || !label) return;
           setMessages((prev) =>
             prev.map((message) => {
               if (message.id !== targetId) return message;
@@ -731,7 +756,7 @@ export function TutorScreen({
                   ...message,
                   activitySteps: existing.map((step) =>
                     step.toolName === toolName && step.status === "active"
-                      ? { ...step, status: "error", detail: label }
+                      ? { ...step, status: "error" }
                       : step,
                   ),
                 };
@@ -752,12 +777,14 @@ export function TutorScreen({
             }),
           );
         } else if (event.type === "activity" && event.label) {
-          const id = event.activityId || `act-${Date.now()}`;
+          const activity = parseStreamActivity(event.activityId, event.label, event.status);
+          if (!activity) return;
+          const id = activity.id;
           const step: TutorActivityStep = {
-            id,
+            id: activity.id,
             toolName: "activity",
-            label: event.label,
-            status: event.status === "completed" ? "completed" : "active",
+            label: activity.label,
+            status: activity.status,
           };
           setMessages((prev) =>
             prev.map((message) => {
@@ -1328,7 +1355,7 @@ export function TutorScreen({
                               style={styles.stepPill}
                             >
                               <View style={styles.stepRow}>
-                                {st.status === "active" ? (
+                                {st.status === "active" || st.status === "waiting" ? (
                                   <ActivityIndicator size="small" color={colors.primary} />
                                 ) : (
                                   <Ionicons
@@ -1339,7 +1366,7 @@ export function TutorScreen({
                                     color={st.status === "error" ? colors.danger : colors.success}
                                   />
                                 )}
-                                {st.status === "active" ? (
+                                {st.status === "active" || st.status === "waiting" ? (
                                   <ThinkingShimmer label={st.label} colors={colors} />
                                 ) : (
                                   <Text style={styles.stepLabel} numberOfLines={1}>
