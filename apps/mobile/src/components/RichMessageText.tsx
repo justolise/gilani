@@ -668,7 +668,7 @@ export function RichMessageText({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const normalized = useMemo(() => {
+  const normalized = useMemo<string>(() => {
     if (!content) return "";
     const healed = streaming ? healStreamingMarkdown(content) : content;
     return groupPracticeCallouts(preprocessLatex(healed));
