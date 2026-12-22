@@ -108,25 +108,6 @@ async def test_rls_isolates_user_profiles_across_users() -> None:
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
                 await cleanup_session.execute(
-                    text(
-                        "DELETE FROM communications.revision_reminder_deliveries "
-                        "WHERE user_id IN (:a, :b)"
-                    ),
-                    {"a": learner_a, "b": learner_b},
-                )
-                await cleanup_session.execute(
-                    text("DELETE FROM communications.notifications WHERE user_id IN (:a, :b)"),
-                    {"a": learner_a, "b": learner_b},
-                )
-                await cleanup_session.execute(
-                    text("DELETE FROM learning.revision_schedules WHERE user_id IN (:a, :b)"),
-                    {"a": learner_a, "b": learner_b},
-                )
-                await cleanup_session.execute(
-                    text("DELETE FROM identity.user_settings WHERE user_id IN (:a, :b)"),
-                    {"a": learner_a, "b": learner_b},
-                )
-                await cleanup_session.execute(
                     text("DELETE FROM identity.user_profiles WHERE user_id IN (:a, :b)"),
                     {"a": user_a, "b": user_b},
                 )
@@ -187,8 +168,14 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                     UserProfile(user_id=admin_id, display_name="Admin RLS"),
                     UserProfile(user_id=learner_a, display_name="Learner A"),
                     UserProfile(user_id=learner_b, display_name="Learner B"),
-                    UserSettings(user_id=learner_a, custom_preferences={"notificationsDigest": True}),
-                    UserSettings(user_id=learner_b, custom_preferences={"notificationsDigest": True}),
+                    UserSettings(
+                        user_id=learner_a,
+                        custom_preferences={"notificationsDigest": True},
+                    ),
+                    UserSettings(
+                        user_id=learner_b,
+                        custom_preferences={"notificationsDigest": True},
+                    ),
                     RevisionSchedule(
                         id=uuid.uuid4(),
                         user_id=learner_a,

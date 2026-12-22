@@ -279,7 +279,9 @@ class NotificationService:
 
         if "teacher" in user_roles and "admin" not in user_roles:
             if payload.escalation_id is None:
-                raise ForbiddenError("Teachers may only message students from assigned escalations.")
+                raise ForbiddenError(
+                    "Teachers may only message students from assigned escalations."
+                )
             allowed_statuses = (
                 ("resolved",)
                 if payload.type == "teacher_reply"

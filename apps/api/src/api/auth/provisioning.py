@@ -150,6 +150,10 @@ async def provision_or_resolve_user(
 
         user = (await session.execute(user_stmt)).scalar_one()
 
+        # The profile table is RLS-protected; bind the new user's identity
+        # before inserting the first profile row.
+        await set_rls_user_context(session, user.id)
+
         profile_insert = (
             pg_insert(UserProfile)
             .values(user_id=user.id)
