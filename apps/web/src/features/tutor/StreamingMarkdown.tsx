@@ -5,13 +5,13 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/contrib/mhchem";
+import { prepareTutorMarkdown } from "@gilaniai/markdown-core";
 
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CalloutCard } from "./markdown/CalloutCards";
-import { extractCalloutFromBlockquote, groupPracticeCallouts } from "./markdown/calloutUtils";
+import { extractCalloutFromBlockquote } from "./markdown/calloutUtils";
 import { MarkdownPre } from "./markdown/MarkdownCode";
-import { preprocessLatex, repairIncompleteLatexArray } from "./markdown/latexPreprocessor";
-import { healStreamingMarkdown } from "./markdown/streamingAutoHealer";
+import { repairIncompleteLatexArray } from "./markdown/latexPreprocessor";
 
 interface StreamingMarkdownProps {
   content: string;
@@ -39,14 +39,24 @@ const KATEX_OPTIONS = {
   },
 };
 
-type MathHastNode = { type?: string; tagName?: string; properties?: { className?: unknown; [key: string]: unknown }; children?: MathHastNode[]; value?: string; };
+type MathHastNode = {
+  type?: string;
+  tagName?: string;
+  properties?: { className?: unknown; [key: string]: unknown };
+  children?: MathHastNode[];
+  value?: string;
+};
 
 function rehypeValidateMath() {
   return (tree: MathHastNode) => {
-    const getText = (node: MathHastNode): string => node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(getText).join("");
+    const getText = (node: MathHastNode): string =>
+      node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(getText).join("");
     const visit = (node: MathHastNode) => {
       const classes = node.properties?.className;
-      const isMathNode = node.type === "element" && Array.isArray(classes) && (classes.includes("math-display") || classes.includes("math-inline"));
+      const isMathNode =
+        node.type === "element" &&
+        Array.isArray(classes) &&
+        (classes.includes("math-display") || classes.includes("math-inline"));
       if (isMathNode) {
         const source = getText(node);
         const displayMode = classes.includes("math-display");
@@ -66,12 +76,14 @@ function rehypeValidateMath() {
           // the internal "math-render-fallback" marker as a code-language label.
           node.tagName = "pre";
           node.properties = {};
-          node.children = [{
-            type: "element",
-            tagName: "code",
-            properties: { className: ["math-render-fallback"] },
-            children: [{ type: "text", value: source }],
-          }];
+          node.children = [
+            {
+              type: "element",
+              tagName: "code",
+              properties: { className: ["math-render-fallback"] },
+              children: [{ type: "text", value: source }],
+            },
+          ];
           return;
         }
       }
@@ -105,8 +117,7 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
     const renderContent = isStreaming ? streamingContent : content;
     const processed = useMemo(() => {
       if (!renderContent) return "";
-      const healed = isStreaming ? healStreamingMarkdown(renderContent) : renderContent;
-      return groupPracticeCallouts(preprocessLatex(healed));
+      return prepareTutorMarkdown(renderContent, isStreaming);
     }, [renderContent, isStreaming]);
 
     const rehypePlugins = useMemo(
