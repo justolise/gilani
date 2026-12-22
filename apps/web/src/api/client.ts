@@ -107,6 +107,7 @@ export interface QuizListResponse {
 
 export interface QuizFormOptionsResponse {
   plan: string;
+  usage_available: boolean;
   max_questions: number;
   difficulties: string[];
   quizzes_used_today: number;
@@ -257,6 +258,7 @@ export interface PaymentStatusResponse {
 export type RateLimitAction = "messages" | "quizzes" | "planners" | "notes";
 
 export interface RateLimitStatusResponse {
+  available: boolean;
   plan: string;
   daily_messages_limit: number;
   daily_messages_remaining: number;
