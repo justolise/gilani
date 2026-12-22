@@ -1234,172 +1234,172 @@ export function TutorScreen({
                     item.role === "user" ? styles.userMessageItem : styles.assistantMessageItem,
                   ]}
                 >
-                <View
-                  style={[
-                    styles.bubble,
-                    item.role === "user" ? styles.userBubble : styles.aiBubble,
-                  ]}
-                >
-                  {item.attachment ? (
-                    <View style={styles.attachChip}>
-                      <Ionicons
-                        name="attach"
-                        size={14}
-                        color={item.role === "user" ? colors.white : colors.primary}
-                      />
-                      <Text
-                        style={[styles.attachText, item.role === "user" && { color: colors.white }]}
-                        numberOfLines={1}
-                      >
-                        {item.attachment.filename}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
-                  {showInitialThinking ? (
-                    <View style={styles.thinkingPillTop}>
-                      <ThinkingShimmer label="Thinking…" colors={colors} />
-                    </View>
-                  ) : null}
-
-                  {item.role === "assistant" && steps.length > 0 ? (
-                    <View style={styles.stepsContainer}>
-                      {steps.map((st) => {
-                        const isExpanded = expandedStepId === st.id;
-                        return (
-                          <Pressable
-                            key={st.id}
-                            onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
-                            style={styles.stepPill}
-                          >
-                            <View style={styles.stepRow}>
-                              {st.status === "active" ? (
-                                <ActivityIndicator size="small" color={colors.primary} />
-                              ) : (
-                                <Ionicons
-                                  name={st.status === "error" ? "alert-circle" : "checkmark-circle"}
-                                  size={15}
-                                  color={st.status === "error" ? colors.danger : colors.success}
-                                />
-                              )}
-                              {st.status === "active" ? (
-                                <ThinkingShimmer label={st.label} colors={colors} />
-                              ) : (
-                                <Text style={styles.stepLabel} numberOfLines={1}>
-                                  {st.label}
-                                </Text>
-                              )}
-                              <Ionicons
-                                name={isExpanded ? "chevron-up" : "chevron-down"}
-                                size={14}
-                                color={colors.textMuted}
-                              />
-                            </View>
-                            {isExpanded ? (
-                              <View style={styles.stepDetailBox}>
-                                <Text style={styles.stepDetailTool}>
-                                  Status: {st.status}
-                                </Text>
-                                {st.detail ? <RichMessageText content={st.detail} /> : null}
-                              </View>
-                            ) : null}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-
-                  {item.content ? (
-                    <RichMessageText
-                      content={item.content}
-                      isUser={item.role === "user"}
-                      streaming={isLastStreaming}
-                    />
-                  ) : null}
-                  {item.role === "assistant" &&
-                  (item.status === "interrupted" || item.status === "failed") ? (
-                    <Text style={{ color: colors.warning, fontSize: 12, marginTop: 6 }}>
-                      {item.errorText ||
-                        "This response was interrupted. Your partial answer is saved; tap retry."}
-                    </Text>
-                  ) : item.role === "assistant" &&
-                    item.status === "streaming" &&
-                    !isLastStreaming ? (
-                    <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
-                      This response may still be generating. Refresh the conversation to check.
-                    </Text>
-                  ) : null}
-
-                  {item.sources && item.sources.length > 0 ? (
-                    <View style={styles.sourcesWrap}>
-                      <View style={styles.sourcesHeader}>
-                        <Ionicons name="document-text-outline" size={14} color={colors.text} />
-                        <Text style={styles.sourcesLabel}>Sources & references</Text>
-                      </View>
-                      {item.sources.map((s, idx) => {
-                        const rawUrl = s.url ?? s.source_url;
-                        const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-                        const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
-                        const sourceType = s.sourceType ?? s.source_type;
-                        const pages = s.pageNumbers ?? s.page_numbers ?? [];
-                        const meta = [
-                          s.curriculum,
-                          s.subject,
-                          s.level,
-                          pages.length > 0 ? `p. ${pages.join(", ")}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ");
-
-                        return (
-                          <Pressable
-                            key={`${item.id}-src-${sourceId}-${idx}`}
-                            onPress={() => {
-                              if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
-                            }}
-                            style={styles.sourceItem}
-                          >
-                            <View style={styles.sourceTopRow}>
-                              <Text style={styles.sourceId}>[{sourceId}]</Text>
-                              <Text
-                                style={[
-                                  styles.sourceLink,
-                                  !safeUrl && {
-                                    color: colors.text,
-                                    textDecorationLine: "none",
-                                  },
-                                ]}
-                                numberOfLines={2}
-                              >
-                                {s.title || safeUrl || "Curriculum Source"}
-                              </Text>
-                              <Text style={styles.sourceBadge}>
-                                {sourceType === "private_note"
-                                  ? "Your note"
-                                  : s.sourceClass || s.source_class || sourceType || "Reference"}
-                              </Text>
-                            </View>
-                            {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
-                          </Pressable>
-                        );
-                      })}
-                      {citationAuditText ? (
+                  <View
+                    style={[
+                      styles.bubble,
+                      item.role === "user" ? styles.userBubble : styles.aiBubble,
+                    ]}
+                  >
+                    {item.attachment ? (
+                      <View style={styles.attachChip}>
+                        <Ionicons
+                          name="attach"
+                          size={14}
+                          color={item.role === "user" ? colors.white : colors.primary}
+                        />
                         <Text
-                          style={[
-                            styles.auditText,
-                            item.citationAudit?.has_unknown_ids && {
-                              color: colors.warning,
-                            },
-                          ]}
+                          style={[styles.attachText, item.role === "user" && { color: colors.white }]}
+                          numberOfLines={1}
                         >
-                          {citationAuditText}
+                          {item.attachment.filename}
                         </Text>
-                      ) : null}
+                      </View>
+                    ) : null}
+  
+                    {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
+                    {showInitialThinking ? (
+                      <View style={styles.thinkingPillTop}>
+                        <ThinkingShimmer label="Thinking…" colors={colors} />
+                      </View>
+                    ) : null}
+  
+                    {item.role === "assistant" && steps.length > 0 ? (
+                      <View style={styles.stepsContainer}>
+                        {steps.map((st) => {
+                          const isExpanded = expandedStepId === st.id;
+                          return (
+                            <Pressable
+                              key={st.id}
+                              onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
+                              style={styles.stepPill}
+                            >
+                              <View style={styles.stepRow}>
+                                {st.status === "active" ? (
+                                  <ActivityIndicator size="small" color={colors.primary} />
+                                ) : (
+                                  <Ionicons
+                                    name={st.status === "error" ? "alert-circle" : "checkmark-circle"}
+                                    size={15}
+                                    color={st.status === "error" ? colors.danger : colors.success}
+                                  />
+                                )}
+                                {st.status === "active" ? (
+                                  <ThinkingShimmer label={st.label} colors={colors} />
+                                ) : (
+                                  <Text style={styles.stepLabel} numberOfLines={1}>
+                                    {st.label}
+                                  </Text>
+                                )}
+                                <Ionicons
+                                  name={isExpanded ? "chevron-up" : "chevron-down"}
+                                  size={14}
+                                  color={colors.textMuted}
+                                />
+                              </View>
+                              {isExpanded ? (
+                                <View style={styles.stepDetailBox}>
+                                  <Text style={styles.stepDetailTool}>
+                                    Status: {st.status}
+                                  </Text>
+                                  {st.detail ? <RichMessageText content={st.detail} /> : null}
+                                </View>
+                              ) : null}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+  
+                    {item.content ? (
+                      <RichMessageText
+                        content={item.content}
+                        isUser={item.role === "user"}
+                        streaming={isLastStreaming}
+                      />
+                    ) : null}
+                    {item.role === "assistant" &&
+                    (item.status === "interrupted" || item.status === "failed") ? (
+                      <Text style={{ color: colors.warning, fontSize: 12, marginTop: 6 }}>
+                        {item.errorText ||
+                          "This response was interrupted. Your partial answer is saved; tap retry."}
+                      </Text>
+                    ) : item.role === "assistant" &&
+                      item.status === "streaming" &&
+                      !isLastStreaming ? (
+                      <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
+                        This response may still be generating. Refresh the conversation to check.
+                      </Text>
+                    ) : null}
+  
+                    {item.sources && item.sources.length > 0 ? (
+                      <View style={styles.sourcesWrap}>
+                        <View style={styles.sourcesHeader}>
+                          <Ionicons name="document-text-outline" size={14} color={colors.text} />
+                          <Text style={styles.sourcesLabel}>Sources & references</Text>
+                        </View>
+                        {item.sources.map((s, idx) => {
+                          const rawUrl = s.url ?? s.source_url;
+                          const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                          const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                          const sourceType = s.sourceType ?? s.source_type;
+                          const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                          const meta = [
+                            s.curriculum,
+                            s.subject,
+                            s.level,
+                            pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+  
+                          return (
+                            <Pressable
+                              key={`${item.id}-src-${sourceId}-${idx}`}
+                              onPress={() => {
+                                if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                              }}
+                              style={styles.sourceItem}
+                            >
+                              <View style={styles.sourceTopRow}>
+                                <Text style={styles.sourceId}>[{sourceId}]</Text>
+                                <Text
+                                  style={[
+                                    styles.sourceLink,
+                                    !safeUrl && {
+                                      color: colors.text,
+                                      textDecorationLine: "none",
+                                    },
+                                  ]}
+                                  numberOfLines={2}
+                                >
+                                  {s.title || safeUrl || "Curriculum Source"}
+                                </Text>
+                                <Text style={styles.sourceBadge}>
+                                  {sourceType === "private_note"
+                                    ? "Your note"
+                                    : s.sourceClass || s.source_class || sourceType || "Reference"}
+                                </Text>
+                              </View>
+                              {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                            </Pressable>
+                          );
+                        })}
+                        {citationAuditText ? (
+                          <Text
+                            style={[
+                              styles.auditText,
+                              item.citationAudit?.has_unknown_ids && {
+                                color: colors.warning,
+                              },
+                            ]}
+                          >
+                            {citationAuditText}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+  
                     </View>
-                  ) : null}
-
-                  </View>
                   {item.role === "assistant" &&
                   !isLastStreaming &&
                   item.status !== "streaming" &&
@@ -1424,10 +1424,18 @@ export function TutorScreen({
                             }}
                             style={styles.msgActionBtn}
                             accessibilityRole="button"
-                            accessibilityLabel={speakingMsgId === item.id ? "Stop reading response" : "Read response aloud"}
+                            accessibilityLabel={
+                              speakingMsgId === item.id
+                                ? "Stop reading response"
+                                : "Read response aloud"
+                            }
                           >
                             <Ionicons
-                              name={speakingMsgId === item.id ? "volume-mute-outline" : "volume-high-outline"}
+                              name={
+                                speakingMsgId === item.id
+                                  ? "volume-mute-outline"
+                                  : "volume-high-outline"
+                              }
                               size={16}
                               color={speakingMsgId === item.id ? colors.primary : colors.textMuted}
                             />
@@ -1453,7 +1461,11 @@ export function TutorScreen({
                             accessibilityRole="button"
                             accessibilityLabel="Share response"
                           >
-                            <Ionicons name="share-social-outline" size={16} color={colors.textMuted} />
+                            <Ionicons
+                              name="share-social-outline"
+                              size={16}
+                              color={colors.textMuted}
+                            />
                           </Pressable>
                         </>
                       ) : null}
@@ -1486,7 +1498,9 @@ export function TutorScreen({
                             accessibilityLabel="Mark response not helpful"
                           >
                             <Ionicons
-                              name={item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"}
+                              name={
+                                item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
+                              }
                               size={16}
                               color={item.feedback === "down" ? colors.danger : colors.textMuted}
                             />

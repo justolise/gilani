@@ -98,13 +98,21 @@ export function getFriendlyStreamErrorMessage(
   fallback = "The tutor couldn't complete this response. Please try again.",
 ): string {
   const message = typeof value === "string" ? value.trim() : "";
-  if (!message || message.length > 180 || TECHNICAL_PATTERNS.some((pattern) => pattern.test(message))) {
+  if (
+    !message ||
+    message.length > 180 ||
+    TECHNICAL_PATTERNS.some((pattern) => pattern.test(message))
+  ) {
     return fallback;
   }
   if (/\b(limit|quota)\b/i.test(message)) {
     return "You've reached your daily tutor limit. Try again after it resets or upgrade your plan.";
   }
-  if (/\b(api[_ -]?key|bearer|authorization|access token|refresh token|database|redis|provider|model endpoint)\b/i.test(message)) {
+  if (
+    /\b(api[_ -]?key|bearer|authorization|access token|refresh token|database|redis|provider|model endpoint)\b/i.test(
+      message,
+    )
+  ) {
     return fallback;
   }
   return message;
