@@ -142,9 +142,7 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
               onPress={() => setCurriculum("__custom__")}
               style={[styles.chip, curriculum === "__custom__" && styles.chipActive]}
             >
-              <Text
-                style={[styles.chipText, curriculum === "__custom__" && styles.chipTextActive]}
-              >
+              <Text style={[styles.chipText, curriculum === "__custom__" && styles.chipTextActive]}>
                 Other / Custom
               </Text>
             </Pressable>
@@ -179,9 +177,7 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
               onPress={() => setGradeLevel("__custom__")}
               style={[styles.chip, gradeLevel === "__custom__" && styles.chipActive]}
             >
-              <Text
-                style={[styles.chipText, gradeLevel === "__custom__" && styles.chipTextActive]}
-              >
+              <Text style={[styles.chipText, gradeLevel === "__custom__" && styles.chipTextActive]}>
                 Other
               </Text>
             </Pressable>
