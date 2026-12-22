@@ -82,6 +82,7 @@ def _log_chat_timing(stage: str, started_at: float, **details: object) -> None:
         details or "-",
     )
 
+
 # Whitelist of model identifiers clients may request via the request body.
 # Adding a new model: append here + configure in .env.
 _ALLOWED_MODELS: frozenset[str] = frozenset(
