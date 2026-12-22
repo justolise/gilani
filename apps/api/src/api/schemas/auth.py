@@ -16,7 +16,7 @@ import re
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class OtpChannel:
@@ -125,14 +125,35 @@ class CompleteProfileRequest(BaseModel):
             )
         return clean
 
-    @model_validator(mode="after")
-    def validate_age_declaration(self) -> CompleteProfileRequest:
-        if not self.age_confirmed_18_plus:
-            raise ValueError(
-                "Accounts for users under 18 require a verified guardian-consent workflow. "
-                "That workflow is not currently available, so onboarding cannot continue."
-            )
-        return self
+
+
+class GuardianConsentRequest(BaseModel):
+    guardian_email: str = Field(..., min_length=5, max_length=320)
+
+    @field_validator("guardian_email")
+    @classmethod
+    def validate_guardian_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", normalized):
+            raise ValueError("Enter a valid parent or guardian email address.")
+        return normalized
+
+
+class GuardianConsentConfirmRequest(BaseModel):
+    token: str = Field(..., min_length=32, max_length=128)
+    guardian_name: str = Field(..., min_length=2, max_length=120)
+    relationship: Literal["parent", "legal_guardian"]
+    accepted: bool
+
+    @field_validator("guardian_name")
+    @classmethod
+    def clean_guardian_name(cls, value: str) -> str:
+        return value.strip()
+
+
+class GuardianConsentResponse(BaseModel):
+    status: Literal["pending", "approved", "declined", "withdrawn", "expired"]
+    message: str
 
 
 class RefreshSessionRequest(BaseModel):

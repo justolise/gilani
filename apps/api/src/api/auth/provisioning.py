@@ -178,8 +178,12 @@ async def provision_or_resolve_user(
     profile = (await session.execute(profile_stmt)).scalar_one_or_none()
     if profile and profile.onboarding_completed:
         preferences = dict(profile.preferences or {})
-        age_declaration_complete = preferences.get("age_confirmed_18_plus") is True and bool(
-            preferences.get("age_declaration_recorded_at")
+        age_declaration_complete = (
+            preferences.get("age_group") == "under_18"
+            and preferences.get("guardian_consent_status") == "approved"
+        ) or (
+            preferences.get("age_confirmed_18_plus") is True
+            and bool(preferences.get("age_declaration_recorded_at"))
         )
         if not age_declaration_complete:
             profile.onboarding_completed = False

@@ -62,6 +62,29 @@ class UserProfile(TimestampMixin, Base):
     )
 
 
+class GuardianConsent(TimestampMixin, Base):
+    """Auditable, single-use guardian consent request for a minor learner."""
+
+    __tablename__ = "guardian_consents"
+    __table_args__ = {"schema": "identity"}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    child_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    guardian_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    guardian_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    relationship: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Role(Base):
     __tablename__ = "roles"
     __table_args__ = {"schema": "identity"}

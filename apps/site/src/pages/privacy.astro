@@ -7,9 +7,9 @@ import { SITE_CONFIG } from "../data/site";
   policyTitle="Privacy Policy"
   title={`Privacy Policy — ${SITE_CONFIG.name}`}
   description="How Olise Studios (GilaniAI) collects, processes, stores, and protects personal and learning data."
-  version="1.0"
-  effectiveDate="December 6, 2026"
-  lastUpdated="December 6, 2026"
+  version="1.1"
+  effectiveDate="December 22, 2026"
+  lastUpdated="December 22, 2026"
   reviewRequired={false}
 >
   <h2>1. Overview &amp; Contact Information</h2>
@@ -87,12 +87,19 @@ import { SITE_CONFIG } from "../data/site";
   <h2>5. Children &amp; Minors</h2>
   <p>
     Learners must be at least <strong>18 years old</strong> to register independently. Learners
-    under 18 may only use GilaniAI with parent or guardian consent. Parents or guardians may
-    contact{" "}
+    under 18 may use the learning service only after a parent or legal guardian has been sent a
+    one-time consent link, opened it, declared their relationship, and explicitly agreed to the
+    described processing. Before approval, the learner account remains limited to requesting
+    consent and signing out. Access to the email link verifies control of that email address; the
+    relationship declaration is not independent identity or guardianship-document verification.
+    The decision, relationship, email address, time and policy version are recorded for
+    accountability. Parents or guardians may request withdrawal by contacting{" "}
     <a href={`mailto:${SITE_CONFIG.business.supportEmail}`}>
       {SITE_CONFIG.business.supportEmail}
     </a>{" "}
-    to review or request deletion of a minor's account data.
+    . A recorded withdrawal locks the learner account. Request deletion or exercise other data
+    rights using the same contact; statutory retention
+    requirements may apply.
   </p>
 
   <h2>6. Retention, Security &amp; Your Rights</h2>

@@ -18,6 +18,9 @@ const AuthCallbackPage = lazy(() =>
 const OnboardingPage = lazy(() =>
   import("./pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage })),
 );
+const GuardianConsentPage = lazy(() =>
+  import("./pages/GuardianConsentPage").then((m) => ({ default: m.GuardianConsentPage })),
+);
 const StudentDashboard = lazy(() =>
   import("./pages/StudentDashboard").then((m) => ({ default: m.StudentDashboard })),
 );
@@ -103,6 +106,7 @@ export const App: React.FC = () => {
                   {/* Public Authentication Routes */}
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/auth/callback" element={<AuthCallbackPage />} />
+                  <Route path="/guardian-consent" element={<GuardianConsentPage />} />
                   <Route
                     path="/onboarding"
                     element={

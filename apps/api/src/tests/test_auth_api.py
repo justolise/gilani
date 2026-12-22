@@ -286,13 +286,13 @@ def test_complete_profile_requires_explicit_adult_declaration():
     with pytest.raises(ValidationError, match="Field required"):
         CompleteProfileRequest.model_validate({"display_name": "Learner Name"})
 
-    with pytest.raises(ValidationError, match="under 18"):
-        CompleteProfileRequest.model_validate(
-            {
-                "display_name": "Young Learner",
-                "age_confirmed_18_plus": False,
-            }
-        )
+    minor_request = CompleteProfileRequest.model_validate(
+        {
+            "display_name": "Young Learner",
+            "age_confirmed_18_plus": False,
+        }
+    )
+    assert minor_request.age_confirmed_18_plus is False
 
 
 def test_complete_profile_rejects_client_selected_privileged_role():

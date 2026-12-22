@@ -17,6 +17,7 @@ from api.db.models.communications import (
     RevisionReminderDelivery,
 )
 from api.db.models.identity import (
+    GuardianConsent,
     Permission,
     Role,
     RolePermission,
@@ -72,6 +73,7 @@ __all__ = [
     "User",
     "UserIdentity",
     "UserProfile",
+    "GuardianConsent",
     "UserRole",
     "UserRoleHistory",
     "UserSettings",

@@ -28,6 +28,7 @@ from api.auth.provisioning import AuthenticatedPrincipal, provision_or_resolve_u
 from api.auth.token_verifier import JWTTokenVerifier, TokenVerifier
 from api.core.config import settings
 from api.core.errors import ForbiddenError, UnauthorizedError
+from api.db.repositories.identity_repository import IdentityRepository
 from api.db.session import get_db
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,36 @@ class JWTGuard:
         verify_ms = (time.perf_counter() - verify_started_at) * 1000
         resolve_started_at = time.perf_counter()
         principal = await provision_or_resolve_user(db, claims, use_cache=False)
+        profile = await IdentityRepository(db).get_profile(principal.user_id)
+        preferences = dict(profile.preferences or {}) if profile else {}
+        is_minor = preferences.get("age_group") == "under_18"
+        consent_approved = preferences.get("guardian_consent_status") == "approved"
+        allowed_incomplete_routes = {
+            "/v1/me",
+            "/v1/auth/complete-profile",
+            "/v1/auth/guardian-consent/request",
+            "/v1/auth/guardian-consent/withdraw",
+            "/v1/auth/logout",
+        }
+        if profile and not profile.onboarding_completed:
+            allowed = allowed_incomplete_routes
+            if is_minor and not consent_approved:
+                allowed = {
+                    "/v1/me",
+                    "/v1/auth/guardian-consent/request",
+                    "/v1/auth/guardian-consent/withdraw",
+                    "/v1/auth/logout",
+                }
+            if request.url.path not in allowed:
+                raise ForbiddenError("Complete account setup before using GilaniAI.")
+        if is_minor and not consent_approved and request.url.path not in {
+            "/v1/auth/guardian-consent/request",
+            "/v1/auth/guardian-consent/withdraw",
+            "/v1/auth/logout",
+        }:
+            raise ForbiddenError(
+                "A parent or guardian must approve this learner account before it can be used."
+            )
         resolve_ms = (time.perf_counter() - resolve_started_at) * 1000
         if request.url.path.startswith("/v1/chat/"):
             logger.info(

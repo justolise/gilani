@@ -781,6 +781,17 @@ export const mobileApi = {
     });
   },
 
+  requestGuardianConsent(token: string, guardianEmail: string) {
+    return requestJson<{ status: string; message: string }>(
+      "/v1/auth/guardian-consent/request",
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ guardian_email: guardianEmail }),
+      },
+    );
+  },
+
   logout(token: string) {
     return requestJson<void>("/v1/auth/logout", token, { method: "POST" });
   },

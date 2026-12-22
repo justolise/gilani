@@ -13,6 +13,7 @@ import logging
 import secrets
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.client import SupabaseAuthClient
@@ -24,6 +25,7 @@ from api.auth.provisioning import (
 from api.auth.token_verifier import TokenVerifier
 from api.core.config import settings
 from api.core.errors import BadRequestError, UnauthorizedError
+from api.db.models.identity import GuardianConsent
 from api.db.repositories.identity_repository import IdentityRepository
 from api.schemas.auth import (
     AuthMessageResponse,
@@ -153,11 +155,24 @@ class AuthService:
         from datetime import UTC, datetime
 
         existing_prefs = dict(getattr(profile, "preferences", None) or {})
-        existing_prefs["age_confirmed_18_plus"] = True
-        existing_prefs["age_declaration_recorded_at"] = datetime.now(UTC).isoformat()
-        # Remove legacy self-reported guardian details; they were never verified.
-        for key in ("guardian_consent", "guardian_name", "guardian_email", "consent_recorded_at"):
-            existing_prefs.pop(key, None)
+        now = datetime.now(UTC)
+        if req.age_confirmed_18_plus:
+            existing_prefs["age_group"] = "18_plus"
+            existing_prefs["age_confirmed_18_plus"] = True
+            existing_prefs["age_declaration_recorded_at"] = now.isoformat()
+        else:
+            verified = await self._db.execute(
+                select(GuardianConsent.id).where(
+                    GuardianConsent.child_user_id == principal.user_id,
+                    GuardianConsent.status == "approved",
+                )
+            )
+            if verified.scalar_one_or_none() is None:
+                raise BadRequestError(
+                    "Verified parent or guardian consent is required before setup can finish."
+                )
+            existing_prefs["age_group"] = "under_18"
+            existing_prefs["guardian_consent_status"] = "approved"
 
         # Update profile with username, curriculum, grade_level, preferences, and onboarding flag
         profile = await self._identity_repo.update_profile(

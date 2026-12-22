@@ -1014,6 +1014,38 @@ export class GilaniApiClient {
     });
   }
 
+  requestGuardianConsent(guardianEmail: string): Promise<{ status: string; message: string }> {
+    return this.request(API_ENDPOINTS.auth.guardianConsentRequest, {
+      method: "POST",
+      body: JSON.stringify({ guardian_email: guardianEmail }),
+    });
+  }
+
+  async confirmGuardianConsent(payload: {
+    token: string;
+    guardian_name: string;
+    relationship: "parent" | "legal_guardian";
+    accepted: boolean;
+  }): Promise<{ status: string; message: string }> {
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.auth.guardianConsentConfirm}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = body?.error as ApiErrorDetail | undefined;
+      throw new ApiClientError(
+        response.status,
+        detail ?? {
+          code: "CONSENT_ERROR",
+          message: "The consent decision could not be recorded.",
+        },
+      );
+    }
+    return body as { status: string; message: string };
+  }
+
   getGoogleOAuthUrl(redirectTo?: string): Promise<{ url: string; provider: string }> {
     const qs = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : "";
     return this.request<{ url: string; provider: string }>(

@@ -15,6 +15,8 @@ export const API_ENDPOINTS = {
     sendOtp: "/v1/auth/otp/send",
     verifyOtp: "/v1/auth/otp/verify",
     completeProfile: "/v1/auth/complete-profile",
+    guardianConsentRequest: "/v1/auth/guardian-consent/request",
+    guardianConsentConfirm: "/v1/auth/guardian-consent/confirm",
     refresh: "/v1/auth/refresh",
     logout: "/v1/auth/logout",
     googleOAuth: "/v1/auth/google",

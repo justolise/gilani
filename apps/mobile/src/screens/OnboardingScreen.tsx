@@ -29,6 +29,9 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
 
   const [displayName, setDisplayName] = useState(initialName || "");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [guardianEmail, setGuardianEmail] = useState("");
+  const [guardianRequestSent, setGuardianRequestSent] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [levelId, setLevelId] = useState(() => inferLevelFromCurriculum("KCSE", "Form 4"));
   const [curriculum, setCurriculum] = useState("KCSE");
   const [customCurriculum, setCustomCurriculum] = useState("");
@@ -57,17 +60,28 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
       setError("Please enter a name with at least 2 characters.");
       return;
     }
-    if (!ageConfirmed) {
-      setError("You must confirm that you are at least 18 years old to continue.");
+    if (!ageConfirmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
+      setError("Enter a parent or legal guardian email address.");
       return;
     }
     setSaving(true);
     setError(null);
+    setStatusMessage(null);
     try {
       const finalCurriculum =
         curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
       const finalGradeLevel =
         gradeLevel === "__custom__" ? customGradeLevel.trim() : gradeLevel.trim();
+      if (!ageConfirmed) {
+        const consent = await mobileApi.requestGuardianConsent(accessToken, guardianEmail.trim());
+        if (consent.status === "pending") {
+          setGuardianRequestSent(true);
+          setStatusMessage(
+            "We sent the consent details to your parent or guardian. Your account stays locked until they respond. Sign in again after approval to finish setup.",
+          );
+          return;
+        }
+      }
       const profile = await mobileApi.completeProfile(accessToken, {
         display_name: displayName.trim(),
         curriculum: finalCurriculum,
@@ -191,15 +205,61 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
               style={styles.input}
             />
           ) : null}
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: ageConfirmed }}
-            onPress={() => setAgeConfirmed((value) => !value)}
-            style={styles.ageConsent}
-          >
-            <Text style={styles.ageConsentMark}>{ageConfirmed ? "☑" : "☐"}</Text>
-            <Text style={styles.ageConsentText}>I confirm that I am at least 18 years old.</Text>
-          </Pressable>
+          <View style={{ gap: 10 }}>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: ageConfirmed }}
+              onPress={() => {
+                setAgeConfirmed(true);
+                setGuardianRequestSent(false);
+                setStatusMessage(null);
+              }}
+              style={styles.ageConsent}
+            >
+              <Text style={styles.ageConsentMark}>{ageConfirmed ? "◉" : "○"}</Text>
+              <Text style={styles.ageConsentText}>I am 18 or older.</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: !ageConfirmed }}
+              onPress={() => {
+                setAgeConfirmed(false);
+                setGuardianRequestSent(false);
+                setStatusMessage(null);
+              }}
+              style={styles.ageConsent}
+            >
+              <Text style={styles.ageConsentMark}>{ageConfirmed ? "○" : "◉"}</Text>
+              <Text style={styles.ageConsentText}>
+                I am under 18 and need parent or legal guardian consent.
+              </Text>
+            </Pressable>
+          </View>
+          {!ageConfirmed ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.label}>Parent or legal guardian email</Text>
+              <TextInput
+                value={guardianEmail}
+                onChangeText={(value) => {
+                  setGuardianEmail(value);
+                  setGuardianRequestSent(false);
+                  setStatusMessage(null);
+                }}
+                placeholder="guardian@example.com"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                maxLength={320}
+                style={styles.input}
+              />
+              {guardianRequestSent && statusMessage ? (
+                <Text accessibilityRole="alert" style={styles.ageConsentText}>
+                  {statusMessage}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
           <Pressable
             onPress={handleSubmit}
@@ -209,7 +269,9 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
             {saving ? (
               <ActivityIndicator color={colors.white} />
             ) : (
-              <Text style={styles.buttonText}>Continue to GilaniAI</Text>
+              <Text style={styles.buttonText}>
+                {ageConfirmed ? "Continue to GilaniAI" : "Request guardian consent"}
+              </Text>
             )}
           </Pressable>
         </ScrollView>

@@ -15,11 +15,15 @@ export const OnboardingPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [levelId, setLevelId] = useState<string>(() => inferLevelFromCurriculum(user?.curriculum, user?.grade_level));
+  const [levelId, setLevelId] = useState<string>(() =>
+    inferLevelFromCurriculum(user?.curriculum, user?.grade_level),
+  );
   const [curriculum, setCurriculum] = useState(user?.curriculum || "KCSE");
   const [customCurriculum, setCustomCurriculum] = useState("");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
   const [is18Plus, setIs18Plus] = useState(false);
+  const [guardianEmail, setGuardianEmail] = useState("");
+  const [guardianRequestSent, setGuardianRequestSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,26 +57,33 @@ export const OnboardingPage: React.FC = () => {
     const finalCurriculum =
       curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
 
-    if (!is18Plus) {
-      setError(
-        "Onboarding for users under 18 requires a verified guardian-consent workflow. That workflow is not currently available.",
-      );
+    if (!is18Plus && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
+      setError("Enter a parent or legal guardian’s email address.");
       return;
     }
 
     setSubmitting(true);
     try {
+      if (!is18Plus) {
+        const consent = await api.requestGuardianConsent(guardianEmail.trim());
+        if (consent.status === "pending") {
+          setGuardianRequestSent(true);
+          toast.success(
+            "Consent request sent. Your account stays locked until your parent or guardian responds.",
+          );
+          return;
+        }
+      }
       await api.completeProfile({
         display_name: trimmedName,
         curriculum: finalCurriculum,
         grade_level: gradeLevel.trim() || undefined,
-        age_confirmed_18_plus: true,
+        age_confirmed_18_plus: is18Plus,
       });
 
       // Track successful onboarding only after the API confirms profile completion.
-      const assignedRole = user?.role === "teacher" || user?.role === "admin"
-        ? user.role
-        : "student";
+      const assignedRole =
+        user?.role === "teacher" || user?.role === "admin" ? user.role : "student";
       trackAnalyticsEvent("onboarding_completed", { role: assignedRole });
 
       // Count only newly created student accounts after profile completion succeeds.
@@ -83,7 +94,10 @@ export const OnboardingPage: React.FC = () => {
 
       await refreshUser();
       toast.success("Welcome to GilaniAI! Your profile is ready.");
-      navigate(assignedRole === "admin" ? "/admin" : assignedRole === "teacher" ? "/teacher" : "/app", { replace: true });
+      navigate(
+        assignedRole === "admin" ? "/admin" : assignedRole === "teacher" ? "/teacher" : "/app",
+        { replace: true },
+      );
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(
         err,
@@ -145,91 +159,90 @@ export const OnboardingPage: React.FC = () => {
           />
 
           <>
-          <div className="space-y-2">
-            <label
-              htmlFor="education-level"
-              className="block text-xs font-semibold text-foreground"
-            >
-              Education Level
-            </label>
-            <select
-              id="education-level"
-              value={levelId}
-              onChange={(e) => handleLevelChange(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
-            >
-              {EDUCATION_LEVELS.map((lvl) => (
-                <option key={lvl.id} value={lvl.id}>
-                  {lvl.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="space-y-2">
+              <label
+                htmlFor="education-level"
+                className="block text-xs font-semibold text-foreground"
+              >
+                Education Level
+              </label>
+              <select
+                id="education-level"
+                value={levelId}
+                onChange={(e) => handleLevelChange(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              >
+                {EDUCATION_LEVELS.map((lvl) => (
+                  <option key={lvl.id} value={lvl.id}>
+                    {lvl.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-foreground">
-              Curriculum, Exam Board, or Program
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              {selectedLevel.curricula.map((c) => (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-foreground">
+                Curriculum, Exam Board, or Program
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {selectedLevel.curricula.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCurriculum(c.id)}
+                    className={cn(
+                      "rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer",
+                      curriculum === c.id
+                        ? "border-primary bg-primary/8 ring-2 ring-primary/20"
+                        : "border-border bg-background hover:bg-surface-muted",
+                    )}
+                  >
+                    <div className="text-xs font-semibold text-foreground">{c.label}</div>
+                    <div className="text-[11px] text-foreground-muted truncate">{c.desc}</div>
+                  </button>
+                ))}
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setCurriculum(c.id)}
+                  onClick={() => setCurriculum("__custom__")}
                   className={cn(
                     "rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer",
-                    curriculum === c.id
+                    curriculum === "__custom__"
                       ? "border-primary bg-primary/8 ring-2 ring-primary/20"
                       : "border-border bg-background hover:bg-surface-muted",
                   )}
                 >
-                  <div className="text-xs font-semibold text-foreground">{c.label}</div>
-                  <div className="text-[11px] text-foreground-muted truncate">{c.desc}</div>
+                  <div className="text-xs font-semibold text-foreground">Other / Custom</div>
+                  <div className="text-[11px] text-foreground-muted truncate">
+                    Any institution, board, or degree
+                  </div>
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setCurriculum("__custom__")}
-                className={cn(
-                  "rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer",
-                  curriculum === "__custom__"
-                    ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                    : "border-border bg-background hover:bg-surface-muted",
-                )}
-              >
-                <div className="text-xs font-semibold text-foreground">Other / Custom</div>
-                <div className="text-[11px] text-foreground-muted truncate">
-                  Any institution, board, or degree
-                </div>
-              </button>
+              </div>
+              {curriculum === "__custom__" && (
+                <Input
+                  placeholder="e.g. BSc Computer Science, KASNEB CPA, Montessori..."
+                  value={customCurriculum}
+                  onChange={(e) => setCustomCurriculum(e.target.value)}
+                  maxLength={120}
+                />
+              )}
             </div>
-            {curriculum === "__custom__" && (
+
+            <div className="space-y-1.5">
               <Input
-                placeholder="e.g. BSc Computer Science, KASNEB CPA, Montessori..."
-                value={customCurriculum}
-                onChange={(e) => setCustomCurriculum(e.target.value)}
+                label="Class, Year, or Course Level (optional)"
+                type="text"
+                list="onboarding-class-suggestions"
+                placeholder={selectedLevel.classPlaceholder}
+                value={gradeLevel}
+                onChange={(e) => setGradeLevel(e.target.value)}
                 maxLength={120}
               />
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Input
-              label="Class, Year, or Course Level (optional)"
-              type="text"
-              list="onboarding-class-suggestions"
-              placeholder={selectedLevel.classPlaceholder}
-              value={gradeLevel}
-              onChange={(e) => setGradeLevel(e.target.value)}
-              maxLength={120}
-            />
-            <datalist id="onboarding-class-suggestions">
-              {selectedLevel.classSuggestions.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
-          </div>
-
+              <datalist id="onboarding-class-suggestions">
+                {selectedLevel.classSuggestions.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </div>
           </>
 
           <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
@@ -240,12 +253,38 @@ export const OnboardingPage: React.FC = () => {
                 onChange={(e) => setIs18Plus(e.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
               />
-              <span>I confirm that I am at least 18 years old.</span>
+              <span>I am 18 or older.</span>
             </label>
             <p className="text-xs text-foreground-muted">
-              If you are under 18, do not continue. A verified parent or guardian consent process
-              must be completed before an account can be activated.
+              Learners under 18 need parent or legal guardian consent before the account can be
+              used.
             </p>
+            {!is18Plus ? (
+              <div className="space-y-2 pt-2">
+                <label htmlFor="guardian-email" className="text-sm font-medium">
+                  Parent or legal guardian email
+                </label>
+                <Input
+                  id="guardian-email"
+                  type="email"
+                  autoComplete="email"
+                  value={guardianEmail}
+                  onChange={(event) => {
+                    setGuardianEmail(event.target.value);
+                    setGuardianRequestSent(false);
+                  }}
+                  required
+                  placeholder="guardian@example.com"
+                  maxLength={320}
+                />
+                {guardianRequestSent ? (
+                  <p role="status" className="text-xs text-foreground-muted">
+                    We emailed the consent details and a one-time confirmation link. Sign in again
+                    after your guardian responds to finish setup.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           <Button
@@ -255,7 +294,7 @@ export const OnboardingPage: React.FC = () => {
             disabled={
               submitting ||
               displayName.trim().length < 2 ||
-              !is18Plus
+              (!is18Plus && guardianEmail.trim().length < 5)
             }
             className="w-full flex items-center justify-center gap-2"
           >
@@ -266,7 +305,7 @@ export const OnboardingPage: React.FC = () => {
               </>
             ) : (
               <>
-                <span>Continue to workspace</span>
+                <span>{is18Plus ? "Continue to workspace" : "Request guardian consent"}</span>
                 <ArrowRight className="size-4" />
               </>
             )}

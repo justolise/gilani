@@ -28,6 +28,9 @@ from api.schemas.auth import (
     AuthMessageResponse,
     AuthSessionResponse,
     CompleteProfileRequest,
+    GuardianConsentConfirmRequest,
+    GuardianConsentRequest,
+    GuardianConsentResponse,
     OAuthCodeExchangeRequest,
     OAuthUrlResponse,
     RefreshSessionRequest,
@@ -36,6 +39,7 @@ from api.schemas.auth import (
     VerifyOtpRequest,
 )
 from api.services.auth_service import AuthService
+from api.services.guardian_consent_service import GuardianConsentService
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +115,43 @@ async def complete_profile(
     service: AuthService = Depends(get_auth_service),
 ) -> Any:
     return await service.complete_profile(principal, req)
+
+
+@router.post(
+    "/guardian-consent/request",
+    response_model=GuardianConsentResponse,
+    summary="Request verified parent or guardian consent",
+)
+async def request_guardian_consent(
+    req: GuardianConsentRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> GuardianConsentResponse:
+    return await GuardianConsentService(db).request(principal, req.guardian_email)
+
+
+@router.post(
+    "/guardian-consent/confirm",
+    response_model=GuardianConsentResponse,
+    summary="Record a parent or guardian consent decision",
+)
+async def confirm_guardian_consent(
+    req: GuardianConsentConfirmRequest,
+    db: AsyncSession = Depends(get_db),
+) -> GuardianConsentResponse:
+    return await GuardianConsentService(db).confirm(req)
+
+
+@router.post(
+    "/guardian-consent/withdraw",
+    response_model=GuardianConsentResponse,
+    summary="Withdraw guardian consent for a learner account",
+)
+async def withdraw_guardian_consent(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> GuardianConsentResponse:
+    return await GuardianConsentService(db).withdraw(principal)
 
 
 @router.post(
