@@ -48,6 +48,7 @@ function InnerApp() {
   const [authCallbackError, setAuthCallbackError] = useState<string | null>(null);
   const [hasSeenWelcome, setSeenWelcomeState] = useState(true);
   const [initializing, setInitializing] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
   const [tab, setTab] = useState<MainTab>("home");
   const [tabHistory, setTabHistory] = useState<MainTab[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
@@ -247,14 +248,24 @@ function InnerApp() {
   ) => {
     if (lastAuthTokenRef.current === accessToken) return;
     lastAuthTokenRef.current = accessToken;
-    await setStoredSession(accessToken, refreshToken);
+    setAuthenticating(true);
+    const authStartedAt = Date.now();
     try {
+      const storageStartedAt = Date.now();
+      await setStoredSession(accessToken, refreshToken);
+      console.warn("[AUTH_DIAG] Session saved in", Date.now() - storageStartedAt, "ms");
+
+      const profileStartedAt = Date.now();
       const me = await mobileApi.getMe(accessToken);
-      setToken((await getStoredToken()) || accessToken);
+      console.warn("[AUTH_DIAG] Profile loaded in", Date.now() - profileStartedAt, "ms");
+
       setProfile(me);
       setNeedsOnboarding(Boolean(isNewUser || !me.onboarding_completed || !me.display_name));
       setSessionRecovery(false);
       setAuthCallbackError(null);
+      setToken(accessToken);
+      console.warn("[AUTH_DIAG] Authentication completed in", Date.now() - authStartedAt, "ms");
+
       mobileApi
         .listNotifications(accessToken)
         .then((n) => setUnreadCount(n.unread_count ?? 0))
@@ -268,13 +279,15 @@ function InnerApp() {
             error.status === 429 ||
             error.status >= 500));
       if (transient) {
-        setToken((await getStoredToken()) || accessToken);
+        setToken(accessToken);
         setSessionRecovery(true);
         return;
       }
       lastAuthTokenRef.current = null;
       await clearStoredToken();
       throw error;
+    } finally {
+      setAuthenticating(false);
     }
   };
 
@@ -321,6 +334,11 @@ function InnerApp() {
       {initializing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : authenticating ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.authenticatingText}>Signing you in securely…</Text>
         </View>
       ) : !token ? (
         !hasSeenWelcome ? (
@@ -492,6 +510,12 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       alignItems: "center",
       backgroundColor: colors.bg,
+    },
+    authenticatingText: {
+      marginTop: 14,
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textSecondary,
     },
     recovery: {
       flex: 1,
