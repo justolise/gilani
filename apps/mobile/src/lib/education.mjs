@@ -208,7 +208,6 @@ export function inferLevelFromCurriculum(curriculum, gradeLevel) {
   return match?.id ?? "university";
 }
 
-
 export const ALL_PRESET_CLASSES = Array.from(
   new Set(EDUCATION_LEVELS.flatMap((level) => level.classSuggestions)),
 );

@@ -52,7 +52,6 @@ export async function scheduleDailyRevisionReminder(hour = 19, minute = 0): Prom
   }
 }
 
-
 export async function hasDailyRevisionReminderScheduled(): Promise<boolean> {
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
