@@ -1,20 +1,14 @@
-export type InlineMarkdownToken = {
-  type: "text" | "link" | "bold" | "italic" | "strike" | "code";
-  text: string;
-  href?: string;
-};
-
 const INLINE_PATTERN =
   /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|~~([\s\S]+?)~~|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_/g;
 
-function trimUrlPunctuation(value: string): { url: string; trailing: string } {
+function trimUrlPunctuation(value) {
   const match = /[.,!?;:]+$/.exec(value);
   if (!match) return { url: value, trailing: "" };
   return { url: value.slice(0, -match[0].length), trailing: match[0] };
 }
 
 /** Tokenize the CommonMark/GFM inline features used by the web tutor renderer. */
-export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
+export function parseInlineMarkdown(input) {
   const tokens: InlineMarkdownToken[] = [];
   let cursor = 0;
   INLINE_PATTERN.lastIndex = 0;
@@ -55,7 +49,7 @@ export type MarkdownListItem = {
 };
 
 /** Parse GFM task items and CommonMark ordered, unordered, and nested list markers. */
-export function parseListItem(line: string): MarkdownListItem | null {
+export function parseListItem(line) {
   const match = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line);
   if (!match) return null;
   const [, indentation, marker, taskState, content] = match;
