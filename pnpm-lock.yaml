@@ -223,6 +223,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@gilaniai/markdown-core':
+        specifier: workspace:*
+        version: link:../../packages/markdown-core
       '@expo/vector-icons':
         specifier: ^15.0.2
         version: 15.1.1(expo-font@58.0.12(expo@58.1.4(@babel/core@7.29.7(supports-color@10.2.2))(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.2(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)(supports-color@10.2.2)(typescript@6.0.3))(react-native@0.88.2(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
@@ -317,6 +320,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@gilaniai/markdown-core':
+        specifier: workspace:*
+        version: link:../../packages/markdown-core
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.8(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))
@@ -429,6 +435,8 @@ importers:
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
+
+  packages/markdown-core: {}
 
   packages/ui:
     dependencies:
