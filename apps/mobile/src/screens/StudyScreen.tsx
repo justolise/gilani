@@ -76,6 +76,8 @@ export function StudyScreen({
     max: number;
     maxQuestions: number;
   } | null>(null);
+  const quizLimitReached =
+    rateLimits?.quizzes.remaining === 0 || Boolean(quizQuota && quizQuota.used >= quizQuota.max);
   const [quizTopic, setQuizTopic] = useState("");
   const [quizDifficulty, setQuizDifficulty] = useState("medium");
   const [quizCount, setQuizCount] = useState(5);
@@ -306,7 +308,7 @@ export function StudyScreen({
 
   const handleGenerateQuiz = async () => {
     if (!quizTopic.trim() || generatingQuiz) return;
-    if (quizQuota && quizQuota.used >= quizQuota.max) {
+    if (quizLimitReached) {
       setSectionError("Daily quiz limit reached. Try again after midnight EAT.");
       return;
     }
@@ -735,15 +737,13 @@ export function StudyScreen({
                     </View>
                     <Pressable
                       onPress={handleGenerateQuiz}
-                      disabled={
-                        generatingQuiz || Boolean(quizQuota && quizQuota.used >= quizQuota.max)
-                      }
+                      disabled={generatingQuiz || quizLimitReached}
                       style={styles.primaryBtn}
                     >
                       <Text style={styles.primaryBtnText}>
                         {generatingQuiz
                           ? "Generating…"
-                          : quizQuota && quizQuota.used >= quizQuota.max
+                          : quizLimitReached
                             ? "Daily quiz limit reached"
                             : `Create ${quizCount}-Question Quiz`}
                       </Text>
