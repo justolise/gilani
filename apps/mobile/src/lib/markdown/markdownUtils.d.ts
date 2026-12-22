@@ -12,3 +12,6 @@ export type MarkdownListItem = {
 };
 export function parseInlineMarkdown(input: string): InlineMarkdownToken[];
 export function parseListItem(line: string): MarkdownListItem | null;
+export function parseMarkdownTableRow(line: string): string[] | null;
+export function isMarkdownTableSeparator(cells: string[] | null): boolean;
+export function groupPracticeCallouts(markdown: string): string;

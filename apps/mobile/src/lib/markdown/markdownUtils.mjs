@@ -67,3 +67,114 @@ export function parseListItem(line) {
     checked: taskState?.toLowerCase() === "x",
   };
 }
+
+/** Split a GFM table row while preserving escaped pipes inside cells. */
+export function parseMarkdownTableRow(line) {
+  if (typeof line !== "string" || !line.includes("|")) return null;
+  let source = line.trim();
+  if (source.startsWith("|")) source = source.slice(1);
+  if (source.endsWith("|") && !source.endsWith("\\|")) source = source.slice(0, -1);
+
+  const cells = [];
+  let cell = "";
+  let escaped = false;
+  let codeTicks = 0;
+  const tick = String.fromCharCode(96);
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "\\" && !escaped) {
+      escaped = true;
+      cell += character;
+      continue;
+    }
+    if (character === tick && !escaped) {
+      let count = 1;
+      while (source[index + count] === tick) count += 1;
+      codeTicks = codeTicks === 0 ? count : codeTicks === count ? 0 : codeTicks;
+      cell += tick.repeat(count);
+      index += count - 1;
+      continue;
+    }
+    if (character === "|" && !escaped && codeTicks === 0) {
+      cells.push(cell.replace(/\\\|/g, "|").trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+    escaped = false;
+  }
+  cells.push(cell.replace(/\\\|/g, "|").trim());
+  return cells.length > 1 ? cells : null;
+}
+
+/** Return true when every cell is a valid GFM alignment/separator marker. */
+export function isMarkdownTableSeparator(cells) {
+  return (
+    Array.isArray(cells) &&
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()))
+  );
+}
+
+/**
+ * Merge consecutive practice callouts into one numbered-group card.
+ * Fenced code examples are left untouched.
+ */
+export function groupPracticeCallouts(markdown) {
+  if (!markdown || !/\[!PRACTICE\]/i.test(markdown)) return markdown;
+
+  const lines = markdown.split("\n");
+  const output = [];
+  let inFence = false;
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+    if (/^\s*\x60{3,}/.test(line)) {
+      inFence = !inFence;
+      output.push(line);
+      index += 1;
+      continue;
+    }
+
+    if (!inFence && /^\s*>\s*\[!PRACTICE\]/i.test(line)) {
+      const blocks = [];
+      let cursor = index;
+
+      while (cursor < lines.length && /^\s*>\s*\[!PRACTICE\]/i.test(lines[cursor])) {
+        const current = [];
+        const first = lines[cursor].replace(/^\s*>\s*\[!PRACTICE\]\s*/i, "");
+        if (first.trim()) current.push("> " + first);
+        cursor += 1;
+        while (cursor < lines.length && /^\s*>/.test(lines[cursor])) {
+          current.push(lines[cursor]);
+          cursor += 1;
+        }
+        if (current.length) blocks.push(current);
+
+        let next = cursor;
+        while (next < lines.length && lines[next].trim() === "") next += 1;
+        if (next < lines.length && /^\s*>\s*\[!PRACTICE\]/i.test(lines[next])) {
+          cursor = next;
+          continue;
+        }
+        break;
+      }
+
+      if (blocks.length) {
+        output.push("> [!PRACTICE_GROUP]");
+        blocks.forEach((block, blockIndex) => {
+          if (blockIndex > 0) output.push(">", "> ---", ">");
+          output.push(...block);
+        });
+        index = cursor;
+        continue;
+      }
+    }
+
+    output.push(line);
+    index += 1;
+  }
+
+  return output.join("\n");
+}

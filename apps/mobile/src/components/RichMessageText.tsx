@@ -5,7 +5,13 @@ import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { useToast } from "../context/ToastContext";
 import { preprocessLatex } from "../lib/markdown/latexPreprocessor";
-import { parseInlineMarkdown, parseListItem } from "../lib/markdown/markdownUtils.mjs";
+import {
+  groupPracticeCallouts,
+  isMarkdownTableSeparator,
+  parseInlineMarkdown,
+  parseListItem,
+  parseMarkdownTableRow,
+} from "../lib/markdown/markdownUtils.mjs";
 import { healStreamingMarkdown } from "../lib/markdown/streamingAutoHealer";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -187,7 +193,10 @@ function renderInlineSpans(
   isUser: boolean,
   keyPrefix: string,
   styles: ReturnType<typeof createStyles>,
+  depth = 0,
 ): React.ReactNode[] {
+  const nested = (value: string, suffix: string) =>
+    depth < 4 ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1) : value;
   const cleaned = text
     .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
     .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
@@ -201,28 +210,28 @@ function renderInlineSpans(
           onPress={() => WebBrowser.openBrowserAsync(token.href!)}
           style={[styles.link, isUser && styles.linkUser]}
         >
-          {token.text}
+          {nested(token.text, key)}
         </Text>
       );
     }
     if (token.type === "bold") {
       return (
         <Text key={key} style={styles.bold}>
-          {token.text}
+          {nested(token.text, key)}
         </Text>
       );
     }
     if (token.type === "italic") {
       return (
         <Text key={key} style={styles.italic}>
-          {token.text}
+          {nested(token.text, key)}
         </Text>
       );
     }
     if (token.type === "strike") {
       return (
         <Text key={key} style={styles.strikethrough}>
-          {token.text}
+          {nested(token.text, key)}
         </Text>
       );
     }
@@ -662,7 +671,7 @@ export function RichMessageText({
   const normalized = useMemo(() => {
     if (!content) return "";
     const healed = streaming ? healStreamingMarkdown(content) : content;
-    return preprocessLatex(healed);
+    return groupPracticeCallouts(preprocessLatex(healed));
   }, [content, streaming]);
 
   if (!normalized) {
@@ -786,49 +795,45 @@ export function RichMessageText({
             continue;
           }
 
-          if (/^\|.*\|$/.test(trimmed)) {
-            const tableRows: string[][] = [];
-            while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) {
-              const rowStr = lines[i].trim();
-              const cells = rowStr
-                .split("|")
-                .slice(1, -1)
-                .map((c) => c.trim());
-              const isSeparator = cells.length > 0 && cells.every((c) => /^[\s:-]+$/.test(c));
-              if (!isSeparator) {
-                tableRows.push(cells);
-              }
+          const tableHeader = parseMarkdownTableRow(line);
+          const tableSeparator =
+            i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
+          if (tableHeader && isMarkdownTableSeparator(tableSeparator)) {
+            const tableRows: string[][] = [tableHeader];
+            i += 2;
+            while (i < lines.length) {
+              const row = parseMarkdownTableRow(lines[i]);
+              if (!row || isMarkdownTableSeparator(row)) break;
+              tableRows.push(row);
               i++;
             }
-            if (tableRows.length > 0) {
-              blocks.push(
-                <ScrollView
-                  key={key}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.tableScroll}
-                >
-                  <View style={styles.tableWrap}>
-                    {tableRows.map((row, rIdx) => (
-                      <View
-                        key={`${key}-r-${rIdx}`}
-                        style={[styles.tableRow, rIdx === 0 && styles.tableHeaderRow]}
-                      >
-                        {row.map((cell, cIdx) => (
-                          <Text
-                            key={`${key}-r-${rIdx}-c-${cIdx}`}
-                            selectable
-                            style={[styles.tableCell, rIdx === 0 && styles.tableHeaderText]}
-                          >
-                            {renderInlineSpans(cell, false, `${key}-${rIdx}-${cIdx}`, styles)}
-                          </Text>
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                </ScrollView>,
-              );
-            }
+            blocks.push(
+              <ScrollView
+                key={key}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.tableScroll}
+              >
+                <View style={styles.tableWrap}>
+                  {tableRows.map((row, rIdx) => (
+                    <View
+                      key={key + "-r-" + rIdx}
+                      style={[styles.tableRow, rIdx === 0 && styles.tableHeaderRow]}
+                    >
+                      {row.map((cell, cIdx) => (
+                        <Text
+                          key={key + "-r-" + rIdx + "-c-" + cIdx}
+                          selectable
+                          style={[styles.tableCell, rIdx === 0 && styles.tableHeaderText]}
+                        >
+                          {renderInlineSpans(cell, false, key + "-" + rIdx + "-" + cIdx, styles)}
+                        </Text>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>,
+            );
             continue;
           }
 

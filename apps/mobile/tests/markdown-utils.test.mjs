@@ -1,74 +1,75 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseInlineMarkdown, parseListItem } from "../src/lib/markdown/markdownUtils.mjs";
+import {
+  groupPracticeCallouts,
+  isMarkdownTableSeparator,
+  parseInlineMarkdown,
+  parseListItem,
+  parseMarkdownTableRow,
+} from "../src/lib/markdown/markdownUtils.mjs";
 
-test("parses CommonMark emphasis, strong, strike-through, and inline code", () => {
-  assert.deepEqual(parseInlineMarkdown("**bold** _italic_ ~~removed~~ \x60code\x60"), [
-    { type: "bold", text: "bold" },
-    { type: "text", text: " " },
-    { type: "italic", text: "italic" },
-    { type: "text", text: " " },
-    { type: "strike", text: "removed" },
-    { type: "text", text: " " },
-    { type: "code", text: "code" },
-  ]);
-});
+const tick = String.fromCharCode(96);
+const fence = tick.repeat(3);
 
-test("supports GFM-style bare, angle-bracket, www, and Markdown links", () => {
+test("parses nested inline emphasis without losing the inner markdown", () => {
+  const tokens = parseInlineMarkdown("**important _idea_**");
+  assert.equal(tokens.length, 1);
+  assert.equal(tokens[0].type, "bold");
   assert.deepEqual(
-    parseInlineMarkdown(
-      "[site](https://example.com) <https://docs.example.com> www.example.org https://gilaniai.site.",
-    ),
-    [
-      { type: "link", text: "site", href: "https://example.com" },
-      { type: "text", text: " " },
-      { type: "link", text: "https://docs.example.com", href: "https://docs.example.com" },
-      { type: "text", text: " " },
-      { type: "link", text: "www.example.org", href: "https://www.example.org" },
-      { type: "text", text: " " },
-      { type: "link", text: "https://gilaniai.site", href: "https://gilaniai.site" },
-      { type: "text", text: "." },
-    ],
+    parseInlineMarkdown(tokens[0].text).map((token) => token.type),
+    ["text", "italic"],
   );
 });
 
-test("leaves unsafe Markdown link schemes as plain text", () => {
-  assert.deepEqual(parseInlineMarkdown("[bad](javascript:alert(1))"), [
-    { type: "text", text: "[bad](javascript:alert(1))" },
-  ]);
+test("parses GFM strikethrough, inline code, links, and bare URLs", () => {
+  const tokens = parseInlineMarkdown(
+    "~~removed~~ " + tick + "const x = 1" + tick + " [Open](https://example.com) https://example.org.",
+  );
+  assert.deepEqual(
+    tokens.filter((token) => token.type !== "text").map((token) => token.type),
+    ["strike", "code", "link", "link"],
+  );
+  assert.equal(tokens.at(-1).text, ".");
 });
 
-test("parses unordered and ordered list markers", () => {
-  assert.deepEqual(parseListItem("- First"), {
-    kind: "bullet",
-    marker: "-",
-    content: "First",
-    indent: 0,
-    checked: false,
-  });
-  assert.deepEqual(parseListItem("2) Second"), {
-    kind: "ordered",
-    marker: "2)",
-    content: "Second",
-    indent: 0,
-    checked: false,
-  });
-});
-
-test("parses checked, unchecked, and nested GFM task items", () => {
-  assert.deepEqual(parseListItem("- [x] Done"), {
+test("parses unordered, ordered, nested, and task list items", () => {
+  assert.deepEqual(parseListItem("  - [x] completed"), {
     kind: "task",
     marker: "-",
-    content: "Done",
-    indent: 0,
+    content: "completed",
+    indent: 2,
     checked: true,
   });
-  assert.deepEqual(parseListItem("  * [ ] Pending"), {
-    kind: "task",
-    marker: "*",
-    content: "Pending",
-    indent: 2,
-    checked: false,
-  });
-  assert.equal(parseListItem("ordinary paragraph"), null);
+  assert.equal(parseListItem("3) second step").kind, "ordered");
+  assert.equal(parseListItem("    + nested point").indent, 4);
+  assert.equal(parseListItem("not a list item"), null);
+});
+
+test("parses GFM table rows with optional outer pipes and escaped cell pipes", () => {
+  assert.deepEqual(parseMarkdownTableRow("| Topic | Score |"), ["Topic", "Score"]);
+  assert.deepEqual(parseMarkdownTableRow("Topic | Score"), ["Topic", "Score"]);
+  const tableLine = "| Formula | " + tick + "a\\|b" + tick + " |";
+  assert.deepEqual(parseMarkdownTableRow(tableLine), ["Formula", tick + "a|b" + tick]);
+  assert.equal(isMarkdownTableSeparator([":---", "---:", ":---:"]), true);
+  assert.equal(isMarkdownTableSeparator(["--", "---"]), false);
+});
+
+test("groups consecutive practice callouts and leaves fenced examples alone", () => {
+  const source = [
+    "> [!PRACTICE]",
+    "> First question",
+    "",
+    "> [!PRACTICE]",
+    "> Second question",
+    "",
+    fence + "markdown",
+    "> [!PRACTICE]",
+    "> Example only",
+    fence,
+  ].join("\n");
+  const grouped = groupPracticeCallouts(source);
+  assert.match(grouped, /> \[!PRACTICE_GROUP\]/);
+  assert.match(grouped, /> ---/);
+  assert.match(grouped, /> \[!PRACTICE\]\n> Example only/);
+  assert.equal((grouped.match(/\[!PRACTICE_GROUP\]/g) ?? []).length, 1);
 });

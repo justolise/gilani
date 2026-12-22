@@ -652,17 +652,22 @@ export function StudyScreen({
                           );
                         })}
                         {fb ? (
-                          <View style={{ gap: 4 }}>
-                            {fb.correct ? (
-                              <Text style={[styles.feedbackText, { color: colors.success }]}>
-                                Correct!
-                              </Text>
-                            ) : (
-                              <RichMessageText
-                                content={`**Correct answer:** ${fb.correct_answer}`}
-                              />
-                            )}
-                            {fb.explanation ? <RichMessageText content={fb.explanation} /> : null}
+                          <View style={styles.quizFeedback}>
+                            <Text
+                              style={[
+                                styles.feedbackHeading,
+                                { color: fb.correct ? colors.success : colors.warning },
+                              ]}
+                            >
+                              {fb.correct ? "Correct answer" : "Not quite — review the answer"}
+                            </Text>
+                            <RichMessageText content={fb.correct_answer} />
+                            {fb.explanation ? (
+                              <View style={styles.quizExplanation}>
+                                <Text style={styles.feedbackLabel}>Why this is the answer</Text>
+                                <RichMessageText content={fb.explanation} />
+                              </View>
+                            ) : null}
                             {!fb.correct && (
                               <Pressable
                                 onPress={() =>
@@ -1153,7 +1158,16 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.primarySoft,
     },
     optionText: { fontSize: 14, color: colors.text },
-    feedbackText: { fontSize: 13, marginTop: 4 },
+    quizFeedback: {
+      gap: 8,
+      marginTop: 4,
+      padding: 10,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceMuted,
+    },
+    feedbackHeading: { fontSize: 13, fontWeight: "700" },
+    feedbackLabel: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+    quizExplanation: { gap: 4 },
     resultBanner: {
       backgroundColor: colors.successSoft,
       padding: 10,
