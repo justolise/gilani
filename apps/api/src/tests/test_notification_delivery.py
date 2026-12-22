@@ -141,6 +141,8 @@ async def test_teacher_reply_email_rejects_html_injection_in_thread_url():
 
     await service.send_notification_email(teacher, payload)
 
-    html_content = service.email_service.send_email.await_args.kwargs["html_content"]
+    send_args = service.email_service.send_email.await_args
+    assert send_args is not None
+    html_content = send_args.kwargs["html_content"]
     assert 'href="/tutor"' in html_content
     assert "onerror=alert(1)" not in html_content
