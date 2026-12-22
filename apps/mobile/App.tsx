@@ -95,6 +95,25 @@ function InnerApp() {
   }, [token, needsOnboarding, tabHistory, tab, profile]);
 
   useEffect(() => {
+    if (!token || needsOnboarding) {
+      if (!token) setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    mobileApi
+      .listNotifications(token)
+      .then((result) => {
+        if (active) setUnreadCount(result.unread_count ?? 0);
+      })
+      .catch(() => {
+        // The badge can recover when the notifications section loads.
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, needsOnboarding]);
+
+  useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     let active = true;
     (async () => {
