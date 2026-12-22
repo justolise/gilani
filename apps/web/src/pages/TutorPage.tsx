@@ -465,8 +465,14 @@ export const TutorPage: React.FC = () => {
             });
           },
           onToolCall: ({ toolCallId, toolName }) => {
-            if (typeof toolCallId !== "string" || !toolCallId || typeof toolName !== "string")
+            if (
+              typeof toolCallId !== "string" ||
+              !toolCallId ||
+              toolCallId.length > 100 ||
+              typeof toolName !== "string"
+            ) {
               return;
+            }
             const label = formatToolActivityLabel(toolName);
             if (!label) return;
             setStreamPhase({ kind: "tool", label });
@@ -479,7 +485,12 @@ export const TutorPage: React.FC = () => {
             });
           },
           onToolResult: ({ toolCallId, toolName, ok }) => {
-            if (typeof toolCallId !== "string" || !toolCallId || typeof toolName !== "string") {
+            if (
+              typeof toolCallId !== "string" ||
+              !toolCallId ||
+              toolCallId.length > 100 ||
+              typeof toolName !== "string"
+            ) {
               return;
             }
             if (!formatToolActivityLabel(toolName)) return;
