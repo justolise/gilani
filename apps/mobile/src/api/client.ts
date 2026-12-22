@@ -89,7 +89,6 @@ export interface ChatMessageItem {
   attachment?: MessageAttachment;
   sources?: CitationSource[];
   citationAudit?: CitationAudit;
-  thinking?: string;
   activitySteps?: TutorActivityStep[];
   feedback?: "up" | "down" | null;
   status?: string | null;
@@ -366,7 +365,6 @@ export type StreamEvent =
   | { type: "tool-result"; toolCallId: string; toolName: string; ok?: boolean }
   | { type: "tool-status"; toolName?: string; status?: string; message?: string }
   | { type: "activity"; activityId?: string; label?: string; status?: string }
-  | { type: "reasoning"; text?: string }
   | {
       type: "annotations";
       messageId?: string;

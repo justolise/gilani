@@ -93,8 +93,6 @@ export function parseSseLine(rawLine) {
         label: typeof parsed.label === "string" ? parsed.label : undefined,
         status: typeof parsed.status === "string" ? parsed.status : undefined,
       };
-    } else if (type === "reasoning" && typeof parsed.text === "string") {
-      event = { type, text: parsed.text };
     } else if (type === "message-annotations" && Array.isArray(parsed.annotations)) {
       const first = parsed.annotations[0];
       if (first && typeof first === "object") {

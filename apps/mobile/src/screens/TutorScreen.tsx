@@ -33,6 +33,7 @@ import {
   TutorActivityStep,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { ThinkingShimmer } from "../components/ThinkingShimmer";
 import {
   isCurrentStreamEvent,
   isPersistedMessageId,
@@ -41,7 +42,7 @@ import {
 } from "./conversation-recovery.mjs";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
-import { getFriendlyErrorMessage } from "../lib/errors";
+import { getFriendlyErrorMessage, getFriendlyStreamErrorMessage } from "../lib/errors";
 import { resolveUploadMimeType, TUTOR_PICKER_MIME_TYPES } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -53,30 +54,6 @@ interface TutorScreenProps {
   onConsumedPrefill?: () => void;
   onOpenBilling?: () => void;
 }
-
-const TOOL_LABELS: Record<string, string> = {
-  searchCurriculumNotes: "Checking your curriculum notes…",
-  searchWeb: "Searching verified web sources…",
-  searchWikipedia: "Checking reference encyclopedia…",
-  fetchUrl: "Reading webpage…",
-  evaluateCode: "Verifying calculation…",
-  solveSymbolicMath: "Verifying math with SymPy…",
-  balanceChemicalEquation: "Balancing chemical equation…",
-  convertUnits: "Verifying unit conversion…",
-  computeNumerical: "Computing statistics…",
-};
-
-const TOOL_DETAILS: Record<string, string> = {
-  searchCurriculumNotes: "Searching your uploaded notes and approved syllabus corpus.",
-  searchWeb: "Querying live educational web sources for verified facts.",
-  searchWikipedia: "Checking encyclopedia definitions and background.",
-  fetchUrl: "Reading the full webpage content for grounding.",
-  evaluateCode: "Running isolated sandbox verification for accuracy.",
-  solveSymbolicMath: "Solving and checking algebra/calculus with SymPy.",
-  balanceChemicalEquation: "Verifying stoichiometry and balanced atoms.",
-  convertUnits: "Verifying dimensional analysis and unit conversions.",
-  computeNumerical: "Computing numerical statistics and datasets.",
-};
 
 function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
   if (!Array.isArray(parts)) return undefined;
@@ -162,7 +139,6 @@ export function TutorScreen({
   const [escalateReason, setEscalateReason] = useState("");
   const [teacherEmail, setTeacherEmail] = useState("");
   const [escalating, setEscalating] = useState(false);
-  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -694,13 +670,11 @@ export function TutorScreen({
         if (!targetId) return;
 
         if (event.type === "tool-call") {
-          const label = TOOL_LABELS[event.toolName] || `Running ${event.toolName}…`;
           const step: TutorActivityStep = {
             id: `tool-${event.toolCallId}`,
             toolName: event.toolName,
-            label,
+            label: `Using ${event.toolName}`,
             status: "active",
-            detail: TOOL_DETAILS[event.toolName] || `Tool: ${event.toolName}`,
           };
           setMessages((prev) =>
             prev.map((message) =>
@@ -726,7 +700,7 @@ export function TutorScreen({
           );
         } else if (event.type === "tool-status") {
           const toolName = event.toolName || "tool";
-          const label = event.message || TOOL_LABELS[toolName] || `Running ${toolName}…`;
+          const label = event.message || `Using ${toolName}`;
           setMessages((prev) =>
             prev.map((message) => {
               if (message.id !== targetId) return message;
@@ -751,7 +725,6 @@ export function TutorScreen({
                     toolName,
                     label,
                     status: "active",
-                    detail: TOOL_DETAILS[toolName] || label,
                   },
                 ],
               };
@@ -780,14 +753,6 @@ export function TutorScreen({
               }
               return { ...message, activitySteps: [...existing, step] };
             }),
-          );
-        } else if (event.type === "reasoning" && event.text) {
-          setMessages((prev) =>
-            prev.map((message) =>
-              message.id === targetId
-                ? { ...message, thinking: `${message.thinking || ""}${event.text}` }
-                : message,
-            ),
           );
         } else if (event.type === "text-delta") {
           pendingQueueRef.current += event.textDelta;
@@ -832,9 +797,8 @@ export function TutorScreen({
           streamingRef.current = false;
           setStreaming(false);
           abortRef.current = null;
-          if (event.errorText?.toLowerCase().includes("limit")) {
-            setQuotaError(event.errorText);
-          }
+          const friendlyError = getFriendlyStreamErrorMessage(event.errorText);
+          if (/daily tutor limit|quota/i.test(friendlyError)) setQuotaError(friendlyError);
           setMessages((prev) =>
             prev.map((message) =>
               message.id === targetId
@@ -842,7 +806,7 @@ export function TutorScreen({
                     ...message,
                     content: message.content + remaining,
                     status: message.content || remaining ? "interrupted" : "failed",
-                    errorText: event.errorText || "Could not reach the tutor. Please retry.",
+                    errorText: friendlyError,
                   }
                 : message,
             ),
@@ -931,7 +895,6 @@ export function TutorScreen({
         id: assistantId,
         role: "assistant",
         content: "",
-        thinking: "",
         activitySteps: [],
         status: "streaming",
       },
@@ -982,6 +945,15 @@ export function TutorScreen({
       false,
       retryAsNewMessage ? lastUser.id : undefined,
     );
+  };
+
+  const handleRetryUserMessage = (userMessageId: string) => {
+    const userIndex = messages.findIndex((message) => message.id === userMessageId);
+    if (userIndex < 0) return;
+    const assistantResponse = messages
+      .slice(userIndex + 1)
+      .find((message) => message.role === "assistant");
+    if (assistantResponse) handleRegenerate(assistantResponse.id);
   };
 
   const handleStopStreaming = () => {
@@ -1053,7 +1025,6 @@ export function TutorScreen({
           id: assistantId,
           role: "assistant",
           content: "",
-          thinking: "",
           activitySteps: [],
           status: "streaming",
         },
@@ -1259,6 +1230,12 @@ export function TutorScreen({
               return (
                 <View
                   style={[
+                    styles.messageItem,
+                    item.role === "user" ? styles.userMessageItem : styles.assistantMessageItem,
+                  ]}
+                >
+                <View
+                  style={[
                     styles.bubble,
                     item.role === "user" ? styles.userBubble : styles.aiBubble,
                   ]}
@@ -1282,8 +1259,7 @@ export function TutorScreen({
                   {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
                   {showInitialThinking ? (
                     <View style={styles.thinkingPillTop}>
-                      <ActivityIndicator size="small" color={colors.primary} />
-                      <Text style={styles.thinkingPillText}>Thinking…</Text>
+                      <ThinkingShimmer label="Thinking…" colors={colors} />
                     </View>
                   ) : null}
 
@@ -1307,9 +1283,13 @@ export function TutorScreen({
                                   color={st.status === "error" ? colors.danger : colors.success}
                                 />
                               )}
-                              <Text style={styles.stepLabel} numberOfLines={1}>
-                                {st.label}
-                              </Text>
+                              {st.status === "active" ? (
+                                <ThinkingShimmer label={st.label} colors={colors} />
+                              ) : (
+                                <Text style={styles.stepLabel} numberOfLines={1}>
+                                  {st.label}
+                                </Text>
+                              )}
                               <Ionicons
                                 name={isExpanded ? "chevron-up" : "chevron-down"}
                                 size={14}
@@ -1319,7 +1299,7 @@ export function TutorScreen({
                             {isExpanded ? (
                               <View style={styles.stepDetailBox}>
                                 <Text style={styles.stepDetailTool}>
-                                  Tool: {st.toolName} · Status: {st.status}
+                                  Status: {st.status}
                                 </Text>
                                 {st.detail ? <RichMessageText content={st.detail} /> : null}
                               </View>
@@ -1328,25 +1308,6 @@ export function TutorScreen({
                         );
                       })}
                     </View>
-                  ) : null}
-
-                  {item.thinking ? (
-                    <Pressable
-                      onPress={() =>
-                        setExpandedThinking((p) => ({
-                          ...p,
-                          [item.id]: !p[item.id],
-                        }))
-                      }
-                      style={styles.thinkingBox}
-                    >
-                      <Text style={styles.thinkingToggle}>
-                        {expandedThinking[item.id] ? "Hide reasoning ▲" : "View reasoning ▼"}
-                      </Text>
-                      {expandedThinking[item.id] ? (
-                        <RichMessageText content={item.thinking} streaming={isLastStreaming} />
-                      ) : null}
-                    </Pressable>
                   ) : null}
 
                   {item.content ? (
@@ -1368,19 +1329,6 @@ export function TutorScreen({
                     <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
                       This response may still be generating. Refresh the conversation to check.
                     </Text>
-                  ) : null}
-
-                  {item.role === "assistant" &&
-                  !item.content &&
-                  item.errorText &&
-                  item.status !== "streaming" ? (
-                    <Pressable
-                      onPress={() => handleRegenerate(item.id)}
-                      style={styles.msgActionBtn}
-                    >
-                      <Ionicons name="refresh-outline" size={15} color={colors.primary} />
-                      <Text style={styles.copyText}>Retry response</Text>
-                    </Pressable>
                   ) : null}
 
                   {item.sources && item.sources.length > 0 ? (
@@ -1451,108 +1399,142 @@ export function TutorScreen({
                     </View>
                   ) : null}
 
+                  </View>
                   {item.role === "assistant" &&
-                  item.content &&
                   !isLastStreaming &&
-                  item.status !== "streaming" ? (
+                  item.status !== "streaming" &&
+                  (item.content || item.errorText) ? (
                     <View style={styles.msgActionRow}>
-                      <Pressable
-                        onPress={() => {
-                          if (speakingMsgId === item.id) {
-                            Speech.stop();
-                            setSpeakingMsgId(null);
-                            return;
-                          }
-                          Speech.stop();
-                          setSpeakingMsgId(item.id);
-                          Speech.speak(item.content.replace(/[`*_#$]/g, ""), {
-                            onDone: () => setSpeakingMsgId(null),
-                            onStopped: () => setSpeakingMsgId(null),
-                            onError: () => setSpeakingMsgId(null),
-                          });
-                        }}
-                        style={styles.msgActionBtn}
-                      >
-                        <Ionicons
-                          name={
-                            speakingMsgId === item.id
-                              ? "volume-mute-outline"
-                              : "volume-high-outline"
-                          }
-                          size={15}
-                          color={speakingMsgId === item.id ? colors.primary : colors.textMuted}
-                        />
-                        <Text style={styles.copyText}>
-                          {speakingMsgId === item.id ? "Stop" : "Listen"}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={async () => {
-                          await Clipboard.setStringAsync(item.content);
-                          toast.success("Copied to clipboard.");
-                        }}
-                        style={styles.msgActionBtn}
-                      >
-                        <Ionicons name="copy-outline" size={14} color={colors.textMuted} />
-                        <Text style={styles.copyText}>Copy</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() =>
-                          Share.share({
-                            message: `${item.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`,
-                          })
-                        }
-                        style={styles.msgActionBtn}
-                      >
-                        <Ionicons name="share-social-outline" size={14} color={colors.textMuted} />
-                      </Pressable>
+                      {item.content ? (
+                        <>
+                          <Pressable
+                            onPress={() => {
+                              if (speakingMsgId === item.id) {
+                                Speech.stop();
+                                setSpeakingMsgId(null);
+                                return;
+                              }
+                              Speech.stop();
+                              setSpeakingMsgId(item.id);
+                              Speech.speak(item.content.replace(/[`*_#$]/g, ""), {
+                                onDone: () => setSpeakingMsgId(null),
+                                onStopped: () => setSpeakingMsgId(null),
+                                onError: () => setSpeakingMsgId(null),
+                              });
+                            }}
+                            style={styles.msgActionBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel={speakingMsgId === item.id ? "Stop reading response" : "Read response aloud"}
+                          >
+                            <Ionicons
+                              name={speakingMsgId === item.id ? "volume-mute-outline" : "volume-high-outline"}
+                              size={16}
+                              color={speakingMsgId === item.id ? colors.primary : colors.textMuted}
+                            />
+                          </Pressable>
+                          <Pressable
+                            onPress={async () => {
+                              await Clipboard.setStringAsync(item.content);
+                              toast.success("Copied to clipboard.");
+                            }}
+                            style={styles.msgActionBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Copy response"
+                          >
+                            <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() =>
+                              Share.share({
+                                message: `${item.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`,
+                              })
+                            }
+                            style={styles.msgActionBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Share response"
+                          >
+                            <Ionicons name="share-social-outline" size={16} color={colors.textMuted} />
+                          </Pressable>
+                        </>
+                      ) : null}
                       <Pressable
                         onPress={() => handleRegenerate(item.id)}
                         style={styles.msgActionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Retry response"
                       >
-                        <Ionicons name="refresh-outline" size={14} color={colors.textMuted} />
+                        <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
                       </Pressable>
-                      {isPersisted && (
+                      {item.content && isPersisted ? (
                         <>
                           <Pressable
                             onPress={() => handleFeedback(item.id, "up")}
                             style={styles.msgActionBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Mark response helpful"
                           >
                             <Ionicons
                               name={item.feedback === "up" ? "thumbs-up" : "thumbs-up-outline"}
-                              size={14}
+                              size={16}
                               color={item.feedback === "up" ? colors.success : colors.textMuted}
                             />
                           </Pressable>
                           <Pressable
                             onPress={() => handleFeedback(item.id, "down")}
                             style={styles.msgActionBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Mark response not helpful"
                           >
                             <Ionicons
-                              name={
-                                item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
-                              }
-                              size={14}
+                              name={item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"}
+                              size={16}
                               color={item.feedback === "down" ? colors.danger : colors.textMuted}
                             />
                           </Pressable>
                         </>
-                      )}
+                      ) : null}
                     </View>
                   ) : null}
 
                   {item.role === "user" && isPersisted && !streaming ? (
                     <View style={styles.userActionRow}>
                       <Pressable
+                        onPress={async () => {
+                          await Clipboard.setStringAsync(item.content);
+                          toast.success("Copied to clipboard.");
+                        }}
+                        style={styles.msgActionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Copy your message"
+                      >
+                        <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                      </Pressable>
+                      <Pressable
                         onPress={() => {
                           setEditingMessageId(item.id);
                           setEditingText(item.content);
                         }}
+                        style={styles.msgActionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit your message"
                       >
-                        <Text style={styles.userActionText}>Edit</Text>
+                        <Ionicons name="pencil-outline" size={16} color={colors.textMuted} />
                       </Pressable>
-                      <Pressable onPress={() => handleDeleteMessage(item.id)}>
-                        <Text style={styles.userActionText}>Delete</Text>
+                      <Pressable
+                        onPress={() => handleRetryUserMessage(item.id)}
+                        style={styles.msgActionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Retry this message"
+                      >
+                        <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => handleDeleteMessage(item.id)}
+                        style={styles.msgActionBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Delete your message"
+                      >
+                        <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
                       </Pressable>
                     </View>
                   ) : null}
@@ -2045,6 +2027,9 @@ const createStyles = (colors: ThemeColors) =>
       textAlign: "center",
     },
     emptySub: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+    messageItem: { width: "100%", minWidth: 0, gap: 2 },
+    userMessageItem: { alignItems: "flex-end" },
+    assistantMessageItem: { alignItems: "flex-start" },
     bubble: {
       maxWidth: "92%",
       borderRadius: 16,
@@ -2117,23 +2102,6 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textMuted,
     },
     stepDetailText: { fontSize: 12, color: colors.textSecondary },
-    thinkingBox: {
-      backgroundColor: colors.surfaceMuted,
-      borderRadius: 10,
-      padding: 9,
-      marginBottom: 4,
-    },
-    thinkingToggle: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: colors.textSecondary,
-    },
-    thinkingBody: {
-      fontSize: 13,
-      lineHeight: 19,
-      color: colors.textMuted,
-      marginTop: 4,
-    },
     sourcesWrap: {
       marginTop: 8,
       paddingTop: 10,
@@ -2182,17 +2150,27 @@ const createStyles = (colors: ThemeColors) =>
     msgActionRow: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "flex-end",
-      gap: 14,
-      marginTop: 8,
+      justifyContent: "flex-start",
+      alignSelf: "flex-start",
+      gap: 8,
+      marginTop: 2,
+      paddingLeft: 4,
     },
-    msgActionBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    msgActionBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     copyText: { fontSize: 12, color: colors.textMuted },
     userActionRow: {
       flexDirection: "row",
       justifyContent: "flex-end",
-      gap: 14,
-      marginTop: 6,
+      alignSelf: "flex-end",
+      gap: 8,
+      marginTop: 2,
+      paddingRight: 4,
     },
     userActionText: {
       fontSize: 12,

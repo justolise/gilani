@@ -57,3 +57,17 @@ test("preserves plain-text API errors and ignores invalid retry-after values", (
     retryAfter: undefined,
   });
 });
+
+test("parses real tool-call activity events", () => {
+  assert.deepEqual(
+    parseSseLine('data: {"type":"tool-call","toolCallId":"call-1","toolName":"searchWeb"}'),
+    {
+      done: false,
+      event: { type: "tool-call", toolCallId: "call-1", toolName: "searchWeb" },
+    },
+  );
+});
+
+test("does not expose reasoning stream frames to the client", () => {
+  assert.equal(parseSseLine('data: {"type":"reasoning","text":"private reasoning"}'), null);
+});
