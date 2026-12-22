@@ -1248,21 +1248,24 @@ export function TutorScreen({
                           color={item.role === "user" ? colors.white : colors.primary}
                         />
                         <Text
-                          style={[styles.attachText, item.role === "user" && { color: colors.white }]}
+                          style={[
+                            styles.attachText,
+                            item.role === "user" && { color: colors.white },
+                          ]}
                           numberOfLines={1}
                         >
                           {item.attachment.filename}
                         </Text>
                       </View>
                     ) : null}
-  
+
                     {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
                     {showInitialThinking ? (
                       <View style={styles.thinkingPillTop}>
                         <ThinkingShimmer label="Thinking…" colors={colors} />
                       </View>
                     ) : null}
-  
+
                     {item.role === "assistant" && steps.length > 0 ? (
                       <View style={styles.stepsContainer}>
                         {steps.map((st) => {
@@ -1278,7 +1281,9 @@ export function TutorScreen({
                                   <ActivityIndicator size="small" color={colors.primary} />
                                 ) : (
                                   <Ionicons
-                                    name={st.status === "error" ? "alert-circle" : "checkmark-circle"}
+                                    name={
+                                      st.status === "error" ? "alert-circle" : "checkmark-circle"
+                                    }
                                     size={15}
                                     color={st.status === "error" ? colors.danger : colors.success}
                                   />
@@ -1298,9 +1303,7 @@ export function TutorScreen({
                               </View>
                               {isExpanded ? (
                                 <View style={styles.stepDetailBox}>
-                                  <Text style={styles.stepDetailTool}>
-                                    Status: {st.status}
-                                  </Text>
+                                  <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
                                   {st.detail ? <RichMessageText content={st.detail} /> : null}
                                 </View>
                               ) : null}
@@ -1309,7 +1312,7 @@ export function TutorScreen({
                         })}
                       </View>
                     ) : null}
-  
+
                     {item.content ? (
                       <RichMessageText
                         content={item.content}
@@ -1330,7 +1333,7 @@ export function TutorScreen({
                         This response may still be generating. Refresh the conversation to check.
                       </Text>
                     ) : null}
-  
+
                     {item.sources && item.sources.length > 0 ? (
                       <View style={styles.sourcesWrap}>
                         <View style={styles.sourcesHeader}>
@@ -1339,7 +1342,8 @@ export function TutorScreen({
                         </View>
                         {item.sources.map((s, idx) => {
                           const rawUrl = s.url ?? s.source_url;
-                          const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                          const safeUrl =
+                            rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
                           const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
                           const sourceType = s.sourceType ?? s.source_type;
                           const pages = s.pageNumbers ?? s.page_numbers ?? [];
@@ -1351,7 +1355,7 @@ export function TutorScreen({
                           ]
                             .filter(Boolean)
                             .join(" · ");
-  
+
                           return (
                             <Pressable
                               key={`${item.id}-src-${sourceId}-${idx}`}
@@ -1398,8 +1402,8 @@ export function TutorScreen({
                         ) : null}
                       </View>
                     ) : null}
-  
-                    </View>
+
+                  </View>
                   {item.role === "assistant" &&
                   !isLastStreaming &&
                   item.status !== "streaming" &&
