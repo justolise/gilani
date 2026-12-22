@@ -60,7 +60,7 @@ export interface TutorActivityStep {
   id: string;
   toolName: string;
   label: string;
-  status: "active" | "completed" | "error";
+  status: "waiting" | "active" | "completed" | "error";
   detail?: string;
 }
 
