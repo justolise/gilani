@@ -7,6 +7,7 @@ export interface ParsedApiError {
   message: string;
   code?: string;
   retryAfter?: number;
+  requestId?: string;
 }
 
 export function parseSseLine(rawLine: string): ParsedSseLine | null;

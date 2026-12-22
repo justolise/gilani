@@ -17,7 +17,10 @@ from api.schemas.learning import (
     StudyPlanResponse,
     ToggleStudyPlanItemRequest,
 )
-from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
+from api.services.rate_limiter_service import (
+    RateLimiterService,
+    resolve_user_plan_key,
+)
 from api.services.study_planner_service import StudyPlannerService
 
 router = APIRouter(prefix="/study-plans", tags=["study-plans"])

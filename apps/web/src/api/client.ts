@@ -706,6 +706,61 @@ export class GilaniApiClient {
     return headers;
   }
 
+  private async upload<T>(
+    path: string,
+    formData: FormData,
+    onProgress?: (progress: number) => void,
+    rateLimitAction?: RateLimitAction,
+  ): Promise<T> {
+    const headers = await this.authHeaders();
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${this.baseUrl}${path}`);
+      xhr.timeout = 120_000;
+      const authorization = headers.get("Authorization");
+      if (authorization) xhr.setRequestHeader("Authorization", authorization);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve((xhr.responseText ? JSON.parse(xhr.responseText) : undefined) as T);
+          } catch {
+            reject(
+              new ApiClientError(xhr.status, {
+                code: "INVALID_RESPONSE",
+                message: "Invalid server response.",
+              }),
+            );
+          }
+          return;
+        }
+        if (xhr.status === 429 && rateLimitAction) this.onRateLimit?.(rateLimitAction);
+        let detail: ApiErrorDetail = {
+          code: "HTTP_ERROR",
+          message: "The upload could not be completed.",
+        };
+        try {
+          const body = JSON.parse(xhr.responseText) as { error?: ApiErrorDetail };
+          if (body.error) detail = body.error;
+        } catch {
+          // Keep the safe fallback and never show raw proxy diagnostics.
+        }
+        reject(new ApiClientError(xhr.status, detail));
+      };
+      xhr.onerror = () =>
+        reject(
+          new ApiClientError(0, { code: "NETWORK_ERROR", message: "Upload connection failed." }),
+        );
+      xhr.ontimeout = () =>
+        reject(new ApiClientError(408, { code: "TIMEOUT", message: "Upload timed out." }));
+      xhr.send(formData);
+    });
+  }
+
   private inFlightGets = new Map<string, Promise<unknown>>();
 
   private async request<T>(
@@ -866,59 +921,37 @@ export class GilaniApiClient {
     });
   }
 
-  async uploadChatAttachment(file: File): Promise<ChatAttachmentUploadResponse> {
-    const headers = await this.authHeaders();
+  async uploadChatAttachment(
+    file: File,
+    onProgress?: (progress: number) => void,
+  ): Promise<ChatAttachmentUploadResponse> {
     const formData = new FormData();
     formData.append("file", file);
-
-    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.chat.uploadAttachment}`, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-
-    if (!response.ok) {
-      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
-      try {
-        const body = (await response.json()) as { error?: ApiErrorDetail };
-        if (body.error) detail = body.error;
-      } catch {
-        // Fall back to status text.
-      }
-      throw new ApiClientError(response.status, detail);
-    }
-
-    return (await response.json()) as ChatAttachmentUploadResponse;
+    return this.upload<ChatAttachmentUploadResponse>(
+      API_ENDPOINTS.chat.uploadAttachment,
+      formData,
+      onProgress,
+    );
   }
 
   // ── Notes ─────────────────────────────────────────────────────────────────
 
-  async uploadNote(file: File, title?: string): Promise<NoteUploadResponse> {
-    const headers = await this.authHeaders();
+  async uploadNote(
+    file: File,
+    title?: string,
+    onProgress?: (progress: number) => void,
+  ): Promise<NoteUploadResponse> {
     // Do not set Content-Type header so the browser sets the multipart boundary automatically
     const formData = new FormData();
     formData.append("file", file);
     if (title) formData.append("title", title);
 
-    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.notes.upload}`, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-
-    if (!response.ok) {
-      if (response.status === 429) this.onRateLimit?.("notes");
-      let detail: ApiErrorDetail = { code: "UNKNOWN_ERROR", message: response.statusText };
-      try {
-        const body = (await response.json()) as { error?: ApiErrorDetail };
-        if (body.error) detail = body.error;
-      } catch {
-        // Fall back to status text.
-      }
-      throw new ApiClientError(response.status, detail);
-    }
-
-    return (await response.json()) as NoteUploadResponse;
+    return this.upload<NoteUploadResponse>(
+      API_ENDPOINTS.notes.upload,
+      formData,
+      onProgress,
+      "notes",
+    );
   }
 
   listNotes(params?: {

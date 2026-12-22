@@ -30,6 +30,7 @@ export const NotesPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const hasProcessingNotes = notes.some((note) => note.status === "processing");
@@ -153,10 +154,11 @@ export const NotesPage: React.FC = () => {
     }
 
     setUploading(true);
+    setUploadProgress(0);
     setError(null);
 
     try {
-      await api.uploadNote(file, file.name.replace(/\.[^/.]+$/, ""));
+      await api.uploadNote(file, file.name.replace(/\.[^/.]+$/, ""), setUploadProgress);
       toast.success("Note uploaded and queued for processing.");
       await fetchNotes();
     } catch (err: unknown) {
@@ -165,6 +167,7 @@ export const NotesPage: React.FC = () => {
       toast.error(msg);
     } finally {
       setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -370,7 +373,7 @@ export const NotesPage: React.FC = () => {
         </p>
         <label className="mt-4 cursor-pointer">
           <span className="inline-flex items-center justify-center h-10 px-4 text-sm rounded-xl gap-2 bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity">
-            {uploading ? "Uploading document..." : "Select Document"}
+            {uploading ? `Uploading document ${uploadProgress}%...` : "Select Document"}
           </span>
           <input
             type="file"

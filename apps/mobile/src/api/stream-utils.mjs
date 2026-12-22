@@ -34,10 +34,17 @@ function findErrorCode(value) {
 export function parseApiErrorBody(raw, status, retryAfterHeader) {
   let message = raw || `Request failed (${status})`;
   let code;
+  let requestId;
   try {
     const parsed = JSON.parse(raw);
     message = findErrorMessage(parsed) || message;
     code = findErrorCode(parsed);
+    const errorEnvelope = parsed?.error && typeof parsed.error === "object" ? parsed.error : parsed;
+    const candidateRequestId = errorEnvelope?.request_id ?? errorEnvelope?.requestId;
+    requestId =
+      typeof candidateRequestId === "string" && candidateRequestId.trim()
+        ? candidateRequestId.trim()
+        : undefined;
   } catch {
     // Preserve non-JSON response text.
   }
@@ -46,6 +53,7 @@ export function parseApiErrorBody(raw, status, retryAfterHeader) {
     message,
     code,
     retryAfter: Number.isFinite(retryAfter) ? retryAfter : undefined,
+    ...(requestId ? { requestId } : {}),
   };
 }
 

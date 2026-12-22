@@ -2,13 +2,21 @@ export class ApiClientError extends Error {
   status: number;
   code?: string;
   retryAfterSeconds?: number;
+  requestId?: string;
 
-  constructor(status: number, message: string, code?: string, retryAfterSeconds?: number) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    retryAfterSeconds?: number,
+    requestId?: string,
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.requestId = requestId;
   }
 }
 

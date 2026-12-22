@@ -22,7 +22,10 @@ from api.schemas.learning import (
     SubmitQuizAttemptRequest,
 )
 from api.services.quiz_service import QuizService
-from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
+from api.services.rate_limiter_service import (
+    RateLimiterService,
+    resolve_user_plan_key,
+)
 
 router = APIRouter(prefix="/quizzes", tags=["quizzes"])
 

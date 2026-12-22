@@ -126,6 +126,7 @@ export function TutorScreen({
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [loading, setLoading] = useState(true);
   const [streaming, setStreaming] = useState(false);
   const [quotaError, setQuotaError] = useState<string | null>(null);
@@ -539,12 +540,17 @@ export function TutorScreen({
 
   const uploadFile = async (uri: string, name: string, type: string) => {
     setUploading(true);
+    setUploadProgress(0);
     try {
-      const uploaded = await mobileApi.uploadChatAttachment(accessToken, {
-        uri,
-        name,
-        type,
-      });
+      const uploaded = await mobileApi.uploadChatAttachment(
+        accessToken,
+        {
+          uri,
+          name,
+          type,
+        },
+        setUploadProgress,
+      );
       const nextAttachment: MessageAttachment = {
         filename: uploaded.filename,
         url: uploaded.url,
@@ -557,6 +563,7 @@ export function TutorScreen({
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload attachment."));
     } finally {
       setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -1726,7 +1733,12 @@ export function TutorScreen({
                     ]}
                   >
                     {uploading ? (
-                      <ActivityIndicator size="small" color={colors.primary} />
+                      <View style={{ alignItems: "center" }}>
+                        <ActivityIndicator size="small" color={colors.primary} />
+                        <Text style={{ color: colors.textMuted, fontSize: 9 }}>
+                          {uploadProgress}%
+                        </Text>
+                      </View>
                     ) : (
                       <Ionicons
                         name="attach"

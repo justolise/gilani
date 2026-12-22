@@ -65,6 +65,7 @@ export function StudyScreen({
   const [selectedNote, setSelectedNote] = useState<NoteItem | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const [uploadingNote, setUploadingNote] = useState(false);
+  const [noteUploadProgress, setNoteUploadProgress] = useState(0);
   const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
   const [rateLimitStatusUnavailable, setRateLimitStatusUnavailable] = useState(false);
 
@@ -289,12 +290,18 @@ export function StudyScreen({
     const asset = picked.assets[0];
     const name = asset.name || `note-${Date.now()}.pdf`;
     setUploadingNote(true);
+    setNoteUploadProgress(0);
     try {
-      await mobileApi.uploadNote(accessToken, {
-        uri: asset.uri,
-        name,
-        type: resolveUploadMimeType(name, asset.mimeType),
-      });
+      await mobileApi.uploadNote(
+        accessToken,
+        {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType),
+        },
+        undefined,
+        setNoteUploadProgress,
+      );
       await loadNotes();
       await refreshRateLimits();
       toast.success("Note uploaded and queued for indexing.");
@@ -303,6 +310,7 @@ export function StudyScreen({
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload note."));
     } finally {
       setUploadingNote(false);
+      setNoteUploadProgress(0);
     }
   };
 
@@ -475,7 +483,10 @@ export function StudyScreen({
                 style={styles.primaryBtn}
               >
                 {uploadingNote ? (
-                  <ActivityIndicator color={colors.white} />
+                  <View style={{ alignItems: "center" }}>
+                    <ActivityIndicator color={colors.white} />
+                    <Text style={styles.primaryBtnText}>{noteUploadProgress}% uploaded</Text>
+                  </View>
                 ) : (
                   <>
                     <Ionicons name="cloud-upload" size={18} color={colors.white} />

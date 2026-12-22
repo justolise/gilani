@@ -178,6 +178,7 @@ export const TutorPage: React.FC = () => {
   }, []);
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [attachmentUploadProgress, setAttachmentUploadProgress] = useState(0);
 
   useEffect(() => {
     if (!attachMenuOpen) return;
@@ -635,8 +636,9 @@ export const TutorPage: React.FC = () => {
 
   const uploadAttachmentFile = async (file: File) => {
     setUploadingAttachment(true);
+    setAttachmentUploadProgress(0);
     try {
-      const uploaded = await api.uploadChatAttachment(file);
+      const uploaded = await api.uploadChatAttachment(file, setAttachmentUploadProgress);
       const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
       setAttachment({
         filename: uploaded.filename,
@@ -650,6 +652,7 @@ export const TutorPage: React.FC = () => {
       toast.error(getFriendlyErrorMessage(err, "Could not upload attachment."));
     } finally {
       setUploadingAttachment(false);
+      setAttachmentUploadProgress(0);
     }
   };
 
@@ -1426,7 +1429,10 @@ export const TutorPage: React.FC = () => {
                     className="inline-flex items-center justify-center rounded-lg p-2 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {uploadingAttachment ? (
-                      <Loader2 className="size-4 animate-spin text-primary" />
+                      <span className="relative inline-flex items-center justify-center text-[10px] text-primary">
+                        <Loader2 className="size-4 animate-spin" />
+                        <span className="absolute">{attachmentUploadProgress}</span>
+                      </span>
                     ) : (
                       <Paperclip className="size-4" />
                     )}

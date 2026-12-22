@@ -29,7 +29,10 @@ from api.schemas.knowledge import (
     NoteUploadResponse,
 )
 from api.services.knowledge_service import KnowledgeService
-from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
+from api.services.rate_limiter_service import (
+    RateLimiterService,
+    resolve_user_plan_key,
+)
 
 notes_router = APIRouter(prefix="/notes", tags=["notes"])
 

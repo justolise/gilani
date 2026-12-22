@@ -77,6 +77,7 @@ class RateLimiterService:
 
     def __init__(self, redis: Redis | None) -> None:
         self._redis = redis
+        self._reservation_dates: dict[str, str] = {}
 
     async def check_and_consume(
         self,
@@ -137,6 +138,7 @@ class RateLimiterService:
             )
 
         remaining = max(0, limit - current_usage)
+        self._reservation_dates[action] = date_str
         return True, remaining, expire_secs
 
     async def get_usage_status(
@@ -197,7 +199,10 @@ class RateLimiterService:
         if self._redis is None:
             return
 
-        date_str, _ = get_eat_midnight_seconds()
+        # Refund the day on which the reservation was made. A slow generation
+        # can cross EAT midnight; refunding today's key would corrupt tomorrow's
+        # quota and leave yesterday's reservation charged.
+        date_str = self._reservation_dates.pop(action, get_eat_midnight_seconds()[0])
         key = f"ratelimit:{user_id}:{action}:{date_str}"
         try:
             await self._redis.decrby(key, amount)
