@@ -134,7 +134,6 @@ async def test_logout_keeps_local_revocation_when_provider_signout_fails():
     db.commit.assert_awaited_once()
 
 
-
 def test_external_subject_uuid_is_stable_and_namespaced_by_issuer():
     first = _parse_uuid_or_new("provider-subject-123", "https://issuer-a.example.test")
     second = _parse_uuid_or_new("provider-subject-123", "https://issuer-a.example.test")
@@ -147,8 +146,9 @@ def test_external_subject_uuid_is_stable_and_namespaced_by_issuer():
 def test_uuid_shaped_external_subject_is_preserved():
     subject = "11111111-1111-1111-1111-111111111111"
 
-    assert _parse_uuid_or_new(subject, "https://issuer.example.test") == uuid.UUID(subject)
-
+    assert _parse_uuid_or_new(
+        subject, "https://issuer.example.test"
+    ) == uuid.UUID(subject)
 
 
 @pytest.mark.asyncio

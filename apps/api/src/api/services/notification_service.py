@@ -283,9 +283,7 @@ class NotificationService:
                     "Teachers may only message students from assigned escalations."
                 )
             allowed_statuses = (
-                ("resolved",)
-                if payload.type == "teacher_reply"
-                else ("in_review", "resolved")
+                ("resolved",) if payload.type == "teacher_reply" else ("in_review", "resolved")
             )
             assigned_escalation = await self.db.scalar(
                 select(Escalation.id).where(

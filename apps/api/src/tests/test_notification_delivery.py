@@ -46,7 +46,6 @@ async def test_weekly_digest_commits_delivery_log_and_counts_result(
     db.rollback.assert_not_awaited()
 
 
-
 @pytest.mark.asyncio
 async def test_teacher_cannot_send_targeted_email_without_an_escalation():
     from api.auth.provisioning import AuthenticatedPrincipal
@@ -102,7 +101,6 @@ async def test_teacher_cannot_email_a_student_outside_their_escalation():
         await service.send_notification_email(teacher, payload)
 
     db.execute.assert_not_awaited()
-
 
 
 @pytest.mark.asyncio

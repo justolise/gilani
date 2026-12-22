@@ -120,7 +120,6 @@ async def test_rls_isolates_user_profiles_across_users() -> None:
         await engine.dispose()
 
 
-
 @pytest.mark.asyncio
 async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
     db_url = _live_database_url()
@@ -195,36 +194,52 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                 await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_user_context(admin_session, admin_id)
                 admin_rows = (
-                    await admin_session.execute(
-                        select(UserProfile).where(UserProfile.user_id == learner_a)
+                    (
+                        await admin_session.execute(
+                            select(UserProfile).where(UserProfile.user_id == learner_a)
+                        )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert len(admin_rows) == 1
                 assert admin_rows[0].display_name == "Learner A"
                 admin_settings = (
-                    await admin_session.execute(
-                        select(UserSettings).where(UserSettings.user_id == learner_a)
+                    (
+                        await admin_session.execute(
+                            select(UserSettings).where(UserSettings.user_id == learner_a)
+                        )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert len(admin_settings) == 1
 
             async with AsyncSession(engine, expire_on_commit=False) as digest_session:
                 await digest_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_service_context(digest_session, "weekly_digest")
                 digest_rows = (
-                    await digest_session.execute(
-                        select(UserProfile).where(
-                            UserProfile.user_id.in_([learner_a, learner_b])
+                    (
+                        await digest_session.execute(
+                            select(UserProfile).where(
+                                UserProfile.user_id.in_([learner_a, learner_b])
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 digest_settings = (
-                    await digest_session.execute(
-                        select(UserSettings).where(
-                            UserSettings.user_id.in_([learner_a, learner_b])
+                    (
+                        await digest_session.execute(
+                            select(UserSettings).where(
+                                UserSettings.user_id.in_([learner_a, learner_b])
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert {row.user_id for row in digest_rows} == {learner_a, learner_b}
                 assert {row.user_id for row in digest_settings} == {learner_a, learner_b}
 
@@ -232,10 +247,14 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                 await reminder_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_service_context(reminder_session, "revision_reminders")
                 schedule_rows = (
-                    await reminder_session.execute(
-                        select(RevisionSchedule).where(RevisionSchedule.user_id == learner_a)
+                    (
+                        await reminder_session.execute(
+                            select(RevisionSchedule).where(RevisionSchedule.user_id == learner_a)
+                        )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert len(schedule_rows) == 1
                 worker_settings = (
                     await reminder_session.execute(
@@ -287,10 +306,7 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                     },
                 )
                 await cleanup_session.execute(
-                    text(
-                        "DELETE FROM identity.users "
-                        "WHERE id IN (:admin_id, :learner_a, :learner_b)"
-                    ),
+                    text("DELETE FROM identity.users WHERE id IN (:admin_id, :learner_a, :learner_b)"),
                     {
                         "admin_id": admin_id,
                         "learner_a": learner_a,

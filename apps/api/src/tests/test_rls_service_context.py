@@ -34,7 +34,6 @@ async def test_unrecognized_service_context_is_rejected():
     session.execute.assert_not_awaited()
 
 
-
 def test_user_rls_context_is_reapplied_when_a_new_transaction_begins():
     user_id = "11111111-1111-1111-1111-111111111111"
     session = SimpleNamespace(info={"rls_user_id": user_id})

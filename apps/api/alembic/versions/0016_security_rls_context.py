@@ -226,15 +226,13 @@ def downgrade() -> None:
     )
 
     for schema, table in (("identity", "user_settings"), ("knowledge", "note_chunks")):
-        op.execute(f"DROP POLICY IF EXISTS \"{table}_owner_isolation\" ON {schema}.{table}")
+        op.execute(f'DROP POLICY IF EXISTS "{table}_owner_isolation" ON {schema}.{table}')
         op.execute(f"ALTER TABLE {schema}.{table} DISABLE ROW LEVEL SECURITY")
 
     for schema, table in _ADMIN_TABLES:
         op.execute(f'DROP POLICY IF EXISTS "{table}_admin_access" ON {schema}.{table}')
 
-    op.execute(
-        "DROP POLICY IF EXISTS teacher_assigned_profile_read ON identity.user_profiles"
-    )
+    op.execute("DROP POLICY IF EXISTS teacher_assigned_profile_read ON identity.user_profiles")
 
     for schema, table in (
         ("identity", "user_profiles"),

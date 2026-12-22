@@ -118,7 +118,6 @@ def test_verify_rejects_missing_issuer_or_audience_configuration():
         verifier.verify("any.token.here")
 
 
-
 def test_verify_does_not_coerce_string_email_verified_to_true():
     verifier = JWTTokenVerifier(
         issuer=TEST_ISSUER,
