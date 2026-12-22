@@ -40,8 +40,5 @@ test("rejects malformed quota status instead of displaying invented usage", () =
     /Rate limit values are invalid/,
   );
   assert.throws(() => normalizeRateLimitStatus(null), /must be an object/);
-  assert.throws(
-    () => normalizeRateLimitStatus({ available: false }),
-    /status is unavailable/,
-  );
+  assert.throws(() => normalizeRateLimitStatus({ available: false }), /status is unavailable/);
 });
