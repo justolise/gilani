@@ -45,6 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const applyRateLimitStatus = useCallback((status: RateLimitStatusResponse) => {
+    if (status.available === false) return;
     setRateLimitStatus(status);
     setRateLimitedActions({
       messages: status.daily_messages_remaining <= 0,

@@ -111,6 +111,7 @@ export interface QuizFormOptionsResponse {
   difficulties: string[];
   quizzes_used_today: number;
   quizzes_max_today: number;
+  usage_available: boolean;
 }
 
 export interface QuizAttemptResponse {

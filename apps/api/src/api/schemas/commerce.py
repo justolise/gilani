@@ -126,6 +126,7 @@ class RateLimitStatusResponse(BaseModel):
     """Live rate limit quota and remaining usage for the current UTC+3 day."""
 
     plan: str
+    available: bool = True
     daily_messages_limit: int
     daily_messages_remaining: int
     daily_quizzes_limit: int

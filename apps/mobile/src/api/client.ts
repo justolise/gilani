@@ -211,6 +211,7 @@ export interface RateLimitBucket {
 }
 
 export interface RateLimitStatusResponse {
+  available: boolean;
   plan: string;
   messages: RateLimitBucket;
   quizzes: RateLimitBucket;
@@ -220,6 +221,7 @@ export interface RateLimitStatusResponse {
 }
 
 interface RateLimitApiResponse {
+  available: boolean;
   plan: string;
   daily_messages_limit: number;
   daily_messages_remaining: number;
@@ -1024,6 +1026,7 @@ export const mobileApi = {
       difficulties: string[];
       quizzes_used_today: number;
       quizzes_max_today: number;
+      usage_available: boolean;
     }>("/v1/quizzes/options", token);
   },
 

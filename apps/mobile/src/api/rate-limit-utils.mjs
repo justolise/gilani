@@ -4,8 +4,12 @@ export function normalizeRateLimitStatus(payload) {
   if (!payload || typeof payload !== "object") {
     throw new TypeError("Rate limit status response must be an object.");
   }
+  if (payload.available === false) {
+    throw new TypeError("Rate limit status is unavailable.");
+  }
 
   const result = {
+    available: true,
     plan: typeof payload.plan === "string" ? payload.plan : "unknown",
     resets_in_seconds: Number(payload.resets_in_seconds),
   };

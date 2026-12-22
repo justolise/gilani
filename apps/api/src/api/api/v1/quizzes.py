@@ -91,6 +91,7 @@ async def get_quiz_options(
     """Return options and live daily quota for the quiz generation form."""
     plan_key = await resolve_user_plan_key(db, user_id)
     usage = await RateLimiterService(redis_client).get_usage_status(user_id, plan_key=plan_key)
+    usage_available = bool(usage.get("available", True))
     limit = int(usage.get("daily_quizzes_limit", 2))
     remaining = int(usage.get("daily_quizzes_remaining", limit))
     return QuizFormOptionsResponse(
@@ -99,6 +100,7 @@ async def get_quiz_options(
         difficulties=["easy", "medium", "hard", "mixed"],
         quizzes_used_today=max(0, limit - remaining),
         quizzes_max_today=limit,
+        usage_available=usage_available,
     )
 
 

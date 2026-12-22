@@ -5,6 +5,7 @@ import { normalizeRateLimitStatus } from "../src/api/rate-limit-utils.mjs";
 test("maps the backend flat quota response into mobile usage buckets", () => {
   assert.deepEqual(
     normalizeRateLimitStatus({
+      available: true,
       plan: "free",
       daily_messages_limit: 10,
       daily_messages_remaining: 7,
@@ -17,6 +18,7 @@ test("maps the backend flat quota response into mobile usage buckets", () => {
       resets_in_seconds: 1200,
     }),
     {
+      available: true,
       plan: "free",
       messages: { used: 3, limit: 10, remaining: 7 },
       quizzes: { used: 1, limit: 2, remaining: 1 },
@@ -33,4 +35,8 @@ test("rejects malformed quota status instead of displaying invented usage", () =
     /Rate limit values are invalid/,
   );
   assert.throws(() => normalizeRateLimitStatus(null), /must be an object/);
+  assert.throws(
+    () => normalizeRateLimitStatus({ available: false }),
+    /status is unavailable/,
+  );
 });

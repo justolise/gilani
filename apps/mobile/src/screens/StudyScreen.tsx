@@ -177,11 +177,16 @@ export function StudyScreen({
     ]);
     if (listRes.status === "fulfilled") setQuizzes(listRes.value.quizzes || []);
     if (optRes.status === "fulfilled") {
-      setQuizQuota({
-        used: optRes.value.quizzes_used_today,
-        max: optRes.value.quizzes_max_today,
-        maxQuestions: optRes.value.max_questions,
-      });
+      if (optRes.value.usage_available === false) {
+        setQuizQuota(null);
+        setRateLimitStatusUnavailable(true);
+      } else {
+        setQuizQuota({
+          used: optRes.value.quizzes_used_today,
+          max: optRes.value.quizzes_max_today,
+          maxQuestions: optRes.value.max_questions,
+        });
+      }
     }
     if (progRes.status === "fulfilled") setQuizProgress(progRes.value);
     const failed = [listRes, optRes, progRes].find((result) => result.status === "rejected");

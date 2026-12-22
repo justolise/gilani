@@ -72,6 +72,7 @@ class TestQuizzesApi:
         assert data["plan"] == "free"
         assert "difficulties" in data
         assert data["max_questions"] > 0
+        assert data["usage_available"] is False
 
     def test_list_quizzes_requires_auth(self):
         app.dependency_overrides = {}

@@ -151,13 +151,23 @@ class RateLimiterService:
         status: dict[str, Any] = {
             "plan": plan_key,
             "resets_in_seconds": expire_secs,
+            "available": True,
         }
 
+        def unavailable_status() -> dict[str, Any]:
+            status["available"] = False
+            for action, limit in limits.items():
+                status[f"daily_{action}_limit"] = limit
+                status[f"daily_{action}_remaining"] = limit
+            return status
+
         if self._redis is None:
-            logger.error("Redis unavailable while reading rate limit usage status")
-            raise ServiceUnavailableError(
-                "Daily usage status is temporarily unavailable. Please try again shortly."
-            )
+            if settings.environment == "production":
+                raise ServiceUnavailableError(
+                    "Daily usage status is temporarily unavailable. Please try again shortly."
+                )
+            logger.warning("Redis unavailable while reading rate limit usage status")
+            return unavailable_status()
 
         for action, limit in limits.items():
             key = f"ratelimit:{user_id}:{action}:{date_str}"
@@ -166,12 +176,15 @@ class RateLimiterService:
                 current = int(val) if val else 0
             except Exception as exc:
                 logger.exception("Failed to read rate limit status for %s", action)
-                raise ServiceUnavailableError(
-                    "Daily usage status is temporarily unavailable. Please try again shortly."
-                ) from exc
+                if settings.environment == "production":
+                    raise ServiceUnavailableError(
+                        "Daily usage status is temporarily unavailable. Please try again shortly."
+                    ) from exc
+                return unavailable_status()
 
             status[f"daily_{action}_limit"] = limit
             status[f"daily_{action}_remaining"] = max(0, limit - current)
+
         return status
 
     async def refund(

@@ -308,6 +308,7 @@ class QuizProgressResponse(BaseModel):
 
 class QuizFormOptionsResponse(BaseModel):
     plan: str
+    usage_available: bool = True
     max_questions: int
     difficulties: list[str]
     quizzes_used_today: int

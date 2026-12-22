@@ -147,20 +147,41 @@ async def test_rate_limiter_fails_closed_in_production_without_redis(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_usage_status_fails_closed_without_redis():
-    service = RateLimiterService(redis=None)
-    with pytest.raises(ServiceUnavailableError):
-        await service.get_usage_status(user_id=STUDENT_ID)
+async def test_usage_status_marks_missing_redis_unavailable_in_nonproduction(monkeypatch):
+    monkeypatch.setattr("api.services.rate_limiter_service.settings.environment", "test")
+    status = await RateLimiterService(redis=None).get_usage_status(user_id=STUDENT_ID)
+
+    assert status["available"] is False
+    assert status["daily_messages_limit"] == status["daily_messages_remaining"]
 
 
 @pytest.mark.asyncio
-async def test_usage_status_fails_closed_when_redis_read_fails():
+async def test_usage_status_fails_closed_without_redis_in_production(monkeypatch):
+    monkeypatch.setattr("api.services.rate_limiter_service.settings.environment", "production")
+    with pytest.raises(ServiceUnavailableError):
+        await RateLimiterService(redis=None).get_usage_status(user_id=STUDENT_ID)
+
+
+@pytest.mark.asyncio
+async def test_usage_status_marks_redis_read_failure_unavailable_in_nonproduction(monkeypatch):
+    monkeypatch.setattr("api.services.rate_limiter_service.settings.environment", "test")
     mock_redis = MagicMock()
     mock_redis.get = AsyncMock(side_effect=ConnectionError("Redis connection lost"))
-    service = RateLimiterService(redis=mock_redis)
+
+    status = await RateLimiterService(redis=mock_redis).get_usage_status(user_id=STUDENT_ID)
+
+    assert status["available"] is False
+    assert status["daily_messages_limit"] == status["daily_messages_remaining"]
+
+
+@pytest.mark.asyncio
+async def test_usage_status_fails_closed_on_redis_read_failure_in_production(monkeypatch):
+    monkeypatch.setattr("api.services.rate_limiter_service.settings.environment", "production")
+    mock_redis = MagicMock()
+    mock_redis.get = AsyncMock(side_effect=ConnectionError("Redis connection lost"))
 
     with pytest.raises(ServiceUnavailableError):
-        await service.get_usage_status(user_id=STUDENT_ID)
+        await RateLimiterService(redis=mock_redis).get_usage_status(user_id=STUDENT_ID)
 
 
 @pytest.mark.asyncio
@@ -334,6 +355,7 @@ def test_get_rate_limit_status_route():
         assert "daily_messages_limit" in data
         assert "daily_messages_remaining" in data
         assert "resets_in_seconds" in data
+        assert data["available"] is True
     finally:
         app.dependency_overrides.clear()
 
