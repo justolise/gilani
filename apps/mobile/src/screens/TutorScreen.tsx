@@ -176,7 +176,6 @@ export function TutorScreen({
           : null,
       );
     } catch {
-      setMessageQuotaRemaining(null);
       setQuotaStatusUnavailable(true);
     }
   }, [accessToken]);

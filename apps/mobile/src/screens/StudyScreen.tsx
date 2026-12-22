@@ -115,7 +115,6 @@ export function StudyScreen({
       setRateLimits(await mobileApi.getRateLimits(accessToken));
       setRateLimitStatusUnavailable(false);
     } catch {
-      setRateLimits(null);
       setRateLimitStatusUnavailable(true);
     }
   }, [accessToken]);
@@ -178,7 +177,6 @@ export function StudyScreen({
     if (listRes.status === "fulfilled") setQuizzes(listRes.value.quizzes || []);
     if (optRes.status === "fulfilled") {
       if (optRes.value.usage_available === false) {
-        setQuizQuota(null);
         setRateLimitStatusUnavailable(true);
       } else {
         setQuizQuota({
