@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/contrib/mhchem";
-import { parseMarkdownDocument, prepareTutorMarkdown } from "@gilaniai/markdown-core";
+import { MARKDOWN_KATEX_OPTIONS, parseMarkdownDocument, prepareMarkdownContent, type MarkdownContentKind } from "@gilaniai/markdown-core";
 
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CalloutCard } from "./markdown/CalloutCards";
@@ -18,26 +18,10 @@ interface StreamingMarkdownProps {
   isStreaming?: boolean;
   className?: string;
   disableLinks?: boolean;
+  contentKind?: MarkdownContentKind;
 }
 
-const KATEX_OPTIONS = {
-  throwOnError: false,
-  strict: false,
-  trust: false,
-  macros: {
-    "\\vec": "\\overrightarrow{#1}",
-    "\\unit": "\\mathrm{#1}",
-    "\\degree": "^\\circ",
-    "\\mol": "\\mathrm{mol}",
-    "\\diff": "\\mathrm{d}",
-    "\\pdiff": "\\partial",
-    "\\N": "\\mathbb{N}",
-    "\\Z": "\\mathbb{Z}",
-    "\\Q": "\\mathbb{Q}",
-    "\\R": "\\mathbb{R}",
-    "\\C": "\\mathbb{C}",
-  },
-};
+const KATEX_OPTIONS = MARKDOWN_KATEX_OPTIONS;
 
 type MathHastNode = {
   type?: string;
@@ -101,7 +85,7 @@ function remarkDisableIndentedCode(this: { data: () => Record<string, unknown> }
 }
 
 export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
-  ({ content, isStreaming = false, className = "", disableLinks = false }) => {
+  ({ content, isStreaming = false, className = "", disableLinks = false, contentKind = "tutor" }) => {
     // Parsing Markdown + KaTeX on every token delta is expensive on low-end phones.
     // During generation, render the latest accumulated text at most every 80 ms.
     const [streamingContent, setStreamingContent] = useState(content);
@@ -117,8 +101,8 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
     const renderContent = isStreaming ? streamingContent : content;
     const processed = useMemo(() => {
       if (!renderContent) return "";
-      return prepareTutorMarkdown(renderContent, isStreaming);
-    }, [renderContent, isStreaming]);
+      return prepareMarkdownContent(renderContent, { streaming: isStreaming, kind: contentKind });
+    }, [renderContent, isStreaming, contentKind]);
     const markdownDocument = useMemo(() => parseMarkdownDocument(processed), [processed]);
 
     const rehypePlugins = useMemo(
