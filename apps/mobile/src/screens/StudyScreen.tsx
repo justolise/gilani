@@ -777,7 +777,10 @@ export function StudyScreen({
                     const fb = feedback[q.id];
                     return (
                       <View key={q.id} style={styles.questionBox}>
-                        <RichMessageText content={`**${idx + 1}.** ${q.question}`} contentKind="quiz" />
+                        <RichMessageText
+                          content={`**${idx + 1}.** ${q.question}`}
+                          contentKind="quiz"
+                        />
                         {q.options.map((opt, optIdx) => {
                           const selected = answers[q.id] === optIdx;
                           return (
@@ -1174,7 +1177,10 @@ export function StudyScreen({
             <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
             <Text style={styles.badge}>{selectedNote?.status}</Text>
             <ScrollView style={{ maxHeight: 340 }}>
-              <RichMessageText content={selectedNote?.summary || "No summary generated yet."} contentKind="notes" />
+              <RichMessageText
+                content={selectedNote?.summary || "No summary generated yet."}
+                contentKind="notes"
+              />
             </ScrollView>
             <View style={styles.dialogActions}>
               <Pressable onPress={() => setSelectedNote(null)}>
