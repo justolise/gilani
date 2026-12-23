@@ -1137,7 +1137,7 @@ export const mobileApi = {
   checkQuizAnswer(
     token: string,
     quizId: string,
-    payload: { question_id: string; selected_index: number },
+    payload: { attempt_id: string; question_id: string; selected_index: number },
   ) {
     return requestJson<QuizAnswerFeedback>(`/v1/quizzes/${quizId}/answers/check`, token, {
       method: "POST",
@@ -1148,11 +1148,12 @@ export const mobileApi = {
   submitQuizAttempt(
     token: string,
     quizId: string,
+    attemptId: string,
     answers: { question_id: string; selected_index: number; topic?: string }[],
   ) {
     return requestJson<QuizAttemptResponse>(`/v1/quizzes/${quizId}/attempts`, token, {
       method: "POST",
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ attempt_id: attemptId, answers }),
     });
   },
 
