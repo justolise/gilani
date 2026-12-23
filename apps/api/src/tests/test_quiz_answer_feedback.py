@@ -184,6 +184,7 @@ async def test_check_answer_allows_same_selection_but_rejects_changed_selection(
     redis.get = AsyncMock(return_value=b"1")
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_attempt_count = AsyncMock(return_value=0)
 
     attempt_id = uuid4()
     same_answer = await service.check_answer(
@@ -406,6 +407,7 @@ async def test_check_answer_uses_separate_locks_for_each_attempt() -> None:
     redis.set = AsyncMock(side_effect=[True, True])
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_attempt_count = AsyncMock(return_value=0)
 
     first_attempt_id = uuid4()
     second_attempt_id = uuid4()
@@ -422,3 +424,43 @@ async def test_check_answer_uses_separate_locks_for_each_attempt() -> None:
         f"quiz:answer-check:{user_id}:{quiz_id}:{first_attempt_id}:q1",
         f"quiz:answer-check:{user_id}:{quiz_id}:{second_attempt_id}:q1",
     ]
+
+
+@pytest.mark.asyncio
+async def test_check_answer_blocks_a_sixth_attempt_before_revealing_answers() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.core.errors import ConflictError
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["3", "4", "5", "6"],
+                "correct_index": 1,
+                "explanation": "Two plus two equals four.",
+            }
+        ],
+    )
+    redis = MagicMock()
+    redis.set = AsyncMock()
+    service = QuizService(MagicMock(), redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_attempt_count = AsyncMock(return_value=5)
+
+    with pytest.raises(ConflictError, match="5-attempt limit"):
+        await service.check_answer(
+            quiz_id,
+            user_id,
+            attempt_id=uuid4(),
+            question_id="q1",
+            selected_index=1,
+        )
+
+    redis.set.assert_not_awaited()
