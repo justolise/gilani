@@ -50,6 +50,7 @@ function InnerApp() {
   const [initializing, setInitializing] = useState(true);
   const [authenticating, setAuthenticating] = useState(false);
   const [tab, setTab] = useState<MainTab>("home");
+  const [visitedTabs, setVisitedTabs] = useState<Set<MainTab>>(() => new Set(["home"]));
   const [tabHistory, setTabHistory] = useState<MainTab[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [tutorPrefillPrompt, setTutorPrefillPrompt] = useState<string | null>(null);
@@ -58,6 +59,7 @@ function InnerApp() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const navigateToTab = (next: MainTab) => {
+    setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])));
     setTab((current) => {
       if (current !== next) {
         setTabHistory((hist) => [...hist.slice(-10), current]);
@@ -141,6 +143,7 @@ function InnerApp() {
       setProfile(null);
       setNeedsOnboarding(false);
       setSessionRecovery(false);
+      setVisitedTabs(new Set(["home"]));
       setTab("home");
     });
     setOnTokenRefreshedHandler(setToken);
@@ -320,6 +323,7 @@ function InnerApp() {
     setProfile(null);
     setNeedsOnboarding(false);
     setSessionRecovery(false);
+    setVisitedTabs(new Set(["home"]));
     setUnreadCount(0);
     setTab("home");
   };
@@ -346,6 +350,17 @@ function InnerApp() {
   const isAdmin = Boolean(profile?.roles?.includes("admin"));
   const isTeacher = Boolean(profile?.roles?.includes("teacher"));
   const isTeacherOrAdmin = isTeacher || isAdmin;
+  const renderCachedPane = (
+    key: MainTab,
+    active: boolean,
+    content: React.ReactNode,
+    hasVisited = visitedTabs.has(key),
+  ) =>
+    hasVisited ? (
+      <View key={key} style={[styles.screenPane, !active && styles.hiddenScreen]}>
+        {content}
+      </View>
+    ) : null;
 
   return (
     <>
@@ -396,63 +411,89 @@ function InnerApp() {
       ) : (
         <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
           <View style={styles.body}>
-            {!isTeacherOrAdmin && tab === "home" && (
-              <DashboardScreen
-                accessToken={token}
-                profile={profile}
-                onOpenTutor={(threadId) => {
-                  setSelectedThreadId(threadId ?? null);
-                  navigateToTab("tutor");
-                }}
-                onOpenStudyTab={(sub) => {
-                  setStudySubTab(sub);
-                  navigateToTab("study");
-                }}
-                onOpenMoreTab={(sec) => {
-                  setMoreSection(sec);
-                  navigateToTab("more");
-                }}
-              />
-            )}
-            {!isTeacherOrAdmin && tab === "tutor" && (
-              <TutorScreen
-                accessToken={token}
-                initialThreadId={selectedThreadId}
-                prefillPrompt={tutorPrefillPrompt}
-                onConsumedPrefill={() => setTutorPrefillPrompt(null)}
-                onOpenBilling={() => {
-                  setMoreSection("billing");
-                  navigateToTab("more");
-                }}
-              />
-            )}
-            {!isTeacherOrAdmin && tab === "study" && (
-              <StudyScreen
-                accessToken={token}
-                initialSubTab={studySubTab}
-                onAskTutor={handleAskTutorWithPrompt}
-              />
-            )}
-            {isAdmin && (tab === "home" || tab === "admin") && <AdminScreen accessToken={token} />}
-            {isTeacherOrAdmin && (tab === "teacher" || (!isAdmin && tab === "home")) && (
+            {!isTeacherOrAdmin &&
+              renderCachedPane(
+                "home",
+                tab === "home",
+                <DashboardScreen
+                  accessToken={token}
+                  profile={profile}
+                  onOpenTutor={(threadId) => {
+                    setSelectedThreadId(threadId ?? null);
+                    navigateToTab("tutor");
+                  }}
+                  onOpenStudyTab={(sub) => {
+                    setStudySubTab(sub);
+                    navigateToTab("study");
+                  }}
+                  onOpenMoreTab={(sec) => {
+                    setMoreSection(sec);
+                    navigateToTab("more");
+                  }}
+                />,
+              )}
+            {!isTeacherOrAdmin &&
+              renderCachedPane(
+                "tutor",
+                tab === "tutor",
+                <TutorScreen
+                  accessToken={token}
+                  isActive={tab === "tutor"}
+                  initialThreadId={selectedThreadId}
+                  prefillPrompt={tutorPrefillPrompt}
+                  onConsumedPrefill={() => setTutorPrefillPrompt(null)}
+                  onOpenBilling={() => {
+                    setMoreSection("billing");
+                    navigateToTab("more");
+                  }}
+                />,
+              )}
+            {!isTeacherOrAdmin &&
+              renderCachedPane(
+                "study",
+                tab === "study",
+                <StudyScreen
+                  accessToken={token}
+                  isActive={tab === "study"}
+                  initialSubTab={studySubTab}
+                  onAskTutor={handleAskTutorWithPrompt}
+                />,
+              )}
+            {isAdmin &&
+              renderCachedPane(
+                "home",
+                tab === "home" || tab === "admin",
+                <AdminScreen accessToken={token} />,
+              )}
+            {isTeacherOrAdmin &&
+              renderCachedPane(
+                "teacher",
+                tab === "teacher" || (!isAdmin && tab === "home"),
+                <MoreScreen
+                  accessToken={token}
+                  profile={profile}
+                  isActive={tab === "teacher" || (!isAdmin && tab === "home")}
+                  initialSection="teacher"
+                  onProfileUpdated={setProfile}
+                  onUnreadCountChange={setUnreadCount}
+                  onSignOut={handleSignOut}
+                />,
+                isAdmin
+                  ? visitedTabs.has("teacher")
+                  : visitedTabs.has("home") || visitedTabs.has("teacher"),
+              )}
+            {renderCachedPane(
+              "more",
+              tab === "more",
               <MoreScreen
                 accessToken={token}
                 profile={profile}
-                initialSection="teacher"
-                onProfileUpdated={setProfile}
-                onUnreadCountChange={setUnreadCount}
-                onSignOut={handleSignOut}
-              />
-            )}
-            {tab === "more" && (
-              <MoreScreen
-                accessToken={token}
-                profile={profile}
+                isActive={tab === "more"}
                 initialSection={moreSection}
                 onProfileUpdated={setProfile}
                 onUnreadCountChange={setUnreadCount}
                 onSignOut={handleSignOut}
-              />
+              />,
             )}
           </View>
 
@@ -571,6 +612,8 @@ const createStyles = (colors: ThemeColors) =>
     recoverySecondary: { padding: 10 },
     recoverySecondaryText: { color: colors.textSecondary, fontWeight: "600" },
     body: { flex: 1, backgroundColor: colors.bg },
+    screenPane: { flex: 1 },
+    hiddenScreen: { display: "none" },
     tabBar: {
       flexDirection: "row",
       backgroundColor: colors.surface,

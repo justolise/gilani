@@ -39,6 +39,7 @@ export type StudySubTab = "notes" | "quizzes" | "planner" | "library";
 interface StudyScreenProps {
   accessToken: string;
   initialSubTab?: StudySubTab;
+  isActive?: boolean;
   onAskTutor: (prompt: string) => void;
 }
 
@@ -47,6 +48,7 @@ const LIBRARY_CURRICULA = ["All", "KNEC KCSE", "CBC", "IGCSE", "University", "KA
 export function StudyScreen({
   accessToken,
   initialSubTab = "notes",
+  isActive = true,
   onAskTutor,
 }: StudyScreenProps) {
   const { colors } = useTheme();
@@ -133,6 +135,7 @@ export function StudyScreen({
   }, [refreshRateLimits, subTab]);
 
   useEffect(() => {
+    if (!isActive) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (selectedNote) {
         setSelectedNote(null);
@@ -145,7 +148,7 @@ export function StudyScreen({
       return false;
     });
     return () => sub.remove();
-  }, [selectedNote, subTab, activeQuiz]);
+  }, [isActive, selectedNote, subTab, activeQuiz]);
 
   const loadNotes = useCallback(
     async (offset = 0, append = false) => {
@@ -278,7 +281,7 @@ export function StudyScreen({
   ]);
 
   useEffect(() => {
-    if (subTab !== "notes") return;
+    if (!isActive || subTab !== "notes") return;
     const hasPending = notes.some((n) => n.status === "processing" || n.status === "pending");
     if (!hasPending) return;
     let cancelled = false;
@@ -306,7 +309,7 @@ export function StudyScreen({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
+  }, [isActive, subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
 
   const handleUploadNote = async () => {
     if (rateLimits?.notes.remaining === 0) {
@@ -624,6 +627,8 @@ export function StudyScreen({
                   <Pressable
                     key={f}
                     onPress={() => setNoteFilter(f)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: noteFilter === f }}
                     style={[styles.chip, noteFilter === f && styles.chipActive]}
                   >
                     <Text style={styles.chipText}>{f}</Text>
@@ -768,6 +773,16 @@ export function StudyScreen({
                                 !!feedback[q.id] ||
                                 !!checkingAnswers[q.id]
                               }
+                              accessibilityRole="radio"
+                              accessibilityLabel={`Question ${idx + 1}, option ${optIdx + 1}: ${opt}`}
+                              accessibilityState={{
+                                selected,
+                                disabled:
+                                  submittingQuiz ||
+                                  !!quizResult ||
+                                  !!feedback[q.id] ||
+                                  !!checkingAnswers[q.id],
+                              }}
                               style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                             >
                               <RichMessageText content={opt} />
@@ -1039,7 +1054,12 @@ export function StudyScreen({
                         key={item.id}
                         onPress={() => void handleTogglePlanItem(item.id, item.completed)}
                         disabled={!!updatingPlanItems[item.id]}
-                        accessibilityState={{ disabled: !!updatingPlanItems[item.id] }}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={`${item.subject}: ${item.topic}`}
+                        accessibilityState={{
+                          checked: item.completed,
+                          disabled: !!updatingPlanItems[item.id],
+                        }}
                         style={styles.planItemRow}
                       >
                         <Ionicons

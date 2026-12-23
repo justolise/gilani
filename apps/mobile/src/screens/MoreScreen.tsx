@@ -58,6 +58,7 @@ function formatNotificationDate(value?: string | null): string {
 interface MoreScreenProps {
   accessToken: string;
   profile: MeProfile | null;
+  isActive?: boolean;
   initialSection?: MoreSection;
   onProfileUpdated: (profile: MeProfile) => void;
   onUnreadCountChange?: (count: number) => void;
@@ -67,6 +68,7 @@ interface MoreScreenProps {
 export function MoreScreen({
   accessToken,
   profile,
+  isActive = true,
   initialSection = "menu",
   onProfileUpdated,
   onUnreadCountChange,
@@ -296,6 +298,7 @@ export function MoreScreen({
   }, []);
 
   useEffect(() => {
+    if (!isActive) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (threadPreview) {
         setThreadPreview(null);
@@ -308,7 +311,7 @@ export function MoreScreen({
       return false;
     });
     return () => sub.remove();
-  }, [section, threadPreview]);
+  }, [isActive, section, threadPreview]);
 
   const handleMpesaPay = async () => {
     if (!mpesaPhone.trim()) {

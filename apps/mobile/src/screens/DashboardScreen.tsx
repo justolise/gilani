@@ -141,10 +141,19 @@ export function DashboardScreen({
           </Text>
         </View>
         <View style={styles.headerRight}>
-          <Pressable onPress={cycleTheme} style={styles.themeBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Theme is ${mode}. Change theme.`}
+            onPress={cycleTheme}
+            style={styles.themeBtn}
+          >
             <Ionicons name={isDark ? "moon" : "sunny-outline"} size={17} color={colors.text} />
           </Pressable>
-          <Pressable onPress={() => onOpenMoreTab("billing")} style={styles.planBadge}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onOpenMoreTab("billing")}
+            style={styles.planBadge}
+          >
             <Text style={styles.planBadgeText}>
               {wallet ? (wallet.active_plan || "free").toUpperCase() : "PLAN —"}
             </Text>

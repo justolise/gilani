@@ -219,6 +219,7 @@ export function TutorScreen({
   }, [activeThreadId]);
 
   useEffect(() => {
+    if (!isActive) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (threadsModalOpen) {
         setThreadsModalOpen(false);
@@ -239,7 +240,7 @@ export function TutorScreen({
       return false;
     });
     return () => sub.remove();
-  }, [threadsModalOpen, renameOpen, editingMessageId, escalateOpen]);
+  }, [isActive, threadsModalOpen, renameOpen, editingMessageId, escalateOpen]);
 
   useEffect(() => {
     const kbSub = Keyboard.addListener("keyboardDidShow", () => {
@@ -1172,7 +1173,12 @@ export function TutorScreen({
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Pressable onPress={() => setThreadsModalOpen(true)} style={styles.headerLeft}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open conversations, ${activeThread?.title || "AI Study Tutor"}`}
+          onPress={() => setThreadsModalOpen(true)}
+          style={styles.headerLeft}
+        >
           <Ionicons name="menu" size={22} color={colors.text} />
           <View style={styles.flex}>
             <Text style={styles.headerTitle} numberOfLines={1}>
@@ -1187,6 +1193,8 @@ export function TutorScreen({
         </Pressable>
         <View style={styles.headerActions}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Rename conversation"
             onPress={() => {
               setRenameTitle(activeThread?.title || "");
               setRenameSubject(activeThread?.subject || "");
@@ -1196,14 +1204,28 @@ export function TutorScreen({
           >
             <Ionicons name="pencil-outline" size={18} color={colors.textSecondary} />
           </Pressable>
-          <Pressable onPress={handleExport} style={styles.iconBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share conversation"
+            onPress={handleExport}
+            style={styles.iconBtn}
+          >
             <Ionicons name="share-outline" size={19} color={colors.textSecondary} />
           </Pressable>
-          <Pressable onPress={() => setEscalateOpen(true)} style={styles.teacherBtn}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setEscalateOpen(true)}
+            style={styles.teacherBtn}
+          >
             <Ionicons name="school-outline" size={15} color={colors.primary} />
             <Text style={styles.teacherBtnText}>Teacher</Text>
           </Pressable>
-          <Pressable onPress={handleNewSession} style={styles.newBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Start a new study session"
+            onPress={handleNewSession}
+            style={styles.newBtn}
+          >
             <Ionicons name="add" size={18} color={colors.white} />
           </Pressable>
         </View>
@@ -1652,6 +1674,8 @@ export function TutorScreen({
                 {attachment.filename}
               </Text>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove attachment"
                 onPress={() => {
                   setAttachment(null);
                   persistPendingAttachment(activeThreadId, null);
@@ -1709,6 +1733,7 @@ export function TutorScreen({
 
             <View style={styles.composerBox}>
               <TextInput
+                accessibilityLabel="Message for AI Tutor"
                 ref={composerInputRef}
                 value={input}
                 onChangeText={setInput}
@@ -1881,11 +1906,16 @@ export function TutorScreen({
         >
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Study Conversations</Text>
-            <Pressable onPress={() => setThreadsModalOpen(false)}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close conversations"
+              onPress={() => setThreadsModalOpen(false)}
+            >
               <Ionicons name="close" size={24} color={colors.text} />
             </Pressable>
           </View>
           <TextInput
+            accessibilityLabel="Search conversations"
             value={threadSearch}
             onChangeText={setThreadSearch}
             placeholder="Search conversations..."

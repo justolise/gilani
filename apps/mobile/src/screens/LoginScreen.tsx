@@ -276,7 +276,11 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
               Enter your email or phone number for a one-time code, or continue with Google.
             </Text>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Text>
+            ) : null}
 
             <Text style={styles.label}>Email or Phone Number</Text>
             <View style={styles.inputRow}>
@@ -286,6 +290,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
                 color={colors.textMuted}
               />
               <TextInput
+                accessibilityLabel="Email or phone number"
                 value={destination}
                 onChangeText={setDestination}
                 editable={step === "destination"}
@@ -311,6 +316,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
                   provider; check spam or message filtering if it does not arrive.
                 </Text>
                 <TextInput
+                  accessibilityLabel="Six-digit verification code"
                   value={otp}
                   onChangeText={(txt) => {
                     const clean = txt.replace(/\D/g, "").slice(0, 6);
@@ -326,6 +332,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
                   style={styles.input}
                 />
                 <Pressable
+                  accessibilityRole="button"
                   onPress={handleResendOtp}
                   disabled={loading || resendCooldown > 0}
                   style={styles.backLink}
@@ -340,6 +347,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
             )}
 
             <Pressable
+              accessibilityRole="button"
               onPress={step === "destination" ? handleSendOtp : () => submitOtpCode(otp)}
               disabled={loading || oauthLoading}
               style={({ pressed }) => [
@@ -377,7 +385,8 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
             </View>
 
             <Pressable
-              onPress={handleGoogleSignIn}
+              accessibilityRole="button"
+              onPress={handleGoogleSignIn
               disabled={loading || oauthLoading}
               style={({ pressed }) => [
                 styles.googleButton,
