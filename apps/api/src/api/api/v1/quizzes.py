@@ -134,9 +134,13 @@ async def check_quiz_answer(
     service: QuizService = Depends(_get_quiz_service),
 ) -> QuizAnswerCheckResponse:
     """Check one learner response and return its correct answer and explanation."""
+    attempt_id = body.attempt_id or uuid.uuid5(
+        uuid.NAMESPACE_URL, f"legacy-quiz-attempt:{user_id}:{quiz_id}"
+    )
     result = await service.check_answer(
         quiz_id=quiz_id,
         user_id=user_id,
+        attempt_id=attempt_id,
         question_id=body.question_id,
         selected_index=body.selected_index,
     )
@@ -152,9 +156,13 @@ async def submit_quiz_attempt(
     user_id: uuid.UUID = Depends(get_current_user_id),
     service: QuizService = Depends(_get_quiz_service),
 ) -> QuizAttemptResponse:
+    attempt_id = body.attempt_id or uuid.uuid5(
+        uuid.NAMESPACE_URL, f"legacy-quiz-attempt:{user_id}:{quiz_id}"
+    )
     attempt, _, attempt_number = await service.submit_attempt(
         quiz_id=quiz_id,
         user_id=user_id,
+        attempt_id=attempt_id,
         answers=[answer.model_dump() for answer in body.answers],
     )
     response = QuizAttemptResponse.model_validate(attempt)
