@@ -61,7 +61,11 @@ export function getFriendlyErrorMessage(
 
   if (err instanceof Error) {
     const msg = (err.message || "").trim();
-    if (/failed to fetch|networkerror|load failed|network request failed|timeout|fetch failed/i.test(msg)) {
+    if (
+      /failed to fetch|networkerror|load failed|network request failed|timeout|fetch failed/i.test(
+        msg,
+      )
+    ) {
       return "Unable to reach GilaniAI right now. Please check your connection and try again.";
     }
     if (!msg || msg.length > 180 || TECHNICAL_PATTERNS.some((re) => re.test(msg))) {
@@ -71,4 +75,27 @@ export function getFriendlyErrorMessage(
   }
 
   return fallback;
+}
+
+/** Keep raw provider and infrastructure details out of learner-visible SSE errors. */
+export function getFriendlyStreamErrorMessage(
+  value: unknown,
+  fallback = "The tutor couldn't complete this response. Please try again.",
+): string {
+  const message =
+    value instanceof Error ? value.message.trim() : typeof value === "string" ? value.trim() : "";
+  if (
+    !message ||
+    message.length > 180 ||
+    TECHNICAL_PATTERNS.some((pattern) => pattern.test(message)) ||
+    /\b(api[_ -]?key|bearer|authorization|access token|refresh token|database|redis|provider|model endpoint)\b/i.test(
+      message,
+    )
+  ) {
+    return fallback;
+  }
+  if (/\b(limit|quota)\b/i.test(message)) {
+    return "You've reached your daily tutor limit. Try again after it resets or upgrade your plan.";
+  }
+  return message;
 }

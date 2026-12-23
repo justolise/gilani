@@ -35,7 +35,7 @@ import {
 } from "../features/tutor/MessageBubble";
 import { formatToolActivityLabel } from "../features/tutor/activityUtils";
 import { useToast } from "../context/toast-context-def";
-import { getFriendlyErrorMessage } from "../lib/errors";
+import { getFriendlyErrorMessage, getFriendlyStreamErrorMessage } from "../lib/errors";
 import type { CitationAudit, CitationSource, ThreadResponse } from "../api/client";
 import { trackFirstTutorMessage } from "../lib/analytics";
 
@@ -586,8 +586,8 @@ export const TutorPage: React.FC = () => {
           },
           onError: (errMessage) => {
             streamHadError = true;
-            const friendly = getFriendlyErrorMessage(
-              new Error(errMessage),
+            const friendly = getFriendlyStreamErrorMessage(
+              errMessage,
               "GilaniAI could not finish this response. Please try again.",
             );
             toast.error(friendly);
