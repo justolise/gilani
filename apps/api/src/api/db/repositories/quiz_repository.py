@@ -99,9 +99,13 @@ class QuizRepository:
 
     async def get_attempt_count(self, quiz_id: uuid.UUID, user_id: uuid.UUID) -> int:
         """Count attempts while the caller holds the parent quiz row lock."""
-        stmt = select(func.count()).select_from(QuizAttempt).where(
-            QuizAttempt.quiz_id == quiz_id,
-            QuizAttempt.user_id == user_id,
+        stmt = (
+            select(func.count())
+            .select_from(QuizAttempt)
+            .where(
+                QuizAttempt.quiz_id == quiz_id,
+                QuizAttempt.user_id == user_id,
+            )
         )
         return int((await self._s.execute(stmt)).scalar() or 0)
 
