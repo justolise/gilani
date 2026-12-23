@@ -33,6 +33,7 @@ import {
   TutorActivityStep,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { TutorModals } from "../components/tutor/TutorModals";
 import { ThinkingShimmer } from "../components/ThinkingShimmer";
 import {
   isCurrentStreamEvent,
@@ -44,6 +45,7 @@ import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage, getFriendlyStreamErrorMessage } from "../lib/errors";
 import { formatStreamToolLabel, parseStreamActivity } from "../lib/streamActivity";
+import { useResponsiveLayout } from "../lib/responsive";
 import { resolveUploadMimeType, TUTOR_PICKER_MIME_TYPES } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -113,6 +115,8 @@ export function TutorScreen({
 }: TutorScreenProps) {
   const { colors } = useTheme();
   const toast = useToast();
+  const { width } = useResponsiveLayout();
+  const showSplitSidebar = width >= 768;
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
@@ -1254,840 +1258,732 @@ export function TutorScreen({
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-          style={styles.flex}
-        >
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.listContent}
-            ListHeaderComponent={
-              <>
-                {messagesLoadError && messages.length > 0 ? (
+        <View style={[styles.flex, showSplitSidebar && styles.splitPane]}>
+          {showSplitSidebar ? (
+            <View style={styles.splitSidebar}>
+              <View style={styles.splitSidebarHead}>
+                <Text style={styles.splitSidebarTitle}>Conversations</Text>
+                <Pressable onPress={handleNewSession} hitSlop={8}>
+                  <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+                </Pressable>
+              </View>
+              <TextInput
+                value={threadSearch}
+                onChangeText={setThreadSearch}
+                placeholder="Search..."
+                placeholderTextColor={colors.textMuted}
+                style={styles.splitSearchInput}
+              />
+              <FlatList
+                data={filteredThreads}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={{ gap: 6, paddingBottom: 16 }}
+                renderItem={({ item: t }) => (
                   <Pressable
-                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
-                    style={styles.loadOlderBtn}
-                  >
-                    <Text style={styles.loadOlderText}>
-                      Messages could not refresh. Tap to retry.
-                    </Text>
-                  </Pressable>
-                ) : null}
-                {messages.length < totalMessages ? (
-                  <Pressable
-                    onPress={handleLoadOlder}
-                    disabled={loadingOlder}
-                    style={styles.loadOlderBtn}
-                  >
-                    <Text style={styles.loadOlderText}>
-                      {loadingOlder ? "Loading older…" : "Load older messages"}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </>
-            }
-            ListEmptyComponent={
-              messagesLoading ? (
-                <View style={styles.center}>
-                  <ActivityIndicator color={colors.primary} />
-                </View>
-              ) : messagesLoadError ? (
-                <View style={styles.emptyBox}>
-                  <Text style={styles.emptyTitle}>Could not load this conversation.</Text>
-                  <Text style={styles.emptySub}>{messagesLoadError}</Text>
-                  <Pressable
-                    onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
-                    style={styles.loadOlderBtn}
-                  >
-                    <Text style={styles.loadOlderText}>Retry</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <View style={styles.emptyBox}>
-                  <Ionicons name="sparkles" size={34} color={colors.primary} />
-                  <Text style={styles.emptyTitle}>
-                    Ready when you are. What concept are we revising?
-                  </Text>
-                  <Text style={styles.emptySub}>
-                    Attach a past paper photo, upload PDF notes, or ask any syllabus question.
-                  </Text>
-                </View>
-              )
-            }
-            renderItem={({ item, index }) => {
-              const isLastStreaming = streaming && index === messages.length - 1;
-              const isPersisted = !item.id.startsWith("user-") && !item.id.startsWith("assistant-");
-              const steps = item.activitySteps || [];
-              const showInitialThinking =
-                isLastStreaming && item.role === "assistant" && !item.content && steps.length === 0;
-
-              let citationAuditText: string | null = null;
-              if (item.citationAudit) {
-                if (item.citationAudit.has_unknown_ids) {
-                  citationAuditText = `Unmatched citation IDs: ${item.citationAudit.unknown_ids.join(", ")}.`;
-                } else if (item.citationAudit.cited_ids.length > 0) {
-                  citationAuditText = "Inline citation IDs match retrieved sources.";
-                } else if (item.citationAudit.available_ids.length > 0) {
-                  citationAuditText = "Sources were retrieved for this explanation.";
-                }
-              }
-
-              return (
-                <View
-                  style={[
-                    styles.messageItem,
-                    item.role === "user" ? styles.userMessageItem : styles.assistantMessageItem,
-                  ]}
-                >
-                  <View
+                    onPress={() => setActiveThreadId(t.id)}
                     style={[
-                      styles.bubble,
-                      item.role === "user" ? styles.userBubble : styles.aiBubble,
+                      styles.splitThreadItem,
+                      t.id === activeThreadId && styles.splitThreadItemActive,
                     ]}
                   >
-                    {item.attachment ? (
-                      <View style={styles.attachChip}>
-                        <Ionicons
-                          name="attach"
-                          size={14}
-                          color={item.role === "user" ? colors.white : colors.primary}
-                        />
-                        <Text
-                          style={[
-                            styles.attachText,
-                            item.role === "user" && { color: colors.white },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {item.attachment.filename}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
-                    {showInitialThinking ? (
-                      <View style={styles.thinkingPillTop}>
-                        <ThinkingShimmer label="Thinking…" colors={colors} />
-                      </View>
-                    ) : null}
-
-                    {item.role === "assistant" && steps.length > 0 ? (
-                      <View style={styles.stepsContainer}>
-                        {steps.map((st) => {
-                          const isExpanded = expandedStepId === st.id;
-                          return (
-                            <Pressable
-                              key={st.id}
-                              onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
-                              style={styles.stepPill}
-                            >
-                              <View style={styles.stepRow}>
-                                {st.status === "active" || st.status === "waiting" ? (
-                                  <ActivityIndicator size="small" color={colors.primary} />
-                                ) : (
-                                  <Ionicons
-                                    name={
-                                      st.status === "error" ? "alert-circle" : "checkmark-circle"
-                                    }
-                                    size={15}
-                                    color={st.status === "error" ? colors.danger : colors.success}
-                                  />
-                                )}
-                                {st.status === "active" || st.status === "waiting" ? (
-                                  <ThinkingShimmer label={st.label} colors={colors} />
-                                ) : (
-                                  <Text style={styles.stepLabel} numberOfLines={1}>
-                                    {st.label}
-                                  </Text>
-                                )}
-                                <Ionicons
-                                  name={isExpanded ? "chevron-up" : "chevron-down"}
-                                  size={14}
-                                  color={colors.textMuted}
-                                />
-                              </View>
-                              {isExpanded ? (
-                                <View style={styles.stepDetailBox}>
-                                  <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
-                                  {st.detail ? <RichMessageText content={st.detail} /> : null}
-                                </View>
-                              ) : null}
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-
-                    {item.content ? (
-                      <RichMessageText
-                        content={item.content}
-                        isUser={item.role === "user"}
-                        streaming={isLastStreaming}
-                      />
-                    ) : null}
-                    {item.role === "assistant" &&
-                    (item.status === "interrupted" || item.status === "failed") ? (
-                      <Text style={{ color: colors.warning, fontSize: 12, marginTop: 6 }}>
-                        {item.errorText ||
-                          "This response was interrupted. Your partial answer is saved; tap retry."}
+                    <Text style={styles.splitThreadTitle} numberOfLines={1}>
+                      {t.title || "New Study Session"}
+                    </Text>
+                  </Pressable>
+                )}
+              />
+            </View>
+          ) : null}
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+            style={styles.flex}
+          >
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              keyExtractor={(item) => item.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.listContent}
+              ListHeaderComponent={
+                <>
+                  {messagesLoadError && messages.length > 0 ? (
+                    <Pressable
+                      onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                      style={styles.loadOlderBtn}
+                    >
+                      <Text style={styles.loadOlderText}>
+                        Messages could not refresh. Tap to retry.
                       </Text>
-                    ) : item.role === "assistant" &&
-                      item.status === "streaming" &&
-                      !isLastStreaming ? (
-                      <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
-                        This response may still be generating. Refresh the conversation to check.
+                    </Pressable>
+                  ) : null}
+                  {messages.length < totalMessages ? (
+                    <Pressable
+                      onPress={handleLoadOlder}
+                      disabled={loadingOlder}
+                      style={styles.loadOlderBtn}
+                    >
+                      <Text style={styles.loadOlderText}>
+                        {loadingOlder ? "Loading older…" : "Load older messages"}
                       </Text>
-                    ) : null}
+                    </Pressable>
+                  ) : null}
+                </>
+              }
+              ListEmptyComponent={
+                messagesLoading ? (
+                  <View style={styles.center}>
+                    <ActivityIndicator color={colors.primary} />
+                  </View>
+                ) : messagesLoadError ? (
+                  <View style={styles.emptyBox}>
+                    <Text style={styles.emptyTitle}>Could not load this conversation.</Text>
+                    <Text style={styles.emptySub}>{messagesLoadError}</Text>
+                    <Pressable
+                      onPress={() => activeThreadId && void loadThreadMessages(activeThreadId)}
+                      style={styles.loadOlderBtn}
+                    >
+                      <Text style={styles.loadOlderText}>Retry</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.emptyBox}>
+                    <Ionicons name="sparkles" size={34} color={colors.primary} />
+                    <Text style={styles.emptyTitle}>
+                      Ready when you are. What concept are we revising?
+                    </Text>
+                    <Text style={styles.emptySub}>
+                      Attach a past paper photo, upload PDF notes, or ask any syllabus question.
+                    </Text>
+                  </View>
+                )
+              }
+              renderItem={({ item, index }) => {
+                const isLastStreaming = streaming && index === messages.length - 1;
+                const isPersisted =
+                  !item.id.startsWith("user-") && !item.id.startsWith("assistant-");
+                const steps = item.activitySteps || [];
+                const showInitialThinking =
+                  isLastStreaming &&
+                  item.role === "assistant" &&
+                  !item.content &&
+                  steps.length === 0;
 
-                    {item.sources && item.sources.length > 0 ? (
-                      <View style={styles.sourcesWrap}>
-                        <View style={styles.sourcesHeader}>
-                          <Ionicons name="document-text-outline" size={14} color={colors.text} />
-                          <Text style={styles.sourcesLabel}>Sources & references</Text>
-                        </View>
-                        {item.sources.map((s, idx) => {
-                          const rawUrl = s.url ?? s.source_url;
-                          const safeUrl =
-                            rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-                          const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
-                          const sourceType = s.sourceType ?? s.source_type;
-                          const pages = s.pageNumbers ?? s.page_numbers ?? [];
-                          const meta = [
-                            s.curriculum,
-                            s.subject,
-                            s.level,
-                            pages.length > 0 ? `p. ${pages.join(", ")}` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ");
+                let citationAuditText: string | null = null;
+                if (item.citationAudit) {
+                  if (item.citationAudit.has_unknown_ids) {
+                    citationAuditText = `Unmatched citation IDs: ${item.citationAudit.unknown_ids.join(", ")}.`;
+                  } else if (item.citationAudit.cited_ids.length > 0) {
+                    citationAuditText = "Inline citation IDs match retrieved sources.";
+                  } else if (item.citationAudit.available_ids.length > 0) {
+                    citationAuditText = "Sources were retrieved for this explanation.";
+                  }
+                }
 
-                          return (
-                            <Pressable
-                              key={`${item.id}-src-${sourceId}-${idx}`}
-                              onPress={() => {
-                                if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
-                              }}
-                              style={styles.sourceItem}
-                            >
-                              <View style={styles.sourceTopRow}>
-                                <Text style={styles.sourceId}>[{sourceId}]</Text>
-                                <Text
-                                  style={[
-                                    styles.sourceLink,
-                                    !safeUrl && {
-                                      color: colors.text,
-                                      textDecorationLine: "none",
-                                    },
-                                  ]}
-                                  numberOfLines={2}
-                                >
-                                  {s.title || safeUrl || "Curriculum Source"}
-                                </Text>
-                                <Text style={styles.sourceBadge}>
-                                  {sourceType === "private_note"
-                                    ? "Your note"
-                                    : s.sourceClass || s.source_class || sourceType || "Reference"}
-                                </Text>
-                              </View>
-                              {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
-                            </Pressable>
-                          );
-                        })}
-                        {citationAuditText ? (
+                return (
+                  <View
+                    style={[
+                      styles.messageItem,
+                      item.role === "user" ? styles.userMessageItem : styles.assistantMessageItem,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.bubble,
+                        item.role === "user" ? styles.userBubble : styles.aiBubble,
+                      ]}
+                    >
+                      {item.attachment ? (
+                        <View style={styles.attachChip}>
+                          <Ionicons
+                            name="attach"
+                            size={14}
+                            color={item.role === "user" ? colors.white : colors.primary}
+                          />
                           <Text
                             style={[
-                              styles.auditText,
-                              item.citationAudit?.has_unknown_ids && {
-                                color: colors.warning,
-                              },
+                              styles.attachText,
+                              item.role === "user" && { color: colors.white },
                             ]}
+                            numberOfLines={1}
                           >
-                            {citationAuditText}
+                            {item.attachment.filename}
                           </Text>
+                        </View>
+                      ) : null}
+
+                      {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
+                      {showInitialThinking ? (
+                        <View style={styles.thinkingPillTop}>
+                          <ThinkingShimmer label="Thinking…" colors={colors} />
+                        </View>
+                      ) : null}
+
+                      {item.role === "assistant" && steps.length > 0 ? (
+                        <View style={styles.stepsContainer}>
+                          {steps.map((st) => {
+                            const isExpanded = expandedStepId === st.id;
+                            return (
+                              <Pressable
+                                key={st.id}
+                                onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
+                                style={styles.stepPill}
+                              >
+                                <View style={styles.stepRow}>
+                                  {st.status === "active" || st.status === "waiting" ? (
+                                    <ActivityIndicator size="small" color={colors.primary} />
+                                  ) : (
+                                    <Ionicons
+                                      name={
+                                        st.status === "error" ? "alert-circle" : "checkmark-circle"
+                                      }
+                                      size={15}
+                                      color={st.status === "error" ? colors.danger : colors.success}
+                                    />
+                                  )}
+                                  {st.status === "active" || st.status === "waiting" ? (
+                                    <ThinkingShimmer label={st.label} colors={colors} />
+                                  ) : (
+                                    <Text style={styles.stepLabel} numberOfLines={1}>
+                                      {st.label}
+                                    </Text>
+                                  )}
+                                  <Ionicons
+                                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                                    size={14}
+                                    color={colors.textMuted}
+                                  />
+                                </View>
+                                {isExpanded ? (
+                                  <View style={styles.stepDetailBox}>
+                                    <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
+                                    {st.detail ? <RichMessageText content={st.detail} /> : null}
+                                  </View>
+                                ) : null}
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      ) : null}
+
+                      {item.content ? (
+                        <RichMessageText
+                          content={item.content}
+                          isUser={item.role === "user"}
+                          streaming={isLastStreaming}
+                        />
+                      ) : null}
+                      {item.role === "assistant" &&
+                      (item.status === "interrupted" || item.status === "failed") ? (
+                        <Text style={{ color: colors.warning, fontSize: 12, marginTop: 6 }}>
+                          {item.errorText ||
+                            "This response was interrupted. Your partial answer is saved; tap retry."}
+                        </Text>
+                      ) : item.role === "assistant" &&
+                        item.status === "streaming" &&
+                        !isLastStreaming ? (
+                        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 6 }}>
+                          This response may still be generating. Refresh the conversation to check.
+                        </Text>
+                      ) : null}
+
+                      {item.sources && item.sources.length > 0 ? (
+                        <View style={styles.sourcesWrap}>
+                          <View style={styles.sourcesHeader}>
+                            <Ionicons name="document-text-outline" size={14} color={colors.text} />
+                            <Text style={styles.sourcesLabel}>Sources & references</Text>
+                          </View>
+                          {item.sources.map((s, idx) => {
+                            const rawUrl = s.url ?? s.source_url;
+                            const safeUrl =
+                              rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                            const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                            const sourceType = s.sourceType ?? s.source_type;
+                            const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                            const meta = [
+                              s.curriculum,
+                              s.subject,
+                              s.level,
+                              pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ");
+
+                            return (
+                              <Pressable
+                                key={`${item.id}-src-${sourceId}-${idx}`}
+                                onPress={() => {
+                                  if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                                }}
+                                style={styles.sourceItem}
+                              >
+                                <View style={styles.sourceTopRow}>
+                                  <Text style={styles.sourceId}>[{sourceId}]</Text>
+                                  <Text
+                                    style={[
+                                      styles.sourceLink,
+                                      !safeUrl && {
+                                        color: colors.text,
+                                        textDecorationLine: "none",
+                                      },
+                                    ]}
+                                    numberOfLines={2}
+                                  >
+                                    {s.title || safeUrl || "Curriculum Source"}
+                                  </Text>
+                                  <Text style={styles.sourceBadge}>
+                                    {sourceType === "private_note"
+                                      ? "Your note"
+                                      : s.sourceClass ||
+                                        s.source_class ||
+                                        sourceType ||
+                                        "Reference"}
+                                  </Text>
+                                </View>
+                                {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                              </Pressable>
+                            );
+                          })}
+                          {citationAuditText ? (
+                            <Text
+                              style={[
+                                styles.auditText,
+                                item.citationAudit?.has_unknown_ids && {
+                                  color: colors.warning,
+                                },
+                              ]}
+                            >
+                              {citationAuditText}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
+                    {item.role === "assistant" &&
+                    !isLastStreaming &&
+                    item.status !== "streaming" &&
+                    (item.content || item.errorText) ? (
+                      <View style={styles.msgActionRow}>
+                        {item.content ? (
+                          <>
+                            <Pressable
+                              onPress={() => {
+                                if (speakingMsgId === item.id) {
+                                  Speech.stop();
+                                  setSpeakingMsgId(null);
+                                  return;
+                                }
+                                Speech.stop();
+                                setSpeakingMsgId(item.id);
+                                Speech.speak(item.content.replace(/[`*_#$]/g, ""), {
+                                  onDone: () => setSpeakingMsgId(null),
+                                  onStopped: () => setSpeakingMsgId(null),
+                                  onError: () => setSpeakingMsgId(null),
+                                });
+                              }}
+                              style={styles.msgActionBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                speakingMsgId === item.id
+                                  ? "Stop reading response"
+                                  : "Read response aloud"
+                              }
+                            >
+                              <Ionicons
+                                name={
+                                  speakingMsgId === item.id
+                                    ? "volume-mute-outline"
+                                    : "volume-high-outline"
+                                }
+                                size={16}
+                                color={
+                                  speakingMsgId === item.id ? colors.primary : colors.textMuted
+                                }
+                              />
+                            </Pressable>
+                            <Pressable
+                              onPress={async () => {
+                                await Clipboard.setStringAsync(item.content);
+                                toast.success("Copied to clipboard.");
+                              }}
+                              style={styles.msgActionBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel="Copy response"
+                            >
+                              <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                            </Pressable>
+                            <Pressable
+                              onPress={() =>
+                                Share.share({
+                                  message: `${item.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`,
+                                })
+                              }
+                              style={styles.msgActionBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel="Share response"
+                            >
+                              <Ionicons
+                                name="share-social-outline"
+                                size={16}
+                                color={colors.textMuted}
+                              />
+                            </Pressable>
+                          </>
+                        ) : null}
+                        <Pressable
+                          onPress={() => handleRegenerate(item.id)}
+                          style={styles.msgActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Retry response"
+                        >
+                          <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                        {item.content && isPersisted ? (
+                          <>
+                            <Pressable
+                              onPress={() => handleFeedback(item.id, "up")}
+                              style={styles.msgActionBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel="Mark response helpful"
+                            >
+                              <Ionicons
+                                name={item.feedback === "up" ? "thumbs-up" : "thumbs-up-outline"}
+                                size={16}
+                                color={item.feedback === "up" ? colors.success : colors.textMuted}
+                              />
+                            </Pressable>
+                            <Pressable
+                              onPress={() => handleFeedback(item.id, "down")}
+                              style={styles.msgActionBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel="Mark response not helpful"
+                            >
+                              <Ionicons
+                                name={
+                                  item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
+                                }
+                                size={16}
+                                color={item.feedback === "down" ? colors.danger : colors.textMuted}
+                              />
+                            </Pressable>
+                          </>
                         ) : null}
                       </View>
                     ) : null}
+
+                    {item.role === "user" && isPersisted && !streaming ? (
+                      <View style={styles.userActionRow}>
+                        <Pressable
+                          onPress={async () => {
+                            await Clipboard.setStringAsync(item.content);
+                            toast.success("Copied to clipboard.");
+                          }}
+                          style={styles.msgActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Copy your message"
+                        >
+                          <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setEditingMessageId(item.id);
+                            setEditingText(item.content);
+                          }}
+                          style={styles.msgActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Edit your message"
+                        >
+                          <Ionicons name="pencil-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => handleRetryUserMessage(item.id)}
+                          style={styles.msgActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Retry this message"
+                        >
+                          <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => handleDeleteMessage(item.id)}
+                          style={styles.msgActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Delete your message"
+                        >
+                          <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                        </Pressable>
+                      </View>
+                    ) : null}
                   </View>
-                  {item.role === "assistant" &&
-                  !isLastStreaming &&
-                  item.status !== "streaming" &&
-                  (item.content || item.errorText) ? (
-                    <View style={styles.msgActionRow}>
-                      {item.content ? (
-                        <>
-                          <Pressable
-                            onPress={() => {
-                              if (speakingMsgId === item.id) {
-                                Speech.stop();
-                                setSpeakingMsgId(null);
-                                return;
-                              }
-                              Speech.stop();
-                              setSpeakingMsgId(item.id);
-                              Speech.speak(item.content.replace(/[`*_#$]/g, ""), {
-                                onDone: () => setSpeakingMsgId(null),
-                                onStopped: () => setSpeakingMsgId(null),
-                                onError: () => setSpeakingMsgId(null),
-                              });
-                            }}
-                            style={styles.msgActionBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              speakingMsgId === item.id
-                                ? "Stop reading response"
-                                : "Read response aloud"
-                            }
-                          >
-                            <Ionicons
-                              name={
-                                speakingMsgId === item.id
-                                  ? "volume-mute-outline"
-                                  : "volume-high-outline"
-                              }
-                              size={16}
-                              color={speakingMsgId === item.id ? colors.primary : colors.textMuted}
-                            />
-                          </Pressable>
-                          <Pressable
-                            onPress={async () => {
-                              await Clipboard.setStringAsync(item.content);
-                              toast.success("Copied to clipboard.");
-                            }}
-                            style={styles.msgActionBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel="Copy response"
-                          >
-                            <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
-                          </Pressable>
-                          <Pressable
-                            onPress={() =>
-                              Share.share({
-                                message: `${item.content}\n\n— Shared from GilaniAI (https://gilaniai.site)`,
-                              })
-                            }
-                            style={styles.msgActionBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel="Share response"
-                          >
-                            <Ionicons
-                              name="share-social-outline"
-                              size={16}
-                              color={colors.textMuted}
-                            />
-                          </Pressable>
-                        </>
-                      ) : null}
-                      <Pressable
-                        onPress={() => handleRegenerate(item.id)}
-                        style={styles.msgActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Retry response"
-                      >
-                        <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
-                      </Pressable>
-                      {item.content && isPersisted ? (
-                        <>
-                          <Pressable
-                            onPress={() => handleFeedback(item.id, "up")}
-                            style={styles.msgActionBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel="Mark response helpful"
-                          >
-                            <Ionicons
-                              name={item.feedback === "up" ? "thumbs-up" : "thumbs-up-outline"}
-                              size={16}
-                              color={item.feedback === "up" ? colors.success : colors.textMuted}
-                            />
-                          </Pressable>
-                          <Pressable
-                            onPress={() => handleFeedback(item.id, "down")}
-                            style={styles.msgActionBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel="Mark response not helpful"
-                          >
-                            <Ionicons
-                              name={
-                                item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
-                              }
-                              size={16}
-                              color={item.feedback === "down" ? colors.danger : colors.textMuted}
-                            />
-                          </Pressable>
-                        </>
-                      ) : null}
-                    </View>
-                  ) : null}
+                );
+              }}
+            />
 
-                  {item.role === "user" && isPersisted && !streaming ? (
-                    <View style={styles.userActionRow}>
-                      <Pressable
-                        onPress={async () => {
-                          await Clipboard.setStringAsync(item.content);
-                          toast.success("Copied to clipboard.");
-                        }}
-                        style={styles.msgActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Copy your message"
-                      >
-                        <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setEditingMessageId(item.id);
-                          setEditingText(item.content);
-                        }}
-                        style={styles.msgActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Edit your message"
-                      >
-                        <Ionicons name="pencil-outline" size={16} color={colors.textMuted} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => handleRetryUserMessage(item.id)}
-                        style={styles.msgActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Retry this message"
-                      >
-                        <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => handleDeleteMessage(item.id)}
-                        style={styles.msgActionBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Delete your message"
-                      >
-                        <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            }}
-          />
-
-          {attachment ? (
-            <View style={styles.pendingAttachment}>
-              <Ionicons name="document" size={14} color={colors.primary} />
-              <Text style={styles.pendingAttachmentText} numberOfLines={1}>
-                {attachment.filename}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Remove attachment"
-                onPress={() => {
-                  setAttachment(null);
-                  persistPendingAttachment(activeThreadId, null);
-                }}
-              >
-                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-              </Pressable>
-            </View>
-          ) : null}
-
-          <View style={styles.composerOuter}>
-            {attachMenuOpen ? (
-              <View style={styles.attachMenu}>
+            {attachment ? (
+              <View style={styles.pendingAttachment}>
+                <Ionicons name="document" size={14} color={colors.primary} />
+                <Text style={styles.pendingAttachmentText} numberOfLines={1}>
+                  {attachment.filename}
+                </Text>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove attachment"
                   onPress={() => {
-                    setAttachMenuOpen(false);
-                    void handlePickDocument();
+                    setAttachment(null);
+                    persistPendingAttachment(activeThreadId, null);
                   }}
-                  style={({ pressed }) => [
-                    styles.attachMenuItem,
-                    pressed && styles.attachMenuItemPressed,
-                  ]}
                 >
-                  <Ionicons name="document-text-outline" size={18} color={colors.primary} />
-                  <Text style={styles.attachMenuText}>Document</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setAttachMenuOpen(false);
-                    void handlePickImage(false);
-                  }}
-                  style={({ pressed }) => [
-                    styles.attachMenuItem,
-                    pressed && styles.attachMenuItemPressed,
-                  ]}
-                >
-                  <Ionicons name="image-outline" size={18} color={colors.primary} />
-                  <Text style={styles.attachMenuText}>Photo</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setAttachMenuOpen(false);
-                    void handlePickImage(true);
-                  }}
-                  style={({ pressed }) => [
-                    styles.attachMenuItem,
-                    pressed && styles.attachMenuItemPressed,
-                  ]}
-                >
-                  <Ionicons name="camera-outline" size={18} color={colors.primary} />
-                  <Text style={styles.attachMenuText}>Camera</Text>
+                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
                 </Pressable>
               </View>
             ) : null}
 
-            <View style={styles.composerBox}>
-              <TextInput
-                accessibilityLabel="Message for AI Tutor"
-                ref={composerInputRef}
-                value={input}
-                onChangeText={setInput}
-                onFocus={() => setAttachMenuOpen(false)}
-                placeholder={
-                  messages.length === 0 ? "How can I help you study today?" : "Reply to GilaniAI..."
-                }
-                placeholderTextColor={colors.textMuted}
-                multiline
-                style={styles.composerInput}
-              />
-              <View style={styles.composerToolbar}>
-                <View style={styles.composerActions}>
+            <View style={styles.composerOuter}>
+              {attachMenuOpen ? (
+                <View style={styles.attachMenu}>
                   <Pressable
-                    onPress={() => setAttachMenuOpen((prev) => !prev)}
-                    disabled={uploading || streaming}
-                    accessibilityLabel="Attach document, photo, or camera"
-                    style={[
-                      styles.attachBtn,
-                      attachMenuOpen && styles.attachBtnActive,
-                      (uploading || streaming) && styles.sendDisabled,
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      void handlePickDocument();
+                    }}
+                    style={({ pressed }) => [
+                      styles.attachMenuItem,
+                      pressed && styles.attachMenuItemPressed,
                     ]}
                   >
-                    {uploading ? (
-                      <View style={{ alignItems: "center" }}>
-                        <ActivityIndicator size="small" color={colors.primary} />
-                        <Text style={{ color: colors.textMuted, fontSize: 9 }}>
-                          {uploadProgress}%
-                        </Text>
-                      </View>
-                    ) : (
-                      <Ionicons
-                        name="attach"
-                        size={20}
-                        color={attachMenuOpen ? colors.primary : colors.textSecondary}
-                      />
-                    )}
+                    <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                    <Text style={styles.attachMenuText}>Document</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => {
                       setAttachMenuOpen(false);
-                      if (Platform.OS === "web" && typeof window !== "undefined") {
-                        const win = window as unknown as {
-                          SpeechRecognition?: new () => {
-                            continuous: boolean;
-                            lang: string;
-                            onresult:
-                              | ((e: {
-                                  resultIndex: number;
-                                  results: ArrayLike<{
-                                    isFinal: boolean;
-                                    0: { transcript?: string };
-                                  }>;
-                                }) => void)
-                              | null;
-                            onerror: (() => void) | null;
-                            onend: (() => void) | null;
-                            start: () => void;
-                            stop: () => void;
-                          };
-                          webkitSpeechRecognition?: new () => {
-                            continuous: boolean;
-                            lang: string;
-                            onresult:
-                              | ((e: {
-                                  resultIndex: number;
-                                  results: ArrayLike<{
-                                    isFinal: boolean;
-                                    0: { transcript?: string };
-                                  }>;
-                                }) => void)
-                              | null;
-                            onerror: (() => void) | null;
-                            onend: (() => void) | null;
-                            start: () => void;
-                            stop: () => void;
-                          };
-                        };
-                        const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-                        if (Ctor) {
-                          if (listening) {
-                            recognitionRef.current?.stop();
-                            setListening(false);
-                            return;
-                          }
-                          const rec = new Ctor();
-                          rec.continuous = true;
-                          rec.lang = "en-US";
-                          rec.onresult = (ev) => {
-                            let out = "";
-                            for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
-                              if (ev.results[idx]?.isFinal) {
-                                out += ev.results[idx][0]?.transcript ?? "";
-                              }
-                            }
-                            const trimmed = out.trim();
-                            if (trimmed) {
-                              setInput((prev) => (prev ? `${prev.trimEnd()} ${trimmed}` : trimmed));
-                            }
-                          };
-                          rec.onerror = () => setListening(false);
-                          rec.onend = () => setListening(false);
-                          recognitionRef.current = rec;
-                          rec.start();
-                          setListening(true);
-                          return;
-                        }
-                      }
-                      composerInputRef.current?.focus();
-                      Alert.alert(
-                        "Voice Dictation",
-                        "Tap the microphone icon on your phone's keyboard to dictate your question.",
-                      );
+                      void handlePickImage(false);
                     }}
-                    disabled={streaming}
-                    accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
-                    style={styles.attachBtn}
+                    style={({ pressed }) => [
+                      styles.attachMenuItem,
+                      pressed && styles.attachMenuItemPressed,
+                    ]}
                   >
-                    <Ionicons
-                      name={listening ? "mic-off" : "mic-outline"}
-                      size={20}
-                      color={listening ? colors.danger : colors.textSecondary}
-                    />
+                    <Ionicons name="image-outline" size={18} color={colors.primary} />
+                    <Text style={styles.attachMenuText}>Photo</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      void handlePickImage(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.attachMenuItem,
+                      pressed && styles.attachMenuItemPressed,
+                    ]}
+                  >
+                    <Ionicons name="camera-outline" size={18} color={colors.primary} />
+                    <Text style={styles.attachMenuText}>Camera</Text>
                   </Pressable>
                 </View>
+              ) : null}
 
-                <Pressable
-                  onPress={() => {
-                    setAttachMenuOpen(false);
-                    if (streaming) {
-                      handleStopStreaming();
-                    } else {
-                      void handleSend();
-                    }
-                  }}
-                  disabled={!streaming && !input.trim() && !attachment}
-                  accessibilityLabel={streaming ? "Stop generating" : "Send message"}
-                  style={[
-                    styles.sendBtn,
-                    streaming && styles.stopBtn,
-                    !streaming && !input.trim() && !attachment && styles.sendDisabled,
-                  ]}
-                >
-                  <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
-                </Pressable>
+              <View style={styles.composerBox}>
+                <TextInput
+                  accessibilityLabel="Message for AI Tutor"
+                  ref={composerInputRef}
+                  value={input}
+                  onChangeText={setInput}
+                  onFocus={() => setAttachMenuOpen(false)}
+                  placeholder={
+                    messages.length === 0
+                      ? "How can I help you study today?"
+                      : "Reply to GilaniAI..."
+                  }
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  style={styles.composerInput}
+                />
+                <View style={styles.composerToolbar}>
+                  <View style={styles.composerActions}>
+                    <Pressable
+                      onPress={() => setAttachMenuOpen((prev) => !prev)}
+                      disabled={uploading || streaming}
+                      accessibilityLabel="Attach document, photo, or camera"
+                      style={[
+                        styles.attachBtn,
+                        attachMenuOpen && styles.attachBtnActive,
+                        (uploading || streaming) && styles.sendDisabled,
+                      ]}
+                    >
+                      {uploading ? (
+                        <View style={{ alignItems: "center" }}>
+                          <ActivityIndicator size="small" color={colors.primary} />
+                          <Text style={{ color: colors.textMuted, fontSize: 9 }}>
+                            {uploadProgress}%
+                          </Text>
+                        </View>
+                      ) : (
+                        <Ionicons
+                          name="attach"
+                          size={20}
+                          color={attachMenuOpen ? colors.primary : colors.textSecondary}
+                        />
+                      )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setAttachMenuOpen(false);
+                        if (Platform.OS === "web" && typeof window !== "undefined") {
+                          const win = window as unknown as {
+                            SpeechRecognition?: new () => {
+                              continuous: boolean;
+                              lang: string;
+                              onresult:
+                                | ((e: {
+                                    resultIndex: number;
+                                    results: ArrayLike<{
+                                      isFinal: boolean;
+                                      0: { transcript?: string };
+                                    }>;
+                                  }) => void)
+                                | null;
+                              onerror: (() => void) | null;
+                              onend: (() => void) | null;
+                              start: () => void;
+                              stop: () => void;
+                            };
+                            webkitSpeechRecognition?: new () => {
+                              continuous: boolean;
+                              lang: string;
+                              onresult:
+                                | ((e: {
+                                    resultIndex: number;
+                                    results: ArrayLike<{
+                                      isFinal: boolean;
+                                      0: { transcript?: string };
+                                    }>;
+                                  }) => void)
+                                | null;
+                              onerror: (() => void) | null;
+                              onend: (() => void) | null;
+                              start: () => void;
+                              stop: () => void;
+                            };
+                          };
+                          const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+                          if (Ctor) {
+                            if (listening) {
+                              recognitionRef.current?.stop();
+                              setListening(false);
+                              return;
+                            }
+                            const rec = new Ctor();
+                            rec.continuous = true;
+                            rec.lang = "en-US";
+                            rec.onresult = (ev) => {
+                              let out = "";
+                              for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
+                                if (ev.results[idx]?.isFinal) {
+                                  out += ev.results[idx][0]?.transcript ?? "";
+                                }
+                              }
+                              const trimmed = out.trim();
+                              if (trimmed) {
+                                setInput((prev) =>
+                                  prev ? `${prev.trimEnd()} ${trimmed}` : trimmed,
+                                );
+                              }
+                            };
+                            rec.onerror = () => setListening(false);
+                            rec.onend = () => setListening(false);
+                            recognitionRef.current = rec;
+                            rec.start();
+                            setListening(true);
+                            return;
+                          }
+                        }
+                        composerInputRef.current?.focus();
+                        Alert.alert(
+                          "Voice Dictation",
+                          "Tap the microphone icon on your phone's keyboard to dictate your question.",
+                        );
+                      }}
+                      disabled={streaming}
+                      accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
+                      style={styles.attachBtn}
+                    >
+                      <Ionicons
+                        name={listening ? "mic-off" : "mic-outline"}
+                        size={20}
+                        color={listening ? colors.danger : colors.textSecondary}
+                      />
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      if (streaming) {
+                        handleStopStreaming();
+                      } else {
+                        void handleSend();
+                      }
+                    }}
+                    disabled={!streaming && !input.trim() && !attachment}
+                    accessibilityLabel={streaming ? "Stop generating" : "Send message"}
+                    style={[
+                      styles.sendBtn,
+                      streaming && styles.stopBtn,
+                      !streaming && !input.trim() && !attachment && styles.sendDisabled,
+                    ]}
+                  >
+                    <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
+                  </Pressable>
+                </View>
               </View>
             </View>
-          </View>
 
-          <Pressable
-            onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
-            style={styles.disclaimerWrap}
-          >
-            <Text style={styles.disclaimerText}>
-              GilaniAI can make mistakes. Always verify important formulas.
-            </Text>
-          </Pressable>
-        </KeyboardAvoidingView>
+            <Pressable
+              onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
+              style={styles.disclaimerWrap}
+            >
+              <Text style={styles.disclaimerText}>
+                GilaniAI can make mistakes. Always verify important formulas.
+              </Text>
+            </Pressable>
+          </KeyboardAvoidingView>
+        </View>
       )}
 
-      {/* Threads Drawer Modal */}
-      <Modal
-        visible={threadsModalOpen}
-        animationType="slide"
-        onRequestClose={() => setThreadsModalOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.modalContainer}
-        >
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Study Conversations</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close conversations"
-              onPress={() => setThreadsModalOpen(false)}
-            >
-              <Ionicons name="close" size={24} color={colors.text} />
-            </Pressable>
-          </View>
-          <TextInput
-            accessibilityLabel="Search conversations"
-            value={threadSearch}
-            onChangeText={setThreadSearch}
-            placeholder="Search conversations..."
-            placeholderTextColor={colors.textMuted}
-            style={styles.searchInput}
-          />
-          <FlatList
-            data={filteredThreads}
-            keyExtractor={(t) => t.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
-            ListFooterComponent={
-              threads.length < threadsTotal ? (
-                <Pressable
-                  onPress={handleLoadMoreThreads}
-                  disabled={loadingMoreThreads}
-                  style={styles.loadOlderBtn}
-                >
-                  <Text style={styles.loadOlderText}>
-                    {loadingMoreThreads
-                      ? "Loading…"
-                      : `Load more (${threadsTotal - threads.length})`}
-                  </Text>
-                </Pressable>
-              ) : undefined
-            }
-            renderItem={({ item }) => (
-              <View style={styles.threadRow}>
-                <Pressable
-                  onPress={() => {
-                    setActiveThreadId(item.id);
-                    setThreadsModalOpen(false);
-                  }}
-                  style={[
-                    styles.threadSelect,
-                    item.id === activeThreadId && styles.threadSelectActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.threadSelectText,
-                      item.id === activeThreadId && { color: colors.primary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.title || "New Study Session"}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => handleDeleteThread(item.id)}
-                  style={styles.deleteThreadBtn}
-                >
-                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                </Pressable>
-              </View>
-            )}
-          />
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Rename / Subject Modal */}
-      <Modal
-        visible={renameOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setRenameOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>Edit Conversation</Text>
-            <TextInput
-              value={renameTitle}
-              onChangeText={setRenameTitle}
-              placeholder="Session title"
-              placeholderTextColor={colors.textMuted}
-              style={styles.dialogInput}
-            />
-            <TextInput
-              value={renameSubject}
-              onChangeText={setRenameSubject}
-              placeholder="Subject (e.g. Chemistry)"
-              placeholderTextColor={colors.textMuted}
-              style={styles.dialogInput}
-            />
-            <View style={styles.dialogActions}>
-              <Pressable onPress={() => setRenameOpen(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={handleSaveThreadRename} style={styles.submitBtn}>
-                <Text style={styles.submitBtnText}>Save</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Edit User Message Modal */}
-      <Modal
-        visible={Boolean(editingMessageId)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setEditingMessageId(null)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>Edit & Resend</Text>
-            <TextInput
-              value={editingText}
-              onChangeText={setEditingText}
-              multiline
-              style={[styles.dialogInput, { minHeight: 80 }]}
-            />
-            <View style={styles.dialogActions}>
-              <Pressable onPress={() => setEditingMessageId(null)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={handleSaveEditedMessage} style={styles.submitBtn}>
-                <Text style={styles.submitBtnText}>Resend</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Teacher Review Modal */}
-      <Modal
-        visible={escalateOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setEscalateOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>Request Teacher Review</Text>
-            <TextInput
-              value={teacherEmail}
-              onChangeText={setTeacherEmail}
-              placeholder="Teacher email (optional)"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              style={styles.dialogInput}
-            />
-            <TextInput
-              value={escalateReason}
-              onChangeText={setEscalateReason}
-              placeholder="What would you like verified?"
-              placeholderTextColor={colors.textMuted}
-              multiline
-              style={[styles.dialogInput, { minHeight: 80 }]}
-            />
-            <View style={styles.dialogActions}>
-              <Pressable onPress={() => setEscalateOpen(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={handleEscalate} disabled={escalating} style={styles.submitBtn}>
-                <Text style={styles.submitBtnText}>{escalating ? "Sending…" : "Submit"}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      <TutorModals
+        threadsModalOpen={threadsModalOpen}
+        onCloseThreadsModal={() => setThreadsModalOpen(false)}
+        threadSearch={threadSearch}
+        onChangeThreadSearch={setThreadSearch}
+        filteredThreads={filteredThreads}
+        threadsCount={threads.length}
+        threadsTotal={threadsTotal}
+        loadingMoreThreads={loadingMoreThreads}
+        onLoadMoreThreads={handleLoadMoreThreads}
+        activeThreadId={activeThreadId}
+        onSelectThread={(id) => setActiveThreadId(id)}
+        onDeleteThread={handleDeleteThread}
+        renameOpen={renameOpen}
+        onCloseRename={() => setRenameOpen(false)}
+        renameTitle={renameTitle}
+        onChangeRenameTitle={setRenameTitle}
+        renameSubject={renameSubject}
+        onChangeRenameSubject={setRenameSubject}
+        onSaveRename={handleSaveThreadRename}
+        editingMessageId={editingMessageId}
+        onCloseEditingMessage={() => setEditingMessageId(null)}
+        editingText={editingText}
+        onChangeEditingText={setEditingText}
+        onSaveEditedMessage={handleSaveEditedMessage}
+        escalateOpen={escalateOpen}
+        onCloseEscalate={() => setEscalateOpen(false)}
+        teacherEmail={teacherEmail}
+        onChangeTeacherEmail={setTeacherEmail}
+        escalateReason={escalateReason}
+        onChangeEscalateReason={setEscalateReason}
+        escalating={escalating}
+        onSubmitEscalate={handleEscalate}
+      />
     </View>
   );
 }
@@ -2517,4 +2413,48 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: 10,
     },
     submitBtnText: { fontSize: 14, fontWeight: "700", color: colors.white },
+    splitPane: {
+      flexDirection: "row",
+    },
+    splitSidebar: {
+      width: 260,
+      backgroundColor: colors.surface,
+      borderRightWidth: 1,
+      borderRightColor: colors.border,
+      padding: 12,
+      gap: 10,
+    },
+    splitSidebarHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    splitSidebarTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    splitSearchInput: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      fontSize: 13,
+      color: colors.text,
+      backgroundColor: colors.bg,
+    },
+    splitThreadItem: {
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+      borderRadius: 10,
+    },
+    splitThreadItemActive: {
+      backgroundColor: colors.primarySoft,
+    },
+    splitThreadTitle: {
+      fontSize: 13.5,
+      fontWeight: "600",
+      color: colors.text,
+    },
   });

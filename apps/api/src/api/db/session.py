@@ -21,8 +21,8 @@ connect_args: dict[str, object] = {
     },
 }
 
-# Supavisor transaction pooler (port 6543) does not support asyncpg prepared statements
-if ":6543" in settings.database_url:
+# Supavisor / PgBouncer transaction pooler (port 6543 or pgbouncer=true) does not support asyncpg prepared statements
+if ":6543" in settings.database_url or "pgbouncer=true" in settings.database_url.lower():
     connect_args["statement_cache_size"] = 0
     connect_args["prepared_statement_cache_size"] = 0
 

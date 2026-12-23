@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,8 +22,10 @@ import {
   EscalationItem,
   mobileApi,
 } from "../api/client";
+import { SkeletonCard } from "../components/SkeletonLoader";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { useResponsiveLayout } from "../lib/responsive";
 import { ADMIN_RESOURCE_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -39,7 +42,11 @@ function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefin
 export function AdminScreen({ accessToken }: { accessToken: string }) {
   const { colors } = useTheme();
   const toast = useToast();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { isTablet, gridColumns, maxContentWidth } = useResponsiveLayout();
+  const styles = useMemo(
+    () => createStyles(colors, gridColumns, isTablet, maxContentWidth),
+    [colors, gridColumns, isTablet, maxContentWidth],
+  );
 
   const [section, setSection] = useState<AdminSection>("overview");
   const [loading, setLoading] = useState(false);
@@ -208,9 +215,20 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
         ))}
       </ScrollView>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => void loadSection(section, userSearch)}
+          />
+        }
+      >
         {loading ? (
-          <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
+          <View style={{ gap: 10 }}>
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={3} />
+          </View>
         ) : null}
 
         {section === "overview" && stats && (
@@ -630,7 +648,12 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (
+  colors: ThemeColors,
+  gridColumns: 2 | 3 | 4,
+  isTablet: boolean,
+  maxContentWidth: number,
+) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
     header: {
@@ -665,10 +688,17 @@ const createStyles = (colors: ThemeColors) =>
     tabPillActive: { backgroundColor: colors.primary },
     tabText: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
     tabTextActive: { color: colors.white },
-    content: { padding: 14, gap: 12, paddingBottom: 32 },
+    content: {
+      padding: isTablet ? 20 : 14,
+      gap: 12,
+      paddingBottom: 32,
+      width: "100%",
+      maxWidth: maxContentWidth,
+      alignSelf: "center",
+    },
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     statCard: {
-      width: "47%",
+      width: gridColumns === 4 ? "23.5%" : gridColumns === 3 ? "31.8%" : "47%",
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,

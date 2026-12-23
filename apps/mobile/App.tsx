@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   MeProfile,
   mobileApi,
+  setOnNetworkStatusHandler,
   setOnTokenRefreshedHandler,
   setOnUnauthorizedHandler,
 } from "./src/api/client";
@@ -57,6 +58,7 @@ function InnerApp() {
   const [studySubTab, setStudySubTab] = useState<StudySubTab>("notes");
   const [moreSection, setMoreSection] = useState<MoreSection>("menu");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isOffline, setIsOffline] = useState(false);
 
   const navigateToTab = (next: MainTab) => {
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])));
@@ -147,9 +149,11 @@ function InnerApp() {
       setTab("home");
     });
     setOnTokenRefreshedHandler(setToken);
+    setOnNetworkStatusHandler(setIsOffline);
     return () => {
       setOnUnauthorizedHandler(null);
       setOnTokenRefreshedHandler(null);
+      setOnNetworkStatusHandler(null);
     };
   }, []);
 
@@ -410,6 +414,17 @@ function InnerApp() {
         />
       ) : (
         <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+          {isOffline ? (
+            <View style={styles.offlineBanner}>
+              <Ionicons name="cloud-offline-outline" size={16} color={colors.warning} />
+              <Text style={styles.offlineText}>
+                Connection issue — check your internet and try again.
+              </Text>
+              <Pressable onPress={() => setIsOffline(false)} hitSlop={8}>
+                <Ionicons name="close" size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          ) : null}
           <View style={styles.body}>
             {!isTeacherOrAdmin &&
               renderCachedPane(
@@ -572,6 +587,22 @@ export default function App() {
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.surface },
+    offlineBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: colors.warningSoft,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    offlineText: {
+      flex: 1,
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: colors.warning,
+    },
     center: {
       flex: 1,
       justifyContent: "center",

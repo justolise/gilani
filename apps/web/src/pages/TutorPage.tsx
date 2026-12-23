@@ -152,6 +152,7 @@ export const TutorPage: React.FC = () => {
   const [listening, setListening] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickSearchQuery, setQuickSearchQuery] = useState("");
+  const [mobileContextOpen, setMobileContextOpen] = useState(false);
 
   useEffect(() => {
     const el = textInputRef.current;
@@ -1131,6 +1132,14 @@ export const TutorPage: React.FC = () => {
             >
               <PanelRight className="size-4" />
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileContextOpen(true)}
+              className="xl:hidden rounded-lg border border-border bg-surface p-2 text-foreground-muted hover:text-foreground cursor-pointer"
+              aria-label="Open learning context"
+            >
+              <PanelRight className="size-4" />
+            </button>
           </div>
         </div>
 
@@ -1559,6 +1568,61 @@ export const TutorPage: React.FC = () => {
         position="left"
       >
         {renderThreadList()}
+      </Drawer>
+
+      {/* Mobile / Tablet Learning Context Drawer (< xl) */}
+      <Drawer
+        isOpen={mobileContextOpen}
+        onClose={() => setMobileContextOpen(false)}
+        title="Learning Context"
+        position="right"
+      >
+        <div className="space-y-5">
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+              Session Details
+            </h2>
+            <div className="mt-2.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-foreground-muted">Subject</span>
+                <Badge variant="neutral">{activeThread?.subject || "General"}</Badge>
+              </div>
+              {activeThread?.curriculum && (
+                <div className="flex items-center justify-between">
+                  <span className="text-foreground-muted">Curriculum</span>
+                  <span className="font-medium text-foreground">{activeThread.curriculum}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4 space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+              Study Resources
+            </h3>
+            <Link
+              to="/app/notes"
+              onClick={() => setMobileContextOpen(false)}
+              className="flex items-center gap-2 rounded-xl border border-border p-2.5 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors"
+            >
+              <FileText className="size-4 text-primary" />
+              <span>Manage Study Notes</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileContextOpen(false);
+                setEscalateStatus(null);
+                setEscalateError(null);
+                setEscalateOpen(true);
+              }}
+              className="w-full flex items-center gap-2 rounded-xl border border-border p-2.5 text-xs font-medium text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            >
+              <GraduationCap className="size-4 text-primary" />
+              <span>Escalate to Teacher</span>
+            </button>
+          </div>
+        </div>
       </Drawer>
 
       {/* Teacher Review Escalation Modal */}

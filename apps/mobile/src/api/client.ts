@@ -423,6 +423,7 @@ function dispatchSseLine(rawLine: string, onEvent: (event: StreamEvent) => void)
 
 let onUnauthorizedHandler: (() => void) | null = null;
 let onTokenRefreshedHandler: ((accessToken: string) => void) | null = null;
+let onNetworkStatusHandler: ((offline: boolean) => void) | null = null;
 
 export function setOnUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorizedHandler = fn;
@@ -430,6 +431,15 @@ export function setOnUnauthorizedHandler(fn: (() => void) | null) {
 
 export function setOnTokenRefreshedHandler(fn: ((accessToken: string) => void) | null) {
   onTokenRefreshedHandler = fn;
+}
+
+export function setOnNetworkStatusHandler(fn: ((offline: boolean) => void) | null) {
+  onNetworkStatusHandler = fn;
+}
+
+function getCachePrefixForMutation(path: string): string | undefined {
+  const match = /^(\/v1\/[^/?]+)/.exec(path);
+  return match ? match[1] : undefined;
 }
 
 const GET_CACHE = new Map<string, { expiresAt: number; data: unknown }>();
@@ -576,7 +586,7 @@ async function requestJson<T>(
     const inFlight = IN_FLIGHT_GETS.get(cacheKey);
     if (inFlight) return inFlight as Promise<T>;
   } else if (method !== "GET") {
-    clearApiCache();
+    clearApiCache(getCachePrefixForMutation(path));
   }
 
   const perform = async (
@@ -607,13 +617,17 @@ async function requestJson<T>(
         return perform(authToken, allowRefresh, 1);
       }
       if (controller.signal.aborted && !init.signal?.aborted) {
+        onNetworkStatusHandler?.(true);
         throw new ApiClientError(408, "Request timed out. Please try again.");
       }
+      onNetworkStatusHandler?.(true);
       throw new ApiClientError(0, "Network error. Please check your connection and try again.");
     } finally {
       clearTimeout(timeout);
       init.signal?.removeEventListener("abort", abortFromCaller);
     }
+
+    onNetworkStatusHandler?.(false);
 
     if (!res.ok) {
       const raw = await res.text().catch(() => "");

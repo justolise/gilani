@@ -19,6 +19,7 @@ import {
   RevisionScheduleItem,
   WalletBalanceResponse,
 } from "../api/client";
+import { useResponsiveLayout } from "../lib/responsive";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -38,7 +39,11 @@ export function DashboardScreen({
   onOpenMoreTab,
 }: DashboardScreenProps) {
   const { colors, isDark, mode, setMode } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { isTablet, gridColumns, maxContentWidth } = useResponsiveLayout();
+  const styles = useMemo(
+    () => createStyles(colors, gridColumns, isTablet, maxContentWidth),
+    [colors, gridColumns, isTablet, maxContentWidth],
+  );
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -419,10 +424,22 @@ export function DashboardScreen({
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (
+  colors: ThemeColors,
+  gridColumns: 2 | 3 | 4,
+  isTablet: boolean,
+  maxContentWidth: number,
+) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
-    content: { padding: 16, paddingBottom: 28, gap: 14 },
+    content: {
+      padding: isTablet ? 20 : 16,
+      paddingBottom: 28,
+      gap: 14,
+      width: "100%",
+      maxWidth: maxContentWidth,
+      alignSelf: "center",
+    },
     center: { flex: 1, justifyContent: "center", alignItems: "center" },
     errorCard: {
       backgroundColor: colors.surface,
@@ -479,7 +496,7 @@ const createStyles = (colors: ThemeColors) =>
     linkText: { fontSize: 12, fontWeight: "600", color: colors.primary },
     actionsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
     actionCard: {
-      width: "48.5%",
+      width: gridColumns === 4 ? "23.5%" : gridColumns === 3 ? "31.8%" : "48.5%",
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,

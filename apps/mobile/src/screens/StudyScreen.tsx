@@ -7,6 +7,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,8 +29,10 @@ import {
   StudyPlanResponse,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { SkeletonCard } from "../components/SkeletonLoader";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { useResponsiveLayout } from "../lib/responsive";
 import { NOTES_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/uploads";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -53,7 +56,11 @@ export function StudyScreen({
 }: StudyScreenProps) {
   const { colors } = useTheme();
   const toast = useToast();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { isTablet, maxContentWidth } = useResponsiveLayout();
+  const styles = useMemo(
+    () => createStyles(colors, isTablet, maxContentWidth),
+    [colors, isTablet, maxContentWidth],
+  );
 
   const [subTab, setSubTab] = useState<StudySubTab>(initialSubTab);
 
@@ -582,13 +589,23 @@ export function StudyScreen({
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          refreshControl={
+            <RefreshControl
+              refreshing={subTab === "notes" ? notesLoading : sectionLoading}
+              onRefresh={() => {
+                if (subTab === "notes") void loadNotes();
+                else if (subTab === "quizzes") void loadQuizzes();
+                else if (subTab === "planner") void loadPlanner();
+                else void loadResources(resourceQuery, resourceCurriculum);
+              }}
+            />
+          }
         >
           {sectionLoading && subTab !== "notes" ? (
-            <ActivityIndicator
-              color={colors.primary}
-              accessibilityLabel={`Loading ${subTab}`}
-              style={{ marginTop: 12 }}
-            />
+            <View style={{ gap: 10, marginTop: 6 }}>
+              <SkeletonCard lines={2} />
+              <SkeletonCard lines={3} />
+            </View>
           ) : null}
           {subTab === "notes" && (
             <>
@@ -1180,7 +1197,7 @@ export function StudyScreen({
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (colors: ThemeColors, isTablet: boolean, maxContentWidth: number) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
     tabStrip: {
@@ -1201,7 +1218,14 @@ const createStyles = (colors: ThemeColors) =>
     subTabActive: { backgroundColor: colors.primarySoft },
     subTabText: { fontSize: 13, fontWeight: "700", color: colors.textMuted },
     subTabTextActive: { color: colors.primary },
-    content: { padding: 14, gap: 12, paddingBottom: 32 },
+    content: {
+      padding: isTablet ? 20 : 14,
+      gap: 12,
+      paddingBottom: 32,
+      width: "100%",
+      maxWidth: maxContentWidth,
+      alignSelf: "center",
+    },
     primaryBtn: {
       flexDirection: "row",
       alignItems: "center",
