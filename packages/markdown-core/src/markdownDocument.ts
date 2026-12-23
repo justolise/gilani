@@ -39,7 +39,12 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
       const language = fence[2] ?? "";
       const code: string[] = [];
       i++;
-      while (i < lines.length && !new RegExp("^\\\\s*" + marker[0] + "{" + marker.length + ",}\\\\s*$").test(lines[i])) {
+      while (i < lines.length) {
+        const closingFence = lines[i].trim();
+        const isClosing = closingFence.length >= marker.length &&
+          [...closingFence.slice(0, marker.length)].every((character) => character === marker[0]) &&
+          closingFence.slice(marker.length).trim() === "";
+        if (isClosing) break;
         code.push(lines[i++]);
       }
       if (i < lines.length) i++;
