@@ -662,7 +662,7 @@ export function RichMessageText({
   content,
   isUser = false,
   streaming = false,
-  contentKind = "general",
+  contentKind = "tutor",
 }: RichMessageTextProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
