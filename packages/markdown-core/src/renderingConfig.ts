@@ -64,7 +64,9 @@ export const MARKDOWN_CODE_LANGUAGES: Record<string, MarkdownCodeBlockKind> = {
 };
 
 
-export const MARKDOWN_FENCED_CALLOUTS: Record<string, string> = {
+export type MarkdownFencedCalloutKind = "DEFINITION" | "EXAMPLE" | "WARNING" | "TIP" | "SUMMARY" | "PRACTICE";
+
+export const MARKDOWN_FENCED_CALLOUTS: Record<string, MarkdownFencedCalloutKind> = {
   definition: "DEFINITION",
   example: "EXAMPLE",
   "worked-example": "EXAMPLE",
@@ -76,7 +78,7 @@ export const MARKDOWN_FENCED_CALLOUTS: Record<string, string> = {
   practice: "PRACTICE",
 };
 
-export function resolveMarkdownFencedCallout(language: string): string | null {
+export function resolveMarkdownFencedCallout(language: string): MarkdownFencedCalloutKind | null {
   return MARKDOWN_FENCED_CALLOUTS[language.trim().toLowerCase()] ?? null;
 }
 
