@@ -1,4 +1,3 @@
-/* eslint-disable prettier/prettier */
 import React, { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Polygon, Text as SvgText } from "react-native-svg";
@@ -65,9 +64,7 @@ function displayText(value: unknown, fallback = ""): string {
 }
 
 function safeColor(value: unknown, fallback: string): string {
-  return typeof value === "string" && /^#[0-9a-fA-F]{3,8}$/.test(value)
-    ? value
-    : fallback;
+  return typeof value === "string" && /^#[0-9a-fA-F]{3,8}$/.test(value) ? value : fallback;
 }
 
 function parseJson<T>(source: string): T | null {
@@ -79,9 +76,7 @@ function parseJson<T>(source: string): T | null {
 }
 
 function CardFrame({
-  title,
   children,
-  colors,
 }: {
   title: string;
   children: React.ReactNode;
@@ -90,28 +85,11 @@ function CardFrame({
   return (
     <View
       style={{
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 12,
-        backgroundColor: colors.surface,
-        overflow: "hidden",
-        marginVertical: 6,
+        backgroundColor: "transparent",
+        marginVertical: 4,
       }}
     >
-      <View
-        style={{
-          paddingHorizontal: 12,
-          paddingVertical: 8,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          backgroundColor: colors.surfaceMuted,
-        }}
-      >
-        <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: "800" }}>
-          {title}
-        </Text>
-      </View>
-      <View style={{ padding: 10 }}>{children}</View>
+      {children}
     </View>
   );
 }
@@ -181,63 +159,66 @@ function GeometryDiagram({ spec, colors }: { spec: GeometrySpec; colors: ThemeCo
         .filter((polygon) => Array.isArray(polygon))
         .slice(0, 20)
         .map((polygon, index) => {
-        const coords = polygon.map(pointPosition).filter(Boolean) as { x: number; y: number }[];
-        if (coords.length < 3) return null;
-        return (
-          <Polygon
-            key={`poly-${index}`}
-            points={coords.map((point) => `${point.x},${point.y}`).join(" ")}
-            fill="#2563eb"
-            fillOpacity={0.12}
-            stroke="#2563eb"
-            strokeWidth={2}
-          />
-        );
-      })}
+          const coords = polygon.map(pointPosition).filter(Boolean) as { x: number; y: number }[];
+          if (coords.length < 3) return null;
+          return (
+            <Polygon
+              key={`poly-${index}`}
+              points={coords.map((point) => `${point.x},${point.y}`).join(" ")}
+              fill="#2563eb"
+              fillOpacity={0.12}
+              stroke="#2563eb"
+              strokeWidth={2}
+            />
+          );
+        })}
       {(Array.isArray(spec.segments) ? spec.segments : [])
         .filter((segment) => Array.isArray(segment) && segment.length === 2)
         .slice(0, 40)
         .map(([start, end], index) => {
-        const a = pointPosition(start);
-        const b = pointPosition(end);
-        if (!a || !b) return null;
-        return (
-          <Line
-            key={`segment-${index}`}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            stroke="#2563eb"
-            strokeWidth={2}
-          />
-        );
-      })}
+          const a = pointPosition(start);
+          const b = pointPosition(end);
+          if (!a || !b) return null;
+          return (
+            <Line
+              key={`segment-${index}`}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="#2563eb"
+              strokeWidth={2}
+            />
+          );
+        })}
       {(Array.isArray(spec.circles) ? spec.circles : [])
         .filter((circle) => !!circle && typeof circle === "object")
         .slice(0, 20)
         .map((circle, index) => {
-        const center = pointPosition(circle.center);
-        if (!center) return null;
-        const through = circle.through ? pointPosition(circle.through) : null;
-        const radius = through
-          ? Math.hypot(through.x - center.x, through.y - center.y)
-          : Math.max(
-              2,
-              Math.min(100, (Number.isFinite(circle.radius) ? Math.abs(circle.radius!) : 2) * scale),
-            );
-        return (
-          <Circle
-            key={`circle-${index}`}
-            cx={center.x}
-            cy={center.y}
-            r={radius}
-            fill="none"
-            stroke={safeColor(circle.color, "#059669")}
-            strokeWidth={2}
-          />
-        );
-      })}
+          const center = pointPosition(circle.center);
+          if (!center) return null;
+          const through = circle.through ? pointPosition(circle.through) : null;
+          const radius = through
+            ? Math.hypot(through.x - center.x, through.y - center.y)
+            : Math.max(
+                2,
+                Math.min(
+                  100,
+                  (Number.isFinite(circle.radius) ? Math.abs(circle.radius!) : 2) * scale,
+                ),
+              );
+          return (
+            <Circle
+              key={`circle-${index}`}
+              cx={center.x}
+              cy={center.y}
+              r={radius}
+              fill="none"
+              stroke={safeColor(circle.color, "#059669")}
+              strokeWidth={2}
+            />
+          );
+        })}
       {(Array.isArray(spec.angles) ? spec.angles : [])
         .filter(
           (angle) =>
@@ -248,45 +229,40 @@ function GeometryDiagram({ spec, colors }: { spec: GeometrySpec; colors: ThemeCo
         )
         .slice(0, 20)
         .map((angle, index) => {
-        const [firstName, vertexName, lastName] = angle.points;
-        const first = pointPosition(firstName);
-        const vertex = pointPosition(vertexName);
-        const last = pointPosition(lastName);
-        if (!first || !vertex || !last) return null;
-        const start = Math.atan2(first.y - vertex.y, first.x - vertex.x);
-        const end = Math.atan2(last.y - vertex.y, last.x - vertex.x);
-        let delta = end - start;
-        while (delta > Math.PI) delta -= Math.PI * 2;
-        while (delta < -Math.PI) delta += Math.PI * 2;
-        const radius = Math.max(
-          8,
-          Math.min(42, (Number.isFinite(angle.radius) ? Math.abs(angle.radius!) : 1) * scale),
-        );
-        const sx = vertex.x + Math.cos(start) * radius;
-        const sy = vertex.y + Math.sin(start) * radius;
-        const ex = vertex.x + Math.cos(start + delta) * radius;
-        const ey = vertex.y + Math.sin(start + delta) * radius;
-        return (
-          <React.Fragment key={`angle-${index}`}>
-            <Path
-              d={`M ${sx} ${sy} A ${radius} ${radius} 0 ${Math.abs(delta) > Math.PI ? 1 : 0} ${delta >= 0 ? 1 : 0} ${ex} ${ey}`}
-              fill="none"
-              stroke={colors.primary}
-              strokeWidth={1.5}
-            />
-            {angle.name ? (
-              <SvgText
-                x={vertex.x + 16}
-                y={vertex.y - 12}
-                fontSize={10}
-                fill={colors.text}
-              >
-                {displayText(angle.name)}
-              </SvgText>
-            ) : null}
-          </React.Fragment>
-        );
-      })}
+          const [firstName, vertexName, lastName] = angle.points;
+          const first = pointPosition(firstName);
+          const vertex = pointPosition(vertexName);
+          const last = pointPosition(lastName);
+          if (!first || !vertex || !last) return null;
+          const start = Math.atan2(first.y - vertex.y, first.x - vertex.x);
+          const end = Math.atan2(last.y - vertex.y, last.x - vertex.x);
+          let delta = end - start;
+          while (delta > Math.PI) delta -= Math.PI * 2;
+          while (delta < -Math.PI) delta += Math.PI * 2;
+          const radius = Math.max(
+            8,
+            Math.min(42, (Number.isFinite(angle.radius) ? Math.abs(angle.radius!) : 1) * scale),
+          );
+          const sx = vertex.x + Math.cos(start) * radius;
+          const sy = vertex.y + Math.sin(start) * radius;
+          const ex = vertex.x + Math.cos(start + delta) * radius;
+          const ey = vertex.y + Math.sin(start + delta) * radius;
+          return (
+            <React.Fragment key={`angle-${index}`}>
+              <Path
+                d={`M ${sx} ${sy} A ${radius} ${radius} 0 ${Math.abs(delta) > Math.PI ? 1 : 0} ${delta >= 0 ? 1 : 0} ${ex} ${ey}`}
+                fill="none"
+                stroke={colors.primary}
+                strokeWidth={1.5}
+              />
+              {angle.name ? (
+                <SvgText x={vertex.x + 16} y={vertex.y - 12} fontSize={10} fill={colors.text}>
+                  {displayText(angle.name)}
+                </SvgText>
+              ) : null}
+            </React.Fragment>
+          );
+        })}
       {points.map((point, index) => {
         const position = pointPosition(point.name);
         if (!position) return null;
@@ -353,7 +329,10 @@ function FreeBodyDiagram({ spec, colors }: { spec: FbdSpec; colors: ThemeColors 
         const length = Math.max(28, (Math.abs(force.mag) / maxMagnitude) * maxLength);
         const endX = center + Math.cos(radians) * length;
         const endY = center - Math.sin(radians) * length;
-        const color = safeColor(force.color, ["#b04203", "#2563eb", "#059669", "#7c3aed"][index % 4]);
+        const color = safeColor(
+          force.color,
+          ["#b04203", "#2563eb", "#059669", "#7c3aed"][index % 4],
+        );
         const head = 9;
         const a1 = radians + Math.PI * 0.82;
         const a2 = radians - Math.PI * 0.82;
@@ -366,14 +345,7 @@ function FreeBodyDiagram({ spec, colors }: { spec: FbdSpec; colors: ThemeColors 
           .join(" ");
         return (
           <React.Fragment key={index}>
-            <Line
-              x1={center}
-              y1={center}
-              x2={endX}
-              y2={endY}
-              stroke={color}
-              strokeWidth={2.5}
-            />
+            <Line x1={center} y1={center} x2={endX} y2={endY} stroke={color} strokeWidth={2.5} />
             <Polygon points={arrowPoints} fill={color} />
             {force.label ? (
               <SvgText
@@ -396,7 +368,9 @@ function FreeBodyDiagram({ spec, colors }: { spec: FbdSpec; colors: ThemeColors 
 
 function CircuitDiagram({ spec, colors }: { spec: CircuitSpec; colors: ThemeColors }) {
   const components = (Array.isArray(spec.components) ? spec.components : [])
-    .filter((component): component is CircuitComponent => !!component && typeof component === "object")
+    .filter(
+      (component): component is CircuitComponent => !!component && typeof component === "object",
+    )
     .slice(0, 24);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -408,7 +382,10 @@ function CircuitDiagram({ spec, colors }: { spec: CircuitSpec; colors: ThemeColo
             </Text>
             {component.label || component.value ? (
               <Text style={[styles.circuitValue, { color: colors.text }]}>
-                {[component.label, component.value].filter(Boolean).map((v) => displayText(v)).join(" = ")}
+                {[component.label, component.value]
+                  .filter(Boolean)
+                  .map((v) => displayText(v))
+                  .join(" = ")}
               </Text>
             ) : null}
           </View>
@@ -438,7 +415,12 @@ export function EducationalDiagramCard({ kind, source }: EducationalDiagramCardP
       </CardFrame>
     );
   }
-  if (kind === "circuit" && circuit && Array.isArray(circuit.components) && circuit.components.length) {
+  if (
+    kind === "circuit" &&
+    circuit &&
+    Array.isArray(circuit.components) &&
+    circuit.components.length
+  ) {
     return (
       <CardFrame title={displayText(circuit.title, "Circuit Schematic")} colors={colors}>
         <CircuitDiagram spec={circuit} colors={colors} />
@@ -447,11 +429,22 @@ export function EducationalDiagramCard({ kind, source }: EducationalDiagramCardP
   }
 
   return (
-    <View style={[styles.fallback, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+    <View
+      style={[
+        styles.fallback,
+        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+      ]}
+    >
       <Text style={[styles.fallbackTitle, { color: colors.textSecondary }]}>
-        {kind === "geometry" ? "Geometry specification" : kind === "fbd" ? "Free body diagram" : "Circuit specification"}
+        {kind === "geometry"
+          ? "Geometry specification"
+          : kind === "fbd"
+            ? "Free body diagram"
+            : "Circuit specification"}
       </Text>
-      <Text selectable style={[styles.fallbackCode, { color: colors.text }]}>{source}</Text>
+      <Text selectable style={[styles.fallbackCode, { color: colors.text }]}>
+        {source}
+      </Text>
     </View>
   );
 }

@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
   isMarkdownCalloutType,
+  parseInlineMarkdown,
   parseMarkdownDocument,
   parseSharedQuizBlock,
   parseSharedFlashcardsBlock,
@@ -14,7 +15,6 @@ import {
   type MarkdownContentKind,
 } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
-import { parseInlineMarkdown } from "../lib/markdown/markdownUtils.mjs";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
@@ -108,7 +108,11 @@ function formatMathText(raw: string): string {
     .replace(/\\longrightarrow|\\rightarrow|\\to/g, "→")
     .replace(/\\longleftarrow|\\leftarrow/g, "←")
     .replace(/\\rightleftharpoons/g, "⇌")
-    .replace(/\\Rightarrow/g, "⇒")
+    .replace(/\\implies|\\Rightarrow/g, "⇒")
+    .replace(/\\iff|\\Leftrightarrow/g, "⇔")
+    .replace(/\\therefore/g, "∴")
+    .replace(/\\because/g, "∵")
+    .replace(/\\(det|sin|cos|tan|log|ln|lim)\b/g, "$1")
     .replace(/\\times/g, "×")
     .replace(/\\cdot/g, "·")
     .replace(/\\div/g, "÷")
@@ -191,6 +195,17 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
       };
   }
 }
+function hasComplexInlineLatex(text: string): boolean {
+  return (
+    /\$[^$\n]+\$/.test(text) ||
+    /\\begin\{[a-zA-Z*]+\}/.test(text) ||
+    /\\ce\{/.test(text) ||
+    /\\frac\{/.test(text) ||
+    /\\sqrt\{/.test(text) ||
+    /\\(det|implies|iff|therefore|because|sum|int|lim)\b/.test(text)
+  );
+}
+
 function renderInlineSpans(
   text: string,
   isUser: boolean,
@@ -250,7 +265,7 @@ function renderInlineSpans(
     return <Text key={key}>{token.text}</Text>;
   });
 }
-// ── Syntax Highlighting (OneDark palette matching web MarkdownCode.tsx) ──────
+// ── Syntax Highlighting (OneDark / OneLight matching web MarkdownCode.tsx) ─
 const ONE_DARK = {
   bg: "#282c34",
   headerBg: "#21252b",
@@ -264,6 +279,21 @@ const ONE_DARK = {
   type: "#e5c07b",
   operator: "#56b6c2",
   lineNum: "#5c6370",
+};
+
+const ONE_LIGHT = {
+  bg: "transparent",
+  headerBg: "transparent",
+  border: "#d5ccc0",
+  text: "#2c241d",
+  comment: "#8c7f72",
+  keyword: "#9333ea",
+  string: "#15803d",
+  number: "#b45309",
+  func: "#2563eb",
+  type: "#b04203",
+  operator: "#0f766e",
+  lineNum: "#9c8f82",
 };
 
 const KEYWORDS_RE = new Set([
@@ -365,7 +395,11 @@ const CONSTANTS_RE = new Set([
 const TOKEN_REGEX =
   /(#.*$|\/\/.*$|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[+\-*/=<>!&|^~%:;{}()[\].,]+)/gm;
 
-function renderHighlightedLine(line: string, lineIdx: number): React.ReactNode {
+function renderHighlightedLine(
+  line: string,
+  lineIdx: number,
+  palette: typeof ONE_DARK,
+): React.ReactNode {
   if (!line) return " ";
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -378,25 +412,25 @@ function renderHighlightedLine(line: string, lineIdx: number): React.ReactNode {
       nodes.push(line.slice(lastIndex, match.index));
     }
     const token = match[0];
-    let color = ONE_DARK.text;
+    let color = palette.text;
 
     if (token.startsWith("#") || token.startsWith("//") || token.startsWith("/*")) {
-      color = ONE_DARK.comment;
+      color = palette.comment;
     } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
-      color = ONE_DARK.string;
+      color = palette.string;
     } else if (/^\d/.test(token)) {
-      color = ONE_DARK.number;
+      color = palette.number;
     } else if (KEYWORDS_RE.has(token)) {
-      color = ONE_DARK.keyword;
+      color = palette.keyword;
     } else if (CONSTANTS_RE.has(token)) {
-      color = ONE_DARK.number;
+      color = palette.number;
     } else if (/^[A-Z][A-Za-z0-9_]*$/.test(token)) {
-      color = ONE_DARK.type;
+      color = palette.type;
     } else if (/^[a-z_][A-Za-z0-9_]*$/.test(token)) {
       const nextChar = line[TOKEN_REGEX.lastIndex];
-      color = nextChar === "(" ? ONE_DARK.func : ONE_DARK.text;
+      color = nextChar === "(" ? palette.func : palette.text;
     } else if (/^[+\-*/=<>!&|^~%]+$/.test(token)) {
-      color = ONE_DARK.operator;
+      color = palette.operator;
     }
 
     nodes.push(
@@ -417,11 +451,14 @@ function CodeBlockCard({
   lang,
   code,
   styles,
+  isDark,
 }: {
   lang: string;
   code: string;
   styles: ReturnType<typeof createStyles>;
+  isDark: boolean;
 }) {
+  const palette = isDark ? ONE_DARK : ONE_LIGHT;
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [wrapLines, setWrapLines] = useState(false);
@@ -440,9 +477,14 @@ function CodeBlockCard({
     <View style={styles.codeBody}>
       {codeLines.map((ln, idx) => (
         <View key={idx} style={styles.codeLineRow}>
-          {showNumbers ? <Text style={styles.codeLineNum}>{idx + 1}</Text> : null}
-          <Text selectable style={[styles.codeText, wrapLines && styles.codeTextWrap]}>
-            {renderHighlightedLine(ln, idx)}
+          {showNumbers ? (
+            <Text style={[styles.codeLineNum, { color: palette.lineNum }]}>{idx + 1}</Text>
+          ) : null}
+          <Text
+            selectable
+            style={[styles.codeText, { color: palette.text }, wrapLines && styles.codeTextWrap]}
+          >
+            {renderHighlightedLine(ln, idx, palette)}
           </Text>
         </View>
       ))}
@@ -452,27 +494,33 @@ function CodeBlockCard({
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
-        <Text style={styles.codeLang}>{lang || "code"}</Text>
+        <Text style={[styles.codeLang, { color: palette.type }]}>{lang || "code"}</Text>
         <View style={styles.codeActions}>
           <Pressable
             onPress={() => setWrapLines((w) => !w)}
             style={[styles.codeActionBtn, wrapLines && styles.codeActionBtnActive]}
           >
-            <Text style={styles.codeActionText}>Wrap</Text>
+            <Text style={[styles.codeActionText, { color: palette.text }]}>Wrap</Text>
           </Pressable>
           <Pressable
             onPress={() => setShowNumbers((n) => !n)}
             style={[styles.codeActionBtn, showNumbers && styles.codeActionBtnActive]}
           >
-            <Text style={styles.codeActionText}>#</Text>
+            <Text style={[styles.codeActionText, { color: palette.text }]}>#</Text>
           </Pressable>
           <Pressable onPress={handleCopy} style={styles.codeCopyBtn}>
             <Ionicons
               name={copied ? "checkmark" : "copy-outline"}
               size={14}
-              color={copied ? ONE_DARK.string : ONE_DARK.text}
+              color={copied ? palette.string : palette.text}
             />
-            <Text style={[styles.codeCopyText, copied && { color: ONE_DARK.string }]}>
+            <Text
+              style={[
+                styles.codeCopyText,
+                { color: palette.text },
+                copied && { color: palette.string },
+              ]}
+            >
               {copied ? "Copied" : "Copy"}
             </Text>
           </Pressable>
@@ -521,7 +569,7 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
         const chosen = selected[qIdx];
         return (
           <View key={qIdx} style={{ gap: 6 }}>
-            <RichMessageText content={`**${qIdx + 1}.** ${q.question || ""}`} />
+            <RichMessageText content={`**${qIdx + 1}.** ${q.question || ""}`} contentKind="quiz" />
             {(q.options || []).map((opt, oIdx) => {
               const isChosen = chosen === oIdx;
               const isCorrect = typeof q.answerIndex === "number" && q.answerIndex === oIdx;
@@ -547,7 +595,7 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
                     paddingVertical: 8,
                   }}
                 >
-                  <RichMessageText content={opt} />
+                  <RichMessageText content={opt} contentKind="quiz" />
                 </Pressable>
               );
             })}
@@ -556,7 +604,7 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
                 <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
                   Explanation
                 </Text>
-                <RichMessageText content={q.explanation} />
+                <RichMessageText content={q.explanation} contentKind="quiz" />
               </View>
             ) : null}
           </View>
@@ -646,7 +694,7 @@ export function RichMessageText({
   streaming = false,
   contentKind = "tutor",
 }: RichMessageTextProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const normalized = useMemo<string>(() => {
@@ -687,9 +735,13 @@ export function RichMessageText({
         }
 
         if (block.type === "paragraph") {
+          const text = block.lines.join(" ");
+          if (!streaming && !isUser && hasComplexInlineLatex(text)) {
+            return <DiagramWebCard key={key} kind="inline-math" source={text} />;
+          }
           return (
             <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
-              {renderInlineSpans(block.lines.join(" "), isUser, key, styles)}
+              {renderInlineSpans(text, isUser, key, styles)}
             </Text>
           );
         }
@@ -750,11 +802,19 @@ export function RichMessageText({
                 <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
                   {styleDef.label}
                 </Text>
-                {bodyLines.map((bodyLine, bodyIndex) => (
-                  <Text key={`${key}-cb-${bodyIndex}`} selectable style={styles.body}>
-                    {renderInlineSpans(bodyLine, false, `${key}-cb-${bodyIndex}`, styles)}
-                  </Text>
-                ))}
+                {bodyLines.map((bodyLine, bodyIndex) =>
+                  !streaming && hasComplexInlineLatex(bodyLine) ? (
+                    <DiagramWebCard
+                      key={`${key}-cb-${bodyIndex}`}
+                      kind="inline-math"
+                      source={bodyLine}
+                    />
+                  ) : (
+                    <Text key={`${key}-cb-${bodyIndex}`} selectable style={styles.body}>
+                      {renderInlineSpans(bodyLine, false, `${key}-cb-${bodyIndex}`, styles)}
+                    </Text>
+                  ),
+                )}
               </View>
             );
           }
@@ -785,9 +845,15 @@ export function RichMessageText({
                         ? item.marker
                         : "•"}
                   </Text>
-                  <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                    {renderInlineSpans(item.text, isUser, `${key}-item-${itemIndex}`, styles)}
-                  </Text>
+                  {!streaming && !isUser && hasComplexInlineLatex(item.text) ? (
+                    <View style={styles.flex1}>
+                      <DiagramWebCard kind="inline-math" source={item.text} />
+                    </View>
+                  ) : (
+                    <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
+                      {renderInlineSpans(item.text, isUser, `${key}-item-${itemIndex}`, styles)}
+                    </Text>
+                  )}
                 </View>
               ))}
             </View>
@@ -889,7 +955,15 @@ export function RichMessageText({
             return <DiagramWebCard key={key} kind="math" source={code} />;
           }
 
-          return <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} />;
+          return (
+            <CodeBlockCard
+              key={key}
+              lang={lang}
+              code={block.value}
+              styles={styles}
+              isDark={isDark}
+            />
+          );
         }
 
         return null;
@@ -936,10 +1010,10 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.white,
     },
     codeBlock: {
-      backgroundColor: ONE_DARK.bg,
+      backgroundColor: "transparent",
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: ONE_DARK.border,
+      borderColor: colors.border,
       overflow: "hidden",
       marginVertical: 4,
       width: "100%",
@@ -948,9 +1022,9 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: ONE_DARK.headerBg,
+      backgroundColor: "transparent",
       borderBottomWidth: 1,
-      borderBottomColor: ONE_DARK.border,
+      borderBottomColor: colors.border,
       paddingHorizontal: 12,
       paddingVertical: 7,
     },
@@ -1015,11 +1089,10 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     mathBlock: {
-      backgroundColor: colors.surfaceMuted,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginVertical: 4,
+      backgroundColor: "transparent",
+      paddingHorizontal: 0,
+      paddingVertical: 6,
+      marginVertical: 2,
       alignItems: "center",
     },
     mathBlockText: {

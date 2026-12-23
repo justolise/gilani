@@ -1,4 +1,3 @@
-/* eslint-disable prettier/prettier */
 import React, { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
@@ -7,7 +6,7 @@ import { MARKDOWN_KATEX_OPTIONS } from "@gilaniai/markdown-core";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
-export type DiagramKind = "math" | "mermaid" | "svg" | "smiles" | "graph" | "html";
+export type DiagramKind = "math" | "inline-math" | "mermaid" | "svg" | "smiles" | "graph" | "html";
 
 interface DiagramWebCardProps {
   kind: DiagramKind;
@@ -28,23 +27,84 @@ function safeJsonStringify(value: unknown): string {
 }
 
 const SVG_TAGS = new Set([
-  "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
-  "text", "tspan", "defs", "lineargradient", "radialgradient", "stop", "marker",
-  "clippath", "mask", "title", "desc",
+  "svg",
+  "g",
+  "path",
+  "rect",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+  "text",
+  "tspan",
+  "defs",
+  "lineargradient",
+  "radialgradient",
+  "stop",
+  "marker",
+  "clippath",
+  "mask",
+  "title",
+  "desc",
 ]);
 const SVG_ATTRIBUTES = new Set([
-  "xmlns", "viewbox", "width", "height", "x", "y", "x1", "x2", "y1", "y2",
-  "cx", "cy", "r", "rx", "ry", "d", "points", "fill", "fill-rule", "stroke",
-  "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray",
-  "stroke-dashoffset", "opacity", "fill-opacity", "stroke-opacity", "transform",
-  "font-size", "font-family", "font-weight", "text-anchor", "dominant-baseline",
-  "offset", "stop-color", "stop-opacity", "gradientunits", "gradienttransform",
-  "markerwidth", "markerheight", "refx", "refy", "orient", "marker-start",
-  "marker-mid", "marker-end", "clip-path", "mask", "id", "role", "aria-label",
+  "xmlns",
+  "viewbox",
+  "width",
+  "height",
+  "x",
+  "y",
+  "x1",
+  "x2",
+  "y1",
+  "y2",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
+  "d",
+  "points",
+  "fill",
+  "fill-rule",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "opacity",
+  "fill-opacity",
+  "stroke-opacity",
+  "transform",
+  "font-size",
+  "font-family",
+  "font-weight",
+  "text-anchor",
+  "dominant-baseline",
+  "offset",
+  "stop-color",
+  "stop-opacity",
+  "gradientunits",
+  "gradienttransform",
+  "markerwidth",
+  "markerheight",
+  "refx",
+  "refy",
+  "orient",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "clip-path",
+  "mask",
+  "id",
+  "role",
+  "aria-label",
 ]);
 
 /** Allowlist-only SVG sanitizer. Scripts, event handlers, styles and all URLs are discarded. */
-export function sanitizeSvg(raw: string): string {
+function sanitizeSvg(raw: string): string {
   if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
   return raw
     .replace(/<!--[\s\S]*?-->/g, "")
@@ -62,7 +122,12 @@ export function sanitizeSvg(raw: string): string {
         if (/^(?:href|xlink:href|src|style|on[a-z]+)$/i.test(key)) continue;
         if (key === "id" && !/^[a-zA-Z0-9_.:-]{1,80}$/.test(value)) continue;
         if (key === "fill" || key === "stroke" || key === "stop-color") {
-          if (!/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(value)) continue;
+          if (
+            !/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(
+              value,
+            )
+          )
+            continue;
         } else if (key === "d" || key === "points" || key === "transform") {
           if (!/^[a-zA-Z0-9.,()\s+\-]*$/.test(value)) continue;
         } else if (key !== "aria-label" && key !== "role" && key !== "font-family") {
@@ -76,9 +141,38 @@ export function sanitizeSvg(raw: string): string {
 }
 
 const HTML_TAGS = new Set([
-  "div", "span", "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol",
-  "li", "table", "thead", "tbody", "tr", "th", "td", "h1", "h2", "h3", "h4",
-  "h5", "h6", "pre", "code", "blockquote", "hr", "small", "sub", "sup",
+  "div",
+  "span",
+  "p",
+  "br",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "s",
+  "ul",
+  "ol",
+  "li",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "pre",
+  "code",
+  "blockquote",
+  "hr",
+  "small",
+  "sub",
+  "sup",
 ]);
 
 /** Keep basic educational markup, but never allow links, scripts, styles or embedded content. */
@@ -86,8 +180,14 @@ function sanitizeHtml(raw: string): string {
   if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
   return raw
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)\b[^>]*\/?\s*>/gi, "")
+    .replace(
+      /<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      "",
+    )
+    .replace(
+      /<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)\b[^>]*\/?\s*>/gi,
+      "",
+    )
     .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
       const name = rawName.toLowerCase();
       if (!HTML_TAGS.has(name)) return "";
@@ -111,13 +211,12 @@ function sanitizeHtml(raw: string): string {
 }
 
 const WEBVIEW_CSP =
-  "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/mermaid@11.4.1/ " +
-  "https://cdn.jsdelivr.net/npm/katex@0.18.10/ https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/; " +
-  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/katex@0.18.10/; " +
-  "font-src https://cdn.jsdelivr.net/npm/katex@0.18.10/ data:; " +
-  "img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
-  "form-action 'none'; frame-src 'none'; media-src 'none'; worker-src blob:; " +
-  "frame-ancestors 'none'; script-src-attr 'none'";
+  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net/; " +
+  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/; " +
+  "font-src https://cdn.jsdelivr.net/ data:; " +
+  "img-src data: blob: https://cdn.jsdelivr.net/; connect-src https://cdn.jsdelivr.net/; " +
+  "object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; " +
+  "media-src 'none'; worker-src blob:; frame-ancestors 'none'; script-src-attr 'none'";
 
 const HTML_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; " +
@@ -146,13 +245,13 @@ function buildHtml(
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<style>body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
+<style>body{margin:0;padding:8px 0;background:transparent;color:${colors.text};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
 </head><body>${safeSvg}
 <script>
 setTimeout(function(){
   if(window.ReactNativeWebView){
     var h = Math.max(120, Math.min(480, document.body.scrollHeight + 8));
-    window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
+    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
   }
 }, 100);
 </script>
@@ -164,7 +263,7 @@ setTimeout(function(){
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${HTML_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<style>body{margin:0;padding:12px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;}</style>
+<style>body{margin:0;padding:8px 0;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;}</style>
 </head><body>${safeHtml}</body></html>`;
   }
 
@@ -175,7 +274,7 @@ setTimeout(function(){
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/dist/smiles-drawer.min.js"></script>
 <style>
-  body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;}
+  body{margin:0;padding:8px 0;background:transparent;color:${colors.text};display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;}
   canvas{max-width:100%;height:auto;}
   .err{font-family:monospace;font-size:12px;color:${colors.textMuted};}
 </style>
@@ -184,21 +283,24 @@ setTimeout(function(){
 <div id="err" class="err"></div>
 <script>
 (function(){
-  try {
-    var drawer = new SmilesDrawer.Drawer({width:340,height:220,bondThickness:1.5});
-    SmilesDrawer.parse(${safeJsonStringify(cleanSmiles)}, function(tree){
-      drawer.draw(tree, "mol", ${isDark ? '"dark"' : '"light"'}, false);
-    }, function(){
+  function drawMol(){
+    try {
+      var drawer = new SmilesDrawer.Drawer({width:340,height:220,bondThickness:1.5});
+      SmilesDrawer.parse(${safeJsonStringify(cleanSmiles)}, function(tree){
+        drawer.draw(tree, "mol", ${isDark ? '"dark"' : '"light"'}, false);
+      }, function(){
+        document.getElementById("err").textContent = ${safeJsonStringify(cleanSmiles)};
+      });
+    } catch(e) {
       document.getElementById("err").textContent = ${safeJsonStringify(cleanSmiles)};
-    });
-  } catch(e) {
-    document.getElementById("err").textContent = ${safeJsonStringify(cleanSmiles)};
-  }
-  setTimeout(function(){
-    if(window.ReactNativeWebView){
-      window.ReactNativeWebView.postMessage(safeJsonStringify({height:244}));
     }
-  }, 150);
+    setTimeout(function(){
+      if(window.ReactNativeWebView){
+        window.ReactNativeWebView.postMessage(JSON.stringify({height:244}));
+      }
+    }, 150);
+  }
+  if(document.readyState === "complete"){ drawMol(); } else { window.addEventListener("load", drawMol); }
 })();
 </script></body></html>`;
   }
@@ -208,7 +310,7 @@ setTimeout(function(){
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>
-  body{margin:0;padding:10px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
+  body{margin:0;padding:8px 0;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
   svg{width:100%;height:auto;display:block;}
   .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-size:12px;}
   .dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:4px;}
@@ -371,7 +473,7 @@ setTimeout(function(){
   setTimeout(function(){
     if(window.ReactNativeWebView){
       var h = Math.max(220, Math.min(360, document.body.scrollHeight + 12));
-      window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
+      window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
     }
   }, 80);
 })();
@@ -383,9 +485,9 @@ setTimeout(function(){
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js"></script>
 <style>
-  body{margin:0;padding:12px;background:${colors.surface};color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
+  body{margin:0;padding:8px 0;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
   #out{display:flex;justify-content:center;overflow-x:auto;}
   #out svg{max-width:100%;height:auto;}
   .err{font-size:12px;color:${colors.textMuted};background:${colors.surfaceMuted};padding:10px;border-radius:8px;white-space:pre-wrap;font-family:monospace;}
@@ -393,23 +495,26 @@ setTimeout(function(){
 </head><body>
 <div id="out"></div>
 <script>
-(async function(){
-  try {
-    mermaid.initialize({startOnLoad:false,suppressErrorRendering:true,securityLevel:"strict",theme:${isDark ? '"dark"' : '"neutral"'}});
-    var res = await mermaid.render("mmd_diag", ${safeJsonStringify(clean)});
-    document.getElementById("out").innerHTML = res.svg;
-    setTimeout(function(){
+(function(){
+  async function renderDiagram(){
+    try {
+      mermaid.initialize({startOnLoad:false,suppressErrorRendering:true,securityLevel:"strict",theme:${isDark ? '"dark"' : '"neutral"'}});
+      var res = await mermaid.render("mmd_diag", ${safeJsonStringify(clean)});
+      document.getElementById("out").innerHTML = res.svg;
+      setTimeout(function(){
+        if(window.ReactNativeWebView){
+          var h = Math.max(160, Math.min(520, document.body.scrollHeight + 12));
+          window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+        }
+      }, 80);
+    } catch (e) {
+      document.getElementById("out").innerHTML = '<div class="err">' + ${safeJsonStringify(clean)}.replace(/</g,"&lt;") + '</div>';
       if(window.ReactNativeWebView){
-        var h = Math.max(160, Math.min(520, document.body.scrollHeight + 12));
-        window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
+        window.ReactNativeWebView.postMessage(JSON.stringify({height:160, error:true}));
       }
-    }, 80);
-  } catch (e) {
-    document.getElementById("out").innerHTML = '<div class="err">' + ${safeJsonStringify(clean)}.replace(/</g,"&lt;") + '</div>';
-    if(window.ReactNativeWebView){
-      window.ReactNativeWebView.postMessage(safeJsonStringify({height:160, error:true}));
     }
   }
+  if(document.readyState === "complete"){ renderDiagram(); } else { window.addEventListener("load", renderDiagram); }
 })();
 </script>
 </body></html>`;
@@ -420,51 +525,105 @@ setTimeout(function(){
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.18.10/dist/katex.min.css">
 <script src="https://cdn.jsdelivr.net/npm/katex@0.18.10/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/katex@0.18.10/contrib/mhchem.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.18.10/dist/contrib/mhchem.min.js"></script>
 <style>
   *{box-sizing:border-box;}
-  html,body{margin:0;padding:0;background:${colors.surfaceMuted};color:${colors.text};width:100%;overflow-x:auto;}
-  #wrap{padding:10px 12px;display:flex;justify-content:center;align-items:center;min-height:48px;width:100%;}
-  #math{font-size:16px;transform-origin:center center;max-width:100%;}
-  .katex-display{margin:0 !important;}
+  html,body{margin:0;padding:0;background:transparent;color:${colors.text};width:100%;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
+  #wrap{padding:${kind === "inline-math" ? "2px 0" : "6px 0"};width:100%;overflow-x:auto;}
+  #math{${
+    kind === "inline-math"
+      ? "font-size:16px;line-height:1.55;word-wrap:break-word;"
+      : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;"
+  }}
+  .katex-display{margin:0.25em 0 !important;overflow-x:auto;overflow-y:hidden;padding:2px 0;}
+  .katex{font-size:1.05em;}
+  code{font-family:monospace;font-size:0.9em;background:${colors.surfaceMuted};padding:1px 4px;border-radius:4px;}
 </style>
 </head><body><div id="wrap"><div id="math"></div></div>
 <script>
 (function(){
+  var kind = ${safeJsonStringify(kind)};
+  var raw = ${safeJsonStringify(source)};
+  var macros = ${safeJsonStringify(MARKDOWN_KATEX_OPTIONS.macros)};
   var el = document.getElementById("math");
-  try {
-    katex.render(${safeJsonStringify(source)}, el, {
-      displayMode: true,
-      throwOnError: false,
-      strict: false,
-      trust: false,
-      macros: ${safeJsonStringify(MARKDOWN_KATEX_OPTIONS.macros)}
-    });
-    // Fit long chemical/math equations cleanly on mobile screens
-    var vw = window.innerWidth - 24;
-    var sw = el.scrollWidth;
-    if (sw > vw && vw > 0) {
-      var scale = Math.max(0.72, vw / sw);
-      el.style.transform = "scale(" + scale.toFixed(3) + ")";
-      if (sw * scale > vw) {
-        document.getElementById("wrap").style.justifyContent = "flex-start";
-      }
-    }
-  } catch (e) {
-    el.textContent = ${safeJsonStringify(source)};
+
+  function esc(s){
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   }
-  setTimeout(function(){
-    if(window.ReactNativeWebView){
-      var h = Math.max(54, Math.min(340, document.getElementById("wrap").scrollHeight + 4));
-      window.ReactNativeWebView.postMessage(safeJsonStringify({height:h}));
+
+  function renderInlineFormatting(text){
+    var html = esc(text);
+    html = html.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+    html = html.replace(/(^|[^*])\\*([^*]+)\\*/g, "$1<em>$2</em>");
+    html = html.replace(/\`([^\`]+)\`/g, "<code>$1</code>");
+    return html;
+  }
+
+  function renderWhenReady(){
+    if(typeof katex === "undefined"){
+      el.textContent = raw;
+      return;
     }
-  }, 60);
+    try {
+      if(kind === "inline-math"){
+        var parts = raw.split(/(\\$\\$[\\s\\S]*?\\$\\$|\\$(?!\\s)[^$\\n]+?(?<!\\s)\\$)/g);
+        var out = "";
+        for(var i=0;i<parts.length;i++){
+          var p = parts[i];
+          if(!p) continue;
+          if(p.startsWith("$$") && p.endsWith("$$") && p.length > 4){
+            out += katex.renderToString(p.slice(2,-2).trim(), {
+              displayMode: true, throwOnError: false, strict: false, trust: false, macros: macros
+            });
+          } else if(p.startsWith("$") && p.endsWith("$") && p.length > 2){
+            out += katex.renderToString(p.slice(1,-1).trim(), {
+              displayMode: false, throwOnError: false, strict: false, trust: false, macros: macros
+            });
+          } else {
+            out += renderInlineFormatting(p);
+          }
+        }
+        el.innerHTML = out;
+      } else {
+        katex.render(raw, el, {
+          displayMode: true,
+          throwOnError: false,
+          strict: false,
+          trust: false,
+          macros: macros
+        });
+        var vw = window.innerWidth - 8;
+        var sw = el.scrollWidth;
+        if (sw > vw && vw > 0) {
+          var scale = Math.max(0.68, vw / sw);
+          el.style.transformOrigin = "left center";
+          el.style.transform = "scale(" + scale.toFixed(3) + ")";
+          el.style.justifyContent = "flex-start";
+        }
+      }
+    } catch (e) {
+      el.textContent = raw;
+    }
+    setTimeout(function(){
+      if(window.ReactNativeWebView){
+        var h = Math.max(kind === "inline-math" ? 26 : 44, Math.min(420, document.getElementById("wrap").scrollHeight + 4));
+        window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+      }
+    }, 60);
+  }
+
+  if(document.readyState === "complete"){
+    renderWhenReady();
+  } else {
+    window.addEventListener("load", renderWhenReady);
+  }
 })();
 </script></body></html>`;
 }
 
 const DEFAULT_TITLES: Record<DiagramKind, string> = {
-  math: "Formula / Equation",
+  math: "",
+  "inline-math": "",
   mermaid: "Diagram",
   svg: "Illustration",
   smiles: "Molecular Structure",
@@ -475,7 +634,8 @@ const DEFAULT_TITLES: Record<DiagramKind, string> = {
 export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [height, setHeight] = useState(kind === "math" ? 68 : 240);
+  const isBareMath = kind === "math" || kind === "inline-math";
+  const [height, setHeight] = useState(kind === "inline-math" ? 30 : kind === "math" ? 56 : 240);
   const [renderFailed, setRenderFailed] = useState(false);
 
   useEffect(() => {
@@ -485,7 +645,7 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data) as { height?: number };
-      if (typeof data.height === "number" && data.height > 30) {
+      if (typeof data.height === "number" && data.height > 20) {
         setHeight(Math.ceil(data.height));
       }
     } catch {
@@ -495,8 +655,10 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
 
   if (Platform.OS === "web") {
     return (
-      <View style={styles.fallback}>
-        <Text style={styles.fallbackLabel}>{title || DEFAULT_TITLES[kind]}</Text>
+      <View style={isBareMath ? styles.bareMathFallback : styles.fallback}>
+        {!isBareMath ? (
+          <Text style={styles.fallbackLabel}>{title || DEFAULT_TITLES[kind]}</Text>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Text selectable style={styles.fallbackCode}>
             {kind === "mermaid" ? prepareMermaidSource(source) : escapeHtml(source)}
@@ -507,27 +669,22 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   }
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.bar}>
-        <Text style={styles.barTitle}>{title || DEFAULT_TITLES[kind]}</Text>
-        {kind !== "math" && (
-          <Pressable onPress={() => setHeight((h) => (h < 320 ? 380 : 240))}>
-            <Text style={styles.resizeLink}>{height < 320 ? "Expand" : "Compact"}</Text>
-          </Pressable>
-        )}
-      </View>
+    <View style={styles.bareMathWrap}>
       {renderFailed ? (
-        <View style={styles.fallback}>
-          <Text style={styles.fallbackLabel}>This preview could not be rendered.</Text>
-          <Text selectable style={styles.fallbackCode}>{source}</Text>
+        <View style={styles.bareMathFallback}>
+          <Text selectable style={styles.fallbackCode}>
+            {source}
+          </Text>
         </View>
       ) : (
         <WebView
-          originWhitelist={["about:blank"]}
-          onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
+          originWhitelist={["about:blank", "data:*"]}
+          onShouldStartLoadWithRequest={(request) =>
+            request.url === "about:blank" || request.url.startsWith("data:text/html")
+          }
           source={{ html: buildHtml(kind, source, colors, isDark) }}
           style={{ height, backgroundColor: "transparent" }}
-          scrollEnabled
+          scrollEnabled={!isBareMath}
           nestedScrollEnabled
           onMessage={handleMessage}
           onError={() => setRenderFailed(true)}
@@ -548,6 +705,17 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    bareMathWrap: {
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      width: "100%",
+      minWidth: 0,
+    },
+    bareMathFallback: {
+      backgroundColor: "transparent",
+      paddingVertical: 2,
+      width: "100%",
+    },
     wrap: {
       borderWidth: 1,
       borderColor: colors.border,
