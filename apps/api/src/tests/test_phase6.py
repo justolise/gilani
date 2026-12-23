@@ -176,6 +176,8 @@ class TestQuizzesApi:
         data = resp.json()
         assert data["score"] == 100
         assert data["total"] == 1
+        assert data["attempt_number"] == 1
+        assert data["max_attempts"] == 5
 
     def test_delete_quiz_204(self):
         client = _make_client()
