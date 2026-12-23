@@ -680,11 +680,7 @@ export function RichMessageText({
                   : styles.h4;
 
           return (
-            <Text
-              key={key}
-              selectable
-              style={[headingStyle, isUser && styles.bodyUser]}
-            >
+            <Text key={key} selectable style={[headingStyle, isUser && styles.bodyUser]}>
               {renderInlineSpans(block.text, isUser, key, styles)}
             </Text>
           );
@@ -692,11 +688,7 @@ export function RichMessageText({
 
         if (block.type === "paragraph") {
           return (
-            <Text
-              key={key}
-              selectable
-              style={[styles.body, isUser && styles.bodyUser]}
-            >
+            <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
               {renderInlineSpans(block.lines.join(" "), isUser, key, styles)}
             </Text>
           );
@@ -714,26 +706,15 @@ export function RichMessageText({
                 {block.rows.map((row, rowIndex) => (
                   <View
                     key={`${key}-r-${rowIndex}`}
-                    style={[
-                      styles.tableRow,
-                      rowIndex === 0 && styles.tableHeaderRow,
-                    ]}
+                    style={[styles.tableRow, rowIndex === 0 && styles.tableHeaderRow]}
                   >
                     {row.map((cell, cellIndex) => (
                       <Text
                         key={`${key}-r-${rowIndex}-c-${cellIndex}`}
                         selectable
-                        style={[
-                          styles.tableCell,
-                          rowIndex === 0 && styles.tableHeaderText,
-                        ]}
+                        style={[styles.tableCell, rowIndex === 0 && styles.tableHeaderText]}
                       >
-                        {renderInlineSpans(
-                          cell,
-                          false,
-                          `${key}-${rowIndex}-${cellIndex}`,
-                          styles,
-                        )}
+                        {renderInlineSpans(cell, false, `${key}-${rowIndex}-${cellIndex}`, styles)}
                       </Text>
                     ))}
                   </View>
@@ -767,25 +748,13 @@ export function RichMessageText({
                 ]}
               >
                 <Text
-                  style={[
-                    styles.calloutTitle,
-                    { color: styleDef.titleColor },
-                  ]}
+                  style={[styles.calloutTitle, { color: styleDef.titleColor}]}
                 >
                   {styleDef.label}
                 </Text>
                 {bodyLines.map((bodyLine, bodyIndex) => (
-                  <Text
-                    key={`${key}-cb-${bodyIndex}`}
-                    selectable
-                    style={styles.body}
-                  >
-                    {renderInlineSpans(
-                      bodyLine,
-                      false,
-                      `${key}-cb-${bodyIndex}`,
-                      styles,
-                    )}
+                  <Text key={`${key}-cb-${bodyIndex}`} selectable style={styles.body}>
+                    {renderInlineSpans(bodyLine, false, `${key}-cb-${bodyIndex}`, styles)}
                   </Text>
                 ))}
               </View>
@@ -794,16 +763,8 @@ export function RichMessageText({
 
           return (
             <View key={key} style={styles.quoteBox}>
-              <Text
-                selectable
-                style={[styles.body, isUser && styles.bodyUser]}
-              >
-                {renderInlineSpans(
-                  block.lines.join("\n"),
-                  isUser,
-                  key,
-                  styles,
-                )}
+              <Text selectable style={[styles.body, isUser && styles.bodyUser]}>
+                {renderInlineSpans(block.lines.join("\n"), isUser, key, styles)}
               </Text>
             </View>
           );
@@ -815,10 +776,7 @@ export function RichMessageText({
               {block.items.map((item, itemIndex) => (
                 <View
                   key={`${key}-item-${itemIndex}`}
-                  style={[
-                    styles.bulletRow,
-                    { marginLeft: Math.min(item.indent, 12) * 4 },
-                  ]}
+                  style={[styles.bulletRow, { marginLeft: Math.min(item.indent, 12) * 4 }]}
                 >
                   <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>
                     {item.task
@@ -829,20 +787,8 @@ export function RichMessageText({
                         ? item.marker
                         : "•"}
                   </Text>
-                  <Text
-                    selectable
-                    style={[
-                      styles.body,
-                      styles.flex1,
-                      isUser && styles.bodyUser,
-                    ]}
-                  >
-                    {renderInlineSpans(
-                      item.text,
-                      isUser,
-                      `${key}-item-${itemIndex}`,
-                      styles,
-                    )}
+                  <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
+                    {renderInlineSpans(item.text, isUser, `${key}-item-${itemIndex}`, styles)}
                   </Text>
                 </View>
               ))}
@@ -882,12 +828,7 @@ export function RichMessageText({
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.calloutTitle,
-                    { color: styleDef.titleColor },
-                  ]}
-                >
+                <Text style={[styles.calloutTitle, { color: styleDef.titleColor}]}>
                   {styleDef.label}
                 </Text>
                 <Text selectable style={styles.body}>
@@ -909,10 +850,7 @@ export function RichMessageText({
             return <DiagramWebCard key={key} kind="html" source={code} />;
           }
 
-          if (
-            !streaming &&
-            (blockKind === "mermaid" || MERMAID_PATTERN.test(code))
-          ) {
+          if (!streaming && (blockKind === "mermaid" || MERMAID_PATTERN.test(code))) {
             return <DiagramWebCard key={key} kind="mermaid" source={code} />;
           }
 
@@ -930,43 +868,27 @@ export function RichMessageText({
               ? code
               : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
 
-            return (
-              <DiagramWebCard
-                key={key}
-                kind="graph"
-                source={cleanGraphCode}
-              />
-            );
+            return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
           }
 
           if (!streaming && blockKind === "geometry") {
-            return (
-              <EducationalDiagramCard key={key} kind="geometry" source={code} />
-            );
+            return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
           }
 
           if (!streaming && blockKind === "fbd") {
-            return (
-              <EducationalDiagramCard key={key} kind="fbd" source={code} />
-            );
+            return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
           }
 
           if (!streaming && blockKind === "circuit") {
-            return (
-              <EducationalDiagramCard key={key} kind="circuit" source={code} />
-            );
+            return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
           }
 
           if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
-            return (
-              <DiagramWebCard key={key} kind="svg" source={code} />
-            );
+            return <DiagramWebCard key={key} kind="svg" source={code} />;
           }
 
           if (!streaming && blockKind === "math") {
-            return (
-              <DiagramWebCard key={key} kind="math" source={code} />
-            );
+            return <DiagramWebCard key={key} kind="math" source={code} />;
           }
 
           return <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} />;
