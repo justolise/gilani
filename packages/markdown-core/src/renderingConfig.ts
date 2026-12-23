@@ -1,3 +1,7 @@
+import { groupPracticeCallouts } from "./groupPracticeCallouts.ts";
+import { preprocessLatex } from "./latexPreprocessor.ts";
+import { healStreamingMarkdown } from "./streamingAutoHealer.ts";
+
 export type MarkdownContentKind = "tutor" | "quiz" | "notes" | "planner" | "general";
 
 export type MarkdownCodeBlockKind =
