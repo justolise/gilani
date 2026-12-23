@@ -73,8 +73,9 @@ async def test_submit_attempt_rejects_missing_question_answers() -> None:
     with pytest.raises(UnprocessableEntityError, match="every question"):
         await service.submit_attempt(
             quiz.id,
-            uuid4(),
-            [{"question_id": "q1", "selected_index": 1}],
+            user_id=uuid4(),
+            attempt_id=uuid4(),
+            answers=[{"question_id": "q1", "selected_index": 1}],
         )
 
     service._quiz_repo.create_attempt.assert_not_awaited()
@@ -108,8 +109,9 @@ async def test_submit_attempt_rejects_duplicate_question_ids_in_stored_quiz() ->
     with pytest.raises(UnprocessableEntityError, match="invalid question identifiers"):
         await service.submit_attempt(
             quiz.id,
-            uuid4(),
-            [{"question_id": "q1", "selected_index": 1}],
+            user_id=uuid4(),
+            attempt_id=uuid4(),
+            answers=[{"question_id": "q1", "selected_index": 1}],
         )
 
     service._quiz_repo.create_attempt.assert_not_awaited()
@@ -183,11 +185,16 @@ async def test_check_answer_allows_same_selection_but_rejects_changed_selection(
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
 
-    same_answer = await service.check_answer(quiz_id, user_id, question_id="q1", selected_index=1)
+    attempt_id = uuid4()
+    same_answer = await service.check_answer(
+        quiz_id, user_id, attempt_id=attempt_id, question_id="q1", selected_index=1
+    )
     assert same_answer["correct"] is True
 
     with pytest.raises(ConflictError, match="already been answered"):
-        await service.check_answer(quiz_id, user_id, question_id="q1", selected_index=2)
+        await service.check_answer(
+            quiz_id, user_id, attempt_id=attempt_id, question_id="q1", selected_index=2
+        )
 
 
 @pytest.mark.asyncio
@@ -223,8 +230,9 @@ async def test_submit_attempt_requires_checked_answers_before_final_grading() ->
     with pytest.raises(UnprocessableEntityError, match="Check every question"):
         await service.submit_attempt(
             quiz_id,
-            user_id,
-            [{"question_id": "q1", "selected_index": 1}],
+            user_id=user_id,
+            attempt_id=uuid4(),
+            answers=[{"question_id": "q1", "selected_index": 1}],
         )
 
     service._quiz_repo.create_attempt.assert_not_awaited()
@@ -281,9 +289,14 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
     service._quiz_repo.create_attempt = AsyncMock(side_effect=create_attempt)
     service._revision_service.record_attempt = AsyncMock()
 
+    attempt_id = uuid4()
     answers = [{"question_id": "q1", "selected_index": 1}]
-    first, first_weak_topics, first_number = await service.submit_attempt(quiz_id, user_id, answers)
-    second, second_weak_topics, second_number = await service.submit_attempt(quiz_id, user_id, answers)
+    first, first_weak_topics, first_number = await service.submit_attempt(
+        quiz_id, user_id=user_id, attempt_id=attempt_id, answers=answers
+    )
+    second, second_weak_topics, second_number = await service.submit_attempt(
+        quiz_id, user_id=user_id, attempt_id=attempt_id, answers=answers
+    )
 
     assert first is second
     assert first_number == second_number == 1
@@ -345,8 +358,9 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
     for attempt_number, selected_index in enumerate([0, 1, 2, 3, 0], start=1):
         attempt, _, returned_number = await service.submit_attempt(
             quiz_id,
-            user_id,
-            [{"question_id": "q1", "selected_index": selected_index}],
+            user_id=user_id,
+            attempt_id=uuid4(),
+            answers=[{"question_id": "q1", "selected_index": selected_index}],
         )
         assert returned_number == attempt_number
         assert attempt is attempts[-1]
@@ -355,8 +369,9 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
     with pytest.raises(ConflictError, match="5-attempt limit"):
         await service.submit_attempt(
             quiz_id,
-            user_id,
-            [{"question_id": "q1", "selected_index": 1}],
+            user_id=user_id,
+            attempt_id=uuid4(),
+            answers=[{"question_id": "q1", "selected_index": 1}],
         )
     assert len(attempts) == 5
     assert redis.delete.await_count == 5
@@ -390,9 +405,19 @@ async def test_check_answer_starts_a_fresh_round_for_quiz_retakes() -> None:
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
 
+    attempt_id = uuid4()
     checked = await service.check_answer(
-        quiz_id, user_id, question_id="q1", selected_index=2
+        quiz_id,
+        user_id,
+        attempt_id=attempt_id,
+        question_id="q1",
+        selected_index=2,
     )
 
     assert checked["selected_index"] == 2
-    redis.delete.assert_awaited_once_with(f"quiz:answer-check:{user_id}:{quiz_id}:q1")
+    redis.set.assert_awaited_once_with(
+        f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:q1",
+        "2",
+        nx=True,
+        ex=30 * 24 * 60 * 60,
+    )
