@@ -730,7 +730,7 @@ export function RichMessageText({
           if (!streaming && blockKind === "html-preview") return <DiagramWebCard key={key} kind="html" source={code} />;
           if (!streaming && (blockKind === "mermaid" || MERMAID_PATTERN.test(code))) return <DiagramWebCard key={key} kind="mermaid" source={code} />;
           if (!streaming && blockKind === "smiles") return <DiagramWebCard key={key} kind="smiles" source={code} />;
-          if (!streaming && (blockKind === "graph" || (lang === "graph" && !MERMAID_PATTERN.test(code)) || (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code))) {
+          if (!streaming && (blockKind === "graph" || (lang === "graph" && !MERMAID_PATTERN.test(code)) || (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))) {
             const cleanGraphCode = code.trim().startsWith("{") ? code : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
             return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
           }
