@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { parseMarkdownDocument, prepareTutorMarkdown } from "@gilaniai/markdown-core";
+import { parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, type MarkdownContentKind } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
 import {
   parseInlineMarkdown,
@@ -17,6 +17,7 @@ interface RichMessageTextProps {
   content: string;
   isUser?: boolean;
   streaming?: boolean;
+  contentKind?: MarkdownContentKind;
 }
 
 const MERMAID_PATTERN =
@@ -661,14 +662,15 @@ export function RichMessageText({
   content,
   isUser = false,
   streaming = false,
+  contentKind = "general",
 }: RichMessageTextProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const normalized = useMemo<string>(() => {
     if (!content) return "";
-    return prepareTutorMarkdown(content, streaming);
-  }, [content, streaming]);
+    return prepareMarkdownContent(content, { streaming, kind: contentKind });
+  }, [content, streaming, contentKind]);
 
   const document = useMemo(() => parseMarkdownDocument(normalized), [normalized]);
 
@@ -737,20 +739,21 @@ export function RichMessageText({
         if (block.type === "code") {
           const lang = block.language;
           const code = block.value.trim();
-          if (!streaming && lang === "quiz") return <InlineQuizBlock key={key} code={code} colors={colors} />;
-          if (!streaming && lang === "flashcards") return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
-          if (!streaming && lang === "html-preview") return <DiagramWebCard key={key} kind="html" source={code} />;
-          if (!streaming && (lang === "mermaid" || MERMAID_PATTERN.test(code))) return <DiagramWebCard key={key} kind="mermaid" source={code} />;
-          if (!streaming && ["smiles", "smi", "molecule", "chemistry:molecule"].includes(lang)) return <DiagramWebCard key={key} kind="smiles" source={code} />;
-          if (!streaming && (["function-plot", "plot", "maths:graph"].includes(lang) || (lang === "graph" && !MERMAID_PATTERN.test(code)) || (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code))) {
+          const blockKind = resolveMarkdownCodeBlock(lang);
+          if (!streaming && blockKind === "quiz") return <InlineQuizBlock key={key} code={code} colors={colors} />;
+          if (!streaming && blockKind === "flashcards") return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
+          if (!streaming && blockKind === "html-preview") return <DiagramWebCard key={key} kind="html" source={code} />;
+          if (!streaming && (blockKind === "mermaid" || MERMAID_PATTERN.test(code))) return <DiagramWebCard key={key} kind="mermaid" source={code} />;
+          if (!streaming && blockKind === "smiles") return <DiagramWebCard key={key} kind="smiles" source={code} />;
+          if (!streaming && (blockKind === "graph" || (lang === "graph" && !MERMAID_PATTERN.test(code)) || (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code))) {
             const cleanGraphCode = code.trim().startsWith("{") ? code : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
             return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
           }
-          if (!streaming && ["geometry", "maths:geometry"].includes(lang)) return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
-          if (!streaming && ["fbd", "physics:fbd"].includes(lang)) return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
-          if (!streaming && ["circuit", "physics:circuit"].includes(lang)) return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
-          if (!streaming && (lang === "svg" || lang === "diagram" || code.startsWith("<svg"))) return <DiagramWebCard key={key} kind="svg" source={code} />;
-          if (!streaming && ["math", "latex", "tex"].includes(lang)) return <DiagramWebCard key={key} kind="math" source={code} />;
+          if (!streaming && blockKind === "geometry") return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
+          if (!streaming && blockKind === "fbd") return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
+          if (!streaming && blockKind === "circuit") return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
+          if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) return <DiagramWebCard key={key} kind="svg" source={code} />;
+          if (!streaming && blockKind === "math") return <DiagramWebCard key={key} kind="math" source={code} />;
           return <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} />;
         }
         return null;
