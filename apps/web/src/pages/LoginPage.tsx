@@ -120,6 +120,9 @@ export const LoginPage: React.FC = () => {
     try {
       const redirectTo = `${window.location.origin}/auth/callback`;
       const res = await api.getGoogleOAuthUrl(redirectTo);
+      // Keep the PKCE verifier in this tab only; the callback needs it to
+      // exchange the one-time authorization code returned by Supabase.
+      window.sessionStorage.setItem("gilani_google_oauth_code_verifier", res.code_verifier);
       window.location.assign(res.url);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Unable to start Google sign-in. Please try again."));
