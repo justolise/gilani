@@ -20,6 +20,7 @@ export const API_ENDPOINTS = {
     refresh: "/v1/auth/refresh",
     logout: "/v1/auth/logout",
     googleOAuth: "/v1/auth/google",
+    googleExchange: "/v1/auth/google/exchange",
   },
   identity: { me: "/v1/me" },
   threads: {
