@@ -214,9 +214,7 @@ class QuizService:
                 previous.decode("utf-8") if isinstance(previous, bytes) else str(previous)
             )
             if previous_value != str(selected_index):
-                raise ConflictError(
-                    "This question has already been answered in this attempt."
-                )
+                raise ConflictError("This question has already been answered in this attempt.")
         except (AppError, ConflictError):
             raise
         except Exception as exc:
