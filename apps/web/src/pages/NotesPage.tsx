@@ -459,6 +459,7 @@ export const NotesPage: React.FC = () => {
                     {note.summary ? (
                       <StreamingMarkdown
                         content={note.summary}
+                        contentKind="notes"
                         disableLinks
                         className="mt-0.5 text-xs text-foreground-muted overflow-hidden [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:wrap-break-word"
                       />
