@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "generate:api": "openapi-typescript ${OPENAPI_SCHEMA_PATH:?Set OPENAPI_SCHEMA_PATH to openapi.json path or URL} -o src/api/schema.d.ts",
-    "test:rendering": "node --experimental-strip-types --test src/features/tutor/markdown/latexPreprocessor.test.mjs src/features/tutor/activityUtils.test.mjs ../../packages/markdown-core/src/index.test.mjs ../../packages/markdown-core/src/markdownSyntax.test.mjs"
+    "test:rendering": "node --experimental-strip-types --test src/features/tutor/markdown/latexPreprocessor.test.mjs src/features/tutor/activityUtils.test.mjs ../../packages/markdown-core/src/index.test.mjs ../../packages/markdown-core/src/markdownSyntax.test.mjs ../../packages/markdown-core/src/markdownDocument.test.mjs"
   },
   "dependencies": {
     "@gilaniai/markdown-core": "workspace:*",
