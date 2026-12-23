@@ -1,11 +1,25 @@
-import { parseMarkdownTableRow, isMarkdownTableSeparator, parseListItem } from "./markdownSyntax.ts";
+import {
+  parseMarkdownTableRow,
+  isMarkdownTableSeparator,
+  parseListItem,
+} from "./markdownSyntax.ts";
 
 export type MarkdownBlock =
   | { type: "paragraph"; lines: string[] }
   | { type: "heading"; depth: number; text: string }
   | { type: "thematicBreak" }
-  | { type: "blockquote"; lines: string[] }
-  | { type: "list"; ordered: boolean; items: Array<{ marker: string; text: string; indent: number; checked: boolean; task: boolean }> }
+  | { type: "blockquote"; lines: string[]; blocks: MarkdownBlock[] }
+  | {
+      type: "list";
+      ordered: boolean;
+      items: Array<{
+        marker: string;
+        text: string;
+        indent: number;
+        checked: boolean;
+        task: boolean;
+      }>;
+    }
   | { type: "table"; rows: string[][] }
   | { type: "code"; language: string; value: string }
   | { type: "math"; value: string };
@@ -17,9 +31,16 @@ const FENCE = /^\s* {0,3}(\x60{3,}|~{3,})\s*([^\s]*)?.*$/;
 
 function isBlockStart(line: string): boolean {
   const value = line.trim();
-  return !value || /^#{1,6}\s/.test(value) || value.startsWith(">") ||
-    value.startsWith("\x60\x60\x60") || value.startsWith("~~~") || value.startsWith("$$") ||
-    HR.test(value) || parseListItem(line) !== null;
+  return (
+    !value ||
+    /^#{1,6}\s/.test(value) ||
+    value.startsWith(">") ||
+    value.startsWith("\x60\x60\x60") ||
+    value.startsWith("~~~") ||
+    value.startsWith("$$") ||
+    HR.test(value) ||
+    parseListItem(line) !== null
+  );
 }
 
 /** Parse the shared block structure used by native and web Markdown renderers. */
@@ -31,7 +52,10 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
   while (i < lines.length) {
     const line = lines[i];
     const trimmed = line.trim();
-    if (!trimmed) { i++; continue; }
+    if (!trimmed) {
+      i++;
+      continue;
+    }
 
     const fence = FENCE.exec(line);
     if (fence) {
@@ -41,25 +65,36 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
       i++;
       while (i < lines.length) {
         const closingFence = lines[i].trim();
-        const isClosing = closingFence.length >= marker.length &&
+        const isClosing =
+          closingFence.length >= marker.length &&
           [...closingFence.slice(0, marker.length)].every((character) => character === marker[0]) &&
           closingFence.slice(marker.length).trim() === "";
         if (isClosing) break;
         code.push(lines[i++]);
       }
       if (i < lines.length) i++;
-      blocks.push({ type: "code", language: language.toLowerCase(), value: code.join("\n").replace(/\n+$/, "") });
+      blocks.push({
+        type: "code",
+        language: language.toLowerCase(),
+        value: code.join("\n").replace(/\n+$/, ""),
+      });
       continue;
     }
 
     if (trimmed.startsWith("$$")) {
       if (trimmed.length > 4 && trimmed.endsWith("$$")) {
-        blocks.push({ type: "math", value: trimmed.slice(2, -2).trim() }); i++; continue;
+        blocks.push({ type: "math", value: trimmed.slice(2, -2).trim() });
+        i++;
+        continue;
       }
-      const math: string[] = [trimmed.slice(2)]; i++;
+      const math: string[] = [trimmed.slice(2)];
+      i++;
       while (i < lines.length) {
-        const current = lines[i++]; 
-        if (current.trim().endsWith("$$")) { math.push(current.trim().slice(0, -2)); break; }
+        const current = lines[i++];
+        if (current.trim().endsWith("$$")) {
+          math.push(current.trim().slice(0, -2));
+          break;
+        }
         math.push(current);
       }
       blocks.push({ type: "math", value: math.join("\n").trim() });
@@ -68,20 +103,29 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
 
     if (/^#{1,6}\s+/.test(trimmed)) {
       const match = /^(#{1,6})\s+(.*)$/.exec(trimmed)!;
-      blocks.push({ type: "heading", depth: match[1].length, text: match[2] }); i++; continue;
+      blocks.push({ type: "heading", depth: match[1].length, text: match[2] });
+      i++;
+      continue;
     }
-    if (HR.test(trimmed)) { blocks.push({ type: "thematicBreak" }); i++; continue; }
+    if (HR.test(trimmed)) {
+      blocks.push({ type: "thematicBreak" });
+      i++;
+      continue;
+    }
 
     const header = parseMarkdownTableRow(line);
     const separator = i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
     if (header && isMarkdownTableSeparator(separator)) {
-      const rows = [header]; i += 2;
+      const rows = [header];
+      i += 2;
       while (i < lines.length) {
         const row = parseMarkdownTableRow(lines[i]);
         if (!row || isMarkdownTableSeparator(row)) break;
-        rows.push(row); i++;
+        rows.push(row);
+        i++;
       }
-      blocks.push({ type: "table", rows }); continue;
+      blocks.push({ type: "table", rows });
+      continue;
     }
 
     if (trimmed.startsWith(">")) {
@@ -89,28 +133,48 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
       while (i < lines.length && lines[i].trim().startsWith(">")) {
         quote.push(lines[i++].trim().replace(/^>\s?/, ""));
       }
-      blocks.push({ type: "blockquote", lines: quote }); continue;
+      blocks.push({
+        type: "blockquote",
+        lines: quote,
+        blocks: parseMarkdownDocument(quote.join("\n")).blocks,
+      });
+      continue;
     }
 
     const firstList = parseListItem(line);
     if (firstList) {
-      const items: Array<{ marker: string; text: string; indent: number; checked: boolean; task: boolean }> = [];
+      const items: Array<{
+        marker: string;
+        text: string;
+        indent: number;
+        checked: boolean;
+        task: boolean;
+      }> = [];
       const ordered = firstList.kind === "ordered";
       while (i < lines.length) {
         const item = parseListItem(lines[i]);
         if (!item) break;
-        items.push({ marker: item.marker, text: item.content, indent: item.indent, checked: item.checked, task: item.kind === "task" });
+        items.push({
+          marker: item.marker,
+          text: item.content,
+          indent: item.indent,
+          checked: item.checked,
+          task: item.kind === "task",
+        });
         i++;
       }
-      blocks.push({ type: "list", ordered, items }); continue;
+      blocks.push({ type: "list", ordered, items });
+      continue;
     }
 
-    const paragraph = [trimmed]; i++;
+    const paragraph = [trimmed];
+    i++;
     while (i < lines.length && !isBlockStart(lines[i])) {
       const row = parseMarkdownTableRow(lines[i]);
       const nextSeparator = i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
       if (row && isMarkdownTableSeparator(nextSeparator)) break;
-      paragraph.push(lines[i].trim()); i++;
+      paragraph.push(lines[i].trim());
+      i++;
     }
     blocks.push({ type: "paragraph", lines: paragraph });
   }

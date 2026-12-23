@@ -395,13 +395,15 @@ async def _stream_chat(
         user_parts: list[dict[str, object]] | None = None
         if payload.attachment_url:
             raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
-            user_parts = [
-                {
-                    "type": "attachment",
-                    "url": payload.attachment_url,
-                    "filename": raw_name or "attachment",
-                }
-            ]
+            clean_name = (payload.attachment_filename or "").strip() or raw_name or "attachment"
+            part_entry: dict[str, object] = {
+                "type": "attachment",
+                "url": payload.attachment_url,
+                "filename": clean_name,
+            }
+            if payload.attachment_content_type:
+                part_entry["content_type"] = payload.attachment_content_type.strip()
+            user_parts = [part_entry]
         user_message = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
@@ -1150,6 +1152,7 @@ async def send_message(
         _log_chat_timing("quota_check", quota_started_at, plan=plan_key)
     except Exception:
         try:
+            # pyrefly: ignore[unused-coroutine]
             if lock.owned():
                 await lock.release()
         except Exception:
@@ -1163,6 +1166,7 @@ async def send_message(
             await asyncio.sleep(_CHAT_LOCK_RENEW_INTERVAL_SECONDS)
             try:
                 extended = await lock.extend(_CHAT_LOCK_TTL_SECONDS, replace_ttl=True)
+                # pyrefly: ignore[unnecessary-comparison]
                 if extended is False:
                     raise RuntimeError("Redis no longer considers this request the lock owner.")
             except Exception:
@@ -1172,16 +1176,13 @@ async def send_message(
 
     async def generator() -> AsyncIterator[str]:
         renewal_task = asyncio.create_task(renew_lock())
-        stream_iterator = cast(
-            AsyncGenerator[str, None],
-            _stream_chat(
+        stream_iterator = _stream_chat(
                 principal=principal,
                 thread_id=thread_id,
                 payload=payload,
                 db=db,
                 redis=redis,
-            ),
-        )
+            )
         pending_next: asyncio.Future[str] | None = None
         lock_lost_waiter: asyncio.Task | None = None
         try:
@@ -1226,6 +1227,7 @@ async def send_message(
                 renewal_task.cancel()
                 await asyncio.gather(renewal_task, return_exceptions=True)
                 try:
+                    # pyrefly: ignore[unused-coroutine]
                     if lock.owned():
                         await lock.release()
                 except Exception:

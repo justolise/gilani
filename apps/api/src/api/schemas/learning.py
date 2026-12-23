@@ -125,6 +125,8 @@ class SendMessageRequest(BaseModel):
     model: str | None = Field(default=None, max_length=80)
     is_retry: bool = False
     attachment_url: str | None = Field(default=None, max_length=1000)
+    attachment_filename: str | None = Field(default=None, max_length=255)
+    attachment_content_type: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def validate_chat_turn(self) -> SendMessageRequest:

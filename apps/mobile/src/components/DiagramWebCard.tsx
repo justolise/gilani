@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
-import { sanitizeMermaidLabels } from "../lib/markdown/latexPreprocessor";
-import { MARKDOWN_KATEX_OPTIONS } from "@gilaniai/markdown-core";
+import {
+  escapeDiagramHtml,
+  MARKDOWN_KATEX_OPTIONS,
+  prepareMermaidSource,
+  renderFunctionGraphSvg,
+  sanitizeHtml,
+  sanitizeSvg,
+} from "@gilaniai/markdown-core";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -14,200 +20,8 @@ interface DiagramWebCardProps {
   title?: string;
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function safeJsonStringify(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
-}
-
-const SVG_TAGS = new Set([
-  "svg",
-  "g",
-  "path",
-  "rect",
-  "circle",
-  "ellipse",
-  "line",
-  "polyline",
-  "polygon",
-  "text",
-  "tspan",
-  "defs",
-  "lineargradient",
-  "radialgradient",
-  "stop",
-  "marker",
-  "clippath",
-  "mask",
-  "title",
-  "desc",
-]);
-const SVG_ATTRIBUTES = new Set([
-  "xmlns",
-  "viewbox",
-  "width",
-  "height",
-  "x",
-  "y",
-  "x1",
-  "x2",
-  "y1",
-  "y2",
-  "cx",
-  "cy",
-  "r",
-  "rx",
-  "ry",
-  "d",
-  "points",
-  "fill",
-  "fill-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "opacity",
-  "fill-opacity",
-  "stroke-opacity",
-  "transform",
-  "font-size",
-  "font-family",
-  "font-weight",
-  "text-anchor",
-  "dominant-baseline",
-  "offset",
-  "stop-color",
-  "stop-opacity",
-  "gradientunits",
-  "gradienttransform",
-  "markerwidth",
-  "markerheight",
-  "refx",
-  "refy",
-  "orient",
-  "marker-start",
-  "marker-mid",
-  "marker-end",
-  "clip-path",
-  "mask",
-  "id",
-  "role",
-  "aria-label",
-]);
-
-/** Allowlist-only SVG sanitizer. Scripts, event handlers, styles and all URLs are discarded. */
-function sanitizeSvg(raw: string): string {
-  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
-  return raw
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
-      const name = rawName.toLowerCase();
-      if (!SVG_TAGS.has(name)) return "";
-      if (tag.startsWith("</")) return `</${name}>`;
-      const attributes: string[] = [];
-      const pattern = /([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(rawAttrs)) !== null) {
-        const key = match[1].toLowerCase();
-        if (!SVG_ATTRIBUTES.has(key)) continue;
-        const value = match[2] ?? match[3] ?? match[4] ?? "";
-        if (/^(?:href|xlink:href|src|style|on[a-z]+)$/i.test(key)) continue;
-        if (key === "id" && !/^[a-zA-Z0-9_.:-]{1,80}$/.test(value)) continue;
-        if (key === "fill" || key === "stroke" || key === "stop-color") {
-          if (
-            !/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(
-              value,
-            )
-          )
-            continue;
-        } else if (key === "d" || key === "points" || key === "transform") {
-          if (!/^[a-zA-Z0-9.,()\s+\-]*$/.test(value)) continue;
-        } else if (key !== "aria-label" && key !== "role" && key !== "font-family") {
-          if (!/^[a-zA-Z0-9.,%#()\s+\-]*$/.test(value)) continue;
-        }
-        attributes.push(`${key}="${escapeHtml(value)}"`);
-      }
-      const suffix = /\/\s*>$/.test(tag) ? " />" : ">";
-      return `<${name}${attributes.length ? " " + attributes.join(" ") : ""}${suffix}`;
-    });
-}
-
-const HTML_TAGS = new Set([
-  "div",
-  "span",
-  "p",
-  "br",
-  "strong",
-  "b",
-  "em",
-  "i",
-  "u",
-  "s",
-  "ul",
-  "ol",
-  "li",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "th",
-  "td",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "pre",
-  "code",
-  "blockquote",
-  "hr",
-  "small",
-  "sub",
-  "sup",
-]);
-
-/** Keep basic educational markup, but never allow links, scripts, styles or embedded content. */
-function sanitizeHtml(raw: string): string {
-  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
-  return raw
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(
-      /<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,
-      "",
-    )
-    .replace(
-      /<(script|style|iframe|object|embed|form|input|button|link|meta|base|svg|math)\b[^>]*\/?\s*>/gi,
-      "",
-    )
-    .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
-      const name = rawName.toLowerCase();
-      if (!HTML_TAGS.has(name)) return "";
-      if (tag.startsWith("</")) return `</${name}>`;
-      const attributes: string[] = [];
-      const pattern = /([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(rawAttrs)) !== null) {
-        const key = match[1].toLowerCase();
-        const value = match[2] ?? match[3] ?? match[4] ?? "";
-        if ((key === "colspan" || key === "rowspan") && /^\d{1,2}$/.test(value)) {
-          attributes.push(`${key}="${value}"`);
-        } else if (key === "align" && /^(left|right|center)$/i.test(value)) {
-          attributes.push(`align="${value.toLowerCase()}"`);
-        } else if (key === "title") {
-          attributes.push(`title="${escapeHtml(value)}"`);
-        }
-      }
-      return `<${name}${attributes.length ? " " + attributes.join(" ") : ""}>`;
-    });
 }
 
 const WEBVIEW_CSP =
@@ -222,17 +36,6 @@ const HTML_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; " +
   "script-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
   "form-action 'none'; frame-src 'none'; frame-ancestors 'none';";
-
-function prepareMermaidSource(raw: string): string {
-  return sanitizeMermaidLabels(
-    raw
-      .replace(/\$\\longrightarrow\$/g, "-->")
-      .replace(/\$\\rightarrow\$/g, "-->")
-      .replace(/\$\\to\$/g, "-->")
-      .replace(/\$\\leftarrow\$/g, "<--")
-      .replace(/\$\\leftrightarrow\$/g, "<-->"),
-  );
-}
 
 function buildHtml(
   kind: DiagramKind,
@@ -306,8 +109,19 @@ setTimeout(function(){
   }
 
   if (kind === "graph") {
+    const { svg, legend } = renderFunctionGraphSvg(source, {
+      gridColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
+      axisColor: colors.textMuted,
+      labelColor: colors.text,
+    });
+    const legendHtml = legend
+      .map(
+        (item) =>
+          `<span style="color:${colors.text}"><span class="dot" style="background:${item.color}"></span>${escapeDiagramHtml(item.label)}</span>`,
+      )
+      .join("");
     return `<!DOCTYPE html>
-<html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
+<html><head><meta http-equiv="Content-Security-Policy" content="${HTML_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <style>
   body{margin:0;padding:8px 0;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
@@ -316,168 +130,9 @@ setTimeout(function(){
   .dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:4px;}
 </style>
 </head><body>
-<div id="plot"></div>
-<div id="legend" class="legend"></div>
-<script>
-(function(){
-  var raw = ${safeJsonStringify(source)};
-  var spec;
-  try { spec = JSON.parse(raw); } catch(e) { spec = { functions: [{ expr: raw.trim() }] }; }
-  if (spec && !Array.isArray(spec.functions) && Array.isArray(spec.data)) {
-    spec.functions = spec.data.map(function(d){ return { expr: d.expr || d.fn, color: d.color, label: d.label }; });
-  }
-  if (spec && !spec.functions && spec.expr) spec.functions = [{ expr: spec.expr }];
-  var fns = spec && Array.isArray(spec.functions) ? spec.functions.slice(0, 12) : [];
-  var xMin = Number((spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[0] : spec.xMin) ?? -10);
-  var xMax = Number((spec && spec.xAxis && spec.xAxis.domain ? spec.xAxis.domain[1] : spec.xMax) ?? 10);
-  var yMin = Number((spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[0] : spec.yMin) ?? -10);
-  var yMax = Number((spec && spec.yAxis && spec.yAxis.domain ? spec.yAxis.domain[1] : spec.yMax) ?? 10);
-  if (!isFinite(xMin)) xMin = -10;
-  if (!isFinite(xMax) || xMax <= xMin) xMax = xMin + 20;
-  if (!isFinite(yMin)) yMin = -10;
-  if (!isFinite(yMax) || yMax <= yMin) yMax = yMin + 20;
-  var W = 340, H = 240, pad = 28;
-  var palette = ["#b04203","#2563eb","#059669","#7c3aed","#db2777"];
-  function compile(expr){
-    if (!expr) return null;
-    var normalized = String(expr).replace(/\\s+/g, "").replace(/(\\d)(x)/gi, "$1*$2");
-    var tokens = normalized.match(/(?:\\d+(?:\\.\\d*)?|\\.\\d+|[a-zA-Z]+|[+\\-*/^(),])/g);
-    if (!tokens || tokens.join("") !== normalized) return null;
-    var position = 0;
-    var functions = {
-      sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt,
-      abs: Math.abs, log: Math.log, exp: Math.exp, pow: Math.pow,
-      floor: Math.floor, ceil: Math.ceil, round: Math.round,
-      min: Math.min, max: Math.max
-    };
-    function parseExpression() {
-      var left = parseTerm();
-      while (tokens[position] === "+" || tokens[position] === "-") {
-        let operator = tokens[position++];
-        let right = parseTerm();
-        let previous = left;
-        left = operator === "+"
-          ? function(x){ return previous(x) + right(x); }
-          : function(x){ return previous(x) - right(x); };
-      }
-      return left;
-    }
-    function parseTerm() {
-      var left = parseUnary();
-      while (tokens[position] === "*" || tokens[position] === "/") {
-        let operator = tokens[position++];
-        let right = parseUnary();
-        let previous = left;
-        left = operator === "*"
-          ? function(x){ return previous(x) * right(x); }
-          : function(x){ return previous(x) / right(x); };
-      }
-      return left;
-    }
-    function parseUnary() {
-      if (tokens[position] === "+") { position++; return parseUnary(); }
-      if (tokens[position] === "-") {
-        position++;
-        var value = parseUnary();
-        return function(x){ return -value(x); };
-      }
-      return parsePower();
-    }
-    function parsePower() {
-      var left = parsePrimary();
-      if (tokens[position] === "^") {
-        position++;
-        var right = parseUnary();
-        var previous = left;
-        left = function(x){ return Math.pow(previous(x), right(x)); };
-      }
-      return left;
-    }
-    function parsePrimary() {
-      let token = tokens[position++];
-      if (token === "(") {
-        var nested = parseExpression();
-        if (tokens[position++] !== ")") throw new Error("Missing closing parenthesis");
-        return nested;
-      }
-      if (/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(token || "")) {
-        var number = Number(token);
-        return function(){ return number; };
-      }
-      if (token === "x" || token === "X") return function(x){ return x; };
-      token = String(token || "").toLowerCase();
-      if (token === "pi") return function(){ return Math.PI; };
-      if (token === "e") return function(){ return Math.E; };
-      if (Object.prototype.hasOwnProperty.call(functions, token) && tokens[position] === "(") {
-        position++;
-        let args = [];
-        if (tokens[position] !== ")") {
-          args.push(parseExpression());
-          while (tokens[position] === ",") { position++; args.push(parseExpression()); }
-        }
-        if (tokens[position++] !== ")") throw new Error("Invalid function arguments");
-        return function(x){ return functions[token].apply(null, args.map(function(fn){ return fn(x); })); };
-      }
-      throw new Error("Unsupported graph expression");
-    }
-    try {
-      var result = parseExpression();
-      if (position !== tokens.length) return null;
-      return result;
-    } catch (error) {
-      return null;
-    }
-  }
-  function sx(x){ return pad + ((x - xMin)/(xMax - xMin))*(W - 2*pad); }
-  function sy(y){ return H - pad - ((y - yMin)/(yMax - yMin))*(H - 2*pad); }
-  var svg = '<svg viewBox="0 0 '+W+' '+H+'">';
-  svg += '<rect x="'+pad+'" y="'+pad+'" width="'+(W-2*pad)+'" height="'+(H-2*pad)+'" fill="none" stroke="${colors.border}" />';
-  if (xMin <= 0 && xMax >= 0) {
-    var x0 = sx(0);
-    svg += '<line x1="'+x0+'" y1="'+pad+'" x2="'+x0+'" y2="'+(H-pad)+'" stroke="${colors.textMuted}" stroke-width="1.2"/>';
-  }
-  if (yMin <= 0 && yMax >= 0) {
-    var y0 = sy(0);
-    svg += '<line x1="'+pad+'" y1="'+y0+'" x2="'+(W-pad)+'" y2="'+y0+'" stroke="${colors.textMuted}" stroke-width="1.2"/>';
-  }
-  var legHtml = "";
-  fns.forEach(function(item, idx){
-    var fn = compile(item.expr);
-    var requestedColor = String(item.color || "");
-    var col = /^#[0-9a-fA-F]{3,8}$/.test(requestedColor)
-      ? requestedColor
-      : palette[idx % palette.length];
-    var label = String(item.label || item.expr || "").replace(/[&<>"']/g, function(ch){
-      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch];
-    });
-    legHtml += '<span><span class="dot" style="background:'+col+'"></span>' + label + '</span>';
-    if(!fn) return;
-    var d = "";
-    var penDown = false;
-    var steps = 160;
-    for(var i=0;i<=steps;i++){
-      var x = xMin + (i/steps)*(xMax - xMin);
-      var y;
-      try { y = fn(x); } catch(e) { y = NaN; }
-      if(typeof y === "number" && isFinite(y) && y >= yMin - 5 && y <= yMax + 5){
-        var px = sx(x).toFixed(1), py = sy(y).toFixed(1);
-        d += (penDown ? " L " : " M ") + px + " " + py;
-        penDown = true;
-      } else { penDown = false; }
-    }
-    if(d) svg += '<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2.2"/>';
-  });
-  svg += '</svg>';
-  document.getElementById("plot").innerHTML = svg;
-  document.getElementById("legend").innerHTML = legHtml;
-  setTimeout(function(){
-    if(window.ReactNativeWebView){
-      var h = Math.max(220, Math.min(360, document.body.scrollHeight + 12));
-      window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
-    }
-  }, 80);
-})();
-</script></body></html>`;
+<div id="plot">${svg}</div>
+<div id="legend" class="legend">${legendHtml}</div>
+</body></html>`;
   }
 
   if (kind === "mermaid") {
@@ -661,7 +316,7 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Text selectable style={styles.fallbackCode}>
-            {kind === "mermaid" ? prepareMermaidSource(source) : escapeHtml(source)}
+            {kind === "mermaid" ? prepareMermaidSource(source) : escapeDiagramHtml(source)}
           </Text>
         </ScrollView>
       </View>
@@ -684,12 +339,13 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
           }
           source={{ html: buildHtml(kind, source, colors, isDark) }}
           style={{ height, backgroundColor: "transparent" }}
+          androidLayerType="software"
           scrollEnabled={!isBareMath}
           nestedScrollEnabled
           onMessage={handleMessage}
           onError={() => setRenderFailed(true)}
           onHttpError={() => setRenderFailed(true)}
-          javaScriptEnabled={kind !== "svg" && kind !== "html"}
+          javaScriptEnabled={kind !== "svg" && kind !== "html" && kind !== "graph"}
           javaScriptCanOpenWindowsAutomatically={false}
           domStorageEnabled={false}
           mixedContentMode="never"

@@ -4,6 +4,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -22,7 +23,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
 import * as WebBrowser from "expo-web-browser";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import {
   ChatMessageItem,
   CitationAudit,
@@ -59,23 +60,102 @@ interface TutorScreenProps {
   onOpenBilling?: () => void;
 }
 
+function isImageAttachment(att?: MessageAttachment): boolean {
+  if (!att) return false;
+  if (att.contentType?.startsWith("image/")) return true;
+  return /\.(png|jpe?g|gif|webp|heic|heif|bmp)$/i.test(att.filename || "");
+}
+
+function getAttachmentExtLabel(att: MessageAttachment): string {
+  const name = att.filename || "";
+  const match = /\.([a-zA-Z0-9]{1,6})$/.exec(name);
+  if (match) return match[1].toUpperCase();
+  if (att.contentType === "application/pdf") return "PDF";
+  if (att.contentType?.includes("wordprocessingml")) return "DOCX";
+  if (att.contentType?.startsWith("text/")) return "TEXT";
+  if (att.contentType?.startsWith("image/")) return "IMAGE";
+  return "DOCUMENT";
+}
+
+function getAttachmentCacheKey(url: string): string {
+  const pathOnly = url.split("?")[0].replace(/[^a-zA-Z0-9._-]/g, "_");
+  return `gilani_att_meta_${pathOnly.slice(-72)}`;
+}
+
+async function cacheAttachmentMeta(att: MessageAttachment): Promise<void> {
+  if (!att.url) return;
+  try {
+    await SecureStore.setItemAsync(
+      getAttachmentCacheKey(att.url),
+      JSON.stringify({
+        filename: att.filename,
+        contentType: att.contentType,
+        previewUrl: att.previewUrl,
+      }),
+    );
+  } catch {
+    // Best-effort local metadata cache.
+  }
+}
+
+async function hydrateMessagesAttachments(items: ChatMessageItem[]): Promise<ChatMessageItem[]> {
+  return Promise.all(
+    items.map(async (msg) => {
+      if (!msg.attachment?.url) return msg;
+      try {
+        const raw = await SecureStore.getItemAsync(getAttachmentCacheKey(msg.attachment.url));
+        if (!raw) return msg;
+        const cached = JSON.parse(raw) as Partial<MessageAttachment>;
+        const isUuidName = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(msg.attachment.filename);
+        return {
+          ...msg,
+          attachment: {
+            ...msg.attachment,
+            filename: isUuidName && cached.filename ? cached.filename : msg.attachment.filename,
+            contentType: msg.attachment.contentType || cached.contentType,
+            previewUrl: msg.attachment.previewUrl || cached.previewUrl,
+          },
+        };
+      } catch {
+        return msg;
+      }
+    }),
+  );
+}
+
+function inferContentTypeFromName(filename: string): string | undefined {
+  const ext = filename.split(".").pop()?.toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "webp") return "image/webp";
+  if (ext === "gif") return "image/gif";
+  if (ext === "pdf") return "application/pdf";
+  if (ext === "docx")
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (ext === "txt") return "text/plain";
+  if (ext === "md" || ext === "markdown") return "text/markdown";
+  return undefined;
+}
+
 function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
   if (!Array.isArray(parts)) return undefined;
   for (const p of parts) {
     if (p && typeof p === "object") {
       const part = p as Record<string, unknown>;
       if ((part.type === "file" || part.type === "attachment") && typeof part.url === "string") {
+        const filename = String(
+          part.filename || part.url.split("/").pop()?.split("?")[0] || "attachment",
+        );
+        const contentType =
+          typeof part.contentType === "string"
+            ? part.contentType
+            : typeof part.content_type === "string"
+              ? part.content_type
+              : inferContentTypeFromName(filename);
         return {
-          filename: String(
-            part.filename || part.url.split("/").pop()?.split("?")[0] || "attachment",
-          ),
+          filename,
           url: part.url,
-          contentType:
-            typeof part.contentType === "string"
-              ? part.contentType
-              : typeof part.content_type === "string"
-                ? part.content_type
-                : undefined,
+          contentType,
         };
       }
     }
@@ -113,11 +193,12 @@ export function TutorScreen({
   onConsumedPrefill,
   onOpenBilling,
 }: TutorScreenProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const toast = useToast();
   const { width } = useResponsiveLayout();
   const showSplitSidebar = width >= 768;
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [composerDockHeight, setComposerDockHeight] = useState(124);
 
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [threadsTotal, setThreadsTotal] = useState(0);
@@ -149,6 +230,7 @@ export function TutorScreen({
   const [escalateReason, setEscalateReason] = useState("");
   const [teacherEmail, setTeacherEmail] = useState("");
   const [escalating, setEscalating] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{ uri: string; filename: string } | null>(null);
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -359,7 +441,9 @@ export function TutorScreen({
       try {
         const res = await mobileApi.listMessages(accessToken, threadId, 50, 0);
         if (requestId !== messageRequestIdRef.current) return;
-        const items = (res.messages || []).map(parseApiMessage);
+        const rawItems = (res.messages || []).map(parseApiMessage);
+        const items = await hydrateMessagesAttachments(rawItems);
+        if (requestId !== messageRequestIdRef.current) return;
         const pending = pendingUserMessagesRef.current.get(threadId);
         const reconciled = reconcileLoadedMessages(items, pending);
         if (pending && reconciled.pendingPersisted) {
@@ -558,13 +642,16 @@ export function TutorScreen({
         },
         setUploadProgress,
       );
+      const resolvedType = uploaded.content_type || type;
       const nextAttachment: MessageAttachment = {
         filename: uploaded.filename,
         url: uploaded.url,
-        contentType: uploaded.content_type || type,
+        contentType: resolvedType,
+        previewUrl: resolvedType.startsWith("image/") ? uri : undefined,
       };
       setAttachment(nextAttachment);
       persistPendingAttachment(activeThreadId, nextAttachment);
+      void cacheAttachmentMeta(nextAttachment);
       toast.success(`Attached ${uploaded.filename}`);
     } catch (err) {
       Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload attachment."));
@@ -658,7 +745,7 @@ export function TutorScreen({
     history: Array<{ role: "user" | "assistant" | "system"; content: string }>,
     assistantId: string,
     isRetry = false,
-    attachmentUrl?: string | null,
+    attachmentMeta?: MessageAttachment | null,
     isFirstTurn = false,
     userMessageId?: string,
   ) => {
@@ -689,7 +776,9 @@ export function TutorScreen({
       {
         messages: history,
         is_retry: isRetry,
-        attachment_url: attachmentUrl ?? null,
+        attachment_url: attachmentMeta?.url ?? null,
+        attachment_filename: attachmentMeta?.filename ?? null,
+        attachment_content_type: attachmentMeta?.contentType ?? null,
       },
       (event) => {
         if (
@@ -979,7 +1068,7 @@ export function TutorScreen({
       nextHistory,
       assistantId,
       false,
-      currentAttachment?.url ?? null,
+      currentAttachment ?? null,
       isFirstTurn,
       userMsg.id,
     );
@@ -1208,7 +1297,7 @@ export function TutorScreen({
             }}
             style={styles.iconBtn}
           >
-            <Ionicons name="pencil-outline" size={18} color={colors.textSecondary} />
+            <Feather name="edit-2" size={17} color={colors.textSecondary} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -1216,7 +1305,7 @@ export function TutorScreen({
             onPress={handleExport}
             style={styles.iconBtn}
           >
-            <Ionicons name="share-outline" size={19} color={colors.textSecondary} />
+            <Feather name="share" size={18} color={colors.textSecondary} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -1232,7 +1321,7 @@ export function TutorScreen({
             onPress={handleNewSession}
             style={styles.newBtn}
           >
-            <Ionicons name="add" size={18} color={colors.white} />
+            <Feather name="plus" size={18} color={colors.white} />
           </Pressable>
         </View>
       </View>
@@ -1295,7 +1384,7 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
@@ -1304,7 +1393,14 @@ export function TutorScreen({
               data={messages}
               keyExtractor={(item) => item.id}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.listContent}
+              keyboardDismissMode="interactive"
+              initialNumToRender={12}
+              maxToRenderPerBatch={8}
+              windowSize={9}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: composerDockHeight + 16 },
+              ]}
               ListHeaderComponent={
                 <>
                   {messagesLoadError && messages.length > 0 ? (
@@ -1394,22 +1490,89 @@ export function TutorScreen({
                       ]}
                     >
                       {item.attachment ? (
-                        <View style={styles.attachChip}>
-                          <Ionicons
-                            name="attach"
-                            size={14}
-                            color={item.role === "user" ? colors.white : colors.primary}
-                          />
-                          <Text
-                            style={[
-                              styles.attachText,
-                              item.role === "user" && { color: colors.white },
-                            ]}
-                            numberOfLines={1}
+                        isImageAttachment(item.attachment) ? (
+                          <Pressable
+                            onPress={() =>
+                              setPreviewImage({
+                                uri: item.attachment!.previewUrl || item.attachment!.url,
+                                filename: item.attachment!.filename,
+                              })
+                            }
+                            style={styles.userImageWrap}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Preview image ${item.attachment.filename}`}
                           >
-                            {item.attachment.filename}
-                          </Text>
-                        </View>
+                            <Image
+                              source={{
+                                uri: item.attachment.previewUrl || item.attachment.url,
+                              }}
+                              style={styles.userImagePreview}
+                              resizeMode="cover"
+                            />
+                            <Text
+                              style={[
+                                styles.userImageCaption,
+                                item.role !== "user" && { color: colors.textSecondary },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.attachment.filename}
+                            </Text>
+                          </Pressable>
+                        ) : (
+                          <Pressable
+                            onPress={() => {
+                              if (item.attachment?.url) {
+                                void WebBrowser.openBrowserAsync(item.attachment.url);
+                              }
+                            }}
+                            style={[
+                              styles.userDocCard,
+                              item.role !== "user" && styles.assistantDocCard,
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open document ${item.attachment.filename}`}
+                          >
+                            <View
+                              style={[
+                                styles.userDocIconWrap,
+                                item.role !== "user" && { backgroundColor: colors.primarySoft },
+                              ]}
+                            >
+                              <Feather
+                                name="file-text"
+                                size={16}
+                                color={item.role === "user" ? colors.white : colors.primary}
+                              />
+                            </View>
+                            <View style={styles.userDocMeta}>
+                              <Text
+                                style={[
+                                  styles.userDocName,
+                                  item.role !== "user" && { color: colors.text },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {item.attachment.filename}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.userDocType,
+                                  item.role !== "user" && { color: colors.textMuted },
+                                ]}
+                              >
+                                {getAttachmentExtLabel(item.attachment)}
+                              </Text>
+                            </View>
+                            <Feather
+                              name="external-link"
+                              size={14}
+                              color={
+                                item.role === "user" ? colors.primaryMutedText : colors.textMuted
+                              }
+                            />
+                          </Pressable>
+                        )
                       ) : null}
 
                       {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
@@ -1610,7 +1773,7 @@ export function TutorScreen({
                               accessibilityRole="button"
                               accessibilityLabel="Copy response"
                             >
-                              <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                              <Feather name="copy" size={15} color={colors.textMuted} />
                             </Pressable>
                             <Pressable
                               onPress={() =>
@@ -1622,11 +1785,7 @@ export function TutorScreen({
                               accessibilityRole="button"
                               accessibilityLabel="Share response"
                             >
-                              <Ionicons
-                                name="share-social-outline"
-                                size={16}
-                                color={colors.textMuted}
-                              />
+                              <Feather name="share-2" size={15} color={colors.textMuted} />
                             </Pressable>
                           </>
                         ) : null}
@@ -1636,33 +1795,37 @@ export function TutorScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Retry response"
                         >
-                          <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
+                          <Feather name="rotate-cw" size={15} color={colors.textMuted} />
                         </Pressable>
                         {item.content && isPersisted ? (
                           <>
                             <Pressable
                               onPress={() => handleFeedback(item.id, "up")}
-                              style={styles.msgActionBtn}
+                              style={[
+                                styles.feedbackPill,
+                                item.feedback === "up" && styles.feedbackPillUp,
+                              ]}
                               accessibilityRole="button"
                               accessibilityLabel="Mark response helpful"
                             >
-                              <Ionicons
-                                name={item.feedback === "up" ? "thumbs-up" : "thumbs-up-outline"}
-                                size={16}
+                              <Feather
+                                name="thumbs-up"
+                                size={14}
                                 color={item.feedback === "up" ? colors.success : colors.textMuted}
                               />
                             </Pressable>
                             <Pressable
                               onPress={() => handleFeedback(item.id, "down")}
-                              style={styles.msgActionBtn}
+                              style={[
+                                styles.feedbackPill,
+                                item.feedback === "down" && styles.feedbackPillDown,
+                              ]}
                               accessibilityRole="button"
                               accessibilityLabel="Mark response not helpful"
                             >
-                              <Ionicons
-                                name={
-                                  item.feedback === "down" ? "thumbs-down" : "thumbs-down-outline"
-                                }
-                                size={16}
+                              <Feather
+                                name="thumbs-down"
+                                size={14}
                                 color={item.feedback === "down" ? colors.danger : colors.textMuted}
                               />
                             </Pressable>
@@ -1682,7 +1845,7 @@ export function TutorScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Copy your message"
                         >
-                          <Ionicons name="copy-outline" size={16} color={colors.textMuted} />
+                          <Feather name="copy" size={14} color={colors.textMuted} />
                         </Pressable>
                         <Pressable
                           onPress={() => {
@@ -1693,7 +1856,7 @@ export function TutorScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Edit your message"
                         >
-                          <Ionicons name="pencil-outline" size={16} color={colors.textMuted} />
+                          <Feather name="edit-2" size={14} color={colors.textMuted} />
                         </Pressable>
                         <Pressable
                           onPress={() => handleRetryUserMessage(item.id)}
@@ -1701,7 +1864,7 @@ export function TutorScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Retry this message"
                         >
-                          <Ionicons name="refresh-outline" size={16} color={colors.textMuted} />
+                          <Feather name="rotate-cw" size={14} color={colors.textMuted} />
                         </Pressable>
                         <Pressable
                           onPress={() => handleDeleteMessage(item.id)}
@@ -1709,7 +1872,7 @@ export function TutorScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Delete your message"
                         >
-                          <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                          <Feather name="trash-2" size={14} color={colors.textMuted} />
                         </Pressable>
                       </View>
                     ) : null}
@@ -1718,234 +1881,261 @@ export function TutorScreen({
               }}
             />
 
-            {attachment ? (
-              <View style={styles.pendingAttachment}>
-                <Ionicons name="document" size={14} color={colors.primary} />
-                <Text style={styles.pendingAttachmentText} numberOfLines={1}>
-                  {attachment.filename}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove attachment"
-                  onPress={() => {
-                    setAttachment(null);
-                    persistPendingAttachment(activeThreadId, null);
-                  }}
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-                </Pressable>
-              </View>
-            ) : null}
-
-            <View style={styles.composerOuter}>
-              {attachMenuOpen ? (
-                <View style={styles.attachMenu}>
+            <View
+              onLayout={(e) => {
+                const h = Math.ceil(e.nativeEvent.layout.height);
+                if (h > 40 && h !== composerDockHeight) setComposerDockHeight(h);
+              }}
+              style={[
+                styles.composerDock,
+                {
+                  backgroundColor: isDark ? "rgba(15, 17, 23, 0.88)" : "rgba(251, 250, 247, 0.88)",
+                },
+              ]}
+            >
+              {attachment ? (
+                <View style={styles.pendingAttachment}>
+                  {isImageAttachment(attachment) ? (
+                    <Image
+                      source={{ uri: attachment.previewUrl || attachment.url }}
+                      style={styles.pendingThumb}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Feather name="file-text" size={16} color={colors.primary} />
+                  )}
+                  <View style={styles.userDocMeta}>
+                    <Text style={styles.pendingAttachmentText} numberOfLines={1}>
+                      {attachment.filename}
+                    </Text>
+                    <Text style={styles.pendingAttachmentSub}>
+                      {getAttachmentExtLabel(attachment)}
+                    </Text>
+                  </View>
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove attachment"
+                    hitSlop={8}
                     onPress={() => {
-                      setAttachMenuOpen(false);
-                      void handlePickDocument();
+                      setAttachment(null);
+                      persistPendingAttachment(activeThreadId, null);
                     }}
-                    style={({ pressed }) => [
-                      styles.attachMenuItem,
-                      pressed && styles.attachMenuItemPressed,
-                    ]}
                   >
-                    <Ionicons name="document-text-outline" size={18} color={colors.primary} />
-                    <Text style={styles.attachMenuText}>Document</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      setAttachMenuOpen(false);
-                      void handlePickImage(false);
-                    }}
-                    style={({ pressed }) => [
-                      styles.attachMenuItem,
-                      pressed && styles.attachMenuItemPressed,
-                    ]}
-                  >
-                    <Ionicons name="image-outline" size={18} color={colors.primary} />
-                    <Text style={styles.attachMenuText}>Photo</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      setAttachMenuOpen(false);
-                      void handlePickImage(true);
-                    }}
-                    style={({ pressed }) => [
-                      styles.attachMenuItem,
-                      pressed && styles.attachMenuItemPressed,
-                    ]}
-                  >
-                    <Ionicons name="camera-outline" size={18} color={colors.primary} />
-                    <Text style={styles.attachMenuText}>Camera</Text>
+                    <Feather name="x" size={17} color={colors.textMuted} />
                   </Pressable>
                 </View>
               ) : null}
 
-              <View style={styles.composerBox}>
-                <TextInput
-                  accessibilityLabel="Message for AI Tutor"
-                  ref={composerInputRef}
-                  value={input}
-                  onChangeText={setInput}
-                  onFocus={() => setAttachMenuOpen(false)}
-                  placeholder={
-                    messages.length === 0
-                      ? "How can I help you study today?"
-                      : "Reply to GilaniAI..."
-                  }
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  style={styles.composerInput}
-                />
-                <View style={styles.composerToolbar}>
-                  <View style={styles.composerActions}>
+              <View style={styles.composerOuter}>
+                {attachMenuOpen ? (
+                  <View style={styles.attachMenu}>
                     <Pressable
-                      onPress={() => setAttachMenuOpen((prev) => !prev)}
-                      disabled={uploading || streaming}
-                      accessibilityLabel="Attach document, photo, or camera"
-                      style={[
-                        styles.attachBtn,
-                        attachMenuOpen && styles.attachBtnActive,
-                        (uploading || streaming) && styles.sendDisabled,
+                      onPress={() => {
+                        setAttachMenuOpen(false);
+                        void handlePickDocument();
+                      }}
+                      style={({ pressed }) => [
+                        styles.attachMenuItem,
+                        pressed && styles.attachMenuItemPressed,
                       ]}
                     >
-                      {uploading ? (
-                        <View style={{ alignItems: "center" }}>
-                          <ActivityIndicator size="small" color={colors.primary} />
-                          <Text style={{ color: colors.textMuted, fontSize: 9 }}>
-                            {uploadProgress}%
-                          </Text>
-                        </View>
-                      ) : (
-                        <Ionicons
-                          name="attach"
-                          size={20}
-                          color={attachMenuOpen ? colors.primary : colors.textSecondary}
-                        />
-                      )}
+                      <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                      <Text style={styles.attachMenuText}>Document</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => {
                         setAttachMenuOpen(false);
-                        if (Platform.OS === "web" && typeof window !== "undefined") {
-                          const win = window as unknown as {
-                            SpeechRecognition?: new () => {
-                              continuous: boolean;
-                              lang: string;
-                              onresult:
-                                | ((e: {
-                                    resultIndex: number;
-                                    results: ArrayLike<{
-                                      isFinal: boolean;
-                                      0: { transcript?: string };
-                                    }>;
-                                  }) => void)
-                                | null;
-                              onerror: (() => void) | null;
-                              onend: (() => void) | null;
-                              start: () => void;
-                              stop: () => void;
-                            };
-                            webkitSpeechRecognition?: new () => {
-                              continuous: boolean;
-                              lang: string;
-                              onresult:
-                                | ((e: {
-                                    resultIndex: number;
-                                    results: ArrayLike<{
-                                      isFinal: boolean;
-                                      0: { transcript?: string };
-                                    }>;
-                                  }) => void)
-                                | null;
-                              onerror: (() => void) | null;
-                              onend: (() => void) | null;
-                              start: () => void;
-                              stop: () => void;
-                            };
-                          };
-                          const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-                          if (Ctor) {
-                            if (listening) {
-                              recognitionRef.current?.stop();
-                              setListening(false);
-                              return;
-                            }
-                            const rec = new Ctor();
-                            rec.continuous = true;
-                            rec.lang = "en-US";
-                            rec.onresult = (ev) => {
-                              let out = "";
-                              for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
-                                if (ev.results[idx]?.isFinal) {
-                                  out += ev.results[idx][0]?.transcript ?? "";
-                                }
-                              }
-                              const trimmed = out.trim();
-                              if (trimmed) {
-                                setInput((prev) =>
-                                  prev ? `${prev.trimEnd()} ${trimmed}` : trimmed,
-                                );
-                              }
-                            };
-                            rec.onerror = () => setListening(false);
-                            rec.onend = () => setListening(false);
-                            recognitionRef.current = rec;
-                            rec.start();
-                            setListening(true);
-                            return;
-                          }
-                        }
-                        composerInputRef.current?.focus();
-                        Alert.alert(
-                          "Voice Dictation",
-                          "Tap the microphone icon on your phone's keyboard to dictate your question.",
-                        );
+                        void handlePickImage(false);
                       }}
-                      disabled={streaming}
-                      accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
-                      style={styles.attachBtn}
+                      style={({ pressed }) => [
+                        styles.attachMenuItem,
+                        pressed && styles.attachMenuItemPressed,
+                      ]}
                     >
-                      <Ionicons
-                        name={listening ? "mic-off" : "mic-outline"}
-                        size={20}
-                        color={listening ? colors.danger : colors.textSecondary}
-                      />
+                      <Ionicons name="image-outline" size={18} color={colors.primary} />
+                      <Text style={styles.attachMenuText}>Photo</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setAttachMenuOpen(false);
+                        void handlePickImage(true);
+                      }}
+                      style={({ pressed }) => [
+                        styles.attachMenuItem,
+                        pressed && styles.attachMenuItemPressed,
+                      ]}
+                    >
+                      <Ionicons name="camera-outline" size={18} color={colors.primary} />
+                      <Text style={styles.attachMenuText}>Camera</Text>
                     </Pressable>
                   </View>
+                ) : null}
 
-                  <Pressable
-                    onPress={() => {
-                      setAttachMenuOpen(false);
-                      if (streaming) {
-                        handleStopStreaming();
-                      } else {
-                        void handleSend();
-                      }
-                    }}
-                    disabled={!streaming && !input.trim() && !attachment}
-                    accessibilityLabel={streaming ? "Stop generating" : "Send message"}
-                    style={[
-                      styles.sendBtn,
-                      streaming && styles.stopBtn,
-                      !streaming && !input.trim() && !attachment && styles.sendDisabled,
-                    ]}
-                  >
-                    <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
-                  </Pressable>
+                <View style={styles.composerBox}>
+                  <TextInput
+                    accessibilityLabel="Message for AI Tutor"
+                    ref={composerInputRef}
+                    value={input}
+                    onChangeText={setInput}
+                    onFocus={() => setAttachMenuOpen(false)}
+                    placeholder={
+                      messages.length === 0
+                        ? "How can I help you study today?"
+                        : "Reply to GilaniAI..."
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    style={styles.composerInput}
+                  />
+                  <View style={styles.composerToolbar}>
+                    <View style={styles.composerActions}>
+                      <Pressable
+                        onPress={() => setAttachMenuOpen((prev) => !prev)}
+                        disabled={uploading || streaming}
+                        accessibilityLabel="Attach document, photo, or camera"
+                        style={[
+                          styles.attachBtn,
+                          attachMenuOpen && styles.attachBtnActive,
+                          (uploading || streaming) && styles.sendDisabled,
+                        ]}
+                      >
+                        {uploading ? (
+                          <View style={{ alignItems: "center" }}>
+                            <ActivityIndicator size="small" color={colors.primary} />
+                            <Text style={{ color: colors.textMuted, fontSize: 9 }}>
+                              {uploadProgress}%
+                            </Text>
+                          </View>
+                        ) : (
+                          <Ionicons
+                            name="attach"
+                            size={20}
+                            color={attachMenuOpen ? colors.primary : colors.textSecondary}
+                          />
+                        )}
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          setAttachMenuOpen(false);
+                          if (Platform.OS === "web" && typeof window !== "undefined") {
+                            const win = window as unknown as {
+                              SpeechRecognition?: new () => {
+                                continuous: boolean;
+                                lang: string;
+                                onresult:
+                                  | ((e: {
+                                      resultIndex: number;
+                                      results: ArrayLike<{
+                                        isFinal: boolean;
+                                        0: { transcript?: string };
+                                      }>;
+                                    }) => void)
+                                  | null;
+                                onerror: (() => void) | null;
+                                onend: (() => void) | null;
+                                start: () => void;
+                                stop: () => void;
+                              };
+                              webkitSpeechRecognition?: new () => {
+                                continuous: boolean;
+                                lang: string;
+                                onresult:
+                                  | ((e: {
+                                      resultIndex: number;
+                                      results: ArrayLike<{
+                                        isFinal: boolean;
+                                        0: { transcript?: string };
+                                      }>;
+                                    }) => void)
+                                  | null;
+                                onerror: (() => void) | null;
+                                onend: (() => void) | null;
+                                start: () => void;
+                                stop: () => void;
+                              };
+                            };
+                            const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+                            if (Ctor) {
+                              if (listening) {
+                                recognitionRef.current?.stop();
+                                setListening(false);
+                                return;
+                              }
+                              const rec = new Ctor();
+                              rec.continuous = true;
+                              rec.lang = "en-US";
+                              rec.onresult = (ev) => {
+                                let out = "";
+                                for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
+                                  if (ev.results[idx]?.isFinal) {
+                                    out += ev.results[idx][0]?.transcript ?? "";
+                                  }
+                                }
+                                const trimmed = out.trim();
+                                if (trimmed) {
+                                  setInput((prev) =>
+                                    prev ? `${prev.trimEnd()} ${trimmed}` : trimmed,
+                                  );
+                                }
+                              };
+                              rec.onerror = () => setListening(false);
+                              rec.onend = () => setListening(false);
+                              recognitionRef.current = rec;
+                              rec.start();
+                              setListening(true);
+                              return;
+                            }
+                          }
+                          composerInputRef.current?.focus();
+                          Alert.alert(
+                            "Voice Dictation",
+                            "Tap the microphone icon on your phone's keyboard to dictate your question.",
+                          );
+                        }}
+                        disabled={streaming}
+                        accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
+                        style={styles.attachBtn}
+                      >
+                        <Ionicons
+                          name={listening ? "mic-off" : "mic-outline"}
+                          size={20}
+                          color={listening ? colors.danger : colors.textSecondary}
+                        />
+                      </Pressable>
+                    </View>
+
+                    <Pressable
+                      onPress={() => {
+                        setAttachMenuOpen(false);
+                        if (streaming) {
+                          handleStopStreaming();
+                        } else {
+                          void handleSend();
+                        }
+                      }}
+                      disabled={!streaming && !input.trim() && !attachment}
+                      accessibilityLabel={streaming ? "Stop generating" : "Send message"}
+                      style={[
+                        styles.sendBtn,
+                        streaming && styles.stopBtn,
+                        !streaming && !input.trim() && !attachment && styles.sendDisabled,
+                      ]}
+                    >
+                      <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
+                    </Pressable>
+                  </View>
                 </View>
               </View>
-            </View>
 
-            <Pressable
-              onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
-              style={styles.disclaimerWrap}
-            >
-              <Text style={styles.disclaimerText}>
-                GilaniAI can make mistakes. Always verify important formulas.
-              </Text>
-            </Pressable>
+              <Pressable
+                onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
+                style={styles.disclaimerWrap}
+              >
+                <Text style={styles.disclaimerText}>
+                  GilaniAI can make mistakes. Always verify important formulas.
+                </Text>
+              </Pressable>
+            </View>
           </KeyboardAvoidingView>
         </View>
       )}
@@ -1984,6 +2174,35 @@ export function TutorScreen({
         escalating={escalating}
         onSubmitEscalate={handleEscalate}
       />
+      <Modal
+        visible={Boolean(previewImage)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewImage(null)}
+      >
+        <View style={styles.imageModalBackdrop}>
+          <View style={styles.imageModalHeader}>
+            <Text style={styles.imageModalTitle} numberOfLines={1}>
+              {previewImage?.filename || "Attachment"}
+            </Text>
+            <Pressable
+              onPress={() => setPreviewImage(null)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Close image preview"
+            >
+              <Feather name="x" size={24} color={colors.white} />
+            </Pressable>
+          </View>
+          {previewImage ? (
+            <Image
+              source={{ uri: previewImage.uri }}
+              style={styles.imageModalFull}
+              resizeMode="contain"
+            />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -2093,6 +2312,61 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: 4,
     },
     attachText: { fontSize: 13, fontWeight: "600", color: colors.primary },
+    userImageWrap: {
+      gap: 4,
+      marginBottom: 4,
+    },
+    userImagePreview: {
+      width: 210,
+      height: 155,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceMuted,
+    },
+    userImageCaption: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.primaryMutedText,
+      maxWidth: 210,
+    },
+    userDocCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 12,
+      backgroundColor: "rgba(255,255,255,0.14)",
+      marginBottom: 4,
+      minWidth: 180,
+      maxWidth: 260,
+    },
+    assistantDocCard: {
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    userDocIconWrap: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: "rgba(255,255,255,0.18)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    userDocMeta: {
+      flex: 1,
+      minWidth: 0,
+    },
+    userDocName: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.white,
+    },
+    userDocType: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.primaryMutedText,
+    },
     thinkingPillTop: {
       flexDirection: "row",
       alignItems: "center",
@@ -2195,6 +2469,19 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    feedbackPill: {
+      width: 32,
+      height: 32,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    feedbackPillUp: {
+      backgroundColor: colors.successSoft,
+    },
+    feedbackPillDown: {
+      backgroundColor: colors.dangerSoft,
+    },
     copyText: { fontSize: 12, color: colors.textMuted },
     userActionRow: {
       flexDirection: "row",
@@ -2212,28 +2499,69 @@ const createStyles = (colors: ThemeColors) =>
     pendingAttachment: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: 10,
       marginHorizontal: 14,
       marginBottom: 6,
       backgroundColor: colors.primarySoft,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      borderRadius: 10,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    pendingThumb: {
+      width: 36,
+      height: 36,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceMuted,
     },
     pendingAttachmentText: {
-      flex: 1,
       fontSize: 13,
       fontWeight: "600",
       color: colors.primaryDark,
     },
+    pendingAttachmentSub: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.textMuted,
+    },
+    imageModalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.94)",
+      paddingTop: 48,
+      paddingBottom: 24,
+      paddingHorizontal: 16,
+    },
+    imageModalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      marginBottom: 12,
+    },
+    imageModalTitle: {
+      flex: 1,
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.white,
+    },
+    imageModalFull: {
+      flex: 1,
+      width: "100%",
+    },
+    composerDock: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingTop: 4,
+    },
     composerOuter: {
       position: "relative",
       paddingHorizontal: 12,
-      paddingTop: 8,
+      paddingTop: 4,
       paddingBottom: 4,
-      backgroundColor: colors.surface,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
+      backgroundColor: "transparent",
     },
     attachMenu: {
       position: "absolute",

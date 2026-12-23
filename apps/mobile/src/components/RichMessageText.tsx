@@ -4,7 +4,10 @@ import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  hasComplexInlineLatex,
   isMarkdownCalloutType,
+  MARKDOWN_CALLOUT_LABELS,
+  MERMAID_DIAGRAM_PATTERN,
   parseInlineMarkdown,
   parseMarkdownDocument,
   parseSharedQuizBlock,
@@ -12,6 +15,7 @@ import {
   prepareMarkdownContent,
   resolveMarkdownCodeBlock,
   resolveMarkdownFencedCallout,
+  validateEducationalBlock,
   type MarkdownContentKind,
 } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
@@ -26,9 +30,6 @@ interface RichMessageTextProps {
   streaming?: boolean;
   contentKind?: MarkdownContentKind;
 }
-
-const MERMAID_PATTERN =
-  /^\s*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|journey|quadrantChart|timeline|xychart-beta|block-beta|mindmap)\b/;
 
 const SUPERSCRIPTS: Record<string, string> = {
   "0": "⁰",
@@ -141,18 +142,19 @@ function formatMathText(raw: string): string {
 }
 
 function getCalloutStyle(kind: string, colors: ThemeColors) {
+  const label = MARKDOWN_CALLOUT_LABELS[kind] ?? "Note";
   switch (kind) {
     case "DEFINITION":
     case "EXAMPLE":
       return {
-        label: kind === "DEFINITION" ? "Definition" : "Worked Example",
+        label,
         bg: colors.primarySoft,
         border: colors.primary,
         titleColor: colors.primaryDark,
       };
     case "FORMULA":
       return {
-        label: "Formula",
+        label,
         bg: colors.surfaceMuted,
         border: colors.primaryDark,
         titleColor: colors.primaryDark,
@@ -160,7 +162,7 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
     case "TIP":
     case "HINT":
       return {
-        label: "Study Tip",
+        label,
         bg: colors.successSoft,
         border: colors.success,
         titleColor: colors.success,
@@ -170,7 +172,7 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
     case "CAUTION":
     case "IMPORTANT":
       return {
-        label: kind === "IMPORTANT" ? "Important" : "Watch Out",
+        label,
         bg: colors.warningSoft,
         border: colors.warning,
         titleColor: colors.warning,
@@ -180,7 +182,7 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
     case "PRACTICE_GROUP":
     case "STEP":
       return {
-        label: kind === "SUMMARY" ? "Summary" : kind === "STEP" ? "Step" : "Practice",
+        label,
         bg: colors.primarySoft,
         border: colors.primary,
         titleColor: colors.primaryDark,
@@ -188,24 +190,13 @@ function getCalloutStyle(kind: string, colors: ThemeColors) {
     case "NOTE":
     default:
       return {
-        label: "Note",
+        label,
         bg: colors.surfaceMuted,
         border: colors.borderStrong,
         titleColor: colors.textSecondary,
       };
   }
 }
-function hasComplexInlineLatex(text: string): boolean {
-  return (
-    /\$[^$\n]+\$/.test(text) ||
-    /\\begin\{[a-zA-Z*]+\}/.test(text) ||
-    /\\ce\{/.test(text) ||
-    /\\frac\{/.test(text) ||
-    /\\sqrt\{/.test(text) ||
-    /\\(det|implies|iff|therefore|because|sum|int|lim)\b/.test(text)
-  );
-}
-
 function renderInlineSpans(
   text: string,
   isUser: boolean,
@@ -218,6 +209,7 @@ function renderInlineSpans(
       ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1)
       : value;
   const cleaned = text
+    .replace(/(\d+)\s*\^\s*°/g, "$1°")
     .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
     .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
 
@@ -708,268 +700,266 @@ export function RichMessageText({
     return null;
   }
 
-  return (
-    <View style={styles.wrap}>
-      {document.blocks.map((block, index) => {
-        const key = `markdown-${index}`;
+  const renderBlocks = (
+    blocks: ReturnType<typeof parseMarkdownDocument>["blocks"],
+    prefix: string,
+    nestUser = isUser,
+  ): React.ReactNode =>
+    blocks.map((block, index) => {
+      const key = `${prefix}-${index}`;
 
-        if (block.type === "thematicBreak") {
-          return <View key={key} style={styles.hr} />;
+      if (block.type === "thematicBreak") {
+        return <View key={key} style={styles.hr} />;
+      }
+
+      if (block.type === "heading") {
+        const headingStyle =
+          block.depth === 1
+            ? styles.h1
+            : block.depth === 2
+              ? styles.h2
+              : block.depth === 3
+                ? styles.h3
+                : styles.h4;
+
+        return (
+          <Text key={key} selectable style={[headingStyle, nestUser && styles.bodyUser]}>
+            {renderInlineSpans(block.text, nestUser, key, styles)}
+          </Text>
+        );
+      }
+
+      if (block.type === "paragraph") {
+        const text = block.lines.join(" ");
+        if (!streaming && !nestUser && hasComplexInlineLatex(text)) {
+          return <DiagramWebCard key={key} kind="inline-math" source={text} />;
         }
+        return (
+          <Text key={key} selectable style={[styles.body, nestUser && styles.bodyUser]}>
+            {renderInlineSpans(text, nestUser, key, styles)}
+          </Text>
+        );
+      }
 
-        if (block.type === "heading") {
-          const headingStyle =
-            block.depth === 1
-              ? styles.h1
-              : block.depth === 2
-                ? styles.h2
-                : block.depth === 3
-                  ? styles.h3
-                  : styles.h4;
-
-          return (
-            <Text key={key} selectable style={[headingStyle, isUser && styles.bodyUser]}>
-              {renderInlineSpans(block.text, isUser, key, styles)}
-            </Text>
-          );
-        }
-
-        if (block.type === "paragraph") {
-          const text = block.lines.join(" ");
-          if (!streaming && !isUser && hasComplexInlineLatex(text)) {
-            return <DiagramWebCard key={key} kind="inline-math" source={text} />;
-          }
-          return (
-            <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
-              {renderInlineSpans(text, isUser, key, styles)}
-            </Text>
-          );
-        }
-
-        if (block.type === "table") {
-          return (
-            <ScrollView
-              key={key}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.tableScroll}
-            >
-              <View style={styles.tableWrap}>
-                {block.rows.map((row, rowIndex) => (
-                  <View
-                    key={`${key}-r-${rowIndex}`}
-                    style={[styles.tableRow, rowIndex === 0 && styles.tableHeaderRow]}
-                  >
-                    {row.map((cell, cellIndex) => (
-                      <Text
-                        key={`${key}-r-${rowIndex}-c-${cellIndex}`}
-                        selectable
-                        style={[styles.tableCell, rowIndex === 0 && styles.tableHeaderText]}
-                      >
-                        {renderInlineSpans(cell, false, `${key}-${rowIndex}-${cellIndex}`, styles)}
-                      </Text>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
-          );
-        }
-
-        if (block.type === "blockquote") {
-          const firstLine = block.lines[0] || "";
-          const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
-
-          if (calloutMatch && isMarkdownCalloutType(calloutMatch[1])) {
-            const kind = calloutMatch[1].toUpperCase();
-            const styleDef = getCalloutStyle(kind, colors);
-            const bodyLines = [
-              ...(calloutMatch[2] ? [calloutMatch[2]] : []),
-              ...block.lines.slice(1),
-            ];
-
-            return (
-              <View
-                key={key}
-                style={[
-                  styles.calloutCard,
-                  {
-                    backgroundColor: styleDef.bg,
-                    borderLeftColor: styleDef.border,
-                  },
-                ]}
-              >
-                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
-                  {styleDef.label}
-                </Text>
-                {bodyLines.map((bodyLine, bodyIndex) =>
-                  !streaming && hasComplexInlineLatex(bodyLine) ? (
-                    <DiagramWebCard
-                      key={`${key}-cb-${bodyIndex}`}
-                      kind="inline-math"
-                      source={bodyLine}
-                    />
-                  ) : (
-                    <Text key={`${key}-cb-${bodyIndex}`} selectable style={styles.body}>
-                      {renderInlineSpans(bodyLine, false, `${key}-cb-${bodyIndex}`, styles)}
-                    </Text>
-                  ),
-                )}
-              </View>
-            );
-          }
-
-          return (
-            <View key={key} style={styles.quoteBox}>
-              <Text selectable style={[styles.body, isUser && styles.bodyUser]}>
-                {renderInlineSpans(block.lines.join("\n"), isUser, key, styles)}
-              </Text>
-            </View>
-          );
-        }
-
-        if (block.type === "list") {
-          return (
-            <View key={key}>
-              {block.items.map((item, itemIndex) => (
+      if (block.type === "table") {
+        return (
+          <ScrollView
+            key={key}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tableScroll}
+          >
+            <View style={styles.tableWrap}>
+              {block.rows.map((row, rowIndex) => (
                 <View
-                  key={`${key}-item-${itemIndex}`}
-                  style={[styles.bulletRow, { marginLeft: Math.min(item.indent, 12) * 4 }]}
+                  key={`${key}-r-${rowIndex}`}
+                  style={[styles.tableRow, rowIndex === 0 && styles.tableHeaderRow]}
                 >
-                  <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>
-                    {item.task
-                      ? item.checked
-                        ? "☑"
-                        : "☐"
-                      : /^\d/.test(item.marker)
-                        ? item.marker
-                        : "•"}
-                  </Text>
-                  {!streaming && !isUser && hasComplexInlineLatex(item.text) ? (
-                    <View style={styles.flex1}>
-                      <DiagramWebCard kind="inline-math" source={item.text} />
-                    </View>
-                  ) : (
-                    <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>
-                      {renderInlineSpans(item.text, isUser, `${key}-item-${itemIndex}`, styles)}
+                  {row.map((cell, cellIndex) => (
+                    <Text
+                      key={`${key}-r-${rowIndex}-c-${cellIndex}`}
+                      selectable
+                      style={[styles.tableCell, rowIndex === 0 && styles.tableHeaderText]}
+                    >
+                      {renderInlineSpans(cell, false, `${key}-${rowIndex}-${cellIndex}`, styles)}
                     </Text>
-                  )}
+                  ))}
                 </View>
               ))}
             </View>
-          );
-        }
+          </ScrollView>
+        );
+      }
 
-        if (block.type === "math") {
-          return streaming ? (
-            <View key={key} style={styles.mathBlock}>
-              <Text selectable style={styles.mathBlockText}>
-                {formatMathText(block.value)}
+      if (block.type === "blockquote") {
+        const firstLine = block.lines[0] || "";
+        const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
+
+        if (calloutMatch && isMarkdownCalloutType(calloutMatch[1])) {
+          const kind = calloutMatch[1].toUpperCase();
+          const styleDef = getCalloutStyle(kind, colors);
+          const bodyLines = [
+            ...(calloutMatch[2] ? [calloutMatch[2]] : []),
+            ...block.lines.slice(1),
+          ];
+          const innerDoc = parseMarkdownDocument(bodyLines.join("\n"));
+
+          return (
+            <View
+              key={key}
+              style={[
+                styles.calloutCard,
+                {
+                  backgroundColor: styleDef.bg,
+                  borderLeftColor: styleDef.border,
+                },
+              ]}
+            >
+              <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
+                {styleDef.label}
               </Text>
+              {renderBlocks(innerDoc.blocks, `${key}-cb`, false)}
             </View>
-          ) : (
-            <DiagramWebCard key={key} kind="math" source={block.value} />
           );
         }
 
-        if (block.type === "code") {
-          const lang = block.language;
-          const code = block.value.trim();
-          const blockKind = resolveMarkdownCodeBlock(lang);
-          const fencedCallout = resolveMarkdownFencedCallout(lang);
+        const innerQuoteBlocks =
+          block.blocks.length > 0
+            ? block.blocks
+            : parseMarkdownDocument(block.lines.join("\n")).blocks;
+        return (
+          <View key={key} style={styles.quoteBox}>
+            {renderBlocks(innerQuoteBlocks, `${key}-q`, nestUser)}
+          </View>
+        );
+      }
 
-          if (!streaming && fencedCallout) {
-            const styleDef = getCalloutStyle(fencedCallout, colors);
-
-            return (
+      if (block.type === "list") {
+        return (
+          <View key={key}>
+            {block.items.map((item, itemIndex) => (
               <View
-                key={key}
-                style={[
-                  styles.calloutCard,
-                  {
-                    backgroundColor: styleDef.bg,
-                    borderLeftColor: styleDef.border,
-                  },
-                ]}
+                key={`${key}-item-${itemIndex}`}
+                style={[styles.bulletRow, { marginLeft: Math.min(item.indent, 12) * 4 }]}
               >
-                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
-                  {styleDef.label}
+                <Text style={[styles.bulletDot, nestUser && styles.bodyUser]}>
+                  {item.task
+                    ? item.checked
+                      ? "☑"
+                      : "☐"
+                    : /^\d/.test(item.marker)
+                      ? item.marker
+                      : "•"}
                 </Text>
-                <Text selectable style={styles.body}>
-                  {renderInlineSpans(code, false, key, styles)}
-                </Text>
+                {!streaming && !nestUser && hasComplexInlineLatex(item.text) ? (
+                  <View style={styles.flex1}>
+                    <DiagramWebCard kind="inline-math" source={item.text} />
+                  </View>
+                ) : (
+                  <Text selectable style={[styles.body, styles.flex1, nestUser && styles.bodyUser]}>
+                    {renderInlineSpans(item.text, nestUser, `${key}-item-${itemIndex}`, styles)}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+        );
+      }
+
+      if (block.type === "math") {
+        return streaming ? (
+          <View key={key} style={styles.mathBlock}>
+            <Text selectable style={styles.mathBlockText}>
+              {formatMathText(block.value)}
+            </Text>
+          </View>
+        ) : (
+          <DiagramWebCard key={key} kind="math" source={block.value} />
+        );
+      }
+
+      if (block.type === "code") {
+        const lang = block.language;
+        const code = block.value.trim();
+        const blockKind = resolveMarkdownCodeBlock(lang);
+        const fencedCallout = resolveMarkdownFencedCallout(lang);
+
+        if (!streaming && fencedCallout) {
+          const styleDef = getCalloutStyle(fencedCallout, colors);
+          const innerCodeDoc = parseMarkdownDocument(code);
+
+          return (
+            <View
+              key={key}
+              style={[
+                styles.calloutCard,
+                {
+                  backgroundColor: styleDef.bg,
+                  borderLeftColor: styleDef.border,
+                },
+              ]}
+            >
+              <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
+                {styleDef.label}
+              </Text>
+              {renderBlocks(innerCodeDoc.blocks, `${key}-fc`, false)}
+            </View>
+          );
+        }
+
+        if (!streaming && blockKind !== "code" && blockKind !== "math") {
+          const validation = validateEducationalBlock(lang, code);
+          if (!validation.valid) {
+            return (
+              <View key={key} style={styles.quoteBox}>
+                <Text style={styles.body}>{validation.reason}</Text>
               </View>
             );
           }
-
-          if (!streaming && blockKind === "quiz") {
-            return <InlineQuizBlock key={key} code={code} colors={colors} />;
-          }
-
-          if (!streaming && blockKind === "flashcards") {
-            return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
-          }
-
-          if (!streaming && blockKind === "html-preview") {
-            return <DiagramWebCard key={key} kind="html" source={code} />;
-          }
-
-          if (!streaming && (blockKind === "mermaid" || MERMAID_PATTERN.test(code))) {
-            return <DiagramWebCard key={key} kind="mermaid" source={code} />;
-          }
-
-          if (!streaming && blockKind === "smiles") {
-            return <DiagramWebCard key={key} kind="smiles" source={code} />;
-          }
-
-          if (
-            !streaming &&
-            (blockKind === "graph" ||
-              (lang === "graph" && !MERMAID_PATTERN.test(code)) ||
-              (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))
-          ) {
-            const cleanGraphCode = code.trim().startsWith("{")
-              ? code
-              : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
-
-            return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
-          }
-
-          if (!streaming && blockKind === "geometry") {
-            return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
-          }
-
-          if (!streaming && blockKind === "fbd") {
-            return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
-          }
-
-          if (!streaming && blockKind === "circuit") {
-            return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
-          }
-
-          if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
-            return <DiagramWebCard key={key} kind="svg" source={code} />;
-          }
-
-          if (!streaming && blockKind === "math") {
-            return <DiagramWebCard key={key} kind="math" source={code} />;
-          }
-
-          return (
-            <CodeBlockCard
-              key={key}
-              lang={lang}
-              code={block.value}
-              styles={styles}
-              isDark={isDark}
-            />
-          );
         }
 
-        return null;
-      })}
-    </View>
-  );
+        if (!streaming && blockKind === "quiz") {
+          return <InlineQuizBlock key={key} code={code} colors={colors} />;
+        }
+
+        if (!streaming && blockKind === "flashcards") {
+          return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
+        }
+
+        if (!streaming && blockKind === "html-preview") {
+          return <DiagramWebCard key={key} kind="html" source={code} />;
+        }
+
+        if (!streaming && (blockKind === "mermaid" || MERMAID_DIAGRAM_PATTERN.test(code))) {
+          return <DiagramWebCard key={key} kind="mermaid" source={code} />;
+        }
+
+        if (!streaming && blockKind === "smiles") {
+          return <DiagramWebCard key={key} kind="smiles" source={code} />;
+        }
+
+        if (
+          !streaming &&
+          (blockKind === "graph" ||
+            (lang === "graph" && !MERMAID_DIAGRAM_PATTERN.test(code)) ||
+            (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))
+        ) {
+          const cleanGraphCode = code.trim().startsWith("{")
+            ? code
+            : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
+
+          return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
+        }
+
+        if (!streaming && blockKind === "geometry") {
+          return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
+        }
+
+        if (!streaming && blockKind === "fbd") {
+          return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
+        }
+
+        if (!streaming && blockKind === "circuit") {
+          return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
+        }
+
+        if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
+          return <DiagramWebCard key={key} kind="svg" source={code} />;
+        }
+
+        if (!streaming && blockKind === "math") {
+          return <DiagramWebCard key={key} kind="math" source={code} />;
+        }
+
+        return (
+          <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} isDark={isDark} />
+        );
+      }
+
+      return null;
+    });
+
+  return <View style={styles.wrap}>{renderBlocks(document.blocks, "markdown")}</View>;
 }
 
 const createStyles = (colors: ThemeColors) =>

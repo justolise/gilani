@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
@@ -58,6 +67,18 @@ function InnerApp() {
   const [studySubTab, setStudySubTab] = useState<StudySubTab>("notes");
   const [moreSection, setMoreSection] = useState<MoreSection>("menu");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [isOffline, setIsOffline] = useState(false);
 
   const navigateToTab = (next: MainTab) => {
@@ -512,58 +533,60 @@ function InnerApp() {
             )}
           </View>
 
-          <View style={styles.tabBar}>
-            {(isAdmin
-              ? ([
-                  ["admin", "Admin", "shield-checkmark-outline", "shield-checkmark"],
-                  ["teacher", "Queue", "school-outline", "school"],
-                  ["more", "Account", "grid-outline", "grid"],
-                ] as const)
-              : isTeacher
+          {!keyboardVisible ? (
+            <View style={styles.tabBar}>
+              {(isAdmin
                 ? ([
+                    ["admin", "Admin", "shield-checkmark-outline", "shield-checkmark"],
                     ["teacher", "Queue", "school-outline", "school"],
                     ["more", "Account", "grid-outline", "grid"],
                   ] as const)
-                : ([
-                    ["home", "Home", "home-outline", "home"],
-                    ["tutor", "Tutor", "sparkles-outline", "sparkles"],
-                    ["study", "Study", "book-outline", "book"],
-                    ["more", "More", "grid-outline", "grid"],
-                  ] as const)
-            ).map(([key, label, iconOff, iconOn]) => {
-              const active =
-                tab === key ||
-                (isAdmin && key === "admin" && tab === "home") ||
-                (!isAdmin && isTeacher && key === "teacher" && tab === "home");
-              return (
-                <Pressable
-                  key={key}
-                  accessibilityRole="tab"
-                  accessibilityLabel={
-                    key === "more" && unreadCount > 0
-                      ? `${label}, ${unreadCount} unread notifications`
-                      : label
-                  }
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    if (key === "more") setMoreSection("menu");
-                    navigateToTab(key);
-                  }}
-                  style={styles.tabItem}
-                >
-                  <View style={styles.iconWrap}>
-                    <Ionicons
-                      name={active ? iconOn : iconOff}
-                      size={20}
-                      color={active ? colors.primary : colors.textMuted}
-                    />
-                    {key === "more" && unreadCount > 0 && <View style={styles.unreadDot} />}
-                  </View>
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                : isTeacher
+                  ? ([
+                      ["teacher", "Queue", "school-outline", "school"],
+                      ["more", "Account", "grid-outline", "grid"],
+                    ] as const)
+                  : ([
+                      ["home", "Home", "home-outline", "home"],
+                      ["tutor", "Tutor", "sparkles-outline", "sparkles"],
+                      ["study", "Study", "book-outline", "book"],
+                      ["more", "More", "grid-outline", "grid"],
+                    ] as const)
+              ).map(([key, label, iconOff, iconOn]) => {
+                const active =
+                  tab === key ||
+                  (isAdmin && key === "admin" && tab === "home") ||
+                  (!isAdmin && isTeacher && key === "teacher" && tab === "home");
+                return (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="tab"
+                    accessibilityLabel={
+                      key === "more" && unreadCount > 0
+                        ? `${label}, ${unreadCount} unread notifications`
+                        : label
+                    }
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      if (key === "more") setMoreSection("menu");
+                      navigateToTab(key);
+                    }}
+                    style={styles.tabItem}
+                  >
+                    <View style={styles.iconWrap}>
+                      <Ionicons
+                        name={active ? iconOn : iconOff}
+                        size={20}
+                        color={active ? colors.primary : colors.textMuted}
+                      />
+                      {key === "more" && unreadCount > 0 && <View style={styles.unreadDot} />}
+                    </View>
+                    <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </SafeAreaView>
       )}
     </>

@@ -66,7 +66,8 @@ export const MARKDOWN_CODE_LANGUAGES: Record<string, MarkdownCodeBlockKind> = {
   tex: "math",
 };
 
-export type MarkdownFencedCalloutKind = "DEFINITION" | "EXAMPLE" | "WARNING" | "TIP" | "SUMMARY" | "PRACTICE";
+export type MarkdownFencedCalloutKind =
+  "DEFINITION" | "EXAMPLE" | "WARNING" | "TIP" | "SUMMARY" | "PRACTICE";
 
 export const MARKDOWN_FENCED_CALLOUTS: Record<string, MarkdownFencedCalloutKind> = {
   definition: "DEFINITION",
@@ -101,12 +102,43 @@ export const MARKDOWN_CALLOUT_TYPES = [
   "STEP",
 ] as const;
 
+export const MARKDOWN_CALLOUT_LABELS: Record<string, string> = {
+  DEFINITION: "Definition",
+  EXAMPLE: "Worked Example",
+  FORMULA: "Formula",
+  TIP: "Study Tip",
+  HINT: "Hint",
+  WARNING: "Common Mistake / Watch Out",
+  WATCHOUT: "Watch Out",
+  CAUTION: "Caution",
+  IMPORTANT: "Key Point",
+  SUMMARY: "Summary",
+  PRACTICE: "Practice Questions",
+  PRACTICE_GROUP: "Practice Questions",
+  STEP: "Step",
+  NOTE: "Note",
+};
+
 export function resolveMarkdownCodeBlock(language: string): MarkdownCodeBlockKind {
   return MARKDOWN_CODE_LANGUAGES[language.trim().toLowerCase()] ?? "code";
 }
 
 export function isMarkdownCalloutType(value: string): boolean {
   return (MARKDOWN_CALLOUT_TYPES as readonly string[]).includes(value.trim().toUpperCase());
+}
+
+export const MERMAID_DIAGRAM_PATTERN =
+  /^\s*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|gitGraph|journey|quadrantChart|timeline|xychart-beta|block-beta|mindmap)\b/;
+
+export function hasComplexInlineLatex(text: string): boolean {
+  return (
+    /\$[^$\n]+\$/.test(text) ||
+    /\\begin\{[a-zA-Z*]+\}/.test(text) ||
+    /\\ce\{/.test(text) ||
+    /\\frac\{/.test(text) ||
+    /\\sqrt\{/.test(text) ||
+    /\\(det|implies|iff|therefore|because|sum|int|lim)\b/.test(text)
+  );
 }
 
 /** One normalization entry point used by tutor, quiz, notes, and planner content. */
@@ -116,6 +148,6 @@ export function prepareMarkdownContent(
 ): string {
   const { streaming = false, kind = "general" } = options;
   const healed = streaming ? healStreamingMarkdown(content) : content;
-  const normalized = preprocessLatex(healed);
+  const normalized = preprocessLatex(healed).replace(/(\d+)\s*\^\s*°/g, "$1°");
   return kind === "tutor" ? groupPracticeCallouts(normalized) : normalized;
 }

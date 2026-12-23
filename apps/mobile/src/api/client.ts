@@ -68,6 +68,7 @@ export interface MessageAttachment {
   filename: string;
   url: string;
   contentType?: string;
+  previewUrl?: string;
 }
 
 export interface MessageListResponse {
@@ -949,6 +950,8 @@ export const mobileApi = {
       messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
       is_retry?: boolean;
       attachment_url?: string | null;
+      attachment_filename?: string | null;
+      attachment_content_type?: string | null;
     },
     onEvent: (event: StreamEvent) => void,
   ): () => void {

@@ -22,8 +22,41 @@ export type { InlineMarkdownToken, MarkdownListItem } from "./markdownSyntax.ts"
 export { parseMarkdownDocument } from "./markdownDocument.ts";
 export type { MarkdownBlock, MarkdownDocument } from "./markdownDocument.ts";
 
-export { MARKDOWN_KATEX_OPTIONS, MARKDOWN_CODE_LANGUAGES, MARKDOWN_CALLOUT_TYPES, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, isMarkdownCalloutType, prepareMarkdownContent } from "./renderingConfig.ts";
-export type { MarkdownContentKind, MarkdownCodeBlockKind, MarkdownFencedCalloutKind } from "./renderingConfig.ts";
+export {
+  hasComplexInlineLatex,
+  isMarkdownCalloutType,
+  MARKDOWN_CALLOUT_LABELS,
+  MARKDOWN_CALLOUT_TYPES,
+  MARKDOWN_CODE_LANGUAGES,
+  MARKDOWN_KATEX_OPTIONS,
+  MERMAID_DIAGRAM_PATTERN,
+  prepareMarkdownContent,
+  resolveMarkdownCodeBlock,
+  resolveMarkdownFencedCallout,
+} from "./renderingConfig.ts";
+export type {
+  MarkdownContentKind,
+  MarkdownCodeBlockKind,
+  MarkdownFencedCalloutKind,
+} from "./renderingConfig.ts";
+
+export { compileMathExpression } from "./safeMathExpression.ts";
+export { validateEducationalBlock } from "./educationalBlockValidation.ts";
+
+export {
+  compileGraphExpression,
+  escapeDiagramHtml,
+  prepareMermaidSource,
+  renderFunctionGraphSvg,
+  sanitizeHtml,
+  sanitizeSvg,
+} from "./diagramUtils.ts";
+export type { FunctionGraphResult, FunctionGraphTheme } from "./diagramUtils.ts";
 
 export { parseSharedQuizBlock, parseSharedFlashcardsBlock } from "./structuredBlocks.ts";
-export type { SharedQuizQuestion, SharedQuizBlock, SharedFlashcard, SharedFlashcardsBlock } from "./structuredBlocks.ts";
+export type {
+  SharedQuizQuestion,
+  SharedQuizBlock,
+  SharedFlashcard,
+  SharedFlashcardsBlock,
+} from "./structuredBlocks.ts";

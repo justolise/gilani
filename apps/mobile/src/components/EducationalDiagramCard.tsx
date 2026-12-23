@@ -376,7 +376,13 @@ function CircuitDiagram({ spec, colors }: { spec: CircuitSpec; colors: ThemeColo
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <View style={styles.circuitRow}>
         {components.map((component, index) => (
-          <View key={index} style={[styles.circuitComponent, { borderColor: colors.border }]}>
+          <View
+            key={index}
+            style={[
+              styles.circuitComponent,
+              { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+            ]}
+          >
             <Text style={[styles.circuitType, { color: colors.primary }]}>
               {displayText(component.type, "component").toUpperCase()}
             </Text>
@@ -456,7 +462,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: "#f5f2ed",
     gap: 4,
     minWidth: 88,
   },
