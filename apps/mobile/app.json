@@ -2,7 +2,7 @@
   "expo": {
     "name": "GilaniAI",
     "slug": "gilaniai",
-    "version": "4.3.66",
+    "version": "4.4.0",
     "orientation": "portrait",
     "scheme": [
       "com.gilaniai.app",
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.gilaniai.app",
-      "versionCode": 11,
+      "versionCode": 12,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#fbfaf7",
@@ -54,9 +54,7 @@
         "projectId": "bb4c543a-46db-4023-9a5a-db4ea206313b"
       }
     },
-    "runtimeVersion": {
-      "policy": "fingerprint"
-    },
+    "runtimeVersion": "4.4.0",
     "updates": {
       "url": "https://u.expo.dev/bb4c543a-46db-4023-9a5a-db4ea206313b"
     },
