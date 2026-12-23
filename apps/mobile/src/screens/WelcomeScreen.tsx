@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { Dimensions, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors } from "../theme/colors";
@@ -30,14 +30,20 @@ const SLIDES = [
   },
 ];
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
-
 export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<(typeof SLIDES)[number]> | null>(null);
+  const previousWidthRef = useRef(width);
+
+  useEffect(() => {
+    if (previousWidthRef.current === width) return;
+    previousWidthRef.current = width;
+    listRef.current?.scrollToOffset({ offset: index * width, animated: false });
+  }, [index, width]);
 
   const handleNext = () => {
     if (index < SLIDES.length - 1) {
@@ -66,11 +72,11 @@ export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => {
-          const next = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+          const next = Math.round(e.nativeEvent.contentOffset.x / width);
           setIndex(Math.max(0, Math.min(SLIDES.length - 1, next)));
         }}
         renderItem={({ item }) => (
-          <View style={[styles.slide, { width: SCREEN_WIDTH }]}>
+          <View style={[styles.slide, { width }]}>
             <View style={styles.iconCircle}>
               <Ionicons name={item.icon} size={42} color={colors.primary} />
             </View>
