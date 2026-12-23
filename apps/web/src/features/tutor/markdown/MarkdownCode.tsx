@@ -3,6 +3,7 @@ import { Check, Copy, WrapText, ListOrdered } from "lucide-react";
 import katex from "katex";
 import "katex/contrib/mhchem";
 import { ErrorBoundary } from "../../../components/ErrorBoundary";
+import { MARKDOWN_KATEX_OPTIONS, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout } from "@gilaniai/markdown-core";
 import { useToast } from "../../../context/toast-context-def";
 import { CalloutCard } from "./CalloutCards";
 import { MermaidDiagram, SafeSvgDiagram, SmilesDiagram } from "./DiagramRenderers";
@@ -92,6 +93,7 @@ export const MarkdownPre: React.FC<{
   const rawClassName = typeof child?.props?.className === "string" ? child.props.className : "";
   const rawLang = rawClassName.replace("language-", "").toLowerCase().trim();
   const langs = rawLang.split(/\s+/).filter(Boolean);
+  const sharedBlockKind = resolveMarkdownCodeBlock(rawLang);
   const code = extractCodeText(child ? child.props.children : children).replace(/\n$/, "");
 
   if (!child) {
@@ -123,7 +125,7 @@ export const MarkdownPre: React.FC<{
     );
   }
 
-  if (langs.includes("quiz")) {
+  if (sharedBlockKind === "quiz") {
     return (
       <ErrorBoundary inline sectionName="Practice quiz">
         <InteractiveQuizBlock code={code} />
@@ -131,7 +133,7 @@ export const MarkdownPre: React.FC<{
     );
   }
 
-  if (langs.includes("flashcards")) {
+  if (sharedBlockKind === "flashcards") {
     return (
       <ErrorBoundary inline sectionName="Flashcards">
         <FlashcardsBlock code={code} />
@@ -259,9 +261,8 @@ export const MarkdownPre: React.FC<{
     let html: string | null = null;
     try {
       html = katex.renderToString(code, {
+        ...MARKDOWN_KATEX_OPTIONS,
         throwOnError: true,
-        strict: false,
-        trust: false,
         displayMode: true,
       });
     } catch {
@@ -305,19 +306,9 @@ export const MarkdownPre: React.FC<{
     return <StructuredMathOrChemCard title="Chemical Equation" code={code} />;
   }
 
-  // Fenced pedagogical cards
-  if (rawLang === "definition") return <CalloutCard kind="DEFINITION">{code}</CalloutCard>;
-  if (rawLang === "example" || rawLang === "worked-example") {
-    return <CalloutCard kind="EXAMPLE">{code}</CalloutCard>;
-  }
-  if (rawLang === "warning" || rawLang === "common-mistake") {
-    return <CalloutCard kind="WARNING">{code}</CalloutCard>;
-  }
-  if (rawLang === "tip" || rawLang === "study-tip") {
-    return <CalloutCard kind="TIP">{code}</CalloutCard>;
-  }
-  if (rawLang === "summary") return <CalloutCard kind="SUMMARY">{code}</CalloutCard>;
-  if (rawLang === "practice") return <CalloutCard kind="PRACTICE">{code}</CalloutCard>;
+  // Fenced pedagogical cards use the shared cross-platform registry.
+  const fencedCallout = resolveMarkdownFencedCallout(rawLang);
+  if (fencedCallout) return <CalloutCard kind={fencedCallout}>{code}</CalloutCard>;
 
   const displayLang = langs[0] || "code";
 

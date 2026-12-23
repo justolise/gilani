@@ -696,7 +696,7 @@ export function StudyScreen({
                     </View>
                     {n.summary ? (
                       <View style={{ maxHeight: 110, overflow: "hidden" }}>
-                        <RichMessageText content={n.summary} />
+                        <RichMessageText content={n.summary} contentKind="notes" />
                       </View>
                     ) : null}
                     <View style={styles.cardActions}>
@@ -760,7 +760,7 @@ export function StudyScreen({
                 <View style={styles.card}>
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
-                      <RichMessageText content={`**${activeQuiz.topic}**`} />
+                      <RichMessageText content={`**${activeQuiz.topic}**`} contentKind="quiz" />
                     </View>
                     <Pressable onPress={() => setActiveQuiz(null)}>
                       <Text style={styles.actionLink}>All Quizzes</Text>
@@ -777,7 +777,10 @@ export function StudyScreen({
                     const fb = feedback[q.id];
                     return (
                       <View key={q.id} style={styles.questionBox}>
-                        <RichMessageText content={`**${idx + 1}.** ${q.question}`} />
+                        <RichMessageText
+                          content={`**${idx + 1}.** ${q.question}`}
+                          contentKind="quiz"
+                        />
                         {q.options.map((opt, optIdx) => {
                           const selected = answers[q.id] === optIdx;
                           return (
@@ -802,7 +805,7 @@ export function StudyScreen({
                               }}
                               style={[styles.optionBtn, selected && styles.optionBtnSelected]}
                             >
-                              <RichMessageText content={opt} />
+                              <RichMessageText content={opt} contentKind="quiz" />
                             </Pressable>
                           );
                         })}
@@ -821,11 +824,11 @@ export function StudyScreen({
                             >
                               {fb.correct ? "Correct answer" : "Not quite — review the answer"}
                             </Text>
-                            <RichMessageText content={fb.correct_answer} />
+                            <RichMessageText content={fb.correct_answer} contentKind="quiz" />
                             {fb.explanation ? (
                               <View style={styles.quizExplanation}>
                                 <Text style={styles.feedbackLabel}>Why this is the answer</Text>
-                                <RichMessageText content={fb.explanation} />
+                                <RichMessageText content={fb.explanation} contentKind="quiz" />
                               </View>
                             ) : null}
                             {!fb.correct && (
@@ -1048,7 +1051,7 @@ export function StudyScreen({
                   <View key={p.id} style={styles.card}>
                     <View style={styles.cardTop}>
                       <View style={{ flex: 1 }}>
-                        <RichMessageText content={`**${p.goal}**`} />
+                        <RichMessageText content={`**${p.goal}**`} contentKind="planner" />
                       </View>
                       <Pressable onPress={() => void handleDeletePlan(p.id)}>
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -1087,6 +1090,7 @@ export function StudyScreen({
                         <View style={{ flex: 1, opacity: item.completed ? 0.65 : 1 }}>
                           <RichMessageText
                             content={`**${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
+                            contentKind="planner"
                           />
                         </View>
                       </Pressable>
@@ -1173,7 +1177,10 @@ export function StudyScreen({
             <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
             <Text style={styles.badge}>{selectedNote?.status}</Text>
             <ScrollView style={{ maxHeight: 340 }}>
-              <RichMessageText content={selectedNote?.summary || "No summary generated yet."} />
+              <RichMessageText
+                content={selectedNote?.summary || "No summary generated yet."}
+                contentKind="notes"
+              />
             </ScrollView>
             <View style={styles.dialogActions}>
               <Pressable onPress={() => setSelectedNote(null)}>

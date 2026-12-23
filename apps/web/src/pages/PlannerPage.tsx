@@ -304,7 +304,7 @@ export const PlannerPage: React.FC = () => {
                             it.completed ? "line-through opacity-70 mt-0.5" : "font-medium mt-0.5"
                           }
                         >
-                          <StreamingMarkdown content={it.topic} className="text-sm [&_p]:mb-0" />
+                          <StreamingMarkdown content={it.topic} contentKind="planner" className="text-sm [&_p]:mb-0" />
                         </div>
                       </div>
                     </button>

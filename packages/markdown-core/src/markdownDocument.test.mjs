@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseMarkdownDocument } from "./markdownDocument.ts";
+
+test("parses shared headings, paragraphs, tables, lists, quotes, math and fences", () => {
+  const source = [
+    "# Radiation",
+    "",
+    "First line",
+    "continues here.",
+    "",
+    "| Name | Value |",
+    "| --- | ---: |",
+    "| Alpha | 2 |",
+    "",
+    "1. First",
+    "2. Second",
+    "",
+    "> [!NOTE] Remember",
+    "> Keep learning.",
+    "",
+    "$$",
+    "x^2",
+    "$$",
+    "",
+    "\`\`\`ts",
+    "const answer = 42;",
+    "\`\`\`",
+  ].join("\n");
+  const doc = parseMarkdownDocument(source);
+  assert.deepEqual(doc.blocks.map((block) => block.type), [
+    "heading", "paragraph", "table", "list", "blockquote", "math", "code",
+  ]);
+  assert.deepEqual(doc.blocks[1], { type: "paragraph", lines: ["First line", "continues here."] });
+  assert.deepEqual(doc.blocks[2], {
+    type: "table",
+    rows: [["Name", "Value"], ["Alpha", "2"]],
+  });
+  assert.deepEqual(doc.blocks[6], {
+    type: "code", language: "ts", value: "const answer = 42;",
+  });
+});
+
+test("supports tilde fences and does not swallow following paragraphs", () => {
+  const doc = parseMarkdownDocument("~~~python\nprint('ok')\n~~~\n\nAfter code.");
+  assert.deepEqual(doc.blocks.map((block) => block.type), ["code", "paragraph"]);
+});
