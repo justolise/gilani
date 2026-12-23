@@ -337,7 +337,11 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
         return attempts[-1] if attempts else None
 
     async def create_attempt(**kwargs):
-        attempt = SimpleNamespace(answers=kwargs["answers"], score=kwargs["score"], total=kwargs["total"])
+        attempt = SimpleNamespace(
+            answers=kwargs["answers"],
+            score=kwargs["score"],
+            total=kwargs["total"],
+        )
         attempts.append(attempt)
         return attempt
 
