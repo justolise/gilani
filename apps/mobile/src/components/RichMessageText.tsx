@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { isMarkdownCalloutType, parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, type MarkdownContentKind } from "@gilaniai/markdown-core";
+import { isMarkdownCalloutType, parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, type MarkdownContentKind } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
 import {
   parseInlineMarkdown,
@@ -740,6 +740,16 @@ export function RichMessageText({
           const lang = block.language;
           const code = block.value.trim();
           const blockKind = resolveMarkdownCodeBlock(lang);
+          const fencedCallout = resolveMarkdownFencedCallout(lang);
+          if (!streaming && fencedCallout) {
+            const styleDef = getCalloutStyle(fencedCallout, colors);
+            return (
+              <View key={key} style={[styles.calloutCard, { backgroundColor: styleDef.bg, borderLeftColor: styleDef.border }]}>
+                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>{styleDef.label}</Text>
+                <Text selectable style={styles.body}>{renderInlineSpans(code, false, key, styles)}</Text>
+              </View>
+            );
+          }
           if (!streaming && blockKind === "quiz") return <InlineQuizBlock key={key} code={code} colors={colors} />;
           if (!streaming && blockKind === "flashcards") return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
           if (!streaming && blockKind === "html-preview") return <DiagramWebCard key={key} kind="html" source={code} />;
