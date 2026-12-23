@@ -19,7 +19,7 @@ def app_with_mocks():
     test_app.add_middleware(RequestIDMiddleware)
     register_exception_handlers(test_app)
     test_app.include_router(router)
-    test_app.include_router(router, prefix="/api/v1")
+    test_app.include_router(router, prefix="/api/v1", include_in_schema=False)
 
     @test_app.get("/missing")
     async def missing_route():
@@ -30,11 +30,22 @@ def app_with_mocks():
 
 def test_liveness_endpoints(app_with_mocks):
     client = TestClient(app_with_mocks)
-    for path in ("/healthz", "/api/v1/health"):
+    for path in ("/healthz", "/api/v1/health", "/api/v1/health/live"):
         response = client.get(path)
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
         assert "X-Request-ID" in response.headers
+
+
+def test_health_openapi_has_unique_operation_ids(app_with_mocks):
+    operations = [
+        operation
+        for path in app_with_mocks.openapi()["paths"].values()
+        for operation in path.values()
+        if isinstance(operation, dict) and "operationId" in operation
+    ]
+    operation_ids = [operation["operationId"] for operation in operations]
+    assert len(operation_ids) == len(set(operation_ids))
 
 
 def test_readiness_ready(app_with_mocks):

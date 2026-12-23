@@ -81,7 +81,9 @@ setup_telemetry(app)
 
 # Root liveness/readiness (/healthz, /readyz) and Phase 1 /api/v1/health compatibility
 app.include_router(health_router)
-app.include_router(health_router, prefix="/api/v1")
+# Keep versioned health aliases routable for old clients, but omit them from the
+# OpenAPI schema because they duplicate the root health operations there.
+app.include_router(health_router, prefix="/api/v1", include_in_schema=False)
 
 # Centralized versioned business API (/v1)
 app.include_router(api_v1_router)
