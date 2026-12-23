@@ -63,14 +63,17 @@ def upgrade() -> None:
         """
     )
 
-    # Create the baseline tables only. These two tables are intentionally
-    # introduced by migrations 0009 and 0010; excluding them here prevents the
-    # current model metadata from making those historical migrations fail with
-    # DuplicateTable on a clean database.
+    # Create baseline tables only. These tables are introduced by later
+    # migrations; excluding them prevents metadata from pre-creating tables
+    # that those migrations need to create on a clean database.
     from api.db.models import Base
 
     bind = op.get_bind()
-    later_migration_tables = {"revision_schedules", "revision_reminder_deliveries"}
+    later_migration_tables = {
+        "guardian_consents",
+        "revision_schedules",
+        "revision_reminder_deliveries",
+    }
     baseline_tables = [
         table for table in Base.metadata.sorted_tables if table.name not in later_migration_tables
     ]
