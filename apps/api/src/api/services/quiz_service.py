@@ -384,7 +384,11 @@ class QuizService:
             # A network retry of the most recent successful submission must not
             # consume another attempt, even though its answer-check keys were cleared.
             if existing_answers.get("submission_hash") == submission_hash:
-                return existing_attempt, list(existing_answers.get("weak_topics") or []), attempt_count
+                return (
+                    existing_attempt,
+                    list(existing_answers.get("weak_topics") or []),
+                    attempt_count,
+                )
 
         max_attempts = 5
         if attempt_count >= max_attempts:
