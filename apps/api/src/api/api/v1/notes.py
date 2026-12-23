@@ -154,6 +154,14 @@ async def retry_note(
     note_id: uuid.UUID,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
+    redis: Redis | None = Depends(get_redis),
 ) -> NoteResponse:
     svc = KnowledgeService(db)
-    return await svc.retry_note(note_id=note_id, user_id=principal.user_id)
+    plan_key = await resolve_user_plan_key(db, principal.user_id)
+    limiter = RateLimiterService(redis)
+    await limiter.check_and_consume(principal.user_id, "notes", plan_key=plan_key)
+    try:
+        return await svc.retry_note(note_id=note_id, user_id=principal.user_id)
+    except Exception:
+        await limiter.refund(principal.user_id, "notes")
+        raise

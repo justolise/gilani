@@ -66,6 +66,7 @@ export function StudyScreen({
   const [notesLoading, setNotesLoading] = useState(false);
   const noteRequestIdRef = useRef(0);
   const [uploadingNote, setUploadingNote] = useState(false);
+  const [retryingNoteId, setRetryingNoteId] = useState<string | null>(null);
   const [noteUploadProgress, setNoteUploadProgress] = useState(0);
   const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
   const [rateLimitStatusUnavailable, setRateLimitStatusUnavailable] = useState(false);
@@ -341,6 +342,25 @@ export function StudyScreen({
     } finally {
       setUploadingNote(false);
       setNoteUploadProgress(0);
+    }
+  };
+
+  const handleRetryNote = async (noteId: string) => {
+    if (retryingNoteId) return;
+    if (rateLimits?.notes.remaining === 0) {
+      setNotesError("Daily note processing limit reached. Try again after midnight EAT.");
+      return;
+    }
+    setRetryingNoteId(noteId);
+    try {
+      await mobileApi.retryNote(accessToken, noteId);
+      await Promise.all([loadNotes(), refreshRateLimits()]);
+      toast.success("Note re-queued for processing.");
+    } catch (err) {
+      void refreshRateLimits();
+      Alert.alert("Could not retry note", getFriendlyErrorMessage(err));
+    } finally {
+      setRetryingNoteId(null);
     }
   };
 
@@ -667,17 +687,12 @@ export function StudyScreen({
                       </Pressable>
                       {n.status === "failed" && (
                         <Pressable
-                          onPress={() =>
-                            mobileApi
-                              .retryNote(accessToken, n.id)
-                              .then(async () => {
-                                await loadNotes();
-                                toast.success("Note re-queued for processing.");
-                              })
-                              .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                          }
+                          onPress={() => void handleRetryNote(n.id)}
+                          disabled={retryingNoteId === n.id || rateLimits?.notes.remaining === 0}
                         >
-                          <Text style={styles.actionLink}>Retry</Text>
+                          <Text style={styles.actionLink}>
+                            {retryingNoteId === n.id ? "Retrying…" : "Retry"}
+                          </Text>
                         </Pressable>
                       )}
                       <Pressable
