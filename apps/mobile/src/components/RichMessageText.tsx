@@ -6,10 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { parseMarkdownDocument, prepareTutorMarkdown } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
 import {
-  isMarkdownTableSeparator,
   parseInlineMarkdown,
-  parseListItem,
-  parseMarkdownTableRow,
 } from "../lib/markdown/markdownUtils.mjs";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
