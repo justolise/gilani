@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { sanitizeMermaidLabels } from "../lib/markdown/latexPreprocessor";
+import { MARKDOWN_KATEX_OPTIONS } from "@gilaniai/markdown-core";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -111,9 +112,9 @@ function sanitizeHtml(raw: string): string {
 
 const WEBVIEW_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/mermaid@11.4.1/ " +
-  "https://cdn.jsdelivr.net/npm/katex@0.16.11/ https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/; " +
-  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/katex@0.16.11/; " +
-  "font-src https://cdn.jsdelivr.net/npm/katex@0.16.11/ data:; " +
+  "https://cdn.jsdelivr.net/npm/katex@0.18.10/ https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/; " +
+  "style-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/katex@0.18.10/; " +
+  "font-src https://cdn.jsdelivr.net/npm/katex@0.18.10/ data:; " +
   "img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
   "form-action 'none'; frame-src 'none'; media-src 'none'; worker-src blob:; " +
   "frame-ancestors 'none'; script-src-attr 'none'";
@@ -417,9 +418,9 @@ setTimeout(function(){
   return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/contrib/mhchem.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.18.10/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.18.10/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.18.10/contrib/mhchem.min.js"></script>
 <style>
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:${colors.surfaceMuted};color:${colors.text};width:100%;overflow-x:auto;}
@@ -437,19 +438,7 @@ setTimeout(function(){
       throwOnError: false,
       strict: false,
       trust: false,
-      macros: {
-        "\\\\vec": "\\\\overrightarrow{#1}",
-        "\\\\unit": "\\\\mathrm{#1}",
-        "\\\\degree": "^\\\\circ",
-        "\\\\mol": "\\\\mathrm{mol}",
-        "\\\\diff": "\\\\mathrm{d}",
-        "\\\\pdiff": "\\\\partial",
-        "\\\\N": "\\\\mathbb{N}",
-        "\\\\Z": "\\\\mathbb{Z}",
-        "\\\\Q": "\\\\mathbb{Q}",
-        "\\\\R": "\\\\mathbb{R}",
-        "\\\\C": "\\\\mathbb{C}"
-      }
+      macros: ${safeJsonStringify(MARKDOWN_KATEX_OPTIONS.macros)}
     });
     // Fit long chemical/math equations cleanly on mobile screens
     var vw = window.innerWidth - 24;
