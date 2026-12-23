@@ -5,6 +5,7 @@ import {
   MARKDOWN_KATEX_OPTIONS,
   prepareMarkdownContent,
   resolveMarkdownCodeBlock,
+  resolveMarkdownFencedCallout,
   isMarkdownCalloutType,
 } from "./renderingConfig.ts";
 
@@ -13,6 +14,9 @@ test("resolves shared special block types and aliases", () => {
   assert.equal(resolveMarkdownCodeBlock("chemistry:molecule"), "smiles");
   assert.equal(resolveMarkdownCodeBlock("physics:fbd"), "fbd");
   assert.equal(resolveMarkdownCodeBlock("unknown"), "code");
+  assert.equal(resolveMarkdownCodeBlock("maths:matrix"), "math");
+  assert.equal(resolveMarkdownFencedCallout("worked-example"), "EXAMPLE");
+  assert.equal(resolveMarkdownFencedCallout("unknown"), null);
 });
 
 test("shares callout vocabulary and KaTeX macros", () => {
