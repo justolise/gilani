@@ -38,21 +38,21 @@ jobs:
         run: |
           git fetch origin main
           latest_message="$(git log -1 --format=%s origin/main)"
-          # Quote the literal prefix: the parentheses in chore(release) must not be parsed as shell syntax.
-          case "$latest_message" in
-            "chore(release):"*)
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "skip=false" >> "$GITHUB_OUTPUT"
-              ;;
-          esac
+          latest_body="$(git log -1 --format=%b origin/main)"
+          # Only bump version on explicit major/breaking commits; skip routine pushes and release commits.
+          if [[ "$latest_message" == "chore(release):"* ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif echo "$latest_message" | grep -qE '^[^:]+(\([^)]+\))?!:|\[major\]' || echo "$latest_body" | grep -qE '^BREAKING CHANGE:'; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Bump to the next unused patch version
+      - name: Bump to the next unused major version
         if: steps.release_guard.outputs.skip != 'true'
         run: |
           git fetch --tags origin
-          node scripts/bump-version.js --patch
+          node scripts/bump-version.js --major
 
           VERSION=$(node -p "require('./package.json').version")
           while git rev-parse --verify --quiet "refs/tags/v${VERSION}" >/dev/null; do

@@ -14,13 +14,26 @@ if (!rootPkg.version) {
   process.exit(1);
 }
 
-if (process.argv.includes("--patch")) {
+if (
+  process.argv.includes("--major") ||
+  process.argv.includes("--minor") ||
+  process.argv.includes("--patch")
+) {
   const parts = String(rootPkg.version).split(".").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) {
     console.error(`Invalid semver version in package.json: ${rootPkg.version}`);
     process.exit(1);
   }
-  parts[2] += 1;
+  if (process.argv.includes("--major")) {
+    parts[0] += 1;
+    parts[1] = 0;
+    parts[2] = 0;
+  } else if (process.argv.includes("--minor")) {
+    parts[1] += 1;
+    parts[2] = 0;
+  } else {
+    parts[2] += 1;
+  }
   rootPkg.version = parts.join(".");
   fs.writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`, "utf8");
 }
