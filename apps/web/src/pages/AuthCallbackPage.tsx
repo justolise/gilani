@@ -1,67 +1,92 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { Button } from "../components/ui";
+import { getFriendlyErrorMessage } from "../lib/errors";
 
 interface ParsedCallback {
-  accessToken: string | null;
+  code: string | null;
   error: string | null;
 }
 
+const PKCE_VERIFIER_KEY = "gilani_google_oauth_code_verifier";
+
 function parseOAuthCallback(): ParsedCallback {
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const searchParams = new URLSearchParams(window.location.search);
-
-  const errDesc =
-    hashParams.get("error_description") ||
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const error =
     searchParams.get("error_description") ||
-    hashParams.get("error") ||
-    searchParams.get("error");
+    searchParams.get("error") ||
+    hashParams.get("error_description") ||
+    hashParams.get("error");
 
-  if (errDesc) {
-    return { accessToken: null, error: errDesc };
-  }
-
-  const accessToken = hashParams.get("access_token");
-  if (!accessToken) {
-    return {
-      accessToken: null,
-      error: "Google sign-in did not return a valid session token. Please try again.",
-    };
-  }
-
-  return { accessToken, error: null };
+  return {
+    code: searchParams.get("code"),
+    error,
+  };
 }
 
 export const AuthCallbackPage: React.FC = () => {
-  const { setSessionToken, user, loading, token } = useAuth();
+  const { api, setSessionToken, user, loading } = useAuth();
   const navigate = useNavigate();
   const initial = useMemo(() => parseOAuthCallback(), []);
-  const appliedRef = useRef(false);
+  const exchangeStartedRef = useRef(false);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+  const [exchangeComplete, setExchangeComplete] = useState(false);
 
   useEffect(() => {
-    if (!initial.accessToken || appliedRef.current) return;
-    appliedRef.current = true;
-    // Remove sensitive token fragments from browser history immediately
+    if (exchangeStartedRef.current || initial.error || !initial.code) return;
+    exchangeStartedRef.current = true;
+
+    // Remove the one-time authorization code from browser history immediately.
     window.history.replaceState(null, "", window.location.pathname);
-    setSessionToken(initial.accessToken);
-  }, [initial.accessToken, setSessionToken]);
+
+    let codeVerifier: string | null = null;
+    try {
+      codeVerifier = window.sessionStorage.getItem(PKCE_VERIFIER_KEY);
+      window.sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    } catch {
+      // A missing verifier is handled below with a safe sign-in error.
+    }
+
+    if (!codeVerifier) {
+      setExchangeError("Your Google sign-in session expired. Please try again.");
+      return;
+    }
+
+    void api
+      .exchangeGoogleOAuthCode(initial.code, codeVerifier)
+      .then((session) => {
+        if (!session.access_token) {
+          throw new Error("Google sign-in did not return an access token.");
+        }
+        setSessionToken(session.access_token);
+        setExchangeComplete(true);
+      })
+      .catch((error: unknown) => {
+        setExchangeError(
+          getFriendlyErrorMessage(error, "Unable to complete Google sign-in. Please try again."),
+        );
+      });
+  }, [api, initial.code, initial.error, setSessionToken]);
 
   useEffect(() => {
-    if (!initial.accessToken || loading || !user) return;
+    if (!exchangeComplete || loading || !user) return;
     if (user.onboarding_completed === false) {
       navigate("/onboarding", { replace: true });
       return;
     }
-    const dest = user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
-    navigate(dest, { replace: true });
-  }, [initial.accessToken, loading, user, navigate]);
+    const destination =
+      user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
+    navigate(destination, { replace: true });
+  }, [exchangeComplete, loading, user, navigate]);
 
-  const sessionFailed = Boolean(initial.accessToken) && !loading && !user && !token;
   const displayError =
     initial.error ||
-    (sessionFailed ? "Unable to verify your Google session. Please try signing in again." : null);
+    (!initial.code
+      ? "Google sign-in did not return an authorization code. Please try again."
+      : exchangeError);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
@@ -86,7 +111,7 @@ export const AuthCallbackPage: React.FC = () => {
               Completing Google sign-in…
             </h1>
             <p className="text-xs text-foreground-muted">
-              Verifying your account and loading your workspace.
+              Exchanging the authorization code and loading your workspace.
             </p>
           </>
         )}

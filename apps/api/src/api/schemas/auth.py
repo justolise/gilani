@@ -195,14 +195,14 @@ class AuthMessageResponse(BaseModel):
 
 
 class OAuthCodeExchangeRequest(BaseModel):
-    """Authorization code and PKCE verifier returned by the mobile OAuth flow."""
+    """Authorization code and PKCE verifier returned by the OAuth callback."""
 
     code: str = Field(..., min_length=1, max_length=4096)
     code_verifier: str = Field(..., min_length=43, max_length=128)
 
 
 class OAuthUrlResponse(BaseModel):
-    """OAuth URL and one-time PKCE verifier for the mobile client."""
+    """OAuth URL and one-time PKCE verifier for the web or mobile client."""
 
     url: str
     provider: str
