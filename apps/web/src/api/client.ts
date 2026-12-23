@@ -121,6 +121,8 @@ export interface QuizAttemptResponse {
   score: number;
   total: number;
   answers: Record<string, unknown>;
+  attempt_number: number;
+  max_attempts: number;
   created_at?: string | null;
 }
 
@@ -1117,7 +1119,7 @@ export class GilaniApiClient {
 
   checkQuizAnswer(
     quizId: string,
-    payload: { question_id: string; selected_index: number },
+    payload: { attempt_id: string; question_id: string; selected_index: number },
   ): Promise<QuizAnswerFeedback> {
     return this.request<QuizAnswerFeedback>(API_ENDPOINTS.quizzes.checkAnswer(quizId), {
       method: "POST",
@@ -1128,6 +1130,7 @@ export class GilaniApiClient {
   submitQuizAttempt(
     quizId: string,
     payload: {
+      attempt_id: string;
       answers: { question_id: string; selected_index: number; topic?: string }[];
     },
   ): Promise<QuizAttemptResponse> {

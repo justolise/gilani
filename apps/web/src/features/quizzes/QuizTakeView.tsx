@@ -15,8 +15,9 @@ export interface QuizTakeViewProps {
   topic: string;
   difficulty: string;
   questions: QuizQuestionItem[];
-  onCheck: (questionId: string, selectedIndex: number) => Promise<QuizAnswerFeedback>;
+  onCheck: (attemptId: string, questionId: string, selectedIndex: number) => Promise<QuizAnswerFeedback>;
   onSubmit: (
+    attemptId: string,
     answers: { question_id: string; selected_index: number; topic?: string }[],
   ) => Promise<QuizAttemptResponse>;
   onClose: () => void;
@@ -31,6 +32,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
   onClose,
 }) => {
   const toast = useToast();
+  const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<Record<string, QuizAnswerFeedback>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -49,7 +51,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
     setChecking(true);
     setError(null);
     try {
-      const checked = await onCheck(questionId, optionIndex);
+      const checked = await onCheck(attemptId, questionId, optionIndex);
       setSelectedAnswers((previous) => ({ ...previous, [questionId]: optionIndex }));
       setFeedback((previous) => ({ ...previous, [questionId]: checked }));
     } catch (err: unknown) {
@@ -70,7 +72,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
         selected_index: selectedAnswers[question.id],
         topic: question.topic || topic,
       }));
-      const attempt = await onSubmit(answers);
+      const attempt = await onSubmit(attemptId, answers);
       setResult(attempt);
       trackAnalyticsEvent("quiz_completed");
       toast.success("Quiz completed. Your results are ready.");
@@ -90,6 +92,15 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
     } else {
       void handleFinish();
     }
+  };
+
+  const handleRetake = () => {
+    setAttemptId(crypto.randomUUID());
+    setSelectedAnswers({});
+    setFeedback({});
+    setCurrentIndex(0);
+    setError(null);
+    setResult(null);
   };
 
   if (!questions.length) {
@@ -160,6 +171,9 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
               {correctCount}/{result.total}
             </h3>
             <p className="text-sm text-foreground-muted mt-1">{Math.round(result.score)}% accuracy</p>
+            <p className="text-xs text-foreground-muted mt-2">
+              Attempt {result.attempt_number} of {result.max_attempts}
+            </p>
           </div>
           <p className="text-sm text-foreground-muted">
             {result.score >= 80
@@ -168,7 +182,12 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
                 ? "Good effort. Review the explanations to strengthen your understanding."
                 : "Keep practising. Review each explanation and try another quiz."}
           </p>
-          <Button onClick={onClose}>Return to Quizzes</Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {result.attempt_number < result.max_attempts && (
+              <Button onClick={handleRetake}>Retake Quiz</Button>
+            )}
+            <Button variant="outline" onClick={onClose}>Return to Quizzes</Button>
+          </div>
         </Card>
       ) : (
         <Card className="p-5 sm:p-7 space-y-5">

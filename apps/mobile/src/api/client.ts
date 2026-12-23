@@ -128,6 +128,19 @@ export interface QuizAnswerFeedback {
   correct: boolean;
   correct_answer: string;
   explanation: string;
+  topic?: string;
+}
+
+export interface QuizAttemptResponse {
+  id: string;
+  quiz_id: string;
+  user_id: string;
+  score: number;
+  total: number;
+  answers: Record<string, unknown>;
+  attempt_number: number;
+  max_attempts: number;
+  created_at?: string | null;
 }
 
 export interface QuizProgressResponse {
@@ -1124,7 +1137,7 @@ export const mobileApi = {
   checkQuizAnswer(
     token: string,
     quizId: string,
-    payload: { question_id: string; selected_index: number },
+    payload: { attempt_id: string; question_id: string; selected_index: number },
   ) {
     return requestJson<QuizAnswerFeedback>(`/v1/quizzes/${quizId}/answers/check`, token, {
       method: "POST",
@@ -1132,10 +1145,15 @@ export const mobileApi = {
     });
   },
 
-  submitQuizAttempt(token: string, quizId: string, answers: Record<string, number>) {
-    return requestJson<{ score: number; total: number }>(`/v1/quizzes/${quizId}/attempts`, token, {
+  submitQuizAttempt(
+    token: string,
+    quizId: string,
+    attemptId: string,
+    answers: { question_id: string; selected_index: number; topic?: string }[],
+  ) {
+    return requestJson<QuizAttemptResponse>(`/v1/quizzes/${quizId}/attempts`, token, {
       method: "POST",
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ attempt_id: attemptId, answers }),
     });
   },
 

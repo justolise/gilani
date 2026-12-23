@@ -27,6 +27,7 @@ from api.services.revision_service import RevisionService
 
 logger = logging.getLogger(__name__)
 QUIZ_PROMPT_VERSION = "quiz-v1"
+MAX_QUIZ_ATTEMPTS = 5
 
 
 class QuizService:
@@ -167,10 +168,11 @@ class QuizService:
         self,
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
+        attempt_id: uuid.UUID,
         question_id: str,
         selected_index: int,
     ) -> None:
-        """Atomically lock a learner's first selection for a quiz question."""
+        """Atomically lock one selection per question within a specific attempt."""
         if self._redis is None:
             raise AppError(
                 code="QUIZ_FEEDBACK_UNAVAILABLE",
@@ -178,7 +180,7 @@ class QuizService:
                 status_code=503,
             )
 
-        key = f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
+        key = f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{question_id}"
         try:
             claimed = await self._redis.set(
                 key,
@@ -212,9 +214,7 @@ class QuizService:
                 previous.decode("utf-8") if isinstance(previous, bytes) else str(previous)
             )
             if previous_value != str(selected_index):
-                raise ConflictError(
-                    "This question has already been answered. Generate a new quiz to retry it."
-                )
+                raise ConflictError("This question has already been answered in this attempt.")
         except (AppError, ConflictError):
             raise
         except Exception as exc:
@@ -230,6 +230,7 @@ class QuizService:
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
         *,
+        attempt_id: uuid.UUID,
         question_id: str,
         selected_index: int,
     ) -> dict[str, Any]:
@@ -246,6 +247,10 @@ class QuizService:
         )
         if question is None:
             raise NotFoundError("Quiz question not found.")
+        if await self._quiz_repo.get_attempt_count(quiz_id, user_id) >= MAX_QUIZ_ATTEMPTS:
+            raise ConflictError(
+                f"You have reached the {MAX_QUIZ_ATTEMPTS}-attempt limit for this quiz."
+            )
         options = question.get("options")
         correct_index = question.get("correct_index")
         if (
@@ -262,7 +267,9 @@ class QuizService:
             or not 0 <= selected_index < len(options)
         ):
             raise UnprocessableEntityError("Select one of the available answer options.")
-        await self._claim_answer_selection(quiz_id, user_id, question_id, selected_index)
+        await self._claim_answer_selection(
+            quiz_id, user_id, attempt_id, question_id, selected_index
+        )
         return {
             "question_id": question_id,
             "selected_index": selected_index,
@@ -277,8 +284,10 @@ class QuizService:
         self,
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
+        *,
+        attempt_id: uuid.UUID,
         answers: list[dict[str, Any]],
-    ) -> tuple[QuizAttempt, list[str]]:
+    ) -> tuple[QuizAttempt, list[str], int]:
         quiz = await self.get_quiz(quiz_id, user_id)
         stored_questions: list[dict[str, Any]] = (
             quiz.questions if isinstance(quiz.questions, list) else []
@@ -355,10 +364,46 @@ class QuizService:
                 status_code=503,
             )
 
-        # Final grading must use the first selections already checked by the
-        # feedback endpoint; otherwise the score endpoint becomes an answer oracle.
+        submitted_selection = [
+            {"question_id": item["question_id"], "selected_index": item["selected_index"]}
+            for item in evaluated
+        ]
+        submission_hash = hashlib.sha256(
+            json.dumps(
+                {"attempt_id": str(attempt_id), "answers": submitted_selection},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+
+        # Lock the parent quiz row before counting attempts. This serializes all
+        # submissions for this learner's quiz and makes the five-attempt cap atomic.
+        existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
+        attempt_count = await self._quiz_repo.get_attempt_count(quiz_id, user_id)
+        if existing_attempt is not None:
+            existing_answers = (
+                existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
+            )
+            # A network retry of the most recent successful submission must not
+            # consume another attempt, even though its answer-check keys were cleared.
+            if existing_answers.get("submission_hash") == submission_hash:
+                return (
+                    existing_attempt,
+                    list(existing_answers.get("weak_topics") or []),
+                    attempt_count,
+                )
+
+        if attempt_count >= MAX_QUIZ_ATTEMPTS:
+            raise ConflictError(
+                f"You have reached the {MAX_QUIZ_ATTEMPTS}-attempt limit for this quiz."
+            )
+
+        # Final grading must use the selections checked for this attempt; otherwise
+        # the score endpoint becomes an answer oracle.
         for answer in evaluated:
-            answer_key = f"quiz:answer-check:{user_id}:{quiz_id}:{answer['question_id']}"
+            answer_key = (
+                f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{answer['question_id']}"
+            )
             checked_index = await self._redis.get(answer_key)
             if checked_index is None:
                 raise UnprocessableEntityError("Check every question before submitting the quiz.")
@@ -372,40 +417,12 @@ class QuizService:
                     "Submitted answers must match the answers checked during the quiz."
                 )
 
-        submitted_selection = [
-            {"question_id": item["question_id"], "selected_index": item["selected_index"]}
-            for item in evaluated
-        ]
-        submission_hash = hashlib.sha256(
-            json.dumps(
-                submitted_selection,
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        ).hexdigest()
-        # get_latest_attempt acquires a transaction-scoped row lock on the parent
-        # quiz. This is the durable idempotency boundary; Redis is only used for
-        # locking each learner's first checked answer, not final submission.
-        existing_attempt = await self._quiz_repo.get_latest_attempt(quiz_id, user_id)
-        if existing_attempt is not None:
-            existing_answers = (
-                existing_attempt.answers if isinstance(existing_attempt.answers, dict) else {}
-            )
-            if existing_answers.get("submission_hash") == submission_hash:
-                return existing_attempt, list(existing_answers.get("weak_topics") or [])
-            raise ConflictError(
-                "This quiz has already been submitted. Generate a new quiz to retake it."
-            )
-
-        total = len(evaluated)
-        correct_count = sum(1 for item in evaluated if item["correct"])
-        score = round((correct_count / max(1, total)) * 100)
         unique_weak = list(dict.fromkeys(weak_topics))
-
         attempt_answers = {
+            "attempt_id": str(attempt_id),
             "evaluated": evaluated,
             "weak_topics": unique_weak,
-            "correct_count": correct_count,
+            "correct_count": sum(1 for item in evaluated if item["correct"]),
             "submission_hash": submission_hash,
         }
 
@@ -414,15 +431,31 @@ class QuizService:
                 quiz_id=quiz_id,
                 user_id=user_id,
                 answers=attempt_answers,
-                score=score,
-                total=total,
+                score=round((attempt_answers["correct_count"] / max(1, len(evaluated))) * 100),
+                total=len(evaluated),
             )
             await self._revision_service.record_attempt(user_id, evaluated)
             await self._s.commit()
-            return attempt, unique_weak
         except Exception:
             await self._s.rollback()
             raise
+
+        # A completed attempt starts a fresh answer-check round. Clear only after
+        # the database commit so failed submissions retain their checked selections.
+        answer_keys = [
+            f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{question_id}"
+            for question_id in question_ids
+        ]
+        try:
+            await self._redis.delete(*answer_keys)
+        except Exception:
+            logger.warning(
+                "Quiz attempt %s was saved, but answer-check state could not be reset",
+                attempt.id,
+                exc_info=True,
+            )
+
+        return attempt, unique_weak, attempt_count + 1
 
     def _build_quiz_prompt(
         self,
