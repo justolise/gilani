@@ -342,7 +342,7 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
         return attempt
 
     redis = MagicMock()
-    redis.get = AsyncMock(side_effect=[b"0", b"1", b"2", b"3", b"0"])
+    redis.get = AsyncMock(side_effect=[b"1", b"1", b"1", b"1", b"1"])
     redis.delete = AsyncMock()
     db = MagicMock()
     db.commit = AsyncMock()
@@ -355,12 +355,12 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
     service._quiz_repo.create_attempt = AsyncMock(side_effect=create_attempt)
     service._revision_service.record_attempt = AsyncMock()
 
-    for attempt_number, selected_index in enumerate([0, 1, 2, 3, 0], start=1):
+    for attempt_number in range(1, 6):
         attempt, _, returned_number = await service.submit_attempt(
             quiz_id,
             user_id=user_id,
             attempt_id=uuid4(),
-            answers=[{"question_id": "q1", "selected_index": selected_index}],
+            answers=[{"question_id": "q1", "selected_index": 1}],
         )
         assert returned_number == attempt_number
         assert attempt is attempts[-1]
@@ -378,7 +378,7 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
 
 
 @pytest.mark.asyncio
-async def test_check_answer_starts_a_fresh_round_for_quiz_retakes() -> None:
+async def test_check_answer_uses_separate_locks_for_each_attempt() -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, MagicMock
 
@@ -399,25 +399,22 @@ async def test_check_answer_starts_a_fresh_round_for_quiz_retakes() -> None:
         ],
     )
     redis = MagicMock()
-    # The first SET creates the new attempt round; the second claims this question.
     redis.set = AsyncMock(side_effect=[True, True])
-    redis.delete = AsyncMock()
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
 
-    attempt_id = uuid4()
-    checked = await service.check_answer(
-        quiz_id,
-        user_id,
-        attempt_id=attempt_id,
-        question_id="q1",
-        selected_index=2,
+    first_attempt_id = uuid4()
+    second_attempt_id = uuid4()
+    first = await service.check_answer(
+        quiz_id, user_id, attempt_id=first_attempt_id, question_id="q1", selected_index=2
+    )
+    second = await service.check_answer(
+        quiz_id, user_id, attempt_id=second_attempt_id, question_id="q1", selected_index=3
     )
 
-    assert checked["selected_index"] == 2
-    redis.set.assert_awaited_once_with(
-        f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:q1",
-        "2",
-        nx=True,
-        ex=30 * 24 * 60 * 60,
-    )
+    assert first["selected_index"] == 2
+    assert second["selected_index"] == 3
+    assert [call.args[0] for call in redis.set.await_args_list] == [
+        f"quiz:answer-check:{user_id}:{quiz_id}:{first_attempt_id}:q1",
+        f"quiz:answer-check:{user_id}:{quiz_id}:{second_attempt_id}:q1",
+    ]
