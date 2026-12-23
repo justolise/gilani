@@ -10,3 +10,11 @@ export function prepareTutorMarkdown(content: string, streaming = false): string
   const healed = streaming ? healStreamingMarkdown(content) : content;
   return groupPracticeCallouts(preprocessLatex(healed));
 }
+
+export {
+  isMarkdownTableSeparator,
+  parseInlineMarkdown,
+  parseListItem,
+  parseMarkdownTableRow,
+} from "./markdownSyntax.ts";
+export type { InlineMarkdownToken, MarkdownListItem } from "./markdownSyntax.ts";
