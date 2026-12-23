@@ -831,7 +831,9 @@ export function StudyScreen({
                           <Text style={styles.primaryBtnText}>Retake Quiz</Text>
                         </Pressable>
                       ) : (
-                        <Text style={styles.cardSub}>You have used all 5 attempts for this quiz.</Text>
+                        <Text style={styles.cardSub}>
+                            You have used all 5 attempts for this quiz.
+                          </Text>
                       )}
                     </View>
                   ) : null}
