@@ -59,10 +59,12 @@ export const MARKDOWN_CODE_LANGUAGES: Record<string, MarkdownCodeBlockKind> = {
   svg: "svg",
   diagram: "svg",
   math: "math",
+  maths: "math",
+  matrix: "math",
+  "maths:matrix": "math",
   latex: "math",
   tex: "math",
 };
-
 
 export type MarkdownFencedCalloutKind = "DEFINITION" | "EXAMPLE" | "WARNING" | "TIP" | "SUMMARY" | "PRACTICE";
 
