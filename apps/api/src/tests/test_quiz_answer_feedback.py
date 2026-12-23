@@ -216,6 +216,8 @@ async def test_submit_attempt_requires_checked_answers_before_final_grading() ->
     redis.get = AsyncMock(return_value=None)
     service = QuizService(MagicMock(), redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_latest_attempt = AsyncMock(return_value=None)
+    service._quiz_repo.get_attempt_count = AsyncMock(return_value=0)
     service._quiz_repo.create_attempt = AsyncMock()
 
     with pytest.raises(UnprocessableEntityError, match="Check every question"):
@@ -358,3 +360,39 @@ async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> No
         )
     assert len(attempts) == 5
     assert redis.delete.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_check_answer_starts_a_fresh_round_for_quiz_retakes() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["3", "4", "5", "6"],
+                "correct_index": 1,
+                "explanation": "Two plus two equals four.",
+            }
+        ],
+    )
+    redis = MagicMock()
+    # The first SET creates the new attempt round; the second claims this question.
+    redis.set = AsyncMock(side_effect=[True, True])
+    redis.delete = AsyncMock()
+    service = QuizService(MagicMock(), redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+
+    checked = await service.check_answer(
+        quiz_id, user_id, question_id="q1", selected_index=2
+    )
+
+    assert checked["selected_index"] == 2
+    redis.delete.assert_awaited_once_with(f"quiz:answer-check:{user_id}:{quiz_id}:q1")
