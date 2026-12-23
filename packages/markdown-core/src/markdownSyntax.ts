@@ -13,7 +13,7 @@ export type MarkdownListItem = {
 };
 
 const INLINE_PATTERN =
-  /\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)|<(https?:\\/\\/[^>\\s]+)>|(https?:\\/\\/[^\\s<]+)|(www\\.[^\\s<]+)|~~([\\s\\S]+?)~~|\\*\\*([\\s\\S]+?)\\*\\*|__([\\s\\S]+?)__|\x60([^\x60\\n]+)\x60|\\*([^*\\n]+)\\*|_([^_\\n]+)_/g;
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|~~([\s\S]+?)~~|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_/g;
 
 function trimUrlPunctuation(value: string): { url: string; trailing: string } {
   const match = /[.,!?;:]+$/.exec(value);
@@ -49,11 +49,11 @@ export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
 
 /** Parse GFM task items and CommonMark ordered, unordered, and nested list markers. */
 export function parseListItem(line: string): MarkdownListItem | null {
-  const match = /^(\\s*)([-*+]|\\d+[.)])\\s+(?:\\[([ xX])\\]\\s+)?(.*)$/.exec(line);
+  const match = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line);
   if (!match) return null;
   const [, indentation, marker, taskState, content] = match;
   return {
-    kind: taskState !== undefined ? "task" : /^\\d/.test(marker) ? "ordered" : "bullet",
+    kind: taskState !== undefined ? "task" : /^\d/.test(marker) ? "ordered" : "bullet",
     marker,
     content,
     indent: indentation.length,
@@ -73,19 +73,19 @@ export function parseMarkdownTableRow(line: string): string[] | null {
   let codeTicks = 0;
   for (let index = 0; index < source.length; index += 1) {
     const character = source[index];
-    if (character === "\\\\" && !escaped) { escaped = true; cell += character; continue; }
-    if (character === "`" && !escaped) {
+    if (character === "\\" && !escaped) { escaped = true; cell += character; continue; }
+    if (character === "\x60" && !escaped) {
       let count = 1;
-      while (source[index + count] === "`") count += 1;
+      while (source[index + count] === "\x60") count += 1;
       codeTicks = codeTicks === 0 ? count : codeTicks === count ? 0 : codeTicks;
-      cell += "`".repeat(count); index += count - 1; continue;
+      cell += "\x60".repeat(count); index += count - 1; continue;
     }
     if (character === "|" && !escaped && codeTicks === 0) {
-      cells.push(cell.replace(/\\\\\\|/g, "|").trim()); cell = "";
+      cells.push(cell.replace(/\\\|/g, "|").trim()); cell = "";
     } else cell += character;
     escaped = false;
   }
-  cells.push(cell.replace(/\\\\\\|/g, "|").trim());
+  cells.push(cell.replace(/\\\|/g, "|").trim());
   return cells.length > 1 ? cells : null;
 }
 
