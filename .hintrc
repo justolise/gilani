@@ -13,7 +13,8 @@
         ]
       }
     ],
-    "compat-api/html": "off"
+    "compat-api/html": "off",
+    "typescript-config/is-valid": "off"
   },
   "browserslist": [
     "defaults",
