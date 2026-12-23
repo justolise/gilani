@@ -28,7 +28,7 @@ test("shares callout vocabulary and KaTeX macros", () => {
 
 test("normalizes notes, quiz, planner and tutor content through one entry point", () => {
   const source = "Equation: \\(x^2\\)";
-  for (const kind of ["tutor", "quiz", "notes", "planner", "general"] as const) {
+  for (const kind of ["tutor", "quiz", "notes", "planner", "general"]) {
     assert.equal(typeof prepareMarkdownContent(source, { kind }), "string");
     assert.ok(prepareMarkdownContent(source, { kind }).length > 0);
   }
