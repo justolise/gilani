@@ -7,7 +7,8 @@ import { getFriendlyErrorMessage } from "../lib/errors";
 export function GuardianConsentPage() {
   const { api } = useAuth();
   const [params] = useSearchParams();
-  const token = params.get("token") ?? "";
+  const token =
+    params.get("token") ?? new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
   const [name, setName] = useState("");
   const [relationship, setRelationship] = useState<"parent" | "legal_guardian">("parent");
   const [accepted, setAccepted] = useState(false);

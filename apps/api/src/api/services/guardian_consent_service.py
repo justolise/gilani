@@ -94,7 +94,9 @@ class GuardianConsentService:
         profile.preferences = preferences
         await self._db.commit()
 
-        url = f"{settings.site_url.rstrip('/')}/guardian-consent?token={token}"
+        # Fragments are not sent in HTTP requests or Referer headers, keeping
+        # the one-time token out of ordinary proxy and asset access logs.
+        url = f"{settings.site_url.rstrip('/')}/guardian-consent#token={token}"
         body = (
             "A learner has asked GilaniAI to process their account information and study content. "
             "Use the secure link below to review the information and provide or decline consent. "
