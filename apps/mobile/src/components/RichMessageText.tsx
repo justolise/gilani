@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { isMarkdownCalloutType, parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, type MarkdownContentKind } from "@gilaniai/markdown-core";
+import { isMarkdownCalloutType, parseMarkdownDocument, parseSharedQuizBlock, parseSharedFlashcardsBlock, prepareMarkdownContent, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, type MarkdownContentKind } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
 import {
   parseInlineMarkdown,
@@ -484,23 +484,7 @@ function CodeBlockCard({
 
 function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }) {
   const [selected, setSelected] = useState<Record<number, number>>({});
-  const items = useMemo(() => {
-    try {
-      const parsed = JSON.parse(code) as
-        | Array<{ question?: string; options?: string[]; answer?: number; explanation?: string }>
-        | {
-            questions?: Array<{
-              question?: string;
-              options?: string[];
-              answer?: number;
-              explanation?: string;
-            }>;
-          };
-      return Array.isArray(parsed) ? parsed : (parsed.questions ?? []);
-    } catch {
-      return [];
-    }
-  }, [code]);
+  const items = useMemo(() => parseSharedQuizBlock(code)?.questions ?? [], [code]);
 
   if (items.length === 0) return null;
 
@@ -533,7 +517,7 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
             <RichMessageText content={`**${qIdx + 1}.** ${q.question || ""}`} />
             {(q.options || []).map((opt, oIdx) => {
               const isChosen = chosen === oIdx;
-              const isCorrect = typeof q.answer === "number" && q.answer === oIdx;
+              const isCorrect = typeof q.answerIndex === "number" && q.answerIndex === oIdx;
               const showResult = chosen !== undefined;
               return (
                 <Pressable
@@ -578,16 +562,7 @@ function InlineQuizBlock({ code, colors }: { code: string; colors: ThemeColors }
 function InlineFlashcardsBlock({ code, colors }: { code: string; colors: ThemeColors }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const cards = useMemo(() => {
-    try {
-      const parsed = JSON.parse(code) as
-        | Array<{ front?: string; back?: string }>
-        | { cards?: Array<{ front?: string; back?: string }> };
-      return Array.isArray(parsed) ? parsed : (parsed.cards ?? []);
-    } catch {
-      return [];
-    }
-  }, [code]);
+  const cards = useMemo(() => parseSharedFlashcardsBlock(code)?.cards ?? [], [code]);
 
   if (cards.length === 0) return null;
   const current = cards[index % cards.length];
