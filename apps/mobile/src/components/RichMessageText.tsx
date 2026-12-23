@@ -747,9 +747,7 @@ export function RichMessageText({
                   },
                 ]}
               >
-                <Text
-                  style={[styles.calloutTitle, { color: styleDef.titleColor }]}
-                >
+                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
                   {styleDef.label}
                 </Text>
                 {bodyLines.map((bodyLine, bodyIndex) => (
