@@ -275,14 +275,16 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
     service = QuizService(db, redis_client=redis)
     service.get_quiz = AsyncMock(return_value=quiz)
     service._quiz_repo.get_latest_attempt = AsyncMock(side_effect=get_latest_attempt)
+    service._quiz_repo.get_attempt_count = AsyncMock(side_effect=lambda *_args: len(attempts))
     service._quiz_repo.create_attempt = AsyncMock(side_effect=create_attempt)
     service._revision_service.record_attempt = AsyncMock()
 
     answers = [{"question_id": "q1", "selected_index": 1}]
-    first, first_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
-    second, second_weak_topics = await service.submit_attempt(quiz_id, user_id, answers)
+    first, first_weak_topics, first_number = await service.submit_attempt(quiz_id, user_id, answers)
+    second, second_weak_topics, second_number = await service.submit_attempt(quiz_id, user_id, answers)
 
     assert first is second
+    assert first_number == second_number == 1
     assert first_weak_topics == second_weak_topics == []
     assert first.answers["evaluated"][0]["correct"] is True
     assert "correct_index" not in first.answers["evaluated"][0]
@@ -290,3 +292,69 @@ async def test_submit_attempt_is_idempotent_and_persists_no_answer_key() -> None
     service._quiz_repo.create_attempt.assert_awaited_once()
     # Final submission idempotency is protected by a database row lock, not a TTL lock.
     redis.set.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_submit_attempt_allows_five_attempts_and_rejects_the_sixth() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.core.errors import ConflictError
+    from api.services.quiz_service import QuizService
+
+    quiz_id = uuid4()
+    user_id = uuid4()
+    quiz = SimpleNamespace(
+        id=quiz_id,
+        topic="Algebra",
+        questions=[
+            {
+                "id": "q1",
+                "options": ["A", "B", "C", "D"],
+                "correct_index": 1,
+                "topic": "Algebra",
+            }
+        ],
+    )
+    attempts = []
+
+    async def get_latest_attempt(*_args):
+        return attempts[-1] if attempts else None
+
+    async def create_attempt(**kwargs):
+        attempt = SimpleNamespace(answers=kwargs["answers"], score=kwargs["score"], total=kwargs["total"])
+        attempts.append(attempt)
+        return attempt
+
+    redis = MagicMock()
+    redis.get = AsyncMock(side_effect=[b"0", b"1", b"2", b"3", b"0"])
+    redis.delete = AsyncMock()
+    db = MagicMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+
+    service = QuizService(db, redis_client=redis)
+    service.get_quiz = AsyncMock(return_value=quiz)
+    service._quiz_repo.get_latest_attempt = AsyncMock(side_effect=get_latest_attempt)
+    service._quiz_repo.get_attempt_count = AsyncMock(side_effect=lambda *_args: len(attempts))
+    service._quiz_repo.create_attempt = AsyncMock(side_effect=create_attempt)
+    service._revision_service.record_attempt = AsyncMock()
+
+    for attempt_number, selected_index in enumerate([0, 1, 2, 3, 0], start=1):
+        attempt, _, returned_number = await service.submit_attempt(
+            quiz_id,
+            user_id,
+            [{"question_id": "q1", "selected_index": selected_index}],
+        )
+        assert returned_number == attempt_number
+        assert attempt is attempts[-1]
+
+    assert len(attempts) == 5
+    with pytest.raises(ConflictError, match="5-attempt limit"):
+        await service.submit_attempt(
+            quiz_id,
+            user_id,
+            [{"question_id": "q1", "selected_index": 1}],
+        )
+    assert len(attempts) == 5
+    assert redis.delete.await_count == 5
