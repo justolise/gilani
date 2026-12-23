@@ -167,11 +167,11 @@ class QuizService:
         self,
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
+        attempt_id: uuid.UUID,
         question_id: str,
-        question_ids: list[str],
         selected_index: int,
     ) -> None:
-        """Atomically lock one selection per question within the current quiz attempt."""
+        """Atomically lock one selection per question within a specific attempt."""
         if self._redis is None:
             raise AppError(
                 code="QUIZ_FEEDBACK_UNAVAILABLE",
@@ -179,24 +179,8 @@ class QuizService:
                 status_code=503,
             )
 
-        key = f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
-        round_key = f"quiz:answer-round:{user_id}:{quiz_id}"
+        key = f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{question_id}"
         try:
-            # The marker distinguishes a new retake from duplicate answer-check
-            # requests in the current attempt. This also clears stale Redis locks
-            # created by app versions before attempt support was introduced.
-            new_round = await self._redis.set(
-                round_key,
-                "1",
-                nx=True,
-                ex=30 * 24 * 60 * 60,
-            )
-            if new_round:
-                stale_keys = [
-                    f"quiz:answer-check:{user_id}:{quiz_id}:{qid}" for qid in question_ids
-                ]
-                await self._redis.delete(*stale_keys)
-
             claimed = await self._redis.set(
                 key,
                 str(selected_index),
@@ -230,7 +214,7 @@ class QuizService:
             )
             if previous_value != str(selected_index):
                 raise ConflictError(
-                    "This question has already been answered. Generate a new quiz to retry it."
+                    "This question has already been answered in this attempt."
                 )
         except (AppError, ConflictError):
             raise
@@ -247,6 +231,7 @@ class QuizService:
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
         *,
+        attempt_id: uuid.UUID,
         question_id: str,
         selected_index: int,
     ) -> dict[str, Any]:
@@ -279,13 +264,8 @@ class QuizService:
             or not 0 <= selected_index < len(options)
         ):
             raise UnprocessableEntityError("Select one of the available answer options.")
-        question_ids = [
-            str(item["id"])
-            for item in questions
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-        ]
         await self._claim_answer_selection(
-            quiz_id, user_id, question_id, question_ids, selected_index
+            quiz_id, user_id, attempt_id, question_id, selected_index
         )
         return {
             "question_id": question_id,
@@ -301,6 +281,8 @@ class QuizService:
         self,
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
+        *,
+        attempt_id: uuid.UUID,
         answers: list[dict[str, Any]],
     ) -> tuple[QuizAttempt, list[str], int]:
         quiz = await self.get_quiz(quiz_id, user_id)
@@ -385,7 +367,7 @@ class QuizService:
         ]
         submission_hash = hashlib.sha256(
             json.dumps(
-                submitted_selection,
+                {"attempt_id": str(attempt_id), "answers": submitted_selection},
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
@@ -413,7 +395,9 @@ class QuizService:
         # Final grading must use the selections checked for this attempt; otherwise
         # the score endpoint becomes an answer oracle.
         for answer in evaluated:
-            answer_key = f"quiz:answer-check:{user_id}:{quiz_id}:{answer['question_id']}"
+            answer_key = (
+                f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{answer['question_id']}"
+            )
             checked_index = await self._redis.get(answer_key)
             if checked_index is None:
                 raise UnprocessableEntityError("Check every question before submitting the quiz.")
@@ -429,6 +413,7 @@ class QuizService:
 
         unique_weak = list(dict.fromkeys(weak_topics))
         attempt_answers = {
+            "attempt_id": str(attempt_id),
             "evaluated": evaluated,
             "weak_topics": unique_weak,
             "correct_count": sum(1 for item in evaluated if item["correct"]),
@@ -452,10 +437,9 @@ class QuizService:
         # A completed attempt starts a fresh answer-check round. Clear only after
         # the database commit so failed submissions retain their checked selections.
         answer_keys = [
-            f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
+            f"quiz:answer-check:{user_id}:{quiz_id}:{attempt_id}:{question_id}"
             for question_id in question_ids
         ]
-        answer_keys.append(f"quiz:answer-round:{user_id}:{quiz_id}")
         try:
             await self._redis.delete(*answer_keys)
         except Exception:
