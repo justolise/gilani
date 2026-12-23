@@ -168,9 +168,10 @@ class QuizService:
         quiz_id: uuid.UUID,
         user_id: uuid.UUID,
         question_id: str,
+        question_ids: list[str],
         selected_index: int,
     ) -> None:
-        """Atomically lock a learner's first selection for a quiz question."""
+        """Atomically lock one selection per question within the current quiz attempt."""
         if self._redis is None:
             raise AppError(
                 code="QUIZ_FEEDBACK_UNAVAILABLE",
@@ -179,7 +180,23 @@ class QuizService:
             )
 
         key = f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
+        round_key = f"quiz:answer-round:{user_id}:{quiz_id}"
         try:
+            # The marker distinguishes a new retake from duplicate answer-check
+            # requests in the current attempt. This also clears stale Redis locks
+            # created by app versions before attempt support was introduced.
+            new_round = await self._redis.set(
+                round_key,
+                "1",
+                nx=True,
+                ex=30 * 24 * 60 * 60,
+            )
+            if new_round:
+                stale_keys = [
+                    f"quiz:answer-check:{user_id}:{quiz_id}:{qid}" for qid in question_ids
+                ]
+                await self._redis.delete(*stale_keys)
+
             claimed = await self._redis.set(
                 key,
                 str(selected_index),
@@ -262,7 +279,14 @@ class QuizService:
             or not 0 <= selected_index < len(options)
         ):
             raise UnprocessableEntityError("Select one of the available answer options.")
-        await self._claim_answer_selection(quiz_id, user_id, question_id, selected_index)
+        question_ids = [
+            str(item["id"])
+            for item in questions
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        ]
+        await self._claim_answer_selection(
+            quiz_id, user_id, question_id, question_ids, selected_index
+        )
         return {
             "question_id": question_id,
             "selected_index": selected_index,
@@ -431,6 +455,7 @@ class QuizService:
             f"quiz:answer-check:{user_id}:{quiz_id}:{question_id}"
             for question_id in question_ids
         ]
+        answer_keys.append(f"quiz:answer-round:{user_id}:{quiz_id}")
         try:
             await self._redis.delete(*answer_keys)
         except Exception:
