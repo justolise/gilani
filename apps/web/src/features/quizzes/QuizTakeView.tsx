@@ -15,8 +15,9 @@ export interface QuizTakeViewProps {
   topic: string;
   difficulty: string;
   questions: QuizQuestionItem[];
-  onCheck: (questionId: string, selectedIndex: number) => Promise<QuizAnswerFeedback>;
+  onCheck: (attemptId: string, questionId: string, selectedIndex: number) => Promise<QuizAnswerFeedback>;
   onSubmit: (
+    attemptId: string,
     answers: { question_id: string; selected_index: number; topic?: string }[],
   ) => Promise<QuizAttemptResponse>;
   onClose: () => void;
@@ -31,6 +32,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
   onClose,
 }) => {
   const toast = useToast();
+  const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<Record<string, QuizAnswerFeedback>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -49,7 +51,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
     setChecking(true);
     setError(null);
     try {
-      const checked = await onCheck(questionId, optionIndex);
+      const checked = await onCheck(attemptId, questionId, optionIndex);
       setSelectedAnswers((previous) => ({ ...previous, [questionId]: optionIndex }));
       setFeedback((previous) => ({ ...previous, [questionId]: checked }));
     } catch (err: unknown) {
@@ -70,7 +72,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
         selected_index: selectedAnswers[question.id],
         topic: question.topic || topic,
       }));
-      const attempt = await onSubmit(answers);
+      const attempt = await onSubmit(attemptId, answers);
       setResult(attempt);
       trackAnalyticsEvent("quiz_completed");
       toast.success("Quiz completed. Your results are ready.");
@@ -93,6 +95,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
   };
 
   const handleRetake = () => {
+    setAttemptId(crypto.randomUUID());
     setSelectedAnswers({});
     setFeedback({});
     setCurrentIndex(0);
