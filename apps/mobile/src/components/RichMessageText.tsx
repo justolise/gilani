@@ -958,11 +958,15 @@ export function RichMessageText({
           }
 
           if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
-            return <DiagramWebCard key={key} kind="svg" source={code} />;
+            return (
+              <DiagramWebCard key={key} kind="svg" source={code} />
+            );
           }
 
           if (!streaming && blockKind === "math") {
-            return <DiagramWebCard key={key} kind="math" source={code} />;
+            return (
+              <DiagramWebCard key={key} kind="math" source={code} />
+            );
           }
 
           return <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} />;
