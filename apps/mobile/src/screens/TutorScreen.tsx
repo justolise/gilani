@@ -50,6 +50,7 @@ import { useTheme } from "../theme/ThemeContext";
 
 interface TutorScreenProps {
   accessToken: string;
+  isActive?: boolean;
   initialThreadId?: string | null;
   prefillPrompt?: string | null;
   onConsumedPrefill?: () => void;
@@ -104,6 +105,7 @@ interface PendingUserMessage {
 
 export function TutorScreen({
   accessToken,
+  isActive = true,
   initialThreadId,
   prefillPrompt,
   onConsumedPrefill,

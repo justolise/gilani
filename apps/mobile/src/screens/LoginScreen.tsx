@@ -386,7 +386,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
 
             <Pressable
               accessibilityRole="button"
-              onPress={handleGoogleSignIn
+              onPress={handleGoogleSignIn}
               disabled={loading || oauthLoading}
               style={({ pressed }) => [
                 styles.googleButton,
