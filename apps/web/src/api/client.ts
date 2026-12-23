@@ -684,6 +684,7 @@ export interface ApiClientOptions {
   baseUrl?: string;
   getAccessToken: () => Promise<string | null> | string | null;
   onRateLimit?: (action: RateLimitAction) => void;
+  onUnauthorized?: () => void;
 }
 
 // ─── GilaniApiClient ─────────────────────────────────────────────────────────
@@ -692,11 +693,13 @@ export class GilaniApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => Promise<string | null> | string | null;
   private readonly onRateLimit?: (action: RateLimitAction) => void;
+  private readonly onUnauthorized?: () => void;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = resolveBaseUrl(options.baseUrl);
     this.getAccessToken = options.getAccessToken;
     this.onRateLimit = options.onRateLimit;
+    this.onUnauthorized = options.onUnauthorized;
   }
 
   private async authHeaders(): Promise<Headers> {
@@ -737,6 +740,9 @@ export class GilaniApiClient {
             );
           }
           return;
+        }
+        if (xhr.status === 401 && headers.has("Authorization")) {
+          this.onUnauthorized?.();
         }
         if (xhr.status === 429 && rateLimitAction) this.onRateLimit?.(rateLimitAction);
         let detail: ApiErrorDetail = {
@@ -792,6 +798,9 @@ export class GilaniApiClient {
     }
     const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
     if (!response.ok) {
+      if (response.status === 401 && headers.has("Authorization")) {
+        this.onUnauthorized?.();
+      }
       if (response.status === 429 && rateLimitAction) this.onRateLimit?.(rateLimitAction);
       let detail: ApiErrorDetail = {
         code: "HTTP_ERROR",
@@ -1619,6 +1628,9 @@ export class GilaniApiClient {
       signal,
     });
 
+    if (response.status === 401 && headers.has("Authorization")) {
+      this.onUnauthorized?.();
+    }
     if (response.status === 429) this.onRateLimit?.("messages");
     if (!response.ok || !response.body) {
       const friendly =

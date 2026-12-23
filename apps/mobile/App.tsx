@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   Keyboard,
   Platform,
@@ -68,6 +69,23 @@ function InnerApp() {
   const [moreSection, setMoreSection] = useState<MoreSection>("menu");
   const [unreadCount, setUnreadCount] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active" || !token) return;
+      void (async () => {
+        const currentToken = (await getStoredToken()) || token;
+        try {
+          const me = await mobileApi.getMe(currentToken);
+          setProfile(me);
+          setSessionRecovery(false);
+        } catch {
+          // 401 without a valid refresh token triggers onUnauthorizedHandler automatically.
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, [token]);
 
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";

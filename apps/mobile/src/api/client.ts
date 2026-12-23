@@ -976,11 +976,14 @@ export const mobileApi = {
           const refreshedToken = await refreshAccessToken();
           if (refreshedToken) {
             res = await requestStream(refreshedToken);
+            if (res.status === 401) {
+              clearApiCache();
+              await clearStoredToken();
+              onUnauthorizedHandler?.();
+              onEvent({ type: "done" });
+              return;
+            }
           } else {
-            onEvent({
-              type: "error",
-              errorText: "Your session has expired. Please sign in again.",
-            });
             onEvent({ type: "done" });
             return;
           }

@@ -34,14 +34,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSignupMethod(null);
   };
 
+  const clearSession = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setRateLimitStatus(null);
+    setRateLimitedActions({ messages: false, quizzes: false, planners: false, notes: false });
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   const api = useMemo(
     () =>
       new GilaniApiClient({
         baseUrl: ENV.API_BASE_URL,
         getAccessToken: () => token,
         onRateLimit: handleRateLimit,
+        onUnauthorized: clearSession,
       }),
-    [token, handleRateLimit],
+    [token, handleRateLimit, clearSession],
   );
 
   const applyRateLimitStatus = useCallback((status: RateLimitStatusResponse) => {
@@ -90,17 +103,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.clearTimeout(timeout);
   }, [aiRateLimited, rateLimitStatus, api, applyRateLimitStatus]);
 
-  const clearSession = () => {
-    setToken(null);
-    setUser(null);
-    setRateLimitStatus(null);
-    setRateLimitedActions({ messages: false, quizzes: false, planners: false, notes: false });
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      // Ignore
-    }
-  };
+  useEffect(() => {
+    if (!token) return;
+    const verifyOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      void api.getMe().catch(() => {
+        // 401 responses trigger onUnauthorized (clearSession) automatically.
+      });
+    };
+    document.addEventListener("visibilitychange", verifyOnReturn);
+    window.addEventListener("focus", verifyOnReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", verifyOnReturn);
+      window.removeEventListener("focus", verifyOnReturn);
+    };
+  }, [api, token]);
 
   const mapMeToProfile = (raw: unknown): UserProfile => {
     const rawAny = raw as {
@@ -161,7 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       ignore = true;
     };
-  }, [token, api]);
+  }, [token, api, clearSession]);
 
   /**
    * Send a one-time code. `channel` is "email" (default) or "sms".
