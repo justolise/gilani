@@ -235,6 +235,12 @@ def test_google_oauth_url_uses_pkce_and_fixed_redirect(monkeypatch):
     from api.core.errors import BadRequestError
 
     monkeypatch.setattr(settings, "site_url", "https://gilaniai.site")
+    monkeypatch.setattr(settings, "app_url", "https://app.gilaniai.site")
+    monkeypatch.setattr(
+        settings,
+        "allowed_origins",
+        ["http://localhost:5173", "https://app.gilaniai.site"],
+    )
     auth_client = MagicMock()
     auth_client.get_oauth_sign_in_url.return_value = "https://example.supabase.co/auth/v1/authorize"
     service = AuthService(
@@ -246,6 +252,14 @@ def test_google_oauth_url_uses_pkce_and_fixed_redirect(monkeypatch):
     response = service.get_google_oauth_url("https://gilaniai.site/callback")
     args = auth_client.get_oauth_sign_in_url.call_args.kwargs
     assert args["redirect_to"] == "https://gilaniai.site/callback"
+
+    service.get_google_oauth_url("https://app.gilaniai.site/auth/callback")
+    web_args = auth_client.get_oauth_sign_in_url.call_args.kwargs
+    assert web_args["redirect_to"] == "https://app.gilaniai.site/auth/callback"
+
+    service.get_google_oauth_url("http://localhost:5173/auth/callback")
+    local_args = auth_client.get_oauth_sign_in_url.call_args.kwargs
+    assert local_args["redirect_to"] == "http://localhost:5173/auth/callback"
     import base64
     import hashlib
 
