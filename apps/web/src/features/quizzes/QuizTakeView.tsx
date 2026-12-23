@@ -92,6 +92,14 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
     }
   };
 
+  const handleRetake = () => {
+    setSelectedAnswers({});
+    setFeedback({});
+    setCurrentIndex(0);
+    setError(null);
+    setResult(null);
+  };
+
   if (!questions.length) {
     return (
       <Card className="max-w-3xl mx-auto p-6 space-y-3">
@@ -160,6 +168,9 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
               {correctCount}/{result.total}
             </h3>
             <p className="text-sm text-foreground-muted mt-1">{Math.round(result.score)}% accuracy</p>
+            <p className="text-xs text-foreground-muted mt-2">
+              Attempt {result.attempt_number} of {result.max_attempts}
+            </p>
           </div>
           <p className="text-sm text-foreground-muted">
             {result.score >= 80
@@ -168,7 +179,12 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
                 ? "Good effort. Review the explanations to strengthen your understanding."
                 : "Keep practising. Review each explanation and try another quiz."}
           </p>
-          <Button onClick={onClose}>Return to Quizzes</Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {result.attempt_number < result.max_attempts && (
+              <Button onClick={handleRetake}>Retake Quiz</Button>
+            )}
+            <Button variant="outline" onClick={onClose}>Return to Quizzes</Button>
+          </div>
         </Card>
       ) : (
         <Card className="p-5 sm:p-7 space-y-5">
