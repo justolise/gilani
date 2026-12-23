@@ -18,3 +18,6 @@ export {
   parseMarkdownTableRow,
 } from "./markdownSyntax.ts";
 export type { InlineMarkdownToken, MarkdownListItem } from "./markdownSyntax.ts";
+
+export { parseMarkdownDocument } from "./markdownDocument.ts";
+export type { MarkdownBlock, MarkdownDocument } from "./markdownDocument.ts";
