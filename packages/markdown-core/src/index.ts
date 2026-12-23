@@ -22,5 +22,5 @@ export type { InlineMarkdownToken, MarkdownListItem } from "./markdownSyntax.ts"
 export { parseMarkdownDocument } from "./markdownDocument.ts";
 export type { MarkdownBlock, MarkdownDocument } from "./markdownDocument.ts";
 
-export { MARKDOWN_KATEX_OPTIONS, MARKDOWN_CODE_LANGUAGES, MARKDOWN_CALLOUT_TYPES, resolveMarkdownCodeBlock, isMarkdownCalloutType, prepareMarkdownContent } from "./renderingConfig.ts";
+export { MARKDOWN_KATEX_OPTIONS, MARKDOWN_CODE_LANGUAGES, MARKDOWN_CALLOUT_TYPES, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, isMarkdownCalloutType, prepareMarkdownContent } from "./renderingConfig.ts";
 export type { MarkdownContentKind, MarkdownCodeBlockKind } from "./renderingConfig.ts";
