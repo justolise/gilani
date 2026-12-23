@@ -1016,6 +1016,7 @@ export function StudyScreen({
                       key={q.id}
                       onPress={() => {
                         setActiveQuiz(q);
+                        setQuizAttemptId(createQuizAttemptId());
                         setAnswers({});
                         setFeedback({});
                         setQuizResult(null);
