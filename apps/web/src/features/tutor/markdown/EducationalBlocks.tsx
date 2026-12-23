@@ -3,6 +3,7 @@ import type { Board } from "jsxgraph";
 import { compileMathExpression } from "./safeMathExpression";
 import katex from "katex";
 import { repairMatrix } from "./latexPreprocessor";
+import { parseSharedQuizBlock, parseSharedFlashcardsBlock } from "@gilaniai/markdown-core";
 
 function niceStep(range: number): number {
   if (!isFinite(range) || range <= 0) return 1;
@@ -646,24 +647,10 @@ export const HtmlPreviewBlock: React.FC<{ code: string }> = ({ code }) => {
 
 /* ── Interactive Inline Quiz ─────────────────────────────────────────────── */
 
-interface QuizQuestionItem {
-  question: string;
-  options: string[];
-  answerIndex: number;
-  explanation?: string;
-}
-
 export const InteractiveQuizBlock: React.FC<{ code: string }> = ({ code }) => {
   const [answers, setAnswers] = useState<Record<number, number>>({});
 
-  const parsed = useMemo(() => {
-    try {
-      return JSON.parse(code) as { title?: string; questions?: QuizQuestionItem[] };
-    } catch {
-      return null;
-    }
-  }, [code]);
-
+  const parsed = useMemo(() => parseSharedQuizBlock(code), [code]);
   const questions = parsed?.questions || [];
   if (!parsed || questions.length === 0) {
     return (
@@ -747,17 +734,7 @@ export const FlashcardsBlock: React.FC<{ code: string }> = ({ code }) => {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  const parsed = useMemo(() => {
-    try {
-      return JSON.parse(code) as {
-        title?: string;
-        cards?: { front: string; back: string }[];
-      };
-    } catch {
-      return null;
-    }
-  }, [code]);
-
+  const parsed = useMemo(() => parseSharedFlashcardsBlock(code), [code]);
   const cards = parsed?.cards || [];
   if (!parsed || cards.length === 0) {
     return (
