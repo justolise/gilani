@@ -1177,12 +1177,12 @@ async def send_message(
     async def generator() -> AsyncIterator[str]:
         renewal_task = asyncio.create_task(renew_lock())
         stream_iterator = _stream_chat(
-                principal=principal,
-                thread_id=thread_id,
-                payload=payload,
-                db=db,
-                redis=redis,
-            )
+            principal=principal,
+            thread_id=thread_id,
+            payload=payload,
+            db=db,
+            redis=redis,
+        )
         pending_next: asyncio.Future[str] | None = None
         lock_lost_waiter: asyncio.Task | None = None
         try:
