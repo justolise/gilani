@@ -48,6 +48,15 @@ interface StudyScreenProps {
 
 const LIBRARY_CURRICULA = ["All", "KNEC KCSE", "CBC", "IGCSE", "University", "KASNEB"];
 
+function formatQuizScore(scorePercent: number, total: number): string {
+  const safePercent = Math.max(0, Math.min(100, Math.round(scorePercent)));
+  if (total > 0) {
+    const correct = Math.round((safePercent / 100) * total);
+    return `${correct}/${total} (${safePercent}%)`;
+  }
+  return `${safePercent}%`;
+}
+
 export function StudyScreen({
   accessToken,
   initialSubTab = "notes",
@@ -448,7 +457,7 @@ export function StudyScreen({
       const res = await mobileApi.submitQuizAttempt(accessToken, activeQuiz.id, answers);
       setQuizResult(res);
       void loadQuizzes();
-      toast.success(`Quiz submitted: ${res.score}/${res.total}`);
+      toast.success(`Quiz submitted: ${formatQuizScore(res.score, res.total)}`);
     } catch (err) {
       Alert.alert("Submit failed", getFriendlyErrorMessage(err));
     } finally {
@@ -769,7 +778,7 @@ export function StudyScreen({
                   {quizResult ? (
                     <View style={styles.resultBanner}>
                       <Text style={styles.resultText}>
-                        Score: {quizResult.score} / {quizResult.total}
+                        Score: {formatQuizScore(quizResult.score, quizResult.total)}
                       </Text>
                     </View>
                   ) : null}
@@ -934,7 +943,7 @@ export function StudyScreen({
                       </Text>
                       {quizProgress.recent_attempts.slice(0, 3).map((att, i) => (
                         <Text key={`${att.quiz_id}-${i}`} style={styles.cardSub}>
-                          • {att.topic}: {att.score}/{att.total}
+                          • {att.topic}: {formatQuizScore(att.score, att.total)}
                         </Text>
                       ))}
                     </View>
