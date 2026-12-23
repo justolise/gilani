@@ -27,6 +27,7 @@ from api.services.revision_service import RevisionService
 
 logger = logging.getLogger(__name__)
 QUIZ_PROMPT_VERSION = "quiz-v1"
+MAX_QUIZ_ATTEMPTS = 5
 
 
 class QuizService:
@@ -248,6 +249,10 @@ class QuizService:
         )
         if question is None:
             raise NotFoundError("Quiz question not found.")
+        if await self._quiz_repo.get_attempt_count(quiz_id, user_id) >= MAX_QUIZ_ATTEMPTS:
+            raise ConflictError(
+                f"You have reached the {MAX_QUIZ_ATTEMPTS}-attempt limit for this quiz."
+            )
         options = question.get("options")
         correct_index = question.get("correct_index")
         if (
@@ -390,10 +395,9 @@ class QuizService:
                     attempt_count,
                 )
 
-        max_attempts = 5
-        if attempt_count >= max_attempts:
+        if attempt_count >= MAX_QUIZ_ATTEMPTS:
             raise ConflictError(
-                f"You have reached the {max_attempts}-attempt limit for this quiz."
+                f"You have reached the {MAX_QUIZ_ATTEMPTS}-attempt limit for this quiz."
             )
 
         # Final grading must use the selections checked for this attempt; otherwise
