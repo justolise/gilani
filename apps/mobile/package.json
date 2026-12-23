@@ -1,6 +1,6 @@
 {
   "name": "@gilani/mobile",
-  "version": "4.3.57",
+  "version": "4.3.58",
   "main": "index.ts",
   "dependencies": {
     "@gilaniai/markdown-core": "workspace:*",
