@@ -254,6 +254,8 @@ class QuizAttemptResponse(BaseModel):
     score: int
     total: int
     answers: dict[str, Any]
+    attempt_number: int = Field(default=1, ge=1, le=5)
+    max_attempts: int = Field(default=5, ge=1, le=5)
     created_at: datetime | None = None
 
     @field_validator("answers", mode="before")
