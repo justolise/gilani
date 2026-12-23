@@ -940,15 +940,21 @@ export function RichMessageText({
           }
 
           if (!streaming && blockKind === "geometry") {
-            return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
+            return (
+              <EducationalDiagramCard key={key} kind="geometry" source={code} />
+            );
           }
 
           if (!streaming && blockKind === "fbd") {
-            return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
+            return (
+              <EducationalDiagramCard key={key} kind="fbd" source={code} />
+            );
           }
 
           if (!streaming && blockKind === "circuit") {
-            return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
+            return (
+              <EducationalDiagramCard key={key} kind="circuit" source={code} />
+            );
           }
 
           if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
@@ -967,6 +973,7 @@ export function RichMessageText({
     </View>
   );
 }
+
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1 },
