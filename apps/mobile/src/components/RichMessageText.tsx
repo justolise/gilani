@@ -670,11 +670,11 @@ export function RichMessageText({
     return prepareTutorMarkdown(content, streaming);
   }, [content, streaming]);
 
+  const document = useMemo(() => parseMarkdownDocument(normalized), [normalized]);
+
   if (!normalized) {
     return null;
   }
-
-  const document = useMemo(() => parseMarkdownDocument(normalized), [normalized]);
 
   return (
     <View style={styles.wrap}>
