@@ -1,18 +1,18 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ThemeColors } from "../theme/colors";
+import { useTheme } from "../theme/ThemeContext";
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
+  colors: ThemeColors;
 }
 
 interface AppErrorBoundaryState {
   hasError: boolean;
 }
 
-export class AppErrorBoundary extends React.Component<
-  AppErrorBoundaryProps,
-  AppErrorBoundaryState
-> {
+class ErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   state: AppErrorBoundaryState = { hasError: false };
 
   static getDerivedStateFromError(): AppErrorBoundaryState {
@@ -30,20 +30,32 @@ export class AppErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const { colors } = this.props;
       return (
-        <View style={styles.container}>
-          <Text style={styles.title}>Something went wrong</Text>
-          <Text style={styles.description}>
+        <View style={[styles.container, { backgroundColor: colors.bg }]}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            Something went wrong
+          </Text>
+          <Text style={[styles.description, { color: colors.textSecondary }]}>
             The screen could not be displayed. Retry to reload the app interface.
           </Text>
-          <Pressable accessibilityRole="button" onPress={this.retry} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={this.retry}
+            style={[styles.button, { backgroundColor: colors.primary }]}
+          >
+            <Text style={[styles.buttonText, { color: colors.white }]}>Try again</Text>
           </Pressable>
         </View>
       );
     }
     return this.props.children;
   }
+}
+
+export function AppErrorBoundary({ children }: { children: React.ReactNode }) {
+  const { colors } = useTheme();
+  return <ErrorBoundary colors={colors}>{children}</ErrorBoundary>;
 }
 
 const styles = StyleSheet.create({
@@ -53,11 +65,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 28,
     gap: 14,
-    backgroundColor: "#0b1220",
   },
-  title: { color: "#ffffff", fontSize: 20, fontWeight: "800" },
+  title: { fontSize: 20, fontWeight: "800" },
   description: {
-    color: "#cbd5e1",
     fontSize: 14,
     lineHeight: 21,
     textAlign: "center",
@@ -68,7 +78,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 22,
-    backgroundColor: "#2563eb",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700" },
+  buttonText: { fontWeight: "700" },
 });
