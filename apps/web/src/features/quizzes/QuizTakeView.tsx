@@ -180,7 +180,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted mb-2">
                 {currentQuestion.difficulty || difficulty} question
               </p>
-              <StreamingMarkdown content={currentQuestion.question} className="font-semibold text-base sm:text-lg [&_p]:mb-1" />
+              <StreamingMarkdown content={currentQuestion.question} contentKind="quiz" className="font-semibold text-base sm:text-lg [&_p]:mb-1" />
             </div>
           </div>
 
@@ -210,7 +210,7 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
                   <span className="size-6 rounded-lg border border-current/20 flex items-center justify-center text-[11px] font-bold shrink-0">
                     {String.fromCharCode(65 + index)}
                   </span>
-                  <span className="flex-1 min-w-0"><StreamingMarkdown content={option} className="text-sm [&_p]:mb-0" /></span>
+                  <span className="flex-1 min-w-0"><StreamingMarkdown content={option} contentKind="quiz" className="text-sm [&_p]:mb-0" /></span>
                   {currentFeedback && isCorrectOption && <CheckCircle2 className="size-5 text-success shrink-0" />}
                   {currentFeedback && isWrongSelection && <XCircle className="size-5 text-danger shrink-0" />}
                 </button>
@@ -238,13 +238,13 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
               </div>
               <div className="text-sm text-foreground">
                 <span className="font-semibold">Correct answer: </span>
-                <StreamingMarkdown content={currentFeedback.correct_answer} className="inline [&_p]:inline" />
+                <StreamingMarkdown content={currentFeedback.correct_answer} contentKind="quiz" className="inline [&_p]:inline" />
               </div>
               <div className="flex items-start gap-2">
                 <Lightbulb className="size-4 text-primary shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-foreground mb-1">Why this is the answer</p>
-                  <StreamingMarkdown content={currentFeedback.explanation} className="text-sm" />
+                  <StreamingMarkdown content={currentFeedback.explanation} contentKind="quiz" className="text-sm" />
                 </div>
               </div>
             </div>
