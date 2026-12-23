@@ -53,7 +53,7 @@ export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
     <SafeAreaView style={styles.safe}>
       <View style={styles.topBar}>
         <Text style={styles.brand}>GilaniAI</Text>
-        <Pressable onPress={onDone}>
+        <Pressable accessibilityRole="button" onPress={onDone}>
           <Text style={styles.skipText}>Skip</Text>
         </Pressable>
       </View>
@@ -87,7 +87,7 @@ export function WelcomeScreen({ onDone }: WelcomeScreenProps) {
           ))}
         </View>
 
-        <Pressable onPress={handleNext} style={styles.ctaBtn}>
+        <Pressable accessibilityRole="button" onPress={handleNext} style={styles.ctaBtn}>
           <Text style={styles.ctaText}>{index === SLIDES.length - 1 ? "Get Started" : "Next"}</Text>
           <Ionicons name="arrow-forward" size={18} color={colors.white} />
         </Pressable>

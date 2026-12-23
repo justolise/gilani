@@ -482,6 +482,13 @@ function InnerApp() {
               return (
                 <Pressable
                   key={key}
+                  accessibilityRole="tab"
+                  accessibilityLabel={
+                    key === "more" && unreadCount > 0
+                      ? `${label}, ${unreadCount} unread notifications`
+                      : label
+                  }
+                  accessibilityState={{ selected: active }}
                   onPress={() => {
                     if (key === "more") setMoreSection("menu");
                     navigateToTab(key);
@@ -571,7 +578,14 @@ const createStyles = (colors: ThemeColors) =>
       borderTopColor: colors.border,
       paddingVertical: 6,
     },
-    tabItem: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 4 },
+    tabItem: {
+      flex: 1,
+      minHeight: 48,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+      paddingVertical: 6,
+    },
     iconWrap: { position: "relative" },
     unreadDot: {
       position: "absolute",
