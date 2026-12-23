@@ -745,7 +745,7 @@ export function RichMessageText({
 
         if (block.type === "blockquote") {
           const firstLine = block.lines[0] || "";
-          const calloutMatch = /^\\[!([A-Za-z_]+)\\]\\s*(.*)$/.exec(firstLine);
+          const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
 
           if (calloutMatch && isMarkdownCalloutType(calloutMatch[1])) {
             const kind = calloutMatch[1].toUpperCase();
@@ -799,7 +799,7 @@ export function RichMessageText({
                 style={[styles.body, isUser && styles.bodyUser]}
               >
                 {renderInlineSpans(
-                  block.lines.join("\\n"),
+                  block.lines.join("\n"),
                   isUser,
                   key,
                   styles,
@@ -825,7 +825,7 @@ export function RichMessageText({
                       ? item.checked
                         ? "☑"
                         : "☐"
-                      : /^\\d/.test(item.marker)
+                      : /^\d/.test(item.marker)
                         ? item.marker
                         : "•"}
                   </Text>
@@ -924,11 +924,11 @@ export function RichMessageText({
             !streaming &&
             (blockKind === "graph" ||
               (lang === "graph" && !MERMAID_PATTERN.test(code)) ||
-              (/"fn"\\s*:/.test(code) && /"xAxis"\\s*:/.test(code)))
+              (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))
           ) {
             const cleanGraphCode = code.trim().startsWith("{")
               ? code
-              : code.replace(/^[^{]*(\\{[\\s\\S]*\\})\\s*$/, "$1");
+              : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
 
             return (
               <DiagramWebCard
