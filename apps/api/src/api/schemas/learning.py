@@ -216,6 +216,7 @@ class QuizResponse(BaseModel):
 
 
 class QuizAnswerCheckRequest(BaseModel):
+    attempt_id: uuid.UUID | None = None
     question_id: str = Field(min_length=1, max_length=64, strict=True)
     selected_index: int = Field(ge=0, le=3, strict=True)
 
@@ -242,6 +243,7 @@ class QuizAnswerItem(BaseModel):
 
 
 class SubmitQuizAttemptRequest(BaseModel):
+    attempt_id: uuid.UUID | None = None
     answers: list[QuizAnswerItem] = Field(min_length=1, max_length=20)
 
 
