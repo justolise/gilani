@@ -48,6 +48,14 @@ interface StudyScreenProps {
 
 const LIBRARY_CURRICULA = ["All", "KNEC KCSE", "CBC", "IGCSE", "University", "KASNEB"];
 
+function createQuizAttemptId(): string {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 function formatQuizScore(scorePercent: number, total: number): string {
   const safePercent = Math.max(0, Math.min(100, Math.round(scorePercent)));
   if (total > 0) {
@@ -105,6 +113,7 @@ export function StudyScreen({
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<QuizResponse | null>(null);
+  const [quizAttemptId, setQuizAttemptId] = useState(createQuizAttemptId);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<Record<string, QuizAnswerFeedback>>({});
   const [checkingAnswers, setCheckingAnswers] = useState<Record<string, boolean>>({});
@@ -402,6 +411,7 @@ export function StudyScreen({
       });
       setQuizTopic("");
       setActiveQuiz(q);
+      setQuizAttemptId(createQuizAttemptId());
       setAnswers({});
       setFeedback({});
       setQuizResult(null);
@@ -428,6 +438,7 @@ export function StudyScreen({
     setCheckingAnswers((previous) => ({ ...previous, [questionId]: true }));
     try {
       const fb = await mobileApi.checkQuizAnswer(accessToken, quizId, {
+        attempt_id: quizAttemptId,
         question_id: questionId,
         selected_index: optionIdx,
       });
@@ -463,7 +474,12 @@ export function StudyScreen({
         selected_index: answers[question.id],
         topic: question.topic || activeQuiz.topic,
       }));
-      const res = await mobileApi.submitQuizAttempt(accessToken, activeQuiz.id, submission);
+      const res = await mobileApi.submitQuizAttempt(
+        accessToken,
+        activeQuiz.id,
+        quizAttemptId,
+        submission,
+      );
       setQuizResult(res);
       void loadQuizzes();
       toast.success(`Quiz submitted: ${formatQuizScore(res.score, res.total)}`);
@@ -804,6 +820,7 @@ export function StudyScreen({
                       {quizResult.attempt_number < quizResult.max_attempts ? (
                         <Pressable
                           onPress={() => {
+                            setQuizAttemptId(createQuizAttemptId());
                             setAnswers({});
                             setFeedback({});
                             setQuizResult(null);
