@@ -760,7 +760,7 @@ export function StudyScreen({
                 <View style={styles.card}>
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
-                      <RichMessageText content={`**${activeQuiz.topic}**`} />
+                      <RichMessageText content={`**${activeQuiz.topic}**`} contentKind="quiz" />
                     </View>
                     <Pressable onPress={() => setActiveQuiz(null)}>
                       <Text style={styles.actionLink}>All Quizzes</Text>
@@ -1048,7 +1048,7 @@ export function StudyScreen({
                   <View key={p.id} style={styles.card}>
                     <View style={styles.cardTop}>
                       <View style={{ flex: 1 }}>
-                        <RichMessageText content={`**${p.goal}**`} />
+                        <RichMessageText content={`**${p.goal}**`} contentKind="planner" />
                       </View>
                       <Pressable onPress={() => void handleDeletePlan(p.id)}>
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -1174,7 +1174,7 @@ export function StudyScreen({
             <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
             <Text style={styles.badge}>{selectedNote?.status}</Text>
             <ScrollView style={{ maxHeight: 340 }}>
-              <RichMessageText content={selectedNote?.summary || "No summary generated yet."} />
+              <RichMessageText content={selectedNote?.summary || "No summary generated yet."} contentKind="notes" />
             </ScrollView>
             <View style={styles.dialogActions}>
               <Pressable onPress={() => setSelectedNote(null)}>
