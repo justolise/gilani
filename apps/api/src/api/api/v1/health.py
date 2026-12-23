@@ -13,8 +13,10 @@ router = APIRouter()
 # ── Liveness ──────────────────────────────────────────────────────────────────
 
 
-@router.api_route("/healthz", methods=["GET", "HEAD"], tags=["health"])
-@router.api_route("/health/live", methods=["GET", "HEAD"], tags=["health"])
+@router.head("/healthz", include_in_schema=False)
+@router.get("/healthz", tags=["health"])
+@router.head("/health/live", include_in_schema=False)
+@router.get("/health/live", tags=["health"])
 async def liveness() -> dict[str, str]:
     """Process liveness check — does not call external dependencies."""
     return {"status": "ok"}
@@ -23,8 +25,10 @@ async def liveness() -> dict[str, str]:
 # ── Readiness ─────────────────────────────────────────────────────────────────
 
 
-@router.api_route("/readyz", methods=["GET", "HEAD"], tags=["health"])
-@router.api_route("/health/ready", methods=["GET", "HEAD"], tags=["health"])
+@router.head("/readyz", include_in_schema=False)
+@router.get("/readyz", tags=["health"])
+@router.head("/health/ready", include_in_schema=False)
+@router.get("/health/ready", tags=["health"])
 async def readiness(
     response: Response,
     db: AsyncSession = Depends(get_db),
@@ -62,7 +66,8 @@ async def readiness(
 # ── Granular Dependency Status ────────────────────────────────────────────────
 
 
-@router.api_route("/health/dependencies", methods=["GET", "HEAD"], tags=["health"])
+@router.head("/health/dependencies", include_in_schema=False)
+@router.get("/health/dependencies", tags=["health"])
 async def dependency_health(
     response: Response,
     db: AsyncSession = Depends(get_db),
