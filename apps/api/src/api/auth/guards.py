@@ -85,11 +85,16 @@ class JWTGuard:
                 }
             if request.url.path not in allowed:
                 raise ForbiddenError("Complete account setup before using GilaniAI.")
-        if is_minor and not consent_approved and request.url.path not in {
-            "/v1/auth/guardian-consent/request",
-            "/v1/auth/guardian-consent/withdraw",
-            "/v1/auth/logout",
-        }:
+        if (
+            is_minor
+            and not consent_approved
+            and request.url.path
+            not in {
+                "/v1/auth/guardian-consent/request",
+                "/v1/auth/guardian-consent/withdraw",
+                "/v1/auth/logout",
+            }
+        ):
             raise ForbiddenError(
                 "A parent or guardian must approve this learner account before it can be used."
             )
