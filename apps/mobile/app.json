@@ -4,10 +4,7 @@
     "slug": "gilaniai",
     "version": "4.3.65",
     "orientation": "portrait",
-    "scheme": [
-      "com.gilaniai.app",
-      "gilaniai"
-    ],
+    "scheme": ["com.gilaniai.app", "gilaniai"],
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -38,10 +35,7 @@
               "pathPrefix": "/callback"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
       "predictiveBackGestureEnabled": false
@@ -55,7 +49,7 @@
       }
     },
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/bb4c543a-46db-4023-9a5a-db4ea206313b"
