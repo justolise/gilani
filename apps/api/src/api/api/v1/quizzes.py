@@ -152,9 +152,10 @@ async def submit_quiz_attempt(
     user_id: uuid.UUID = Depends(get_current_user_id),
     service: QuizService = Depends(_get_quiz_service),
 ) -> QuizAttemptResponse:
-    attempt, _ = await service.submit_attempt(
+    attempt, _, attempt_number = await service.submit_attempt(
         quiz_id=quiz_id,
         user_id=user_id,
         answers=[answer.model_dump() for answer in body.answers],
     )
-    return QuizAttemptResponse.model_validate(attempt)
+    response = QuizAttemptResponse.model_validate(attempt)
+    return response.model_copy(update={"attempt_number": attempt_number})
