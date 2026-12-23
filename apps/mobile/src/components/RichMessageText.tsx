@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, type MarkdownContentKind } from "@gilaniai/markdown-core";
+import { isMarkdownCalloutType, parseMarkdownDocument, prepareMarkdownContent, resolveMarkdownCodeBlock, type MarkdownContentKind } from "@gilaniai/markdown-core";
 import { useToast } from "../context/ToastContext";
 import {
   parseInlineMarkdown,
@@ -710,7 +710,7 @@ export function RichMessageText({
         if (block.type === "blockquote") {
           const firstLine = block.lines[0] || "";
           const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
-          if (calloutMatch) {
+          if (calloutMatch && isMarkdownCalloutType(calloutMatch[1])) {
             const kind = calloutMatch[1].toUpperCase();
             const styleDef = getCalloutStyle(kind, colors);
             const bodyLines = [...(calloutMatch[2] ? [calloutMatch[2]] : []), ...block.lines.slice(1)];
