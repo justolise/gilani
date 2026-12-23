@@ -947,12 +947,30 @@ export function RichMessageText({
             i++;
             continue;
           }
+          // Match CommonMark paragraph behaviour: source line wraps inside a
+          // paragraph should not become separate text blocks on mobile.
+          const paragraphLines = [trimmed];
+          i++;
+          while (i < lines.length) {
+            const next = lines[i].trim();
+            if (
+              !next ||
+              /^(?:#{1,6}\\s|>|\\$\\$|[-*+]\\s+|\\d+[.)]\\s+|(?:[-*_])(?:\\s*[-*_]){2,}$)/.test(next)
+            ) {
+              break;
+            }
+            const nextTableRow = parseMarkdownTableRow(lines[i]);
+            const followingTableSeparator =
+              i + 1 < lines.length ? parseMarkdownTableRow(lines[i + 1]) : null;
+            if (nextTableRow && isMarkdownTableSeparator(followingTableSeparator)) break;
+            paragraphLines.push(next);
+            i++;
+          }
           blocks.push(
             <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>
-              {renderInlineSpans(line, isUser, key, styles)}
+              {renderInlineSpans(paragraphLines.join(" "), isUser, key, styles)}
             </Text>,
           );
-          i++;
         }
 
         return blocks;
@@ -965,7 +983,14 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1 },
     flex1: { flex: 1, minWidth: 0, flexShrink: 1 },
-    body: { fontSize: 16, lineHeight: 24, color: colors.text, flexShrink: 1 },
+    // Mirrors the web tutor's 15px / 1.72 typography scale.
+    body: {
+      fontSize: 15,
+      lineHeight: 25.8,
+      color: colors.text,
+      flexShrink: 1,
+      marginBottom: 8,
+    },
     bodyUser: { color: colors.white },
     bold: { fontWeight: "700" },
     italic: { fontStyle: "italic" },
@@ -1138,11 +1163,15 @@ const createStyles = (colors: ThemeColors) =>
     },
     tableHeaderRow: { backgroundColor: colors.surfaceMuted },
     tableCell: {
-      minWidth: 104,
-      maxWidth: 200,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-      fontSize: 13.5,
+      // Keep columns readable and let the horizontal ScrollView handle overflow,
+      // matching the web renderer's scrollable table wrapper.
+      width: 150,
+      minWidth: 150,
+      maxWidth: 220,
+      flexShrink: 0,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      fontSize: 13,
       lineHeight: 19,
       color: colors.text,
     },
