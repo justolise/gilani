@@ -1046,11 +1046,27 @@ export class GilaniApiClient {
     return body as { status: string; message: string };
   }
 
-  getGoogleOAuthUrl(redirectTo?: string): Promise<{ url: string; provider: string }> {
+  getGoogleOAuthUrl(
+    redirectTo?: string,
+  ): Promise<{ url: string; provider: string; code_verifier: string }> {
     const qs = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : "";
-    return this.request<{ url: string; provider: string }>(
+    return this.request<{ url: string; provider: string; code_verifier: string }>(
       `${API_ENDPOINTS.auth.googleOAuth}${qs}`,
       { method: "GET" },
+    );
+  }
+
+  exchangeGoogleOAuthCode(
+    code: string,
+    codeVerifier: string,
+  ): Promise<{ access_token: string; refresh_token: string; is_new_user: boolean }> {
+    return this.request<{ access_token: string; refresh_token: string; is_new_user: boolean }>(
+      API_ENDPOINTS.auth.googleExchange,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, code_verifier: codeVerifier }),
+      },
     );
   }
 
