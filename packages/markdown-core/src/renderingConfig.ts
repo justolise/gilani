@@ -63,6 +63,23 @@ export const MARKDOWN_CODE_LANGUAGES: Record<string, MarkdownCodeBlockKind> = {
   tex: "math",
 };
 
+
+export const MARKDOWN_FENCED_CALLOUTS: Record<string, string> = {
+  definition: "DEFINITION",
+  example: "EXAMPLE",
+  "worked-example": "EXAMPLE",
+  warning: "WARNING",
+  "common-mistake": "WARNING",
+  tip: "TIP",
+  "study-tip": "TIP",
+  summary: "SUMMARY",
+  practice: "PRACTICE",
+};
+
+export function resolveMarkdownFencedCallout(language: string): string | null {
+  return MARKDOWN_FENCED_CALLOUTS[language.trim().toLowerCase()] ?? null;
+}
+
 export const MARKDOWN_CALLOUT_TYPES = [
   "NOTE",
   "TIP",
