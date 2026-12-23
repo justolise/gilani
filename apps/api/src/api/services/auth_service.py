@@ -233,7 +233,7 @@ class AuthService:
         return AuthMessageResponse(message="Successfully logged out.")
 
     def get_google_oauth_url(self, redirect_to: str | None = None) -> OAuthUrlResponse:
-        """Create a Google OAuth URL using PKCE and one fixed, trusted callback."""
+        """Create a Google OAuth URL using PKCE and a trusted web or mobile callback."""
         mobile_callback = f"{settings.site_url.rstrip('/')}/callback"
         web_callback = f"{settings.app_url.rstrip('/')}/auth/callback"
         allowed_redirects = {mobile_callback, web_callback}
