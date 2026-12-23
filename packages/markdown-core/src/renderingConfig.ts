@@ -35,7 +35,7 @@ export const MARKDOWN_KATEX_OPTIONS = {
     "\\R": "\\mathbb{R}",
     "\\C": "\\mathbb{C}",
   },
-} as const;
+};
 
 export const MARKDOWN_CODE_LANGUAGES: Record<string, MarkdownCodeBlockKind> = {
   quiz: "quiz",
