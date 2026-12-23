@@ -3,11 +3,18 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
-import { isMarkdownCalloutType, parseMarkdownDocument, parseSharedQuizBlock, parseSharedFlashcardsBlock, prepareMarkdownContent, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, type MarkdownContentKind } from "@gilaniai/markdown-core";
-import { useToast } from "../context/ToastContext";
 import {
-  parseInlineMarkdown,
-} from "../lib/markdown/markdownUtils.mjs";
+  isMarkdownCalloutType,
+  parseMarkdownDocument,
+  parseSharedQuizBlock,
+  parseSharedFlashcardsBlock,
+  prepareMarkdownContent,
+  resolveMarkdownCodeBlock,
+  resolveMarkdownFencedCallout,
+  type MarkdownContentKind,
+} from "@gilaniai/markdown-core";
+import { useToast } from "../context/ToastContext";
+import { parseInlineMarkdown } from "../lib/markdown/markdownUtils.mjs";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 import { DiagramWebCard } from "./DiagramWebCard";
@@ -657,23 +664,76 @@ export function RichMessageText({
     <View style={styles.wrap}>
       {document.blocks.map((block, index) => {
         const key = `markdown-${index}`;
-        if (block.type === "thematicBreak") return <View key={key} style={styles.hr} />;
+
+        if (block.type === "thematicBreak") {
+          return <View key={key} style={styles.hr} />;
+        }
+
         if (block.type === "heading") {
-          const headingStyle = block.depth === 1 ? styles.h1 : block.depth === 2 ? styles.h2 : block.depth === 3 ? styles.h3 : styles.h4;
-          return <Text key={key} selectable style={[headingStyle, isUser && styles.bodyUser]}>{renderInlineSpans(block.text, isUser, key, styles)}</Text>;
+          const headingStyle =
+            block.depth === 1
+              ? styles.h1
+              : block.depth === 2
+                ? styles.h2
+                : block.depth === 3
+                  ? styles.h3
+                  : styles.h4;
+
+          return (
+            <Text
+              key={key}
+              selectable
+              style={[headingStyle, isUser && styles.bodyUser]}
+            >
+              {renderInlineSpans(block.text, isUser, key, styles)}
+            </Text>
+          );
         }
+
         if (block.type === "paragraph") {
-          return <Text key={key} selectable style={[styles.body, isUser && styles.bodyUser]}>{renderInlineSpans(block.lines.join(" "), isUser, key, styles)}</Text>;
+          return (
+            <Text
+              key={key}
+              selectable
+              style={[styles.body, isUser && styles.bodyUser]}
+            >
+              {renderInlineSpans(block.lines.join(" "), isUser, key, styles)}
+            </Text>
+          );
         }
+
         if (block.type === "table") {
           return (
-            <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false} style={styles.tableScroll}>
+            <ScrollView
+              key={key}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tableScroll}
+            >
               <View style={styles.tableWrap}>
                 {block.rows.map((row, rowIndex) => (
-                  <View key={`${key}-r-${rowIndex}`} style={[styles.tableRow, rowIndex === 0 && styles.tableHeaderRow]}>
+                  <View
+                    key={`${key}-r-${rowIndex}`}
+                    style={[
+                      styles.tableRow,
+                      rowIndex === 0 && styles.tableHeaderRow,
+                    ]}
+                  >
                     {row.map((cell, cellIndex) => (
-                      <Text key={`${key}-r-${rowIndex}-c-${cellIndex}`} selectable style={[styles.tableCell, rowIndex === 0 && styles.tableHeaderText]}>
-                        {renderInlineSpans(cell, false, `${key}-${rowIndex}-${cellIndex}`, styles)}
+                      <Text
+                        key={`${key}-r-${rowIndex}-c-${cellIndex}`}
+                        selectable
+                        style={[
+                          styles.tableCell,
+                          rowIndex === 0 && styles.tableHeaderText,
+                        ]}
+                      >
+                        {renderInlineSpans(
+                          cell,
+                          false,
+                          `${key}-${rowIndex}-${cellIndex}`,
+                          styles,
+                        )}
                       </Text>
                     ))}
                   </View>
@@ -682,71 +742,231 @@ export function RichMessageText({
             </ScrollView>
           );
         }
+
         if (block.type === "blockquote") {
           const firstLine = block.lines[0] || "";
-          const calloutMatch = /^\[!([A-Za-z_]+)\]\s*(.*)$/.exec(firstLine);
+          const calloutMatch = /^\\[!([A-Za-z_]+)\\]\\s*(.*)$/.exec(firstLine);
+
           if (calloutMatch && isMarkdownCalloutType(calloutMatch[1])) {
             const kind = calloutMatch[1].toUpperCase();
             const styleDef = getCalloutStyle(kind, colors);
-            const bodyLines = [...(calloutMatch[2] ? [calloutMatch[2]] : []), ...block.lines.slice(1)];
+            const bodyLines = [
+              ...(calloutMatch[2] ? [calloutMatch[2]] : []),
+              ...block.lines.slice(1),
+            ];
+
             return (
-              <View key={key} style={[styles.calloutCard, { backgroundColor: styleDef.bg, borderLeftColor: styleDef.border }]}>
-                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>{styleDef.label}</Text>
-                {bodyLines.map((bodyLine, bodyIndex) => <Text key={`${key}-cb-${bodyIndex}`} selectable style={styles.body}>{renderInlineSpans(bodyLine, false, `${key}-cb-${bodyIndex}`, styles)}</Text>)}
+              <View
+                key={key}
+                style={[
+                  styles.calloutCard,
+                  {
+                    backgroundColor: styleDef.bg,
+                    borderLeftColor: styleDef.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.calloutTitle,
+                    { color: styleDef.titleColor },
+                  ]}
+                >
+                  {styleDef.label}
+                </Text>
+                {bodyLines.map((bodyLine, bodyIndex) => (
+                  <Text
+                    key={`${key}-cb-${bodyIndex}`}
+                    selectable
+                    style={styles.body}
+                  >
+                    {renderInlineSpans(
+                      bodyLine,
+                      false,
+                      `${key}-cb-${bodyIndex}`,
+                      styles,
+                    )}
+                  </Text>
+                ))}
               </View>
             );
           }
-          return <View key={key} style={styles.quoteBox}><Text selectable style={[styles.body, isUser && styles.bodyUser]}>{renderInlineSpans(block.lines.join("\n"), isUser, key, styles)}</Text></View>;
-        }
-        if (block.type === "list") {
-          return <View key={key}>{block.items.map((item, itemIndex) => (
-            <View key={`${key}-item-${itemIndex}`} style={[styles.bulletRow, { marginLeft: Math.min(item.indent, 12) * 4 }]}>
-              <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>{item.task ? (item.checked ? "☑" : "☐") : /^\d/.test(item.marker) ? item.marker : "•"}</Text>
-              <Text selectable style={[styles.body, styles.flex1, isUser && styles.bodyUser]}>{renderInlineSpans(item.text, isUser, `${key}-item-${itemIndex}`, styles)}</Text>
+
+          return (
+            <View key={key} style={styles.quoteBox}>
+              <Text
+                selectable
+                style={[styles.body, isUser && styles.bodyUser]}
+              >
+                {renderInlineSpans(
+                  block.lines.join("\\n"),
+                  isUser,
+                  key,
+                  styles,
+                )}
+              </Text>
             </View>
-          ))}</View>;
+          );
         }
+
+        if (block.type === "list") {
+          return (
+            <View key={key}>
+              {block.items.map((item, itemIndex) => (
+                <View
+                  key={`${key}-item-${itemIndex}`}
+                  style={[
+                    styles.bulletRow,
+                    { marginLeft: Math.min(item.indent, 12) * 4 },
+                  ]}
+                >
+                  <Text style={[styles.bulletDot, isUser && styles.bodyUser]}>
+                    {item.task
+                      ? item.checked
+                        ? "☑"
+                        : "☐"
+                      : /^\\d/.test(item.marker)
+                        ? item.marker
+                        : "•"}
+                  </Text>
+                  <Text
+                    selectable
+                    style={[
+                      styles.body,
+                      styles.flex1,
+                      isUser && styles.bodyUser,
+                    ]}
+                  >
+                    {renderInlineSpans(
+                      item.text,
+                      isUser,
+                      `${key}-item-${itemIndex}`,
+                      styles,
+                    )}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        }
+
         if (block.type === "math") {
-          return streaming
-            ? <View key={key} style={styles.mathBlock}><Text selectable style={styles.mathBlockText}>{formatMathText(block.value)}</Text></View>
-            : <DiagramWebCard key={key} kind="math" source={block.value} />;
+          return streaming ? (
+            <View key={key} style={styles.mathBlock}>
+              <Text selectable style={styles.mathBlockText}>
+                {formatMathText(block.value)}
+              </Text>
+            </View>
+          ) : (
+            <DiagramWebCard key={key} kind="math" source={block.value} />
+          );
         }
+
         if (block.type === "code") {
           const lang = block.language;
           const code = block.value.trim();
           const blockKind = resolveMarkdownCodeBlock(lang);
           const fencedCallout = resolveMarkdownFencedCallout(lang);
+
           if (!streaming && fencedCallout) {
             const styleDef = getCalloutStyle(fencedCallout, colors);
+
             return (
-              <View key={key} style={[styles.calloutCard, { backgroundColor: styleDef.bg, borderLeftColor: styleDef.border }]}>
-                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>{styleDef.label}</Text>
-                <Text selectable style={styles.body}>{renderInlineSpans(code, false, key, styles)}</Text>
+              <View
+                key={key}
+                style={[
+                  styles.calloutCard,
+                  {
+                    backgroundColor: styleDef.bg,
+                    borderLeftColor: styleDef.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.calloutTitle,
+                    { color: styleDef.titleColor },
+                  ]}
+                >
+                  {styleDef.label}
+                </Text>
+                <Text selectable style={styles.body}>
+                  {renderInlineSpans(code, false, key, styles)}
+                </Text>
               </View>
             );
           }
-          if (!streaming && blockKind === "quiz") return <InlineQuizBlock key={key} code={code} colors={colors} />;
-          if (!streaming && blockKind === "flashcards") return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
-          if (!streaming && blockKind === "html-preview") return <DiagramWebCard key={key} kind="html" source={code} />;
-          if (!streaming && (blockKind === "mermaid" || MERMAID_PATTERN.test(code))) return <DiagramWebCard key={key} kind="mermaid" source={code} />;
-          if (!streaming && blockKind === "smiles") return <DiagramWebCard key={key} kind="smiles" source={code} />;
-          if (!streaming && (blockKind === "graph" || (lang === "graph" && !MERMAID_PATTERN.test(code)) || (/"fn"\s*:/.test(code) && /"xAxis"\s*:/.test(code)))) {
-            const cleanGraphCode = code.trim().startsWith("{") ? code : code.replace(/^[^{]*(\{[\s\S]*\})\s*$/, "$1");
-            return <DiagramWebCard key={key} kind="graph" source={cleanGraphCode} />;
+
+          if (!streaming && blockKind === "quiz") {
+            return <InlineQuizBlock key={key} code={code} colors={colors} />;
           }
-          if (!streaming && blockKind === "geometry") return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
-          if (!streaming && blockKind === "fbd") return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
-          if (!streaming && blockKind === "circuit") return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
-          if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) return <DiagramWebCard key={key} kind="svg" source={code} />;
-          if (!streaming && blockKind === "math") return <DiagramWebCard key={key} kind="math" source={code} />;
+
+          if (!streaming && blockKind === "flashcards") {
+            return <InlineFlashcardsBlock key={key} code={code} colors={colors} />;
+          }
+
+          if (!streaming && blockKind === "html-preview") {
+            return <DiagramWebCard key={key} kind="html" source={code} />;
+          }
+
+          if (
+            !streaming &&
+            (blockKind === "mermaid" || MERMAID_PATTERN.test(code))
+          ) {
+            return <DiagramWebCard key={key} kind="mermaid" source={code} />;
+          }
+
+          if (!streaming && blockKind === "smiles") {
+            return <DiagramWebCard key={key} kind="smiles" source={code} />;
+          }
+
+          if (
+            !streaming &&
+            (blockKind === "graph" ||
+              (lang === "graph" && !MERMAID_PATTERN.test(code)) ||
+              (/"fn"\\s*:/.test(code) && /"xAxis"\\s*:/.test(code)))
+          ) {
+            const cleanGraphCode = code.trim().startsWith("{")
+              ? code
+              : code.replace(/^[^{]*(\\{[\\s\\S]*\\})\\s*$/, "$1");
+
+            return (
+              <DiagramWebCard
+                key={key}
+                kind="graph"
+                source={cleanGraphCode}
+              />
+            );
+          }
+
+          if (!streaming && blockKind === "geometry") {
+            return <EducationalDiagramCard key={key} kind="geometry" source={code} />;
+          }
+
+          if (!streaming && blockKind === "fbd") {
+            return <EducationalDiagramCard key={key} kind="fbd" source={code} />;
+          }
+
+          if (!streaming && blockKind === "circuit") {
+            return <EducationalDiagramCard key={key} kind="circuit" source={code} />;
+          }
+
+          if (!streaming && (blockKind === "svg" || code.startsWith("<svg"))) {
+            return <DiagramWebCard key={key} kind="svg" source={code} />;
+          }
+
+          if (!streaming && blockKind === "math") {
+            return <DiagramWebCard key={key} kind="math" source={code} />;
+          }
+
           return <CodeBlockCard key={key} lang={lang} code={block.value} styles={styles} />;
         }
+
         return null;
       })}
     </View>
   );
 }
-
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1 },
