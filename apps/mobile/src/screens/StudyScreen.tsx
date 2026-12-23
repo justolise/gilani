@@ -147,8 +147,10 @@ export function StudyScreen({
   }, [accessToken]);
 
   useEffect(() => {
-    void refreshRateLimits();
-  }, [refreshRateLimits, subTab]);
+    if (isActive) {
+      void refreshRateLimits();
+    }
+  }, [isActive, refreshRateLimits, subTab]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -621,7 +623,10 @@ export function StudyScreen({
               <Pressable
                 onPress={handleUploadNote}
                 disabled={uploadingNote || rateLimits?.notes.remaining === 0}
-                style={styles.primaryBtn}
+                style={[
+                  styles.primaryBtn,
+                  (uploadingNote || rateLimits?.notes.remaining === 0) && styles.primaryBtnDisabled,
+                ]}
               >
                 {uploadingNote ? (
                   <View style={{ alignItems: "center" }}>
@@ -639,6 +644,12 @@ export function StudyScreen({
                   </>
                 )}
               </Pressable>
+              {rateLimits ? (
+                <Text style={styles.cardSub}>
+                  Daily note uploads: {rateLimits.notes.used} / {rateLimits.notes.limit} used (
+                  {rateLimits.notes.remaining} remaining)
+                </Text>
+              ) : null}
 
               <TextInput
                 value={noteQuery}
@@ -920,7 +931,10 @@ export function StudyScreen({
                     <Pressable
                       onPress={handleGenerateQuiz}
                       disabled={generatingQuiz || quizLimitReached}
-                      style={styles.primaryBtn}
+                      style={[
+                        styles.primaryBtn,
+                        (generatingQuiz || quizLimitReached) && styles.primaryBtnDisabled,
+                      ]}
                     >
                       <Text style={styles.primaryBtnText}>
                         {generatingQuiz
@@ -930,6 +944,12 @@ export function StudyScreen({
                             : `Create ${quizCount}-Question Quiz`}
                       </Text>
                     </Pressable>
+                    {rateLimits ? (
+                      <Text style={styles.cardSub}>
+                        Daily quizzes: {rateLimits.quizzes.used} / {rateLimits.quizzes.limit} used (
+                        {rateLimits.quizzes.remaining} remaining)
+                      </Text>
+                    ) : null}
                   </View>
 
                   {quizProgress && quizProgress.attempts_count > 0 && (
@@ -1023,7 +1043,11 @@ export function StudyScreen({
                 <Pressable
                   onPress={handleGeneratePlan}
                   disabled={generatingPlan || rateLimits?.planners.remaining === 0}
-                  style={styles.primaryBtn}
+                  style={[
+                    styles.primaryBtn,
+                    (generatingPlan || rateLimits?.planners.remaining === 0) &&
+                      styles.primaryBtnDisabled,
+                  ]}
                 >
                   <Text style={styles.primaryBtnText}>
                     {generatingPlan
@@ -1033,6 +1057,12 @@ export function StudyScreen({
                         : "Generate Study Plan"}
                   </Text>
                 </Pressable>
+                {rateLimits ? (
+                  <Text style={styles.cardSub}>
+                    Daily study plans: {rateLimits.planners.used} / {rateLimits.planners.limit} used
+                    ({rateLimits.planners.remaining} remaining)
+                  </Text>
+                ) : null}
               </View>
 
               {revisions.filter((r) => r.is_due).length > 0 && (
@@ -1252,6 +1282,7 @@ const createStyles = (colors: ThemeColors, isTablet: boolean, maxContentWidth: n
       paddingVertical: 12,
       paddingHorizontal: 14,
     },
+    primaryBtnDisabled: { opacity: 0.45 },
     primaryBtnText: { color: colors.white, fontSize: 14, fontWeight: "700" },
     card: {
       backgroundColor: colors.surface,

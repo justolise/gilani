@@ -24,6 +24,7 @@ import {
   mobileApi,
   NotificationItem,
   PlanDetailsResponse,
+  RateLimitStatusResponse,
   ThreadSummary,
   WalletBalanceResponse,
 } from "../api/client";
@@ -31,12 +32,6 @@ import { RichMessageText } from "../components/RichMessageText";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import {
-  EDUCATION_LEVELS,
-  inferLevelFromCurriculum,
-  isPresetClass,
-  isPresetCurriculum,
-} from "../lib/education.mjs";
 import {
   cancelDailyRevisionReminder,
   hasDailyRevisionReminderScheduled,
@@ -146,25 +141,9 @@ export function MoreScreen({
 
   // Settings / Profile
   const [displayName, setDisplayName] = useState(profile?.display_name || "");
-  const [educationLevel, setEducationLevel] = useState(() =>
-    inferLevelFromCurriculum(profile?.curriculum, profile?.grade_level),
-  );
-  const [curriculum, setCurriculum] = useState(() =>
-    profile?.curriculum && !isPresetCurriculum(profile.curriculum)
-      ? "__custom__"
-      : profile?.curriculum || "",
-  );
-  const [customCurriculum, setCustomCurriculum] = useState(() =>
-    profile?.curriculum && !isPresetCurriculum(profile.curriculum) ? profile.curriculum : "",
-  );
-  const [gradeLevel, setGradeLevel] = useState(() =>
-    profile?.grade_level && !isPresetClass(profile.grade_level)
-      ? "__custom__"
-      : profile?.grade_level || "",
-  );
-  const [customGradeLevel, setCustomGradeLevel] = useState(() =>
-    profile?.grade_level && !isPresetClass(profile.grade_level) ? profile.grade_level : "",
-  );
+  const [curriculum, setCurriculum] = useState(profile?.curriculum || "");
+  const [gradeLevel, setGradeLevel] = useState(profile?.grade_level || "");
+  const [rateLimits, setRateLimits] = useState<RateLimitStatusResponse | null>(null);
   const [customPreferences, setCustomPreferences] = useState<Record<string, unknown>>({});
   const [tutorTone, setTutorTone] = useState("encouraging");
   const [tutorStyle, setTutorStyle] = useState("step_by_step");
@@ -196,20 +175,6 @@ export function MoreScreen({
   const [sendingSupport, setSendingSupport] = useState(false);
 
   const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
-  const selectedEducationLevel = useMemo(
-    () => EDUCATION_LEVELS.find((level) => level.id === educationLevel) ?? EDUCATION_LEVELS[2],
-    [educationLevel],
-  );
-
-  const handleEducationLevelChange = (nextLevelId: string) => {
-    const nextLevel = EDUCATION_LEVELS.find((level) => level.id === nextLevelId);
-    if (!nextLevel) return;
-    setEducationLevel(nextLevelId);
-    setCurriculum(nextLevel.curricula[0]?.id ?? "");
-    setCustomCurriculum("");
-    setGradeLevel(nextLevel.classSuggestions[0] ?? "");
-    setCustomGradeLevel("");
-  };
 
   useEffect(() => {
     setSection(initialSection);
@@ -241,20 +206,29 @@ export function MoreScreen({
   }, [accessToken, onUnreadCountChange]);
 
   const loadSettings = useCallback(async () => {
-    const res = await mobileApi.getSettings(accessToken);
-    if (res.pedagogy?.tutor_tone) setTutorTone(res.pedagogy.tutor_tone);
-    if (res.pedagogy?.tutor_style) setTutorStyle(res.pedagogy.tutor_style);
-    if (res.pedagogy?.tutor_depth) setTutorDepth(res.pedagogy.tutor_depth);
-    if (typeof res.pedagogy?.latex_auto_render === "boolean") {
-      setLatexAutoRender(res.pedagogy.latex_auto_render);
+    const [settingsRes, limitsRes] = await Promise.allSettled([
+      mobileApi.getSettings(accessToken),
+      isTeacherOrAdmin ? Promise.resolve(null) : mobileApi.getRateLimits(accessToken),
+    ]);
+    if (settingsRes.status === "fulfilled") {
+      const res = settingsRes.value;
+      if (res.pedagogy?.tutor_tone) setTutorTone(res.pedagogy.tutor_tone);
+      if (res.pedagogy?.tutor_style) setTutorStyle(res.pedagogy.tutor_style);
+      if (res.pedagogy?.tutor_depth) setTutorDepth(res.pedagogy.tutor_depth);
+      if (typeof res.pedagogy?.latex_auto_render === "boolean") {
+        setLatexAutoRender(res.pedagogy.latex_auto_render);
+      }
+      if (typeof res.pedagogy?.code_execution_enabled === "boolean") {
+        setCodeExecutionEnabled(res.pedagogy.code_execution_enabled);
+      }
+      const preferences = res.custom_preferences ?? {};
+      setCustomPreferences(preferences);
+      setRevisionRemindersEnabled(preferences.revisionReminders !== false);
     }
-    if (typeof res.pedagogy?.code_execution_enabled === "boolean") {
-      setCodeExecutionEnabled(res.pedagogy.code_execution_enabled);
+    if (limitsRes.status === "fulfilled" && limitsRes.value) {
+      setRateLimits(limitsRes.value);
     }
-    const preferences = res.custom_preferences ?? {};
-    setCustomPreferences(preferences);
-    setRevisionRemindersEnabled(preferences.revisionReminders !== false);
-  }, [accessToken]);
+  }, [accessToken, isTeacherOrAdmin]);
 
   const loadTeacherQueue = useCallback(async () => {
     const res = await mobileApi.listTeacherEscalations(accessToken, escalationFilter);
@@ -450,18 +424,8 @@ export function MoreScreen({
   };
 
   const handleSaveSettings = async () => {
-    const finalCurriculum =
-      curriculum === "__custom__" ? customCurriculum.trim() : curriculum.trim();
-    const finalGradeLevel =
-      gradeLevel === "__custom__" ? customGradeLevel.trim() : gradeLevel.trim();
-    if (curriculum === "__custom__" && !finalCurriculum) {
-      Alert.alert("Curriculum required", "Enter the name of your curriculum or institution.");
-      return;
-    }
-    if (gradeLevel === "__custom__" && !finalGradeLevel) {
-      Alert.alert("Study level required", "Enter your grade, form, year, or study stage.");
-      return;
-    }
+    const finalCurriculum = curriculum.trim();
+    const finalGradeLevel = gradeLevel.trim();
     setSavingSettings(true);
     try {
       const updated = await mobileApi.updateMe(accessToken, {
@@ -837,6 +801,75 @@ export function MoreScreen({
                   </Text>
                 </View>
 
+                {!isTeacherOrAdmin && rateLimits ? (
+                  <View style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>AI Usage & Daily Limits</Text>
+                      <Text style={styles.cardSub}>Resets midnight EAT</Text>
+                    </View>
+                    {(
+                      [
+                        ["Tutor Messages", rateLimits.messages],
+                        ["Quiz Generations", rateLimits.quizzes],
+                        ["Note Uploads", rateLimits.notes],
+                        ["Study Plans", rateLimits.planners],
+                      ] as const
+                    ).map(([label, bucket]) => {
+                      const pct =
+                        bucket.limit > 0
+                          ? Math.min(100, Math.round((bucket.used / bucket.limit) * 100))
+                          : 0;
+                      const exhausted = bucket.remaining === 0;
+                      return (
+                        <View key={label} style={{ gap: 4 }}>
+                          <View style={styles.rowBetween}>
+                            <Text style={styles.subLabel}>{label}</Text>
+                            <Text
+                              style={[
+                                styles.cardSub,
+                                {
+                                  fontWeight: "700",
+                                  color: exhausted ? colors.danger : colors.text,
+                                },
+                              ]}
+                            >
+                              {bucket.used} / {bucket.limit} used ({bucket.remaining} left)
+                            </Text>
+                          </View>
+                          <View
+                            style={{
+                              height: 6,
+                              borderRadius: 999,
+                              backgroundColor: colors.surfaceMuted,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <View
+                              style={{
+                                width: `${pct}%`,
+                                height: "100%",
+                                borderRadius: 999,
+                                backgroundColor: exhausted ? colors.danger : colors.primary,
+                              }}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                    {(rateLimits.messages.remaining === 0 ||
+                      rateLimits.quizzes.remaining === 0 ||
+                      rateLimits.notes.remaining === 0 ||
+                      rateLimits.planners.remaining === 0) && (
+                      <Pressable
+                        onPress={() => setSection("billing")}
+                        style={[styles.outlineBtn, { marginTop: 4 }]}
+                      >
+                        <Text style={styles.outlineBtnText}>Upgrade Plan for Higher Limits</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                ) : null}
+
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>
                     {isTeacherOrAdmin ? "Teacher Profile" : "Profile & Tutor Preferences"}
@@ -850,110 +883,24 @@ export function MoreScreen({
                   />
                   {!isTeacherOrAdmin && (
                     <>
-                      <Text style={styles.subLabel}>Education Level</Text>
-                      <View style={styles.row}>
-                        {EDUCATION_LEVELS.map((level) => (
-                          <Pressable
-                            key={level.id}
-                            onPress={() => handleEducationLevelChange(level.id)}
-                            style={[styles.chip, educationLevel === level.id && styles.chipActive]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                educationLevel === level.id && { color: colors.primary },
-                              ]}
-                            >
-                              {level.label}
-                            </Text>
-                          </Pressable>
-                        ))}
-                      </View>
                       <Text style={styles.subLabel}>Curriculum, Exam Board, or Programme</Text>
-                      <View style={styles.row}>
-                        {selectedEducationLevel.curricula.map((option) => (
-                          <Pressable
-                            key={option.id}
-                            onPress={() => setCurriculum(option.id)}
-                            style={[styles.chip, curriculum === option.id && styles.chipActive]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                curriculum === option.id && { color: colors.primary },
-                              ]}
-                            >
-                              {option.label}
-                            </Text>
-                          </Pressable>
-                        ))}
-                        <Pressable
-                          onPress={() => setCurriculum("__custom__")}
-                          style={[styles.chip, curriculum === "__custom__" && styles.chipActive]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              curriculum === "__custom__" && { color: colors.primary },
-                            ]}
-                          >
-                            Other / Custom
-                          </Text>
-                        </Pressable>
-                      </View>
-                      {curriculum === "__custom__" ? (
-                        <TextInput
-                          value={customCurriculum}
-                          onChangeText={setCustomCurriculum}
-                          placeholder="Enter your curriculum or institution"
-                          placeholderTextColor={colors.textMuted}
-                          style={styles.input}
-                        />
-                      ) : null}
-                      <Text style={styles.subLabel}>Grade / Form / Year</Text>
-                      <View style={styles.row}>
-                        {selectedEducationLevel.classSuggestions.map((suggestion) => (
-                          <Pressable
-                            key={suggestion}
-                            onPress={() => {
-                              setGradeLevel(suggestion);
-                              setCustomGradeLevel("");
-                            }}
-                            style={[styles.chip, gradeLevel === suggestion && styles.chipActive]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                gradeLevel === suggestion && { color: colors.primary },
-                              ]}
-                            >
-                              {suggestion}
-                            </Text>
-                          </Pressable>
-                        ))}
-                        <Pressable
-                          onPress={() => setGradeLevel("__custom__")}
-                          style={[styles.chip, gradeLevel === "__custom__" && styles.chipActive]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              gradeLevel === "__custom__" && { color: colors.primary },
-                            ]}
-                          >
-                            Other
-                          </Text>
-                        </Pressable>
-                      </View>
-                      {gradeLevel === "__custom__" ? (
-                        <TextInput
-                          value={customGradeLevel}
-                          onChangeText={setCustomGradeLevel}
-                          placeholder={selectedEducationLevel.classPlaceholder}
-                          placeholderTextColor={colors.textMuted}
-                          style={styles.input}
-                        />
-                      ) : null}
+                      <TextInput
+                        value={curriculum}
+                        onChangeText={setCurriculum}
+                        placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science..."
+                        placeholderTextColor={colors.textMuted}
+                        maxLength={120}
+                        style={styles.input}
+                      />
+                      <Text style={styles.subLabel}>Class, Year, Level, or Module</Text>
+                      <TextInput
+                        value={gradeLevel}
+                        onChangeText={setGradeLevel}
+                        placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
+                        placeholderTextColor={colors.textMuted}
+                        maxLength={120}
+                        style={styles.input}
+                      />
                       <Text style={styles.subLabel}>Tutor Tone</Text>
                       <View style={styles.row}>
                         {["encouraging", "concise", "socratic"].map((tone) => (

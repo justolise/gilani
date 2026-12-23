@@ -4,9 +4,7 @@ import { GraduationCap, ArrowRight, Loader2 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { Button, Input } from "../components/ui";
-import { cn } from "../components/ui/cn";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { EDUCATION_LEVELS, inferLevelFromCurriculum } from "../lib/education";
 import { trackAnalyticsEvent } from "../lib/analytics";
 
 export const OnboardingPage: React.FC = () => {
@@ -15,11 +13,7 @@ export const OnboardingPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
-  const [levelId, setLevelId] = useState<string>(() =>
-    inferLevelFromCurriculum(user?.curriculum, user?.grade_level),
-  );
-  const [curriculum, setCurriculum] = useState(user?.curriculum || "KCSE");
-  const [customCurriculum, setCustomCurriculum] = useState("");
+  const [curriculum, setCurriculum] = useState(user?.curriculum || "");
   const [gradeLevel, setGradeLevel] = useState(user?.grade_level || "");
   const [is18Plus, setIs18Plus] = useState(false);
   const [guardianEmail, setGuardianEmail] = useState("");
@@ -27,23 +21,12 @@ export const OnboardingPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedLevel = EDUCATION_LEVELS.find((l) => l.id === levelId) ?? EDUCATION_LEVELS[2];
-
   useEffect(() => {
     if (!loading && user && user.onboarding_completed) {
       const dest = user.role === "admin" ? "/admin" : user.role === "teacher" ? "/teacher" : "/app";
       navigate(dest, { replace: true });
     }
   }, [user, loading, navigate]);
-
-  const handleLevelChange = (nextLevelId: string) => {
-    setLevelId(nextLevelId);
-    const nextLevel = EDUCATION_LEVELS.find((l) => l.id === nextLevelId);
-    if (nextLevel && nextLevel.curricula.length > 0) {
-      setCurriculum(nextLevel.curricula[0].id);
-      setCustomCurriculum("");
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,8 +37,11 @@ export const OnboardingPage: React.FC = () => {
       return;
     }
 
-    const finalCurriculum =
-      curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
+    const finalCurriculum = curriculum.trim();
+    if (!finalCurriculum) {
+      setError("Please enter your curriculum, exam board, or program.");
+      return;
+    }
 
     if (!is18Plus && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
       setError("Enter a parent or legal guardian’s email address.");
@@ -158,92 +144,29 @@ export const OnboardingPage: React.FC = () => {
             }}
           />
 
-          <>
-            <div className="space-y-2">
-              <label
-                htmlFor="education-level"
-                className="block text-xs font-semibold text-foreground"
-              >
-                Education Level
-              </label>
-              <select
-                id="education-level"
-                value={levelId}
-                onChange={(e) => handleLevelChange(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
-              >
-                {EDUCATION_LEVELS.map((lvl) => (
-                  <option key={lvl.id} value={lvl.id}>
-                    {lvl.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="space-y-4">
+            <Input
+              label="Curriculum, Exam Board, or Program"
+              type="text"
+              required
+              placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science, KASNEB CPA..."
+              value={curriculum}
+              onChange={(e) => {
+                setCurriculum(e.target.value);
+                if (error) setError(null);
+              }}
+              maxLength={120}
+            />
 
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-foreground">
-                Curriculum, Exam Board, or Program
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
-                {selectedLevel.curricula.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCurriculum(c.id)}
-                    className={cn(
-                      "rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer",
-                      curriculum === c.id
-                        ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                        : "border-border bg-background hover:bg-surface-muted",
-                    )}
-                  >
-                    <div className="text-xs font-semibold text-foreground">{c.label}</div>
-                    <div className="text-[11px] text-foreground-muted truncate">{c.desc}</div>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setCurriculum("__custom__")}
-                  className={cn(
-                    "rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer",
-                    curriculum === "__custom__"
-                      ? "border-primary bg-primary/8 ring-2 ring-primary/20"
-                      : "border-border bg-background hover:bg-surface-muted",
-                  )}
-                >
-                  <div className="text-xs font-semibold text-foreground">Other / Custom</div>
-                  <div className="text-[11px] text-foreground-muted truncate">
-                    Any institution, board, or degree
-                  </div>
-                </button>
-              </div>
-              {curriculum === "__custom__" && (
-                <Input
-                  placeholder="e.g. BSc Computer Science, KASNEB CPA, Montessori..."
-                  value={customCurriculum}
-                  onChange={(e) => setCustomCurriculum(e.target.value)}
-                  maxLength={120}
-                />
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Input
-                label="Class, Year, or Course Level (optional)"
-                type="text"
-                list="onboarding-class-suggestions"
-                placeholder={selectedLevel.classPlaceholder}
-                value={gradeLevel}
-                onChange={(e) => setGradeLevel(e.target.value)}
-                maxLength={120}
-              />
-              <datalist id="onboarding-class-suggestions">
-                {selectedLevel.classSuggestions.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
-            </div>
-          </>
+            <Input
+              label="Class, Year, Level, or Module (optional)"
+              type="text"
+              placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
+              value={gradeLevel}
+              onChange={(e) => setGradeLevel(e.target.value)}
+              maxLength={120}
+            />
+          </div>
 
           <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
             <label className="flex items-start gap-2.5 text-sm text-foreground cursor-pointer">

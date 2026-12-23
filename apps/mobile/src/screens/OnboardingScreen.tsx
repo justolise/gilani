@@ -12,7 +12,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MeProfile, mobileApi } from "../api/client";
-import { EDUCATION_LEVELS, inferLevelFromCurriculum } from "../lib/education.mjs";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
@@ -32,32 +31,18 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
   const [guardianEmail, setGuardianEmail] = useState("");
   const [guardianRequestSent, setGuardianRequestSent] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [levelId, setLevelId] = useState(() => inferLevelFromCurriculum("KCSE", "Form 4"));
-  const [curriculum, setCurriculum] = useState("KCSE");
-  const [customCurriculum, setCustomCurriculum] = useState("");
-  const [gradeLevel, setGradeLevel] = useState("Form 4");
-  const [customGradeLevel, setCustomGradeLevel] = useState("");
+  const [curriculum, setCurriculum] = useState("");
+  const [gradeLevel, setGradeLevel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const selectedLevel = useMemo(
-    () => EDUCATION_LEVELS.find((level) => level.id === levelId) ?? EDUCATION_LEVELS[2],
-    [levelId],
-  );
-
-  const handleLevelChange = (nextLevelId: string) => {
-    const nextLevel = EDUCATION_LEVELS.find((level) => level.id === nextLevelId);
-    if (!nextLevel) return;
-    setLevelId(nextLevelId);
-    setCurriculum(nextLevel.curricula[0]?.id ?? "");
-    setCustomCurriculum("");
-    setGradeLevel(nextLevel.classSuggestions[0] ?? "");
-    setCustomGradeLevel("");
-  };
 
   const handleSubmit = async () => {
     if (displayName.trim().length < 2) {
       setError("Please enter a name with at least 2 characters.");
+      return;
+    }
+    if (!curriculum.trim()) {
+      setError("Please enter your curriculum, exam board, or programme.");
       return;
     }
     if (!ageConfirmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
@@ -68,10 +53,8 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
     setError(null);
     setStatusMessage(null);
     try {
-      const finalCurriculum =
-        curriculum === "__custom__" ? customCurriculum.trim() || "General" : curriculum;
-      const finalGradeLevel =
-        gradeLevel === "__custom__" ? customGradeLevel.trim() : gradeLevel.trim();
+      const finalCurriculum = curriculum.trim();
+      const finalGradeLevel = gradeLevel.trim();
       if (!ageConfirmed) {
         const consent = await mobileApi.requestGuardianConsent(accessToken, guardianEmail.trim());
         if (consent.status === "pending") {
@@ -124,87 +107,25 @@ export function OnboardingScreen({ accessToken, initialName, onCompleted }: Onbo
             style={styles.input}
           />
 
-          <Text style={styles.label}>Education Level</Text>
-          <View style={styles.row}>
-            {EDUCATION_LEVELS.map((level) => (
-              <Pressable
-                key={level.id}
-                onPress={() => handleLevelChange(level.id)}
-                style={[styles.chip, levelId === level.id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, levelId === level.id && styles.chipTextActive]}>
-                  {level.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
           <Text style={styles.label}>Curriculum, Exam Board, or Programme</Text>
-          <View style={styles.row}>
-            {selectedLevel.curricula.map((option) => (
-              <Pressable
-                key={option.id}
-                onPress={() => setCurriculum(option.id)}
-                style={[styles.chip, curriculum === option.id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, curriculum === option.id && styles.chipTextActive]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setCurriculum("__custom__")}
-              style={[styles.chip, curriculum === "__custom__" && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, curriculum === "__custom__" && styles.chipTextActive]}>
-                Other / Custom
-              </Text>
-            </Pressable>
-          </View>
-          {curriculum === "__custom__" ? (
-            <TextInput
-              value={customCurriculum}
-              onChangeText={setCustomCurriculum}
-              placeholder="Enter your curriculum or institution"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-          ) : null}
+          <TextInput
+            value={curriculum}
+            onChangeText={setCurriculum}
+            placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science, KASNEB CPA..."
+            placeholderTextColor={colors.textMuted}
+            maxLength={120}
+            style={styles.input}
+          />
 
-          <Text style={styles.label}>Grade / Form / Year</Text>
-          <View style={styles.row}>
-            {selectedLevel.classSuggestions.map((suggestion) => (
-              <Pressable
-                key={suggestion}
-                onPress={() => {
-                  setGradeLevel(suggestion);
-                  setCustomGradeLevel("");
-                }}
-                style={[styles.chip, gradeLevel === suggestion && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, gradeLevel === suggestion && styles.chipTextActive]}>
-                  {suggestion}
-                </Text>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setGradeLevel("__custom__")}
-              style={[styles.chip, gradeLevel === "__custom__" && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, gradeLevel === "__custom__" && styles.chipTextActive]}>
-                Other
-              </Text>
-            </Pressable>
-          </View>
-          {gradeLevel === "__custom__" ? (
-            <TextInput
-              value={customGradeLevel}
-              onChangeText={setCustomGradeLevel}
-              placeholder={selectedLevel.classPlaceholder}
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-          ) : null}
+          <Text style={styles.label}>Class, Year, Level, or Module (optional)</Text>
+          <TextInput
+            value={gradeLevel}
+            onChangeText={setGradeLevel}
+            placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
+            placeholderTextColor={colors.textMuted}
+            maxLength={120}
+            style={styles.input}
+          />
           <View style={{ gap: 10 }}>
             <Pressable
               accessibilityRole="radio"

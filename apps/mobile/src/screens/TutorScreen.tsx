@@ -271,8 +271,10 @@ export function TutorScreen({
   }, [accessToken]);
 
   useEffect(() => {
-    void refreshMessageQuota();
-  }, [refreshMessageQuota]);
+    if (isActive) {
+      void refreshMessageQuota();
+    }
+  }, [isActive, refreshMessageQuota]);
 
   useEffect(() => {
     if (initialThreadId) setActiveThreadId(initialThreadId);
@@ -1978,25 +1980,32 @@ export function TutorScreen({
                     value={input}
                     onChangeText={setInput}
                     onFocus={() => setAttachMenuOpen(false)}
+                    editable={messageQuotaRemaining !== 0}
                     placeholder={
-                      messages.length === 0
-                        ? "How can I help you study today?"
-                        : "Reply to GilaniAI..."
+                      messageQuotaRemaining === 0
+                        ? "Daily tutor message limit reached. Resets at midnight EAT."
+                        : messages.length === 0
+                          ? "How can I help you study today?"
+                          : "Reply to GilaniAI..."
                     }
                     placeholderTextColor={colors.textMuted}
                     multiline
-                    style={styles.composerInput}
+                    style={[
+                      styles.composerInput,
+                      messageQuotaRemaining === 0 && styles.sendDisabled,
+                    ]}
                   />
                   <View style={styles.composerToolbar}>
                     <View style={styles.composerActions}>
                       <Pressable
                         onPress={() => setAttachMenuOpen((prev) => !prev)}
-                        disabled={uploading || streaming}
+                        disabled={uploading || streaming || messageQuotaRemaining === 0}
                         accessibilityLabel="Attach document, photo, or camera"
                         style={[
                           styles.attachBtn,
                           attachMenuOpen && styles.attachBtnActive,
-                          (uploading || streaming) && styles.sendDisabled,
+                          (uploading || streaming || messageQuotaRemaining === 0) &&
+                            styles.sendDisabled,
                         ]}
                       >
                         {uploading ? (
@@ -2092,9 +2101,12 @@ export function TutorScreen({
                             "Tap the microphone icon on your phone's keyboard to dictate your question.",
                           );
                         }}
-                        disabled={streaming}
+                        disabled={streaming || messageQuotaRemaining === 0}
                         accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
-                        style={styles.attachBtn}
+                        style={[
+                          styles.attachBtn,
+                          (streaming || messageQuotaRemaining === 0) && styles.sendDisabled,
+                        ]}
                       >
                         <Ionicons
                           name={listening ? "mic-off" : "mic-outline"}
@@ -2113,12 +2125,17 @@ export function TutorScreen({
                           void handleSend();
                         }
                       }}
-                      disabled={!streaming && !input.trim() && !attachment}
+                      disabled={
+                        !streaming &&
+                        ((!input.trim() && !attachment) || messageQuotaRemaining === 0)
+                      }
                       accessibilityLabel={streaming ? "Stop generating" : "Send message"}
                       style={[
                         styles.sendBtn,
                         streaming && styles.stopBtn,
-                        !streaming && !input.trim() && !attachment && styles.sendDisabled,
+                        !streaming &&
+                          ((!input.trim() && !attachment) || messageQuotaRemaining === 0) &&
+                          styles.sendDisabled,
                       ]}
                     >
                       <Ionicons name={streaming ? "stop" : "send"} size={16} color={colors.white} />
