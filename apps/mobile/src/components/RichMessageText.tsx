@@ -748,7 +748,7 @@ export function RichMessageText({
                 ]}
               >
                 <Text
-                  style={[styles.calloutTitle, { color: styleDef.titleColor}]}
+                  style={[styles.calloutTitle, { color: styleDef.titleColor }]}
                 >
                   {styleDef.label}
                 </Text>
@@ -828,7 +828,7 @@ export function RichMessageText({
                   },
                 ]}
               >
-                <Text style={[styles.calloutTitle, { color: styleDef.titleColor}]}>
+                <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
                   {styleDef.label}
                 </Text>
                 <Text selectable style={styles.body}>
