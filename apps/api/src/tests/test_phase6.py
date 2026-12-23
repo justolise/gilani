@@ -166,7 +166,7 @@ class TestQuizzesApi:
         with patch(
             "api.services.quiz_service.QuizService.submit_attempt",
             new_callable=AsyncMock,
-            return_value=(mock_attempt, []),
+            return_value=(mock_attempt, [], 1),
         ):
             resp = client.post(
                 f"/v1/quizzes/{QUIZ_ID}/attempts",
