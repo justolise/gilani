@@ -121,6 +121,8 @@ export interface QuizAttemptResponse {
   score: number;
   total: number;
   answers: Record<string, unknown>;
+  attempt_number: number;
+  max_attempts: number;
   created_at?: string | null;
 }
 
