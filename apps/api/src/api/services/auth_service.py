@@ -238,9 +238,7 @@ class AuthService:
         web_callback = f"{settings.app_url.rstrip('/')}/auth/callback"
         allowed_redirects = {mobile_callback, web_callback}
         allowed_redirects.update(
-            f"{origin.rstrip('/')}/auth/callback"
-            for origin in settings.allowed_origins
-            if origin
+            f"{origin.rstrip('/')}/auth/callback" for origin in settings.allowed_origins if origin
         )
         allowed_redirect = redirect_to or mobile_callback
         if allowed_redirect not in allowed_redirects:
