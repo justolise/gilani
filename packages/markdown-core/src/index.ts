@@ -24,3 +24,6 @@ export type { MarkdownBlock, MarkdownDocument } from "./markdownDocument.ts";
 
 export { MARKDOWN_KATEX_OPTIONS, MARKDOWN_CODE_LANGUAGES, MARKDOWN_CALLOUT_TYPES, resolveMarkdownCodeBlock, resolveMarkdownFencedCallout, isMarkdownCalloutType, prepareMarkdownContent } from "./renderingConfig.ts";
 export type { MarkdownContentKind, MarkdownCodeBlockKind, MarkdownFencedCalloutKind } from "./renderingConfig.ts";
+
+export { parseSharedQuizBlock, parseSharedFlashcardsBlock } from "./structuredBlocks.ts";
+export type { SharedQuizQuestion, SharedQuizBlock, SharedFlashcard, SharedFlashcardsBlock } from "./structuredBlocks.ts";
