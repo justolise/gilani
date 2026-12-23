@@ -311,7 +311,7 @@ export const NotesPage: React.FC = () => {
               <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                 Indexed Summary
               </h2>
-              <StreamingMarkdown content={selectedNote.summary} />
+              <StreamingMarkdown content={selectedNote.summary} contentKind="notes" />
             </div>
           ) : (
             <p className="text-xs text-foreground-muted">
