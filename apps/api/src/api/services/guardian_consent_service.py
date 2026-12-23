@@ -46,7 +46,9 @@ class GuardianConsentService:
         if profile is None:
             raise NotFoundError("User profile not found.")
         if principal.email and guardian_email.casefold() == principal.email.casefold():
-            raise BadRequestError("Use a parent or legal guardian email address different from the learner's.")
+            raise BadRequestError(
+                "Use a parent or legal guardian email address different from the learner's."
+            )
         preferences = dict(profile.preferences or {})
         if (
             preferences.get("age_group") == "under_18"
@@ -62,7 +64,9 @@ class GuardianConsentService:
             )
         )
         if len(recent.scalars().all()) >= 5:
-            raise RateLimitError("Too many guardian-consent emails were requested. Try again later.")
+            raise RateLimitError(
+                "Too many guardian-consent emails were requested. Try again later."
+            )
 
         existing = await self._db.execute(
             select(GuardianConsent).where(
@@ -122,7 +126,10 @@ class GuardianConsentService:
             )
         return GuardianConsentResponse(
             status="pending",
-            message="We sent a consent request. The learner account stays locked until a parent or guardian responds.",
+            message=(
+                "We sent a consent request. The learner account stays locked until a parent "
+                "or guardian responds."
+            ),
         )
 
     async def confirm(self, request: GuardianConsentConfirmRequest) -> GuardianConsentResponse:

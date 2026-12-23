@@ -29,9 +29,23 @@ def upgrade() -> None:
         sa.Column("policy_version", sa.String(length=32), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.ForeignKeyConstraint(["child_user_id"], ["identity.users.id"], ondelete="CASCADE"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["child_user_id"],
+            ["identity.users.id"],
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("token_hash"),
         schema="identity",
@@ -77,5 +91,9 @@ def downgrade() -> None:
         "DROP POLICY IF EXISTS guardian_consent_owner_and_token_access "
         "ON identity.guardian_consents"
     )
-    op.drop_index("ix_identity_guardian_consents_child_user_id", table_name="guardian_consents", schema="identity")
+    op.drop_index(
+        "ix_identity_guardian_consents_child_user_id",
+        table_name="guardian_consents",
+        schema="identity",
+    )
     op.drop_table("guardian_consents", schema="identity")

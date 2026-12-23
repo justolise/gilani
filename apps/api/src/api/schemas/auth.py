@@ -126,7 +126,6 @@ class CompleteProfileRequest(BaseModel):
         return clean
 
 
-
 class GuardianConsentRequest(BaseModel):
     guardian_email: str = Field(..., min_length=5, max_length=320)
 
