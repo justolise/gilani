@@ -23,15 +23,11 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.21.0
-
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Check latest main commit
         id: release_guard
