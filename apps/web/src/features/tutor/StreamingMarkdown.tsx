@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/contrib/mhchem";
-import { prepareTutorMarkdown } from "@gilaniai/markdown-core";
+import { parseMarkdownDocument, prepareTutorMarkdown } from "@gilaniai/markdown-core";
 
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CalloutCard } from "./markdown/CalloutCards";
@@ -119,6 +119,7 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
       if (!renderContent) return "";
       return prepareTutorMarkdown(renderContent, isStreaming);
     }, [renderContent, isStreaming]);
+    const markdownDocument = useMemo(() => parseMarkdownDocument(processed), [processed]);
 
     const rehypePlugins = useMemo(
       () => [
@@ -169,7 +170,7 @@ export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
             rehypePlugins={rehypePlugins as never}
             components={components}
           >
-            {processed}
+            {markdownDocument.source}
           </ReactMarkdown>
           {isStreaming && (
             <span className="inline-block w-1.5 h-4 ml-0.5 bg-primary animate-pulse align-middle rounded-xs" />
