@@ -955,7 +955,7 @@ export function RichMessageText({
             const next = lines[i].trim();
             if (
               !next ||
-              /^(?:#{1,6}\\s|>|\\$\\$|[-*+]\\s+|\\d+[.)]\\s+|(?:[-*_])(?:\\s*[-*_]){2,}$)/.test(next)
+              /^(?:#{1,6}\s|>|\$\$|[-*+]\s+|\d+[.)]\s+|(?:[-*_])(?:\s*[-*_]){2,}$)/.test(next)
             ) {
               break;
             }
