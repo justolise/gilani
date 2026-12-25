@@ -209,7 +209,7 @@ function renderInlineSpans(
       ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1)
       : value;
   const cleaned = text
-    .replace(/(\d+)\s*\^\s*°/g, "$1°")
+    .replace(/\^°/g, "°")
     .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
     .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
 
@@ -1147,12 +1147,12 @@ const createStyles = (colors: ThemeColors) =>
     tableCell: {
       // Keep columns readable and let the horizontal ScrollView handle overflow,
       // matching the web renderer's scrollable table wrapper.
-      width: 150,
-      minWidth: 150,
-      maxWidth: 220,
+      width: 120,
+      minWidth: 110,
+      maxWidth: 185,
       flexShrink: 0,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
       fontSize: 13,
       lineHeight: 19,
       color: colors.text,

@@ -208,9 +208,10 @@ setTimeout(function(){
 
   function renderInlineFormatting(text){
     var html = esc(text);
-    html = html.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
-    html = html.replace(/(^|[^*])\\*([^*]+)\\*/g, "$1<em>$2</em>");
-    html = html.replace(/\`([^\`]+)\`/g, "<code>$1</code>");
+    html = html.replace(/\\*\\*([\\s\\S]+?)\\*\\*/g, "<strong>$1</strong>");
+    html = html.replace(/(^|[^*])\\*([^*\n]+?)\\*/g, "$1<em>$2</em>");
+    html = html.replace(/~~([\\s\\S]+?)~~/g, "<del>$1</del>");
+    html = html.replace(/\`([^\`\n]+)\`/g, "<code>$1</code>");
     return html;
   }
 
@@ -221,24 +222,22 @@ setTimeout(function(){
     }
     try {
       if(kind === "inline-math"){
-        var parts = raw.split(/(\\$\\$[\\s\\S]*?\\$\\$|\\$(?!\\s)[^$\\n]+?(?<!\\s)\\$)/g);
-        var out = "";
-        for(var i=0;i<parts.length;i++){
-          var p = parts[i];
-          if(!p) continue;
-          if(p.startsWith("$$") && p.endsWith("$$") && p.length > 4){
-            out += katex.renderToString(p.slice(2,-2).trim(), {
-              displayMode: true, throwOnError: false, strict: false, trust: false, macros: macros
-            });
-          } else if(p.startsWith("$") && p.endsWith("$") && p.length > 2){
-            out += katex.renderToString(p.slice(1,-1).trim(), {
-              displayMode: false, throwOnError: false, strict: false, trust: false, macros: macros
-            });
-          } else {
-            out += renderInlineFormatting(p);
-          }
-        }
-        el.innerHTML = out;
+        var mathHtml = [];
+        var tokenized = raw.replace(/(\\$\\$[\\s\\S]*?\\$\\$|\\$(?!\\d+(?:\\.\\d+)?(?:\\s|$))[^$\\n]+?\\$)/g, function(match){
+          var isDisplay = match.startsWith("$$") && match.endsWith("$$") && match.length > 4;
+          var tex = isDisplay ? match.slice(2, -2).trim() : match.slice(1, -1).trim();
+          var rendered = katex.renderToString(tex, {
+            displayMode: isDisplay, throwOnError: false, strict: false, trust: false, macros: macros
+          });
+          var token = "@@KMATH_" + mathHtml.length + "@@";
+          mathHtml.push(rendered);
+          return token;
+        });
+        var formatted = renderInlineFormatting(tokenized);
+        formatted = formatted.replace(/@@KMATH_(\\d+)@@/g, function(_, idx){
+          return mathHtml[Number(idx)] || "";
+        });
+        el.innerHTML = formatted;
       } else {
         katex.render(raw, el, {
           displayMode: true,

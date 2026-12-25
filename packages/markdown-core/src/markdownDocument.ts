@@ -82,23 +82,39 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
     }
 
     if (trimmed.startsWith("$$")) {
-      if (trimmed.length > 4 && trimmed.endsWith("$$")) {
-        blocks.push({ type: "math", value: trimmed.slice(2, -2).trim() });
+      const closeIdx = trimmed.indexOf("$$", 2);
+      if (closeIdx !== -1) {
+        const mathVal = trimmed.slice(2, closeIdx).trim();
+        if (mathVal) blocks.push({ type: "math", value: mathVal });
+        const trailing = trimmed.slice(closeIdx + 2).trim();
+        if (trailing) {
+          const trailingDoc = parseMarkdownDocument(trailing);
+          blocks.push(...trailingDoc.blocks);
+        }
         i++;
         continue;
       }
-      const math: string[] = [trimmed.slice(2)];
-      i++;
-      while (i < lines.length) {
-        const current = lines[i++];
-        if (current.trim().endsWith("$$")) {
-          math.push(current.trim().slice(0, -2));
+      // Only treat an unclosed opening `$$` as a multi-line math block if a closing
+      // `$$` appears before any code fence or markdown heading.
+      let foundClose = -1;
+      for (let j = i + 1; j < lines.length; j++) {
+        const candidate = lines[j].trim();
+        if (FENCE.test(lines[j]) || /^#{1,6}\s+/.test(candidate)) break;
+        if (candidate.endsWith("$$")) {
+          foundClose = j;
           break;
         }
-        math.push(current);
       }
-      blocks.push({ type: "math", value: math.join("\n").trim() });
-      continue;
+      if (foundClose !== -1) {
+        const math: string[] = [trimmed.slice(2)];
+        for (let j = i + 1; j < foundClose; j++) {
+          math.push(lines[j]);
+        }
+        math.push(lines[foundClose].trim().slice(0, -2));
+        blocks.push({ type: "math", value: math.join("\n").trim() });
+        i = foundClose + 1;
+        continue;
+      }
     }
 
     if (/^#{1,6}\s+/.test(trimmed)) {

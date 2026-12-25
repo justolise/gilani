@@ -28,20 +28,54 @@ test("parses shared headings, paragraphs, tables, lists, quotes, math and fences
     "\`\`\`",
   ].join("\n");
   const doc = parseMarkdownDocument(source);
-  assert.deepEqual(doc.blocks.map((block) => block.type), [
-    "heading", "paragraph", "table", "list", "blockquote", "math", "code",
-  ]);
+  assert.deepEqual(
+    doc.blocks.map((block) => block.type),
+    ["heading", "paragraph", "table", "list", "blockquote", "math", "code"],
+  );
   assert.deepEqual(doc.blocks[1], { type: "paragraph", lines: ["First line", "continues here."] });
   assert.deepEqual(doc.blocks[2], {
     type: "table",
-    rows: [["Name", "Value"], ["Alpha", "2"]],
+    rows: [
+      ["Name", "Value"],
+      ["Alpha", "2"],
+    ],
   });
   assert.deepEqual(doc.blocks[6], {
-    type: "code", language: "ts", value: "const answer = 42;",
+    type: "code",
+    language: "ts",
+    value: "const answer = 42;",
   });
 });
 
 test("supports tilde fences and does not swallow following paragraphs", () => {
   const doc = parseMarkdownDocument("~~~python\nprint('ok')\n~~~\n\nAfter code.");
-  assert.deepEqual(doc.blocks.map((block) => block.type), ["code", "paragraph"]);
+  assert.deepEqual(
+    doc.blocks.map((block) => block.type),
+    ["code", "paragraph"],
+  );
+});
+
+test("does not let $$ with trailing text or unclosed $$ swallow following headings or svg blocks", () => {
+  const source = [
+    "$$E^\\circ = +1.10\\text{ V}$$ *(1 mark)*",
+    "",
+    "### Solution to Question 4",
+    "",
+    "\`\`\`svg",
+    '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" /></svg>',
+    "\`\`\`",
+    "",
+    "$$\\ce{Cu(s) -> Cu^2+(aq) + 2e^-}",
+    "",
+    "Next paragraph.",
+  ].join("\n");
+  const doc = parseMarkdownDocument(source);
+  assert.equal(
+    doc.blocks.some((b) => b.type === "code" && b.language === "svg"),
+    true,
+  );
+  assert.equal(
+    doc.blocks.some((b) => b.type === "heading" && b.text === "Solution to Question 4"),
+    true,
+  );
 });
