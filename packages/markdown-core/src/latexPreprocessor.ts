@@ -598,13 +598,13 @@ export function preprocessLatex(raw: string): string {
     .replace(/[\x00-\x1F]ce\b/g, "\\ce");
 
   // Repair bare aligned blocks that lost their opening $$\begin{aligned}
-  s = s.replace(/(?:^|\n)((?:[^\n]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g, (m, body) =>
+  s = s.replace(/(?:^|\n)((?:[^\n&=]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g, (m, body) =>
     m.includes("\\begin{aligned}") ? m : `\n$$\n\\begin{aligned}\n${body}\\end{aligned}\n$$`,
   );
 
   // Repair bare aligned blocks that lost their opening $$\begin{aligned}
   s = s.replace(
-    /(?:^|\n)(?:[ \t]*code[ \t]*\r?\n(?:[ \t]*\r?\n)*)?((?:[^\n]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g,
+    /(?:^|\n)(?:[ \t]*code[ \t]*\r?\n(?:[ \t]*\r?\n)*)?((?:[^\n&=]*&=[^\n]*\n)+)\s*\\end\{aligned\}\s*\$\$/g,
     (m, body) =>
       m.includes("\\begin{aligned}") ? m : `\n$$\n\\begin{aligned}\n${body}\\end{aligned}\n$$`,
   );
