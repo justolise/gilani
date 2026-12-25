@@ -200,14 +200,15 @@ export function sanitizeHtml(raw: string): string {
         /<(script|style|iframe|object|embed|link|meta|base|form|input|button)\b[^>]*\/?>/gi,
         "",
       )
-      .replace(/<!--[\s\S]*?-->/g, "");
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string) => {
+        const name = rawName.toLowerCase();
+        if (!HTML_TAGS.has(name)) return "";
+        if (tag.startsWith("</")) return `</${name}>`;
+        return /\/\s*>$/.test(tag) ? `<${name} />` : `<${name}>`;
+      });
   } while (stripped !== previous);
-  return stripped.replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string) => {
-    const name = rawName.toLowerCase();
-    if (!HTML_TAGS.has(name)) return "";
-    if (tag.startsWith("</")) return `</${name}>`;
-    return /\/\s*>$/.test(tag) ? `<${name} />` : `<${name}>`;
-  });
+  return stripped;
 }
 
 export interface FunctionGraphTheme {
