@@ -79,3 +79,21 @@ test("does not let $$ with trailing text or unclosed $$ swallow following headin
     true,
   );
 });
+
+
+test("drops empty ordered and bullet markers instead of producing blank rows", () => {
+  const doc = parseMarkdownDocument(["1. First item", "2.", "- ", "*", "3. Third item"].join("\n"));
+  assert.deepEqual(doc.blocks, [{
+    type: "list",
+    ordered: true,
+    items: [
+      { marker: "1.", text: "First item", indent: 0, checked: false, task: false },
+      { marker: "3.", text: "Third item", indent: 0, checked: false, task: false },
+    ],
+  }]);
+});
+
+test("keeps following paragraphs when a list contains only empty markers", () => {
+  const doc = parseMarkdownDocument("-\n*\n\nFollowing explanation.");
+  assert.deepEqual(doc.blocks, [{ type: "paragraph", lines: ["Following explanation."] }]);
+});

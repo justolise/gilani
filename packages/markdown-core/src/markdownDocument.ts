@@ -170,16 +170,19 @@ export function parseMarkdownDocument(source: string): MarkdownDocument {
       while (i < lines.length) {
         const item = parseListItem(lines[i]);
         if (!item) break;
-        items.push({
-          marker: item.marker,
-          text: item.content,
-          indent: item.indent,
-          checked: item.checked,
-          task: item.kind === "task",
-        });
+        // Empty markers occur in streamed AI output when content is emitted separately.
+        if (item.content.trim()) {
+          items.push({
+            marker: item.marker,
+            text: item.content,
+            indent: item.indent,
+            checked: item.checked,
+            task: item.kind === "task",
+          });
+        }
         i++;
       }
-      blocks.push({ type: "list", ordered, items });
+      if (items.length > 0) blocks.push({ type: "list", ordered, items });
       continue;
     }
 

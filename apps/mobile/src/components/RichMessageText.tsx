@@ -138,7 +138,14 @@ function formatMathText(raw: string): string {
     .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
     .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
     .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
-    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g));
+    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g))
+    .replace(/\\begin\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g, "")
+    .replace(/\\end\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g, "")
+    .replace(/\\left|\\right/g, "")
+    .replace(/\\quad|\\qquad/g, "  ")
+    .replace(/\\,|\\;/g, " ")
+    .replace(/&/g, " ")
+    .replace(/\\\\/g, "\n");
 }
 
 function getCalloutStyle(kind: string, colors: ThemeColors) {
@@ -732,7 +739,14 @@ export function RichMessageText({
       if (block.type === "paragraph") {
         const text = block.lines.join(" ");
         if (!streaming && !nestUser && hasComplexInlineLatex(text)) {
-          return <DiagramWebCard key={key} kind="inline-math" source={text} />;
+          return (
+            <DiagramWebCard
+              key={key}
+              kind="inline-math"
+              source={text}
+              fallbackText={formatMathText(text)}
+            />
+          );
         }
         return (
           <Text key={key} selectable style={[styles.body, nestUser && styles.bodyUser]}>
@@ -815,9 +829,11 @@ export function RichMessageText({
       }
 
       if (block.type === "list") {
+        const visibleItems = block.items.filter((item) => item.text.trim().length > 0);
+        if (visibleItems.length === 0) return null;
         return (
           <View key={key}>
-            {block.items.map((item, itemIndex) => (
+            {visibleItems.map((item, itemIndex) => (
               <View
                 key={`${key}-item-${itemIndex}`}
                 style={[styles.bulletRow, { marginLeft: Math.min(item.indent, 12) * 4 }]}
@@ -833,7 +849,11 @@ export function RichMessageText({
                 </Text>
                 {!streaming && !nestUser && hasComplexInlineLatex(item.text) ? (
                   <View style={styles.flex1}>
-                    <DiagramWebCard kind="inline-math" source={item.text} />
+                    <DiagramWebCard
+                      kind="inline-math"
+                      source={item.text}
+                      fallbackText={formatMathText(item.text)}
+                    />
                   </View>
                 ) : (
                   <Text selectable style={[styles.body, styles.flex1, nestUser && styles.bodyUser]}>
@@ -854,7 +874,12 @@ export function RichMessageText({
             </Text>
           </View>
         ) : (
-          <DiagramWebCard key={key} kind="math" source={block.value} />
+          <DiagramWebCard
+            key={key}
+            kind="math"
+            source={block.value}
+            fallbackText={formatMathText(block.value)}
+          />
         );
       }
 

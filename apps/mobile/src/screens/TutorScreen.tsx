@@ -1391,8 +1391,9 @@ export function TutorScreen({
               />
             </View>
           ) : null}
+          {/* Android uses adjustResize; avoid applying a second keyboard offset. */}
           <KeyboardAvoidingView
-            behavior="padding"
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
@@ -1401,7 +1402,7 @@ export function TutorScreen({
               data={messages}
               keyExtractor={(item) => item.id}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="interactive"
+              keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
               initialNumToRender={12}
               maxToRenderPerBatch={8}
               windowSize={9}

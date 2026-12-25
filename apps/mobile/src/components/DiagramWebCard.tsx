@@ -18,6 +18,8 @@ interface DiagramWebCardProps {
   kind: DiagramKind;
   source: string;
   title?: string;
+  /** Native readable fallback shown until KaTeX has rendered successfully. */
+  fallbackText?: string;
 }
 
 function estimateSvgHeight(source: string, kind: DiagramKind): number {
@@ -233,16 +235,16 @@ setTimeout(function(){
     return html;
   }
 
-  function reportHeight(){
+  function reportHeight(rendered){
     if(!window.ReactNativeWebView) return;
     var target = el || document.getElementById("wrap");
     var rawH = target ? Math.max(target.scrollHeight, target.getBoundingClientRect().height) : 0;
     var pad = kind === "inline-math" ? 6 : 16;
     var minH = kind === "inline-math" ? 24 : 44;
     var h = Math.max(minH, Math.min(1200, Math.ceil(rawH) + pad));
-    if (Math.abs(h - lastReportedH) < 2) return;
+    if (Math.abs(h - lastReportedH) < 2 && !rendered) return;
     lastReportedH = h;
-    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+    window.ReactNativeWebView.postMessage(JSON.stringify({height:h, rendered:!!rendered}));
   }
 
   var lastReportedH = 0;
@@ -250,9 +252,10 @@ setTimeout(function(){
   function renderWhenReady(){
     if(typeof katex === "undefined"){
       el.textContent = raw;
-      reportHeight();
+      reportHeight(false);
       return;
     }
+    var renderSucceeded = false;
     try {
       if(kind === "inline-math"){
         var mathHtml = [];
@@ -288,14 +291,15 @@ setTimeout(function(){
           el.style.justifyContent = "flex-start";
         }
       }
+      renderSucceeded = true;
     } catch (e) {
       el.textContent = raw;
     }
-    reportHeight();
-    setTimeout(reportHeight, 120);
-    setTimeout(reportHeight, 400);
+    reportHeight(renderSucceeded);
+    setTimeout(function(){ reportHeight(renderSucceeded); }, 120);
+    setTimeout(function(){ reportHeight(renderSucceeded); }, 400);
     if(document.fonts && document.fonts.ready){
-      document.fonts.ready.then(reportHeight).catch(function(){});
+      document.fonts.ready.then(function(){ reportHeight(renderSucceeded); }).catch(function(){});
     }
   }
 
@@ -318,25 +322,28 @@ const DEFAULT_TITLES: Record<DiagramKind, string> = {
   html: "Interactive Preview",
 };
 
-export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
+export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWebCardProps) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isBareMath = kind === "math" || kind === "inline-math";
   const [height, setHeight] = useState(() => estimateSvgHeight(source, kind));
   const [renderFailed, setRenderFailed] = useState(false);
+  const [renderReady, setRenderReady] = useState(false);
 
   useEffect(() => {
     setRenderFailed(false);
+    setRenderReady(false);
     setHeight(estimateSvgHeight(source, kind));
   }, [kind, source]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
-      const data = JSON.parse(event.nativeEvent.data) as { height?: number };
+      const data = JSON.parse(event.nativeEvent.data) as { height?: number; rendered?: boolean };
       if (typeof data.height === "number" && data.height >= 20 && data.height <= 1200) {
         const next = Math.ceil(data.height);
         setHeight((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
       }
+      if (data.rendered === true) setRenderReady(true);
     } catch {
       // ignore non-JSON messages
     }
@@ -359,12 +366,17 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
 
   return (
     <View style={styles.bareMathWrap}>
+      {isBareMath && !renderReady ? (
+        <Text selectable style={styles.mathFallback}>
+          {fallbackText || source}
+        </Text>
+      ) : null}
       {renderFailed ? (
-        <View style={styles.bareMathFallback}>
-          <Text selectable style={styles.fallbackCode}>
-            {source}
-          </Text>
-        </View>
+        isBareMath ? null : (
+          <View style={styles.bareMathFallback}>
+            <Text selectable style={styles.fallbackCode}>{source}</Text>
+          </View>
+        )
       ) : (
         <WebView
           originWhitelist={["about:blank", "data:*"]}
@@ -372,12 +384,27 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
             request.url === "about:blank" || request.url.startsWith("data:text/html")
           }
           source={{ html: buildHtml(kind, source, colors, isDark) }}
-          style={{ height, backgroundColor: "transparent", opacity: 0.99 }}
+          style={{
+            height,
+            width: "100%",
+            position: isBareMath && !renderReady ? "absolute" : "relative",
+            top: isBareMath && !renderReady ? 0 : undefined,
+            left: isBareMath && !renderReady ? 0 : undefined,
+            backgroundColor: "transparent",
+            opacity: isBareMath && !renderReady ? 0 : 0.99,
+          }}
+          pointerEvents={isBareMath && !renderReady ? "none" : "auto"}
           scrollEnabled={!isBareMath}
           nestedScrollEnabled
           onMessage={handleMessage}
-          onError={() => setRenderFailed(true)}
-          onHttpError={() => setRenderFailed(true)}
+          onError={() => {
+            setRenderReady(false);
+            setRenderFailed(true);
+          }}
+          onHttpError={() => {
+            setRenderReady(false);
+            setRenderFailed(true);
+          }}
           javaScriptEnabled={kind !== "svg" && kind !== "html" && kind !== "graph"}
           javaScriptCanOpenWindowsAutomatically={false}
           domStorageEnabled={false}
@@ -448,5 +475,12 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13.5,
       color: colors.text,
       marginTop: 4,
+    },
+    mathFallback: {
+      color: colors.text,
+      fontSize: 15,
+      lineHeight: 25,
+      paddingVertical: 3,
+      width: "100%",
     },
   });

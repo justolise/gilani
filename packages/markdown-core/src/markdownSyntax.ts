@@ -51,7 +51,8 @@ export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
 export function parseListItem(line: string): MarkdownListItem | null {
   const match = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line);
   if (!match) return null;
-  const [, indentation, marker, taskState, content] = match;
+  const [, indentation, marker, taskState] = match;
+  const content = match[4] ?? "";
   return {
     kind: taskState !== undefined ? "task" : /^\d/.test(marker) ? "ordered" : "bullet",
     marker,

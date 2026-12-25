@@ -35,3 +35,13 @@ test("parses table cells without splitting escaped pipes or code spans", () => {
   assert.equal(isMarkdownTableSeparator([":---", "---:", ":---:"]), true);
   assert.equal(isMarkdownTableSeparator(["---", "text"]), false);
 });
+
+
+test("recognizes empty list markers so the document parser can safely discard them", () => {
+  assert.deepEqual(parseListItem("2."), {
+    kind: "ordered", marker: "2.", content: "", indent: 0, checked: false,
+  });
+  assert.deepEqual(parseListItem("- "), {
+    kind: "bullet", marker: "-", content: "", indent: 0, checked: false,
+  });
+});
