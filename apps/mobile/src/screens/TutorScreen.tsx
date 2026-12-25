@@ -1410,9 +1410,10 @@ export function TutorScreen({
             // This view starts below the fixed tutor header (and optional
             // quota banner). Include that top offset so Android moves the
             // entire composer, including its toolbar, above the IME.
-            keyboardVerticalOffset={
-              Platform.OS === "ios" ? 90 : headerHeight + quotaBannerHeight
-            }
+            // The KeyboardAvoidingView begins below the fixed header and quota
+            // banner, so Android's offset is relative to this view, not the screen.
+            // Including the header height here leaves the bottom dock under the IME.
+            keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
             <FlatList
@@ -1994,7 +1995,12 @@ export function TutorScreen({
                   </View>
                 ) : null}
 
-                <View style={styles.composerBox}>
+                <View
+                  style={[
+                    styles.composerBox,
+                    { backgroundColor: isDark ? "#202c33" : "#e9edef" },
+                  ]}
+                >
                   <TextInput
                     accessibilityLabel="Message for AI Tutor"
                     ref={composerInputRef}
@@ -2639,23 +2645,22 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.text,
     },
     composerBox: {
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      borderRadius: 18,
+      borderWidth: 0,
+      borderRadius: 28,
       backgroundColor: "transparent",
-      paddingHorizontal: 10,
-      paddingTop: 4,
-      paddingBottom: 2,
+      paddingHorizontal: 14,
+      paddingTop: 8,
+      paddingBottom: 8,
     },
     composerInput: {
       width: "100%",
       maxHeight: 132,
       minHeight: 38,
-      paddingHorizontal: 10,
-      paddingTop: 8,
+      paddingHorizontal: 2,
+      paddingTop: 4,
       paddingBottom: 8,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceMuted,
+      borderRadius: 0,
+      backgroundColor: "transparent",
       fontSize: 16,
       lineHeight: 22,
       color: colors.text,
