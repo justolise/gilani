@@ -187,16 +187,21 @@ const HTML_TAGS = new Set([
 /** Allowlist-only HTML sanitizer for `html-preview` blocks (scripts, styles, iframes, and URLs stripped). */
 export function sanitizeHtml(raw: string): string {
   if (raw.length > 100_000) return "";
-  const stripped = raw
-    .replace(
-      /<(script|style|iframe|object|embed|svg|math|form|input|button)\b[^>]*>[\s\S]*?<\/\1>/gi,
-      "",
-    )
-    .replace(
-      /<(script|style|iframe|object|embed|link|meta|base|form|input|button)\b[^>]*\/?>/gi,
-      "",
-    )
-    .replace(/<!--[\s\S]*?-->/g, "");
+  let stripped = raw;
+  let previous: string;
+  do {
+    previous = stripped;
+    stripped = stripped
+      .replace(
+        /<(script|style|iframe|object|embed|svg|math|form|input|button)\b[^>]*>[\s\S]*?<\/\1>/gi,
+        "",
+      )
+      .replace(
+        /<(script|style|iframe|object|embed|link|meta|base|form|input|button)\b[^>]*\/?>/gi,
+        "",
+      )
+      .replace(/<!--[\s\S]*?-->/g, "");
+  } while (stripped !== previous);
   return stripped.replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string) => {
     const name = rawName.toLowerCase();
     if (!HTML_TAGS.has(name)) return "";
