@@ -14,6 +14,43 @@ interface DetectedDestination {
   normalized: string;
 }
 
+const PKCE_VERIFIER_STORAGE_KEY = "gilani_google_oauth_code_verifier";
+const PKCE_VERIFIER_ENCRYPTION_KEY_REF = "__gilani_pkce_verifier_crypto_key__";
+
+const getOrCreatePkceStorageKey = async (): Promise<CryptoKey> => {
+  const existing = (window as typeof window & {
+    [PKCE_VERIFIER_ENCRYPTION_KEY_REF]?: CryptoKey;
+  })[PKCE_VERIFIER_ENCRYPTION_KEY_REF];
+
+  if (existing) return existing;
+
+  const key = await window.crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+
+  (window as typeof window & {
+    [PKCE_VERIFIER_ENCRYPTION_KEY_REF]?: CryptoKey;
+  })[PKCE_VERIFIER_ENCRYPTION_KEY_REF] = key;
+
+  return key;
+};
+
+const encryptForSessionStorage = async (plainText: string): Promise<string> => {
+  const key = await getOrCreatePkceStorageKey();
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const data = new TextEncoder().encode(plainText);
+  const encrypted = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data);
+
+  const payload = {
+    iv: Array.from(iv),
+    data: Array.from(new Uint8Array(encrypted)),
+  };
+
+  return JSON.stringify(payload);
+};
+
 function detectDestination(raw: string): DetectedDestination | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -122,7 +159,8 @@ export const LoginPage: React.FC = () => {
       const res = await api.getGoogleOAuthUrl(redirectTo);
       // Keep the PKCE verifier in this tab only; the callback needs it to
       // exchange the one-time authorization code returned by Supabase.
-      window.sessionStorage.setItem("gilani_google_oauth_code_verifier", res.code_verifier);
+      const encryptedVerifier = await encryptForSessionStorage(res.code_verifier);
+      window.sessionStorage.setItem(PKCE_VERIFIER_STORAGE_KEY, encryptedVerifier);
       window.location.assign(res.url);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Unable to start Google sign-in. Please try again."));
