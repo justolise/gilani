@@ -6,7 +6,6 @@ import {
   FlatList,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -24,6 +23,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
 import * as WebBrowser from "expo-web-browser";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   ChatMessageItem,
   CitationAudit,
@@ -1404,13 +1404,8 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            // Android already resizes the app window through
-            // softwareKeyboardLayoutMode: "resize". Applying KeyboardAvoidingView
-            // height/padding on top of that double-adjusts the available space and
-            // clips the composer. Let Android handle the resize natively.
-            // iOS still needs padding to account for its keyboard inset.
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+            behavior="padding"
+            keyboardVerticalOffset={0}
             style={styles.flex}
           >
             <FlatList
