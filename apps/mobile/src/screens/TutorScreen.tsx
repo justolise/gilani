@@ -1391,15 +1391,17 @@ export function TutorScreen({
               />
             </View>
           ) : null}
-          {/* Android uses adjustResize; avoid applying a second keyboard offset. */}
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            // Android can run edge-to-edge, where adjustResize alone may not
+            // move absolutely positioned children above the soft keyboard.
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
             <FlatList
               ref={flatListRef}
               data={messages}
+              style={styles.flex}
               keyExtractor={(item) => item.id}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
@@ -2574,11 +2576,9 @@ const createStyles = (colors: ThemeColors) =>
       width: "100%",
     },
     composerDock: {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      bottom: 0,
+      width: "100%",
       paddingTop: 4,
+      flexShrink: 0,
     },
     composerOuter: {
       position: "relative",
