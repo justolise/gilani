@@ -20,6 +20,24 @@ interface DiagramWebCardProps {
   title?: string;
 }
 
+function estimateSvgHeight(source: string, kind: DiagramKind): number {
+  if (kind === "graph") return 292;
+  if (kind === "svg") {
+    const vb = /viewBox\s*=\s*["']\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)\s*["']/i.exec(source);
+    if (vb) {
+      const w = Number(vb[1]);
+      const h = Number(vb[2]);
+      if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+        return Math.max(140, Math.min(560, Math.ceil((h / w) * 340) + 20));
+      }
+    }
+    return 260;
+  }
+  if (kind === "inline-math") return 30;
+  if (kind === "math") return 56;
+  return 240;
+}
+
 function safeJsonStringify(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
@@ -215,9 +233,19 @@ setTimeout(function(){
     return html;
   }
 
+  function reportHeight(){
+    if(!window.ReactNativeWebView) return;
+    var wrapEl = document.getElementById("wrap");
+    var rawH = wrapEl ? Math.max(wrapEl.scrollHeight, wrapEl.getBoundingClientRect().height) : document.body.scrollHeight;
+    var minH = kind === "inline-math" ? 26 : 44;
+    var h = Math.max(minH, Math.min(2400, Math.ceil(rawH) + 8));
+    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+  }
+
   function renderWhenReady(){
     if(typeof katex === "undefined"){
       el.textContent = raw;
+      reportHeight();
       return;
     }
     try {
@@ -249,7 +277,7 @@ setTimeout(function(){
         var vw = window.innerWidth - 8;
         var sw = el.scrollWidth;
         if (sw > vw && vw > 0) {
-          var scale = Math.max(0.68, vw / sw);
+          var scale = Math.max(0.52, vw / sw);
           el.style.transformOrigin = "left center";
           el.style.transform = "scale(" + scale.toFixed(3) + ")";
           el.style.justifyContent = "flex-start";
@@ -258,12 +286,19 @@ setTimeout(function(){
     } catch (e) {
       el.textContent = raw;
     }
-    setTimeout(function(){
-      if(window.ReactNativeWebView){
-        var h = Math.max(kind === "inline-math" ? 26 : 44, Math.min(420, document.getElementById("wrap").scrollHeight + 4));
-        window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
-      }
-    }, 60);
+    reportHeight();
+    setTimeout(reportHeight, 60);
+    setTimeout(reportHeight, 220);
+    setTimeout(reportHeight, 600);
+    if(document.fonts && document.fonts.ready){
+      document.fonts.ready.then(reportHeight).catch(function(){});
+    }
+    if(typeof ResizeObserver !== "undefined"){
+      try {
+        var ro = new ResizeObserver(reportHeight);
+        ro.observe(document.getElementById("wrap") || document.body);
+      } catch(e) {}
+    }
   }
 
   if(document.readyState === "complete"){
@@ -289,11 +324,12 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isBareMath = kind === "math" || kind === "inline-math";
-  const [height, setHeight] = useState(kind === "inline-math" ? 30 : kind === "math" ? 56 : 240);
+  const [height, setHeight] = useState(() => estimateSvgHeight(source, kind));
   const [renderFailed, setRenderFailed] = useState(false);
 
   useEffect(() => {
     setRenderFailed(false);
+    setHeight(estimateSvgHeight(source, kind));
   }, [kind, source]);
 
   const handleMessage = (event: WebViewMessageEvent) => {

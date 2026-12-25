@@ -724,7 +724,13 @@ export function TutorScreen({
       if (!targetId) return;
 
       if (pending.length > 0) {
-        const takeCount = pending.length > 180 ? 18 : pending.length > 60 ? 8 : 3;
+        const takeCount = streamDoneRef.current
+          ? Math.max(24, Math.ceil(pending.length / 6))
+          : pending.length > 180
+            ? 24
+            : pending.length > 60
+              ? 10
+              : 4;
         const slice = pending.slice(0, takeCount);
         pendingQueueRef.current = pending.slice(takeCount);
 
