@@ -1947,7 +1947,7 @@ export function TutorScreen({
               ) : null}
 
               <View
-                style={[styles.composerOuter, { backgroundColor: isDark ? "#202c33" : "#e9edef" }]}
+                style={styles.composerOuter}
               >
                 {attachMenuOpen ? (
                   <View style={styles.attachMenu}>
