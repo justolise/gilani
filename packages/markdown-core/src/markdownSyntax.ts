@@ -49,7 +49,7 @@ export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
 
 /** Parse GFM task items and CommonMark ordered, unordered, and nested list markers. */
 export function parseListItem(line: string): MarkdownListItem | null {
-  const match = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line);
+  const match = /^(\s*)([-*+]|\d+[.)])(?:\s+(?:\[([ xX])\]\s*)?(.*)|\s*)$/.exec(line);
   if (!match) return null;
   const [, indentation, marker, taskState] = match;
   const content = match[4] ?? "";
