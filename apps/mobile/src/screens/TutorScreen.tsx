@@ -2165,16 +2165,15 @@ export function TutorScreen({
                 </View>
               </View>
 
+              <Pressable
+                onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
+                style={styles.disclaimerWrap}
+              >
+                <Text style={styles.disclaimerText}>
+                  GilaniAI can make mistakes. Always verify important formulas.
+                </Text>
+              </Pressable>
             </View>
-
-            <Pressable
-              onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
-              style={styles.disclaimerWrap}
-            >
-              <Text style={styles.disclaimerText}>
-                GilaniAI can make mistakes. Always verify important formulas.
-              </Text>
-            </Pressable>
           </KeyboardAvoidingView>
         </View>
       )}
@@ -2594,7 +2593,7 @@ const createStyles = (colors: ThemeColors) =>
       // Keep the complete rounded composer border clear of Android's IME.
       // The keyboard can overlap the resized window by a few pixels on
       // edge-to-edge devices, so reserve a small visual safety gap.
-      paddingBottom: Platform.OS === "android" ? 16 : 0,
+      paddingBottom: 0,
       flexShrink: 0,
     },
     composerOuter: {
@@ -2689,8 +2688,8 @@ const createStyles = (colors: ThemeColors) =>
     sendDisabled: { opacity: 0.4 },
     disclaimerWrap: {
       backgroundColor: "transparent",
-      paddingTop: 2,
-      paddingBottom: 6,
+      paddingTop: 0,
+      paddingBottom: 2,
       alignItems: "center",
     },
     disclaimerText: {

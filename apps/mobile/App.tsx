@@ -627,7 +627,7 @@ export default function App() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.surface },
+    safe: { flex: 1, backgroundColor: colors.bg },
     offlineBanner: {
       flexDirection: "row",
       alignItems: "center",
