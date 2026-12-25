@@ -2568,12 +2568,12 @@ const createStyles = (colors: ThemeColors) =>
     composerOuter: {
       position: "relative",
       borderWidth: 1,
-      borderColor: colors.borderStrong,
+      borderColor: "rgba(212, 117, 74, 0.45)",
       borderRadius: 16,
       paddingHorizontal: 12,
       paddingTop: 0,
       paddingBottom: 0,
-      backgroundColor: "transparent",
+      backgroundColor: colors.primarySoft,
     },
     attachMenu: {
       position: "absolute",
