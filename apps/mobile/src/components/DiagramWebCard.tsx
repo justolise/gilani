@@ -374,7 +374,9 @@ export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWeb
       {renderFailed ? (
         isBareMath ? null : (
           <View style={styles.bareMathFallback}>
-            <Text selectable style={styles.fallbackCode}>{source}</Text>
+            <Text selectable style={styles.fallbackCode}>
+              {source}
+            </Text>
           </View>
         )
       ) : (

@@ -139,8 +139,14 @@ function formatMathText(raw: string): string {
     .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
     .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
     .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g))
-    .replace(/\\begin\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g, "")
-    .replace(/\\end\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g, "")
+    .replace(
+      /\\begin\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g,
+      "",
+    )
+    .replace(
+      /\\end\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g,
+      "",
+    )
     .replace(/\\left|\\right/g, "")
     .replace(/\\quad|\\qquad/g, "  ")
     .replace(/\\,|\\;/g, " ")
