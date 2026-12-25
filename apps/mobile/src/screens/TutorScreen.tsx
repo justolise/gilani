@@ -1404,11 +1404,10 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            // Android already resizes the app window through adjustResize.
-            // Applying KeyboardAvoidingView's height behavior as well can
-            // shrink the available space twice and push the dock under the IME.
-            // Let Android perform the resize; use KeyboardAvoidingView on iOS.
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            // Keep the composer dock inside the visible app area while the
+            // Android IME is open. The padding behavior also covers devices
+            // where edge-to-edge layouts do not fully apply adjustResize.
+            behavior="padding"
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
