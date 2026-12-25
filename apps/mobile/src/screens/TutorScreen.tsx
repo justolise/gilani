@@ -1404,15 +1404,11 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            // Android can run edge-to-edge, where adjustResize alone may not
-            // move absolutely positioned children above the soft keyboard.
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            // This view starts below the fixed tutor header (and optional
-            // quota banner). Include that top offset so Android moves the
-            // entire composer, including its toolbar, above the IME.
-            // The KeyboardAvoidingView begins below the fixed header and quota
-            // banner, so Android's offset is relative to this view, not the screen.
-            // Including the header height here leaves the bottom dock under the IME.
+            // Android already resizes the app window through adjustResize.
+            // Applying KeyboardAvoidingView's height behavior as well can
+            // shrink the available space twice and push the dock under the IME.
+            // Let Android perform the resize; use KeyboardAvoidingView on iOS.
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
@@ -1950,7 +1946,12 @@ export function TutorScreen({
                 </View>
               ) : null}
 
-              <View style={styles.composerOuter}>
+              <View
+                style={[
+                  styles.composerOuter,
+                  { backgroundColor: isDark ? "#202c33" : "#e9edef" },
+                ]}
+              >
                 {attachMenuOpen ? (
                   <View style={styles.attachMenu}>
                     <Pressable
@@ -1995,12 +1996,7 @@ export function TutorScreen({
                   </View>
                 ) : null}
 
-                <View
-                  style={[
-                    styles.composerBox,
-                    { backgroundColor: isDark ? "#202c33" : "#e9edef" },
-                  ]}
-                >
+                <View style={styles.composerBox}>
                   <TextInput
                     accessibilityLabel="Message for AI Tutor"
                     ref={composerInputRef}
@@ -2596,14 +2592,14 @@ const createStyles = (colors: ThemeColors) =>
     composerDock: {
       width: "100%",
       paddingTop: 0,
-      // Keep the complete rounded composer border clear of Android's IME.
-      // The keyboard can overlap the resized window by a few pixels on
-      // edge-to-edge devices, so reserve a small visual safety gap.
-      paddingBottom: 0,
+      paddingBottom: 6,
       flexShrink: 0,
     },
     composerOuter: {
       position: "relative",
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: 28,
       paddingHorizontal: 12,
       paddingTop: 0,
       paddingBottom: 0,
@@ -2695,7 +2691,7 @@ const createStyles = (colors: ThemeColors) =>
     sendDisabled: { opacity: 0.4 },
     disclaimerWrap: {
       backgroundColor: "transparent",
-      paddingTop: 0,
+      paddingTop: 2,
       paddingBottom: 0,
       alignItems: "center",
     },
