@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  hasComplexInlineLatex,
   isMarkdownCalloutType,
   MARKDOWN_CALLOUT_LABELS,
   MERMAID_DIAGRAM_PATTERN,
