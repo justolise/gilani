@@ -53,6 +53,8 @@ export {
 } from "./diagramUtils.ts";
 export type { FunctionGraphResult, FunctionGraphTheme } from "./diagramUtils.ts";
 
+export { formatMathSymbols, LATEX_SYMBOL_PATTERN, replaceBareLatexSymbols } from "./mathSymbols.ts";
+
 export { parseSharedQuizBlock, parseSharedFlashcardsBlock } from "./structuredBlocks.ts";
 export type {
   SharedQuizQuestion,

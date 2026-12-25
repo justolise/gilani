@@ -136,8 +136,14 @@ export function hasComplexInlineLatex(text: string): boolean {
     /\\begin\{[a-zA-Z*]+\}/.test(text) ||
     /\\ce\{/.test(text) ||
     /\\frac\{/.test(text) ||
+    /\\dfrac\{/.test(text) ||
     /\\sqrt\{/.test(text) ||
-    /\\(det|implies|iff|therefore|because|sum|int|lim)\b/.test(text)
+    /\\binom\{/.test(text) ||
+    /\\mathbb\{/.test(text) ||
+    /\\(det|implies|iff|therefore|because|sum|int|iint|oint|prod|lim|partial|nabla)\b/.test(text) ||
+    /\\(leq|geq|neq|leqslant|geqslant|leqq|geqq|le|ge|ne|approx|equiv|simeq|cong|propto|ll|gg|subseteq|supseteq|subset|supset|in|notin|cup|cap|emptyset|forall|exists|times|div|pm|mp|cdot)\b/.test(
+      text,
+    )
   );
 }
 

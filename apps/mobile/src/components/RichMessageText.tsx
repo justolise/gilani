@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  formatMathSymbols,
   hasComplexInlineLatex,
   isMarkdownCalloutType,
   MARKDOWN_CALLOUT_LABELS,
@@ -13,6 +14,7 @@ import {
   parseSharedQuizBlock,
   parseSharedFlashcardsBlock,
   prepareMarkdownContent,
+  replaceBareLatexSymbols,
   resolveMarkdownCodeBlock,
   resolveMarkdownFencedCallout,
   validateEducationalBlock,
@@ -94,54 +96,10 @@ function formatChemBody(body: string): string {
 }
 
 function formatMathText(raw: string): string {
-  return raw
-    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner))
-    .replace(/\\pu\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
-    .replace(/\\text\{([^}]+)\}/g, "$1")
-    .replace(/\\textbf\{([^}]+)\}/g, "$1")
-    .replace(/\\mathbf\{([^}]+)\}/g, "$1")
-    .replace(/\\mathrm\{([^}]+)\}/g, "$1")
-    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
-    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
-    .replace(/\\sum/g, "∑")
-    .replace(/\\int/g, "∫")
-    .replace(/\\infty/g, "∞")
-    .replace(/\\longrightarrow|\\rightarrow|\\to/g, "→")
-    .replace(/\\longleftarrow|\\leftarrow/g, "←")
-    .replace(/\\rightleftharpoons/g, "⇌")
-    .replace(/\\implies|\\Rightarrow/g, "⇒")
-    .replace(/\\iff|\\Leftrightarrow/g, "⇔")
-    .replace(/\\therefore/g, "∴")
-    .replace(/\\because/g, "∵")
-    .replace(/\\(det|sin|cos|tan|log|ln|lim)\b/g, "$1")
-    .replace(/\\times/g, "×")
-    .replace(/\\cdot/g, "·")
-    .replace(/\\div/g, "÷")
-    .replace(/\\pm/g, "±")
-    .replace(/\\leq/g, "≤")
-    .replace(/\\geq/g, "≥")
-    .replace(/\\neq/g, "≠")
-    .replace(/\\approx/g, "≈")
-    .replace(/\\parallel/g, "∥")
-    .replace(/\\perp/g, "⊥")
-    .replace(/\\mid/g, "∣")
-    .replace(/\\Delta/g, "Δ")
-    .replace(/\\alpha/g, "α")
-    .replace(/\\beta/g, "β")
-    .replace(/\\gamma/g, "γ")
-    .replace(/\\theta/g, "θ")
-    .replace(/\\lambda/g, "λ")
-    .replace(/\\mu/g, "μ")
-    .replace(/\\pi/g, "π")
-    .replace(/\\sigma/g, "σ")
-    .replace(/\\omega/g, "ω")
-    .replace(/\\circ/g, "°")
-    .replace(/\\degree/g, "°")
-    .replace(/\\mol/g, "mol")
-    .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
-    .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
-    .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
-    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g))
+  const withChem = raw.replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) =>
+    formatChemBody(inner),
+  );
+  return formatMathSymbols(withChem)
     .replace(
       /\\begin\{(?:aligned|alignedat|gathered|gather|equation\*?|split|cases|matrix|pmatrix|bmatrix)\}/g,
       "",
@@ -224,14 +182,18 @@ function renderInlineSpans(
     depth < 4
       ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1)
       : value;
-  const cleaned = text
-    // Restore escaped Markdown/math delimiters before parsing inline tokens.
-    .replace(/\\\*\\\*([\s\S]+?)\\\*\\\*/g, "**$1**")
-    .replace(/\\\\\$/g, "$")
-    .replace(/\\([*_~])/g, "$1")
-    .replace(/\^°/g, "°")
-    .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
-    .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
+  const cleaned = replaceBareLatexSymbols(
+    text
+      // Restore escaped Markdown/math delimiters before parsing inline tokens.
+      .replace(/\\\*\\\*([\s\S]+?)\\\*\\\*/g, "**$1**")
+      .replace(/\\\\\$/g, "$")
+      .replace(/\\([*_~])/g, "$1")
+      .replace(/\^°/g, "°")
+      .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
+      .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) =>
+        formatChemBody(inner),
+      ),
+  );
 
   return parseInlineMarkdown(cleaned).map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;

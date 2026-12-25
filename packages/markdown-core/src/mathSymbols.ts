@@ -1,0 +1,321 @@
+/**
+ * Shared Unicode conversion for LaTeX math, comparison, set-theory, logic,
+ * calculus, geometry, Greek, arrow, and chemistry commands.
+ * Used as the native/fallback renderer and for bare LaTeX commands outside `$...$`.
+ */
+
+const SUPERSCRIPTS: Record<string, string> = {
+  "0": "⁰",
+  "1": "¹",
+  "2": "²",
+  "3": "³",
+  "4": "⁴",
+  "5": "⁵",
+  "6": "⁶",
+  "7": "⁷",
+  "8": "⁸",
+  "9": "⁹",
+  "+": "⁺",
+  "-": "⁻",
+  "=": "⁼",
+  "(": "⁽",
+  ")": "⁾",
+  n: "ⁿ",
+  i: "ⁱ",
+};
+
+const SUBSCRIPTS: Record<string, string> = {
+  "0": "₀",
+  "1": "₁",
+  "2": "₂",
+  "3": "₃",
+  "4": "₄",
+  "5": "₅",
+  "6": "₆",
+  "7": "₇",
+  "8": "₈",
+  "9": "₉",
+  "+": "₊",
+  "-": "₋",
+  "=": "₌",
+  "(": "₍",
+  ")": "₎",
+};
+
+function toSuper(s: string): string {
+  return s
+    .split("")
+    .map((c) => SUPERSCRIPTS[c] ?? c)
+    .join("");
+}
+
+function toSub(s: string): string {
+  return s
+    .split("")
+    .map((c) => SUBSCRIPTS[c] ?? c)
+    .join("");
+}
+
+/** Longest-first command map so prefixes never clobber longer commands (e.g. \leq before \le). */
+const SYMBOL_ENTRIES: Array<[string, string]> = [
+  // Comparison & relation operators
+  ["leqslant", "⩽"],
+  ["geqslant", "⩾"],
+  ["leqq", "≦"],
+  ["geqq", "≧"],
+  ["nleq", "≰"],
+  ["ngeq", "≱"],
+  ["notin", "∉"],
+  ["subseteqq", "⫅"],
+  ["supseteqq", "⫆"],
+  ["subseteq", "⊆"],
+  ["supseteq", "⊇"],
+  ["subsetneq", "⊊"],
+  ["supsetneq", "⊋"],
+  ["nsubseteq", "⊈"],
+  ["nsupseteq", "⊉"],
+  ["subset", "⊂"],
+  ["supset", "⊃"],
+  ["approx", "≈"],
+  ["simeq", "≃"],
+  ["equiv", "≡"],
+  ["not\\equiv", "≢"],
+  ["cong", "≅"],
+  ["ncong", "≇"],
+  ["propto", "∝"],
+  ["asymp", "≍"],
+  ["doteq", "≐"],
+  ["neq", "≠"],
+  ["leq", "≤"],
+  ["geq", "≥"],
+  ["ne", "≠"],
+  ["le", "≤"],
+  ["ge", "≥"],
+  ["ll", "≪"],
+  ["gg", "≫"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["sim", "∼"],
+
+  // Arithmetic & binary operators
+  ["times", "×"],
+  ["cdot", "·"],
+  ["div", "÷"],
+  ["pm", "±"],
+  ["mp", "∓"],
+  ["oplus", "⊕"],
+  ["otimes", "⊗"],
+  ["circ", "°"],
+  ["degree", "°"],
+  ["bullet", "•"],
+  ["star", "⋆"],
+  ["ast", "∗"],
+
+  // Arrows & logic
+  ["rightleftharpoons", "⇌"],
+  ["longleftrightarrow", "⟷"],
+  ["Longleftrightarrow", "⟺"],
+  ["longrightarrow", "⟶"],
+  ["Longrightarrow", "⟹"],
+  ["longleftarrow", "⟵"],
+  ["Longleftarrow", "⟸"],
+  ["leftrightarrow", "↔"],
+  ["Leftrightarrow", "⇔"],
+  ["rightarrow", "→"],
+  ["Rightarrow", "⇒"],
+  ["leftarrow", "←"],
+  ["Leftarrow", "⇐"],
+  ["uparrow", "↑"],
+  ["downarrow", "↓"],
+  ["implies", "⇒"],
+  ["impliedby", "⇐"],
+  ["iff", "⇔"],
+  ["mapsto", "↦"],
+  ["to", "→"],
+  ["therefore", "∴"],
+  ["because", "∵"],
+  ["forall", "∀"],
+  ["exists", "∃"],
+  ["nexists", "∄"],
+  ["land", "∧"],
+  ["lor", "∨"],
+  ["neg", "¬"],
+  ["lnot", "¬"],
+  ["models", "⊨"],
+  ["vdash", "⊢"],
+
+  // Set theory
+  ["emptyset", "∅"],
+  ["varnothing", "∅"],
+  ["setminus", "∖"],
+  ["union", "∪"],
+  ["cup", "∪"],
+  ["cap", "∩"],
+  ["in", "∈"],
+  ["ni", "∋"],
+  ["mathbb\\{N\\}", "ℕ"],
+  ["mathbb\\{Z\\}", "ℤ"],
+  ["mathbb\\{Q\\}", "ℚ"],
+  ["mathbb\\{R\\}", "ℝ"],
+  ["mathbb\\{C\\}", "ℂ"],
+  ["N", "ℕ"],
+
+  // Calculus & analysis
+  ["partial", "∂"],
+  ["nabla", "∇"],
+  ["infty", "∞"],
+  ["iint", "∬"],
+  ["iiint", "∭"],
+  ["oint", "∮"],
+  ["int", "∫"],
+  ["sum", "∑"],
+  ["prod", "∏"],
+  ["coprod", "∐"],
+  ["dots", "…"],
+  ["cdots", "⋯"],
+  ["ldots", "…"],
+  ["vdots", "⋮"],
+  ["ddots", "⋱"],
+
+  // Geometry
+  ["triangle", "△"],
+  ["angle", "∠"],
+  ["measuredangle", "∡"],
+  ["parallel", "∥"],
+  ["nparallel", "∦"],
+  ["perp", "⊥"],
+  ["mid", "∣"],
+  ["nmid", "∤"],
+  ["square", "□"],
+  ["prime", "′"],
+  ["hbar", "ℏ"],
+  ["ell", "ℓ"],
+  ["Re", "ℜ"],
+  ["Im", "ℑ"],
+  ["aleph", "ℵ"],
+  ["mol", "mol"],
+
+  // Greek uppercase
+  ["Alpha", "Α"],
+  ["Beta", "Β"],
+  ["Gamma", "Γ"],
+  ["Delta", "Δ"],
+  ["Epsilon", "Ε"],
+  ["Theta", "Θ"],
+  ["Lambda", "Λ"],
+  ["Xi", "Ξ"],
+  ["Pi", "Π"],
+  ["Sigma", "Σ"],
+  ["Phi", "Φ"],
+  ["Psi", "Ψ"],
+  ["Omega", "Ω"],
+
+  // Greek lowercase
+  ["varepsilon", "ε"],
+  ["vartheta", "ϑ"],
+  ["varphi", "φ"],
+  ["varrho", "ρ"],
+  ["alpha", "α"],
+  ["beta", "β"],
+  ["gamma", "γ"],
+  ["delta", "δ"],
+  ["epsilon", "ε"],
+  ["zeta", "ζ"],
+  ["eta", "η"],
+  ["theta", "θ"],
+  ["iota", "ι"],
+  ["kappa", "κ"],
+  ["lambda", "λ"],
+  ["mu", "μ"],
+  ["nu", "ν"],
+  ["xi", "ξ"],
+  ["pi", "π"],
+  ["rho", "ρ"],
+  ["sigma", "σ"],
+  ["tau", "τ"],
+  ["upsilon", "υ"],
+  ["phi", "φ"],
+  ["chi", "χ"],
+  ["psi", "ψ"],
+  ["omega", "ω"],
+];
+
+// Exclude bare \N which would be too aggressive outside math context; \mathbb{N} is handled explicitly.
+const FILTERED_ENTRIES = SYMBOL_ENTRIES.filter(([cmd]) => cmd !== "N");
+
+const COMMAND_MAP = new Map<string, string>(
+  FILTERED_ENTRIES.filter(([cmd]) => !cmd.includes("\\")).map(([cmd, sym]) => [cmd, sym]),
+);
+
+const PLAIN_COMMANDS = [...COMMAND_MAP.keys()].sort((a, b) => b.length - a.length);
+// Use (?![a-zA-Z]) instead of \b because `_` is a word char in JS regex (so \int_0^1 must match).
+export const LATEX_SYMBOL_PATTERN = new RegExp(
+  `\\\\(${PLAIN_COMMANDS.join("|")})(?![a-zA-Z])`,
+  "g",
+);
+
+/** Replace bare or wrapped LaTeX comparison/math/Greek/set/logic commands with Unicode symbols. */
+export function formatMathSymbols(raw: string): string {
+  return raw
+    .replace(/\\mathbb\{([NZQRC])\}/g, (_, letter: string) => {
+      const map: Record<string, string> = { N: "ℕ", Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ" };
+      return map[letter] ?? letter;
+    })
+    .replace(/\\not\s*\\equiv(?![a-zA-Z])/g, "≢")
+    .replace(/\\not\s*=/g, "≠")
+    .replace(/\\not\s*\\in(?![a-zA-Z])/g, "∉")
+    .replace(/\\not\s*\\subset(?![a-zA-Z])/g, "⊄")
+    .replace(/\\binom\{([^}]+)\}\{([^}]+)\}/g, "C($1,$2)")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\dfrac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\tfrac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\[([^\]]+)\]\{([^}]+)\}/g, (_, n: string, x: string) => `${toSuper(n)}√(${x})`)
+    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
+    .replace(/\\overline\{([^}]+)\}/g, "$1\u0304")
+    .replace(/\\bar\{([^}]+)\}/g, "$1\u0304")
+    .replace(/\\vec\{([^}]+)\}/g, "$1\u20d7")
+    .replace(/\\hat\{([^}]+)\}/g, "$1\u0302")
+    .replace(/\\dot\{([^}]+)\}/g, "$1\u0307")
+    .replace(/\\text\{([^}]+)\}/g, "$1")
+    .replace(/\\textbf\{([^}]+)\}/g, "$1")
+    .replace(/\\mathbf\{([^}]+)\}/g, "$1")
+    .replace(/\\mathrm\{([^}]+)\}/g, "$1")
+    .replace(/\\mathit\{([^}]+)\}/g, "$1")
+    .replace(/\\unit\{([^}]+)\}/g, "$1")
+    .replace(/\\pu\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
+    .replace(LATEX_SYMBOL_PATTERN, (_, cmd: string) => COMMAND_MAP.get(cmd) ?? `\\${cmd}`)
+    .replace(
+      /\\(det|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|lim|max|min|sup|inf|mod|gcd|lcm)(?![a-zA-Z])/g,
+      "$1",
+    )
+    .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
+    .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
+    .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
+    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g));
+}
+
+/**
+ * Safely convert bare LaTeX comparison/symbol commands outside `$...$` in prose
+ * while leaving inline code spans `` `...` `` untouched.
+ */
+export function replaceBareLatexSymbols(text: string): string {
+  const codeSpans: string[] = [];
+  const protectedText = text.replace(/`[^`\n]+`/g, (match) => {
+    const token = `@@CSPAN_${codeSpans.length}@@`;
+    codeSpans.push(match);
+    return token;
+  });
+
+  const converted = protectedText
+    .replace(/\\mathbb\{([NZQRC])\}/g, (_, letter: string) => {
+      const map: Record<string, string> = { N: "ℕ", Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ" };
+      return map[letter] ?? letter;
+    })
+    .replace(/\\not\s*\\equiv(?![a-zA-Z])/g, "≢")
+    .replace(/\\not\s*=/g, "≠")
+    .replace(/\\not\s*\\in(?![a-zA-Z])/g, "∉")
+    .replace(/\\not\s*\\subset(?![a-zA-Z])/g, "⊄")
+    .replace(LATEX_SYMBOL_PATTERN, (_, cmd: string) => COMMAND_MAP.get(cmd) ?? `\\${cmd}`);
+
+  return converted.replace(/@@CSPAN_(\d+)@@/g, (_, idx: string) => codeSpans[Number(idx)] ?? "");
+}
