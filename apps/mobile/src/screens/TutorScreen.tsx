@@ -1403,11 +1403,7 @@ export function TutorScreen({
               />
             </View>
           ) : null}
-          <KeyboardAvoidingView
-            behavior="padding"
-            keyboardVerticalOffset={0}
-            style={styles.flex}
-          >
+          <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={styles.flex}>
             <FlatList
               ref={flatListRef}
               data={messages}
@@ -1942,9 +1938,7 @@ export function TutorScreen({
                 </View>
               ) : null}
 
-              <View
-                style={styles.composerOuter}
-              >
+              <View style={styles.composerOuter}>
                 {attachMenuOpen ? (
                   <View style={styles.attachMenu}>
                     <Pressable

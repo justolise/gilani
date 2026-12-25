@@ -1,7 +1,6 @@
 import React, { useMemo } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { ThreadSummary } from "../../api/client";
 import { ThemeColors } from "../../theme/colors";
@@ -65,10 +65,7 @@ export function TutorModals(props: TutorModalsProps) {
         animationType="slide"
         onRequestClose={props.onCloseThreadsModal}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.modalContainer}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Study Conversations</Text>
             <Pressable
@@ -148,10 +145,7 @@ export function TutorModals(props: TutorModalsProps) {
         animationType="fade"
         onRequestClose={props.onCloseRename}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Edit Conversation</Text>
             <TextInput
@@ -187,10 +181,7 @@ export function TutorModals(props: TutorModalsProps) {
         animationType="fade"
         onRequestClose={props.onCloseEditingMessage}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Edit & Resend</Text>
             <TextInput
@@ -218,10 +209,7 @@ export function TutorModals(props: TutorModalsProps) {
         animationType="fade"
         onRequestClose={props.onCloseEscalate}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.overlay}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>Request Teacher Review</Text>
             <TextInput
