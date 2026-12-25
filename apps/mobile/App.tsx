@@ -689,8 +689,7 @@ const createStyles = (colors: ThemeColors) =>
     tabBar: {
       flexDirection: "row",
       backgroundColor: "transparent",
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
+      borderTopWidth: 0,
       paddingVertical: 2,
     },
     tabItem: {

@@ -1404,10 +1404,10 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            // Keep the composer dock inside the visible app area while the
-            // Android IME is open. The padding behavior also covers devices
-            // where edge-to-edge layouts do not fully apply adjustResize.
-            behavior="padding"
+            // Resize the chat area on Android so the complete composer dock
+            // (input, attachment, microphone, send button and disclaimer) stays
+            // above the IME. iOS uses padding to account for its keyboard inset.
+            behavior={Platform.OS === "android" ? "height" : "padding"}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
