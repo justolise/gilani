@@ -2596,7 +2596,7 @@ const createStyles = (colors: ThemeColors) =>
       position: "relative",
       borderWidth: 1,
       borderColor: colors.borderStrong,
-      borderRadius: 28,
+      borderRadius: 16,
       paddingHorizontal: 12,
       paddingTop: 0,
       paddingBottom: 0,
