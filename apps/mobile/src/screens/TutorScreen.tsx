@@ -2589,7 +2589,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     composerDock: {
       width: "100%",
-      paddingTop: 4,
+      paddingTop: 0,
       // Keep the complete rounded composer border clear of Android's IME.
       // The keyboard can overlap the resized window by a few pixels on
       // edge-to-edge devices, so reserve a small visual safety gap.
@@ -2599,8 +2599,8 @@ const createStyles = (colors: ThemeColors) =>
     composerOuter: {
       position: "relative",
       paddingHorizontal: 12,
-      paddingTop: 4,
-      paddingBottom: 4,
+      paddingTop: 0,
+      paddingBottom: 0,
       backgroundColor: "transparent",
     },
     attachMenu: {
@@ -2642,18 +2642,20 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.borderStrong,
       borderRadius: 18,
-      backgroundColor: colors.bg,
+      backgroundColor: "transparent",
       paddingHorizontal: 10,
-      paddingTop: 8,
-      paddingBottom: 6,
+      paddingTop: 4,
+      paddingBottom: 2,
     },
     composerInput: {
       width: "100%",
       maxHeight: 132,
       minHeight: 38,
-      paddingHorizontal: 6,
-      paddingTop: 2,
-      paddingBottom: 6,
+      paddingHorizontal: 10,
+      paddingTop: 8,
+      paddingBottom: 8,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceMuted,
       fontSize: 16,
       lineHeight: 22,
       color: colors.text,
@@ -2662,7 +2664,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingTop: 2,
+      paddingTop: 0,
     },
     composerActions: {
       flexDirection: "row",
@@ -2689,7 +2691,7 @@ const createStyles = (colors: ThemeColors) =>
     disclaimerWrap: {
       backgroundColor: "transparent",
       paddingTop: 0,
-      paddingBottom: 2,
+      paddingBottom: 0,
       alignItems: "center",
     },
     disclaimerText: {
