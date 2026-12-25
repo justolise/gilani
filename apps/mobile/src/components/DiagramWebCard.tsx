@@ -235,12 +235,17 @@ setTimeout(function(){
 
   function reportHeight(){
     if(!window.ReactNativeWebView) return;
-    var wrapEl = document.getElementById("wrap");
-    var rawH = wrapEl ? Math.max(wrapEl.scrollHeight, wrapEl.getBoundingClientRect().height) : document.body.scrollHeight;
-    var minH = kind === "inline-math" ? 26 : 44;
-    var h = Math.max(minH, Math.min(2400, Math.ceil(rawH) + 8));
+    var target = el || document.getElementById("wrap");
+    var rawH = target ? Math.max(target.scrollHeight, target.getBoundingClientRect().height) : 0;
+    var pad = kind === "inline-math" ? 6 : 16;
+    var minH = kind === "inline-math" ? 24 : 44;
+    var h = Math.max(minH, Math.min(1200, Math.ceil(rawH) + pad));
+    if (Math.abs(h - lastReportedH) < 2) return;
+    lastReportedH = h;
     window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
   }
+
+  var lastReportedH = 0;
 
   function renderWhenReady(){
     if(typeof katex === "undefined"){
@@ -287,17 +292,10 @@ setTimeout(function(){
       el.textContent = raw;
     }
     reportHeight();
-    setTimeout(reportHeight, 60);
-    setTimeout(reportHeight, 220);
-    setTimeout(reportHeight, 600);
+    setTimeout(reportHeight, 120);
+    setTimeout(reportHeight, 400);
     if(document.fonts && document.fonts.ready){
       document.fonts.ready.then(reportHeight).catch(function(){});
-    }
-    if(typeof ResizeObserver !== "undefined"){
-      try {
-        var ro = new ResizeObserver(reportHeight);
-        ro.observe(document.getElementById("wrap") || document.body);
-      } catch(e) {}
     }
   }
 
@@ -335,8 +333,9 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data) as { height?: number };
-      if (typeof data.height === "number" && data.height > 20) {
-        setHeight(Math.ceil(data.height));
+      if (typeof data.height === "number" && data.height >= 20 && data.height <= 1200) {
+        const next = Math.ceil(data.height);
+        setHeight((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
       }
     } catch {
       // ignore non-JSON messages
@@ -373,8 +372,7 @@ export function DiagramWebCard({ kind, source, title }: DiagramWebCardProps) {
             request.url === "about:blank" || request.url.startsWith("data:text/html")
           }
           source={{ html: buildHtml(kind, source, colors, isDark) }}
-          style={{ height, backgroundColor: "transparent" }}
-          androidLayerType="software"
+          style={{ height, backgroundColor: "transparent", opacity: 0.99 }}
           scrollEnabled={!isBareMath}
           nestedScrollEnabled
           onMessage={handleMessage}
