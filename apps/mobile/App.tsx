@@ -594,7 +594,7 @@ function InnerApp() {
                     <View style={styles.iconWrap}>
                       <Ionicons
                         name={active ? iconOn : iconOff}
-                        size={20}
+                        size={18}
                         color={active ? colors.primary : colors.textMuted}
                       />
                       {key === "more" && unreadCount > 0 && <View style={styles.unreadDot} />}
@@ -688,18 +688,18 @@ const createStyles = (colors: ThemeColors) =>
     hiddenScreen: { display: "none" },
     tabBar: {
       flexDirection: "row",
-      backgroundColor: colors.surface,
+      backgroundColor: "transparent",
       borderTopWidth: 1,
       borderTopColor: colors.border,
-      paddingVertical: 6,
+      paddingVertical: 2,
     },
     tabItem: {
       flex: 1,
-      minHeight: 48,
+      minHeight: 40,
       alignItems: "center",
       justifyContent: "center",
-      gap: 2,
-      paddingVertical: 6,
+      gap: 1,
+      paddingVertical: 3,
     },
     iconWrap: { position: "relative" },
     unreadDot: {

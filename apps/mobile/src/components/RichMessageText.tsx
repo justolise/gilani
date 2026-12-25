@@ -4,7 +4,6 @@ import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  hasComplexInlineLatex,
   isMarkdownCalloutType,
   MARKDOWN_CALLOUT_LABELS,
   MERMAID_DIAGRAM_PATTERN,
@@ -122,6 +121,9 @@ function formatMathText(raw: string): string {
     .replace(/\\geq/g, "≥")
     .replace(/\\neq/g, "≠")
     .replace(/\\approx/g, "≈")
+    .replace(/\\parallel/g, "∥")
+    .replace(/\\perp/g, "⊥")
+    .replace(/\\mid/g, "∣")
     .replace(/\\Delta/g, "Δ")
     .replace(/\\alpha/g, "α")
     .replace(/\\beta/g, "β")
@@ -222,6 +224,10 @@ function renderInlineSpans(
       ? renderInlineSpans(value, isUser, keyPrefix + "-" + suffix, styles, depth + 1)
       : value;
   const cleaned = text
+    // Restore escaped Markdown/math delimiters before parsing inline tokens.
+    .replace(/\\\*\\\*([\s\S]+?)\\\*\\\*/g, "**$1**")
+    .replace(/\\\\\$/g, "$")
+    .replace(/\\([*_~])/g, "$1")
     .replace(/\^°/g, "°")
     .replace(/\$\$([\s\S]*?)\$\$|\$([^$\n]+)\$/g, (_, b, i) => formatMathText(b ?? i ?? ""))
     .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_, inner: string) => formatChemBody(inner));
@@ -744,16 +750,6 @@ export function RichMessageText({
 
       if (block.type === "paragraph") {
         const text = block.lines.join(" ");
-        if (!streaming && !nestUser && hasComplexInlineLatex(text)) {
-          return (
-            <DiagramWebCard
-              key={key}
-              kind="inline-math"
-              source={text}
-              fallbackText={formatMathText(text)}
-            />
-          );
-        }
         return (
           <Text key={key} selectable style={[styles.body, nestUser && styles.bodyUser]}>
             {renderInlineSpans(text, nestUser, key, styles)}

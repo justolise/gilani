@@ -1914,12 +1914,7 @@ export function TutorScreen({
                 const h = Math.ceil(e.nativeEvent.layout.height);
                 if (h > 40 && h !== composerDockHeight) setComposerDockHeight(h);
               }}
-              style={[
-                styles.composerDock,
-                {
-                  backgroundColor: isDark ? "rgba(15, 17, 23, 0.88)" : "rgba(251, 250, 247, 0.88)",
-                },
-              ]}
+              style={styles.composerDock}
             >
               {attachment ? (
                 <View style={styles.pendingAttachment}>
@@ -2170,15 +2165,16 @@ export function TutorScreen({
                 </View>
               </View>
 
-              <Pressable
-                onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
-                style={styles.disclaimerWrap}
-              >
-                <Text style={styles.disclaimerText}>
-                  GilaniAI can make mistakes. Always verify important formulas.
-                </Text>
-              </Pressable>
             </View>
+
+            <Pressable
+              onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.aiDisclaimerFaq)}
+              style={styles.disclaimerWrap}
+            >
+              <Text style={styles.disclaimerText}>
+                GilaniAI can make mistakes. Always verify important formulas.
+              </Text>
+            </Pressable>
           </KeyboardAvoidingView>
         </View>
       )}
@@ -2692,7 +2688,8 @@ const createStyles = (colors: ThemeColors) =>
     stopBtn: { backgroundColor: colors.danger },
     sendDisabled: { opacity: 0.4 },
     disclaimerWrap: {
-      backgroundColor: colors.surface,
+      backgroundColor: "transparent",
+      paddingTop: 2,
       paddingBottom: 6,
       alignItems: "center",
     },
