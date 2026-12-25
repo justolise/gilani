@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Component, useEffect, useMemo, useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SvgXml } from "react-native-svg";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import {
   escapeDiagramHtml,
@@ -20,6 +21,118 @@ interface DiagramWebCardProps {
   title?: string;
   /** Native readable fallback shown until KaTeX has rendered successfully. */
   fallbackText?: string;
+  /** Optional formatted ReactNode fallback (e.g. inline markdown spans) shown before KaTeX loads. */
+  fallbackNode?: React.ReactNode;
+}
+
+class SvgErrorBoundary extends Component<
+  { fallback: React.ReactNode; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
+function ensureSvgXmlns(rawSvg: string, currentColor?: string): string {
+  const trimmed = rawSvg.trim();
+  if (!trimmed || !/<svg\b/i.test(trimmed)) return "";
+  let out = trimmed.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
+    let nextAttrs = attrs;
+    if (!/\bxmlns\s*=/i.test(nextAttrs)) {
+      nextAttrs += ' xmlns="http://www.w3.org/2000/svg"';
+    }
+    if (!/\bviewbox\s*=/i.test(nextAttrs)) {
+      const wMatch = /\bwidth\s*=\s*["']\s*([\d.]+)/i.exec(nextAttrs);
+      const hMatch = /\bheight\s*=\s*["']\s*([\d.]+)/i.exec(nextAttrs);
+      if (wMatch && hMatch) {
+        nextAttrs += ` viewBox="0 0 ${wMatch[1]} ${hMatch[1]}"`;
+      }
+    }
+    // Ensure responsive scaling & centered aspect ratio across WebView and SvgXml.
+    if (!/\bpreserveaspectratio\s*=/i.test(nextAttrs)) {
+      nextAttrs += ' preserveAspectRatio="xMidYMid meet"';
+    }
+    return `<svg${nextAttrs}>`;
+  });
+  if (currentColor) {
+    out = out.replace(/currentColor/g, currentColor);
+  }
+  return out;
+}
+
+/**
+ * Adapt hardcoded light-background AI SVGs so they respect dark, light, and system themes.
+ * Keeps semantic accent colors (red, blue, green, orange) intact while preventing blinding
+ * white boxes or invisible black labels in dark mode.
+ */
+function adaptSvgToTheme(svgXml: string, colors: ThemeColors, isDark: boolean): string {
+  const lightBgValues = /^(?:white|#fff|#ffffff|#fafafa|#f9fafb|#f8fafc|#f5f5f5|#f1f5f9)$/i;
+  const darkInkValues =
+    /^(?:black|#000|#000000|#111|#111111|#111827|#0f172a|#1e293b|#1f2937|#222|#222222|#333|#333333|#334155|#374151)$/i;
+
+  let replacedRootBg = false;
+  return svgXml.replace(/<([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, name: string, attrs: string) => {
+    const tagLower = name.toLowerCase();
+    // Convert the first large background <rect> with a white fill to transparent
+    // so the SVG sits naturally on the assistant bubble background.
+    if (tagLower === "rect" && !replacedRootBg) {
+      const fillMatch = /\bfill\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const fillVal = (fillMatch?.[1] ?? fillMatch?.[2] ?? "").trim();
+      const xMatch = /\bx\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const yMatch = /\by\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const xVal = Number(xMatch?.[1] ?? xMatch?.[2] ?? 0);
+      const yVal = Number(yMatch?.[1] ?? yMatch?.[2] ?? 0);
+      if (lightBgValues.test(fillVal) && xVal <= 10 && yVal <= 10) {
+        replacedRootBg = true;
+        const nextAttrs = attrs.replace(/\bfill\s*=\s*(?:"[^"]*"|'[^']*')/i, 'fill="transparent"');
+        return `<${name}${nextAttrs}>`;
+      }
+    }
+
+    if (!isDark) return tag;
+
+    const nextAttrs = attrs.replace(
+      /\b(fill|stroke)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+      (attrFull, attrName: string, dqVal?: string, sqVal?: string) => {
+        const val = (dqVal ?? sqVal ?? "").trim();
+        if (darkInkValues.test(val)) {
+          return `${attrName}="${colors.text}"`;
+        }
+        if (lightBgValues.test(val) && attrName.toLowerCase() === "fill") {
+          return `${attrName}="${colors.surface}"`;
+        }
+        return attrFull;
+      },
+    );
+    return `<${name}${nextAttrs}>`;
+  });
+}
+
+/** Remove fixed pixel width/height on the root <svg> so CSS/viewBox fits the mobile screen cleanly. */
+function makeSvgResponsive(svgXml: string): string {
+  return svgXml.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
+    const cleaned = attrs
+      .replace(/\swidth\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\sheight\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    return `<svg${cleaned}>`;
+  });
+}
+
+/** Android react-native-svg SvgXml has incomplete support for markers, gradients, and foreignObject. */
+function needsWebViewForSvg(svgXml: string): boolean {
+  return /<(?:marker|lineargradient|radialgradient|foreignobject|pattern|mask)\b|\bmarker-(?:start|mid|end)\s*=/i.test(
+    svgXml,
+  );
+}
+
+/** Strip font-family attributes that may reference desktop fonts missing on Android. */
+function prepareSvgForNativeXml(svgXml: string): string {
+  return svgXml.replace(/\sfont-family\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
 }
 
 function estimateSvgHeight(source: string, kind: DiagramKind): number {
@@ -64,19 +177,35 @@ function buildHtml(
   isDark: boolean,
 ): string {
   if (kind === "svg") {
-    const safeSvg = sanitizeSvg(source);
+    const safeSvg = adaptSvgToTheme(
+      makeSvgResponsive(ensureSvgXmlns(sanitizeSvg(source), colors.text)),
+      colors,
+      isDark,
+    );
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<style>body{margin:0;padding:8px 0;background:transparent;color:${colors.text};display:flex;justify-content:center;align-items:center;}svg{max-width:100%;height:auto;}</style>
-</head><body>${safeSvg}
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
+<style>
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;width:100%;background:transparent;color:${colors.text};overflow:hidden;}
+  #svg-wrap{width:100%;padding:6px 0;text-align:center;}
+  #svg-wrap svg{width:100% !important;max-width:100% !important;height:auto !important;max-height:460px;display:block;margin:0 auto;}
+</style>
+</head><body><div id="svg-wrap">${safeSvg}</div>
 <script>
-setTimeout(function(){
-  if(window.ReactNativeWebView){
-    var h = Math.max(120, Math.min(480, document.body.scrollHeight + 8));
-    window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));
+(function(){
+  function sendHeight(){
+    if(!window.ReactNativeWebView) return;
+    var svg = document.querySelector("#svg-wrap svg");
+    var rect = svg ? svg.getBoundingClientRect() : null;
+    var rawH = rect && rect.height > 0 ? rect.height + 16 : document.body.scrollHeight + 12;
+    var h = Math.max(120, Math.min(520, Math.ceil(rawH)));
+    window.ReactNativeWebView.postMessage(JSON.stringify({height:h, rendered:true}));
   }
-}, 100);
+  if(document.readyState === "complete"){ sendHeight(); } else { window.addEventListener("load", sendHeight); }
+  setTimeout(sendHeight, 120);
+  setTimeout(sendHeight, 350);
+})();
 </script>
 </body></html>`;
   }
@@ -94,11 +223,12 @@ setTimeout(function(){
     const cleanSmiles = source.trim().split(/\s+/)[0] || "";
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.1.7/dist/smiles-drawer.min.js"></script>
 <style>
-  body{margin:0;padding:8px 0;background:transparent;color:${colors.text};display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;}
-  canvas{max-width:100%;height:auto;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:6px 0;width:100%;background:transparent;color:${colors.text};text-align:center;font-family:sans-serif;overflow:hidden;}
+  canvas{width:100%;max-width:340px;height:auto;display:block;margin:0 auto;}
   .err{font-family:monospace;font-size:12px;color:${colors.textMuted};}
 </style>
 </head><body>
@@ -108,7 +238,15 @@ setTimeout(function(){
 (function(){
   function drawMol(){
     try {
-      var drawer = new SmilesDrawer.Drawer({width:340,height:220,bondThickness:1.5});
+      var drawer = new SmilesDrawer.Drawer({
+        width:340,
+        height:220,
+        bondThickness:1.5,
+        themes:{
+          dark:{C:"#f0ede8",O:"#f87171",N:"#60a5fa",F:"#4ade80",CL:"#4ade80",BR:"#fb923c",I:"#c084fc",P:"#fb923c",S:"#facc15",B:"#f9a8d4",SI:"#94a3b8",H:"#cbd5e1",BACKGROUND:"transparent"},
+          light:{C:"#1c1917",O:"#dc2626",N:"#2563eb",F:"#16a34a",CL:"#16a34a",BR:"#ea580c",I:"#9333ea",P:"#ea580c",S:"#ca8a04",B:"#db2777",SI:"#475569",H:"#44403c",BACKGROUND:"transparent"}
+        }
+      });
       SmilesDrawer.parse(${safeJsonStringify(cleanSmiles)}, function(tree){
         drawer.draw(tree, "mol", ${isDark ? '"dark"' : '"light"'}, false);
       }, function(){
@@ -159,13 +297,14 @@ setTimeout(function(){
     const clean = prepareMermaidSource(source);
     return `<!DOCTYPE html>
 <html><head><meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js"></script>
 <style>
-  body{margin:0;padding:8px 0;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
-  #out{display:flex;justify-content:center;overflow-x:auto;}
-  #out svg{max-width:100%;height:auto;}
-  .err{font-size:12px;color:${colors.textMuted};background:${colors.surfaceMuted};padding:10px;border-radius:8px;white-space:pre-wrap;font-family:monospace;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:6px 0;width:100%;background:transparent;color:${colors.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden;}
+  #out{width:100%;text-align:center;}
+  #out svg{width:100% !important;max-width:100% !important;height:auto !important;max-height:480px;display:block;margin:0 auto;}
+  .err{font-size:12px;color:${colors.textMuted};background:${colors.surfaceMuted};padding:10px;border-radius:8px;white-space:pre-wrap;font-family:monospace;text-align:left;}
 </style>
 </head><body>
 <div id="out"></div>
@@ -251,7 +390,7 @@ setTimeout(function(){
 
   function renderWhenReady(){
     if(typeof katex === "undefined"){
-      el.textContent = raw;
+      el.innerHTML = kind === "inline-math" ? renderInlineFormatting(raw.replace(/\\^°/g, "°")) : esc(raw);
       reportHeight(false);
       return;
     }
@@ -322,13 +461,37 @@ const DEFAULT_TITLES: Record<DiagramKind, string> = {
   html: "Interactive Preview",
 };
 
-export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWebCardProps) {
+export function DiagramWebCard({
+  kind,
+  source,
+  title,
+  fallbackText,
+  fallbackNode,
+}: DiagramWebCardProps) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isBareMath = kind === "math" || kind === "inline-math";
   const [height, setHeight] = useState(() => estimateSvgHeight(source, kind));
   const [renderFailed, setRenderFailed] = useState(false);
   const [renderReady, setRenderReady] = useState(false);
+
+  const sanitizedSvgXml = useMemo(() => {
+    if (kind !== "svg") return "";
+    return adaptSvgToTheme(ensureSvgXmlns(sanitizeSvg(source), colors.text), colors, isDark);
+  }, [kind, source, colors, isDark]);
+
+  const nativeGraph = useMemo(() => {
+    if (kind !== "graph") return null;
+    const result = renderFunctionGraphSvg(source, {
+      gridColor: isDark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.08)",
+      axisColor: colors.textMuted,
+      labelColor: colors.text,
+    });
+    return {
+      xml: ensureSvgXmlns(result.svg),
+      legend: result.legend,
+    };
+  }, [kind, source, isDark, colors.textMuted, colors.text]);
 
   useEffect(() => {
     setRenderFailed(false);
@@ -364,12 +527,93 @@ export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWeb
     );
   }
 
+  // Render sanitized SVG natively with react-native-svg when supported;
+  // route marker/gradient/foreignObject SVGs to a sandboxed WebView for Android parity.
+  if (kind === "svg") {
+    if (!sanitizedSvgXml) {
+      return (
+        <View style={styles.fallback}>
+          <Text style={styles.fallbackLabel}>{title || "Illustration"}</Text>
+          <Text style={styles.fallbackNote}>
+            This diagram could not be displayed safely on this device.
+          </Text>
+        </View>
+      );
+    }
+    const svgHeight = estimateSvgHeight(sanitizedSvgXml, "svg");
+    const webViewFallback = (
+      <View style={styles.bareMathWrap}>
+        <WebView
+          key={`svg-${isDark ? "dark" : "light"}`}
+          originWhitelist={["about:blank", "data:*", "*"]}
+          source={{ html: buildHtml("svg", source, colors, isDark), baseUrl: "" }}
+          style={{ height, width: "100%", backgroundColor: "transparent" }}
+          scrollEnabled={false}
+          nestedScrollEnabled={false}
+          onMessage={handleMessage}
+          javaScriptEnabled
+          domStorageEnabled={false}
+          mixedContentMode="never"
+          setSupportMultipleWindows={false}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+        />
+      </View>
+    );
+    if (needsWebViewForSvg(sanitizedSvgXml)) {
+      return webViewFallback;
+    }
+    const nativeXml = prepareSvgForNativeXml(sanitizedSvgXml);
+    return (
+      <View style={styles.nativeSvgWrap}>
+        <SvgErrorBoundary fallback={webViewFallback}>
+          <SvgXml xml={nativeXml} width="100%" height={svgHeight} />
+        </SvgErrorBoundary>
+      </View>
+    );
+  }
+
+  // Render generated function graphs natively with react-native-svg + native legend.
+  if (kind === "graph" && nativeGraph?.xml) {
+    return (
+      <View style={styles.nativeSvgWrap}>
+        <SvgErrorBoundary
+          fallback={
+            <View style={styles.fallback}>
+              <Text style={styles.fallbackLabel}>{title || "Function Graph"}</Text>
+              <Text selectable style={styles.fallbackCode}>
+                {source}
+              </Text>
+            </View>
+          }
+        >
+          <SvgXml xml={nativeGraph.xml} width="100%" height={248} />
+        </SvgErrorBoundary>
+        {nativeGraph.legend.length > 0 ? (
+          <View style={styles.graphLegend}>
+            {nativeGraph.legend.map((item, idx) => (
+              <View key={`${item.label}-${idx}`} style={styles.graphLegendItem}>
+                <View style={[styles.graphLegendDot, { backgroundColor: item.color }]} />
+                <Text style={styles.graphLegendText}>{item.label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.bareMathWrap}>
       {isBareMath && !renderReady ? (
-        <Text selectable style={styles.mathFallback}>
-          {fallbackText || source}
-        </Text>
+        fallbackNode ? (
+          <View style={styles.mathFallbackWrap}>{fallbackNode}</View>
+        ) : (
+          <Text selectable style={styles.mathFallback}>
+            {fallbackText || source}
+          </Text>
+        )
       ) : null}
       {renderFailed ? (
         isBareMath ? null : (
@@ -381,11 +625,12 @@ export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWeb
         )
       ) : (
         <WebView
+          key={`${kind}-${isDark ? "dark" : "light"}`}
           originWhitelist={["about:blank", "data:*"]}
           onShouldStartLoadWithRequest={(request) =>
             request.url === "about:blank" || request.url.startsWith("data:text/html")
           }
-          source={{ html: buildHtml(kind, source, colors, isDark) }}
+          source={{ html: buildHtml(kind, source, colors, isDark), baseUrl: "" }}
           style={{
             height,
             width: "100%",
@@ -407,7 +652,7 @@ export function DiagramWebCard({ kind, source, title, fallbackText }: DiagramWeb
             setRenderReady(false);
             setRenderFailed(true);
           }}
-          javaScriptEnabled={kind !== "svg" && kind !== "html" && kind !== "graph"}
+          javaScriptEnabled={kind !== "html"}
           javaScriptCanOpenWindowsAutomatically={false}
           domStorageEnabled={false}
           mixedContentMode="never"
@@ -477,6 +722,42 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 13.5,
       color: colors.text,
       marginTop: 4,
+    },
+    nativeSvgWrap: {
+      width: "100%",
+      paddingVertical: 6,
+      backgroundColor: "transparent",
+      alignItems: "center",
+    },
+    graphLegend: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+      marginTop: 6,
+      alignSelf: "flex-start",
+    },
+    graphLegendItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+    },
+    graphLegendDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 999,
+    },
+    graphLegendText: {
+      fontSize: 12,
+      color: colors.text,
+    },
+    fallbackNote: {
+      fontSize: 13,
+      color: colors.textMuted,
+      marginTop: 4,
+    },
+    mathFallbackWrap: {
+      width: "100%",
+      paddingVertical: 2,
     },
     mathFallback: {
       color: colors.text,

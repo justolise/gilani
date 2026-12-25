@@ -24,6 +24,20 @@ test("sanitizeSvg strips script tags and event handlers", () => {
   assert.ok(clean.includes('<circle cx="5" cy="5" r="4" fill="#b04203" />'));
 });
 
+test("sanitizeSvg preserves AI SVGs with XML prolog, comments, and rgba colors", () => {
+  const aiSvg =
+    '<?xml version="1.0" encoding="UTF-8"?>\n<svg viewBox="0 0 200 100"><!-- Battery --><rect x="10" y="10" width="80" height="40" fill="rgba(59, 130, 246, 0.2)" stroke="#3b82f6" /></svg>';
+  const clean = sanitizeSvg(aiSvg);
+  assert.ok(clean.includes("<svg"));
+  assert.ok(clean.includes('fill="rgba(59, 130, 246, 0.2)"'));
+  assert.ok(!clean.includes("Battery"));
+  assert.ok(!clean.includes("<?xml"));
+});
+
+test("sanitizeSvg rejects DTD and entity declarations", () => {
+  assert.equal(sanitizeSvg('<!DOCTYPE svg [<!ENTITY x "y">]><svg></svg>'), "");
+});
+
 test("sanitizeHtml keeps safe formatting tags and drops scripts", () => {
   const dirty = "<div><strong>Hello</strong><script>alert(1)</script></div>";
   assert.equal(sanitizeHtml(dirty), "<div><strong>Hello</strong></div>");

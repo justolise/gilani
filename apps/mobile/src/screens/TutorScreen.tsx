@@ -198,9 +198,6 @@ export function TutorScreen({
   const { width } = useResponsiveLayout();
   const showSplitSidebar = width >= 768;
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [composerDockHeight, setComposerDockHeight] = useState(124);
-  const [headerHeight, setHeaderHeight] = useState(0);
-  const [quotaBannerHeight, setQuotaBannerHeight] = useState(0);
 
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [threadsTotal, setThreadsTotal] = useState(0);
@@ -1277,10 +1274,7 @@ export function TutorScreen({
 
   return (
     <View style={styles.root}>
-      <View
-        style={styles.header}
-        onLayout={(event) => setHeaderHeight(Math.ceil(event.nativeEvent.layout.height))}
-      >
+      <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open conversations, ${activeThread?.title || "AI Study Tutor"}`}
@@ -1340,21 +1334,14 @@ export function TutorScreen({
       </View>
 
       {quotaError ? (
-        <Pressable
-          onPress={onOpenBilling}
-          onLayout={(event) => setQuotaBannerHeight(Math.ceil(event.nativeEvent.layout.height))}
-          style={styles.quotaBanner}
-        >
+        <Pressable onPress={onOpenBilling} style={styles.quotaBanner}>
           <Ionicons name="alert-circle" size={16} color={colors.warning} />
           <Text style={styles.quotaBannerText}>{quotaError}</Text>
           <Text style={styles.quotaUpgrade}>Upgrade</Text>
         </Pressable>
       ) : null}
       {quotaStatusUnavailable && !quotaError ? (
-        <View
-          style={styles.quotaBanner}
-          onLayout={(event) => setQuotaBannerHeight(Math.ceil(event.nativeEvent.layout.height))}
-        >
+        <View style={styles.quotaBanner}>
           <Ionicons name="information-circle-outline" size={16} color={colors.textSecondary} />
           <Text style={styles.quotaBannerText}>
             Usage status is unavailable. The server will verify your allowance when you send.
@@ -1403,7 +1390,12 @@ export function TutorScreen({
               />
             </View>
           ) : null}
-          <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={styles.flex}>
+          <KeyboardAvoidingView
+            behavior="padding"
+            automaticOffset
+            keyboardVerticalOffset={0}
+            style={styles.flex}
+          >
             <FlatList
               ref={flatListRef}
               data={messages}
@@ -1414,10 +1406,7 @@ export function TutorScreen({
               initialNumToRender={12}
               maxToRenderPerBatch={8}
               windowSize={9}
-              contentContainerStyle={[
-                styles.listContent,
-                { paddingBottom: composerDockHeight + 16 },
-              ]}
+              contentContainerStyle={[styles.listContent, { paddingBottom: 16 }]}
               ListHeaderComponent={
                 <>
                   {messagesLoadError && messages.length > 0 ? (
@@ -1898,13 +1887,7 @@ export function TutorScreen({
               }}
             />
 
-            <View
-              onLayout={(e) => {
-                const h = Math.ceil(e.nativeEvent.layout.height);
-                if (h > 40 && h !== composerDockHeight) setComposerDockHeight(h);
-              }}
-              style={styles.composerDock}
-            >
+            <View style={styles.composerDock}>
               {attachment ? (
                 <View style={styles.pendingAttachment}>
                   {isImageAttachment(attachment) ? (

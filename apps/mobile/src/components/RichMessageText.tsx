@@ -510,13 +510,27 @@ function CodeBlockCard({
         <View style={styles.codeActions}>
           <Pressable
             onPress={() => setWrapLines((w) => !w)}
-            style={[styles.codeActionBtn, wrapLines && styles.codeActionBtnActive]}
+            style={[
+              styles.codeActionBtn,
+              { borderColor: palette.border },
+              wrapLines && {
+                backgroundColor: isDark ? "rgba(97, 175, 239, 0.2)" : "rgba(37, 99, 235, 0.12)",
+                borderColor: palette.func,
+              },
+            ]}
           >
             <Text style={[styles.codeActionText, { color: palette.text }]}>Wrap</Text>
           </Pressable>
           <Pressable
             onPress={() => setShowNumbers((n) => !n)}
-            style={[styles.codeActionBtn, showNumbers && styles.codeActionBtnActive]}
+            style={[
+              styles.codeActionBtn,
+              { borderColor: palette.border },
+              showNumbers && {
+                backgroundColor: isDark ? "rgba(97, 175, 239, 0.2)" : "rgba(37, 99, 235, 0.12)",
+                borderColor: palette.func,
+              },
+            ]}
           >
             <Text style={[styles.codeActionText, { color: palette.text }]}>#</Text>
           </Pressable>
@@ -700,6 +714,98 @@ function InlineFlashcardsBlock({ code, colors }: { code: string; colors: ThemeCo
   );
 }
 
+function splitPracticeBlocks(blocks: ReturnType<typeof parseMarkdownDocument>["blocks"]) {
+  const groups: Array<typeof blocks> = [[]];
+  for (const block of blocks) {
+    if (block.type === "thematicBreak") {
+      groups.push([]);
+    } else {
+      groups[groups.length - 1].push(block);
+    }
+  }
+  return groups.filter((g) => g.length > 0);
+}
+
+function splitPracticeAnswerBlocks(blocks: ReturnType<typeof parseMarkdownDocument>["blocks"]) {
+  const answerRe =
+    /^\s*(?:\*{0,2})(?:answer|solution|model\s+answer|marking\s+scheme|worked\s+solution)(?:\*{0,2})\s*[:\-–]/i;
+  const splitIdx = blocks.findIndex((b) => {
+    if (b.type === "paragraph") return answerRe.test(b.lines[0] || "");
+    if (b.type === "heading") return answerRe.test(b.text || "");
+    return false;
+  });
+  if (splitIdx === -1) {
+    return { questionBlocks: blocks, answerBlocks: [] as typeof blocks };
+  }
+  return {
+    questionBlocks: blocks.slice(0, splitIdx),
+    answerBlocks: blocks.slice(splitIdx),
+  };
+}
+
+function PracticeQuestionItem({
+  index,
+  blocks,
+  renderBlocksFn,
+  keyPrefix,
+  colors,
+  styles,
+}: {
+  index: number;
+  blocks: ReturnType<typeof parseMarkdownDocument>["blocks"];
+  renderBlocksFn: (
+    blocks: ReturnType<typeof parseMarkdownDocument>["blocks"],
+    prefix: string,
+    nestUser?: boolean,
+  ) => React.ReactNode;
+  keyPrefix: string;
+  colors: ThemeColors;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const [showSolution, setShowSolution] = useState(false);
+  const { questionBlocks, answerBlocks } = splitPracticeAnswerBlocks(blocks);
+
+  return (
+    <View style={styles.practiceItem}>
+      <View style={styles.practiceRow}>
+        <View style={styles.practiceBadge}>
+          <Text style={styles.practiceBadgeText}>{index}</Text>
+        </View>
+        <View style={styles.flex1}>{renderBlocksFn(questionBlocks, `${keyPrefix}-q`, false)}</View>
+      </View>
+      {answerBlocks.length > 0 ? (
+        <View style={styles.practiceSolutionWrap}>
+          <Pressable
+            onPress={() => setShowSolution((v) => !v)}
+            style={styles.practiceSolutionBtn}
+            accessibilityRole="button"
+          >
+            <Ionicons
+              name={showSolution ? "eye-off-outline" : "eye-outline"}
+              size={14}
+              color={colors.text}
+            />
+            <Text style={styles.practiceSolutionBtnText}>
+              {showSolution ? "Hide Solution" : "Show Solution"}
+            </Text>
+          </Pressable>
+          {showSolution ? (
+            <View style={styles.practiceSolutionBox}>
+              <View style={styles.practiceSolutionTitleRow}>
+                <Ionicons name="checkmark-circle-outline" size={14} color={colors.success} />
+                <Text style={[styles.practiceSolutionTitle, { color: colors.success }]}>
+                  Solution
+                </Text>
+              </View>
+              {renderBlocksFn(answerBlocks, `${keyPrefix}-a`, false)}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function RichMessageText({
   content,
   isUser = false,
@@ -801,6 +907,46 @@ export function RichMessageText({
           ];
           const innerDoc = parseMarkdownDocument(bodyLines.join("\n"));
 
+          if (kind === "PRACTICE_GROUP" || kind === "PRACTICE") {
+            const groups = splitPracticeBlocks(innerDoc.blocks);
+            return (
+              <View
+                key={key}
+                style={[
+                  styles.calloutCard,
+                  styles.practiceCard,
+                  {
+                    backgroundColor: styleDef.bg,
+                    borderLeftColor: styleDef.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.calloutTitle,
+                    styles.practiceCardTitle,
+                    { color: styleDef.titleColor },
+                  ]}
+                >
+                  {styleDef.label}
+                </Text>
+                <View style={styles.practiceList}>
+                  {groups.map((groupBlocks, qIdx) => (
+                    <PracticeQuestionItem
+                      key={`${key}-p-${qIdx}`}
+                      index={qIdx + 1}
+                      blocks={groupBlocks}
+                      renderBlocksFn={renderBlocks}
+                      keyPrefix={`${key}-p-${qIdx}`}
+                      colors={colors}
+                      styles={styles}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          }
+
           return (
             <View
               key={key}
@@ -856,6 +1002,11 @@ export function RichMessageText({
                       kind="inline-math"
                       source={item.text}
                       fallbackText={formatMathText(item.text)}
+                      fallbackNode={
+                        <Text selectable style={styles.body}>
+                          {renderInlineSpans(item.text, false, `${key}-item-${itemIndex}`, styles)}
+                        </Text>
+                      }
                     />
                   </View>
                 ) : (
@@ -895,6 +1046,46 @@ export function RichMessageText({
         if (!streaming && fencedCallout) {
           const styleDef = getCalloutStyle(fencedCallout, colors);
           const innerCodeDoc = parseMarkdownDocument(code);
+
+          if (fencedCallout === "PRACTICE") {
+            const groups = splitPracticeBlocks(innerCodeDoc.blocks);
+            return (
+              <View
+                key={key}
+                style={[
+                  styles.calloutCard,
+                  styles.practiceCard,
+                  {
+                    backgroundColor: styleDef.bg,
+                    borderLeftColor: styleDef.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.calloutTitle,
+                    styles.practiceCardTitle,
+                    { color: styleDef.titleColor },
+                  ]}
+                >
+                  {styleDef.label}
+                </Text>
+                <View style={styles.practiceList}>
+                  {groups.map((groupBlocks, qIdx) => (
+                    <PracticeQuestionItem
+                      key={`${key}-fcp-${qIdx}`}
+                      index={qIdx + 1}
+                      blocks={groupBlocks}
+                      renderBlocksFn={renderBlocks}
+                      keyPrefix={`${key}-fcp-${qIdx}`}
+                      colors={colors}
+                      styles={styles}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          }
 
           return (
             <View
@@ -1049,7 +1240,7 @@ const createStyles = (colors: ThemeColors) =>
     codeLang: {
       fontSize: 11,
       fontWeight: "700",
-      color: ONE_DARK.type,
+      color: colors.text,
       textTransform: "uppercase",
     },
     codeActions: {
@@ -1062,22 +1253,18 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: 2,
       borderRadius: 5,
       borderWidth: 1,
-      borderColor: ONE_DARK.border,
-    },
-    codeActionBtnActive: {
-      backgroundColor: "rgba(97, 175, 239, 0.2)",
-      borderColor: ONE_DARK.func,
+      borderColor: colors.borderStrong,
     },
     codeActionText: {
       fontSize: 11,
       fontWeight: "600",
-      color: ONE_DARK.text,
+      color: colors.text,
     },
     codeCopyBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 2 },
     codeCopyText: {
       fontSize: 11,
       fontWeight: "700",
-      color: ONE_DARK.text,
+      color: colors.text,
     },
     codeBody: {
       padding: 12,
@@ -1092,7 +1279,7 @@ const createStyles = (colors: ThemeColors) =>
       fontFamily: "monospace",
       fontSize: 12,
       lineHeight: 20,
-      color: ONE_DARK.lineNum,
+      color: colors.textMuted,
       minWidth: 22,
       textAlign: "right",
     },
@@ -1100,7 +1287,7 @@ const createStyles = (colors: ThemeColors) =>
       fontFamily: "monospace",
       fontSize: 13.5,
       lineHeight: 20,
-      color: ONE_DARK.text,
+      color: colors.text,
     },
     codeTextWrap: {
       flexShrink: 1,
@@ -1135,6 +1322,78 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "800",
       textTransform: "uppercase",
       flexShrink: 1,
+    },
+    practiceCard: {
+      gap: 10,
+    },
+    practiceCardTitle: {
+      paddingBottom: 6,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.borderStrong,
+    },
+    practiceList: {
+      gap: 12,
+    },
+    practiceItem: {
+      gap: 6,
+    },
+    practiceRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    practiceBadge: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 2,
+      flexShrink: 0,
+    },
+    practiceBadgeText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.white,
+    },
+    practiceSolutionWrap: {
+      paddingLeft: 32,
+      gap: 6,
+    },
+    practiceSolutionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: 6,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    practiceSolutionBtnText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    practiceSolutionBox: {
+      borderWidth: 1,
+      borderColor: colors.success,
+      backgroundColor: colors.successSoft,
+      borderRadius: 8,
+      padding: 10,
+      gap: 4,
+    },
+    practiceSolutionTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+    },
+    practiceSolutionTitle: {
+      fontSize: 12,
+      fontWeight: "700",
     },
     quoteBox: {
       borderLeftWidth: 3,

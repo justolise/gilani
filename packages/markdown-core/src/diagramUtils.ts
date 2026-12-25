@@ -116,10 +116,18 @@ const SVG_ATTRIBUTES = new Set([
 
 /** Allowlist-only SVG sanitizer. Scripts, event handlers, styles and all URLs are discarded. */
 export function sanitizeSvg(raw: string): string {
-  if (raw.length > 100_000 || /<!|<\?/i.test(raw)) return "";
-  return raw
+  if (raw.length > 100_000) return "";
+  // Strip harmless XML prolog and comments first so AI-generated SVGs with
+  // `<?xml ...?>` or `<!-- label -->` are not rejected outright.
+  const withoutProlog = raw
+    .replace(/^\s*<\?xml\b[^>]*\?>\s*/i, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g, (tag, rawName: string, rawAttrs: string) => {
+    .trim();
+  // Still block DTD/entity declarations (<!DOCTYPE, <!ENTITY, etc.) and other PIs.
+  if (!withoutProlog || /<!|<\?/i.test(withoutProlog)) return "";
+  return withoutProlog.replace(
+    /<\/?([a-zA-Z][\w:-]*)\b([^>]*)>/g,
+    (tag, rawName: string, rawAttrs: string) => {
       const name = rawName.toLowerCase();
       if (!SVG_TAGS.has(name)) return "";
       if (tag.startsWith("</")) return `</${name}>`;
@@ -134,7 +142,7 @@ export function sanitizeSvg(raw: string): string {
         if (key === "id" && !/^[a-zA-Z0-9_.:-]{1,80}$/.test(value)) continue;
         if (key === "fill" || key === "stroke" || key === "stop-color") {
           if (
-            !/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(
+            !/^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{1,24}|rgba?\(\s*[\d.\s,%]+\)|url\(#[a-zA-Z0-9_.:-]+\))$/i.test(
               value,
             )
           ) {
@@ -149,7 +157,8 @@ export function sanitizeSvg(raw: string): string {
       }
       const suffix = /\/\s*>$/.test(tag) ? " />" : ">";
       return `<${name}${attributes.length ? " " + attributes.join(" ") : ""}${suffix}`;
-    });
+    },
+  );
 }
 
 const HTML_TAGS = new Set([
