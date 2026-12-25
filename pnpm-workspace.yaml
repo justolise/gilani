@@ -21,6 +21,8 @@ overrides:
   minimatch: "^11.0.10"
   parse5: "^8.1.1"
   postcss-selector-parser: "^7.1.6"
+  react-native-reanimated: "4.7.1"
+  react-native-worklets: "0.13.3"
   semver@^6.0.0: "^6.3.2"
   seroval: "^1.6.8"
   shell-quote: "^1.12.0"
