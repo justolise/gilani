@@ -2595,6 +2595,10 @@ const createStyles = (colors: ThemeColors) =>
     composerDock: {
       width: "100%",
       paddingTop: 4,
+      // Keep the complete rounded composer border clear of Android's IME.
+      // The keyboard can overlap the resized window by a few pixels on
+      // edge-to-edge devices, so reserve a small visual safety gap.
+      paddingBottom: Platform.OS === "android" ? 16 : 0,
       flexShrink: 0,
     },
     composerOuter: {
