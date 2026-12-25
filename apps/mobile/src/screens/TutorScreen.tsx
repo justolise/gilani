@@ -1404,10 +1404,12 @@ export function TutorScreen({
             </View>
           ) : null}
           <KeyboardAvoidingView
-            // Resize the chat area on Android so the complete composer dock
-            // (input, attachment, microphone, send button and disclaimer) stays
-            // above the IME. iOS uses padding to account for its keyboard inset.
-            behavior={Platform.OS === "android" ? "height" : "padding"}
+            // Android already resizes the app window through
+            // softwareKeyboardLayoutMode: "resize". Applying KeyboardAvoidingView
+            // height/padding on top of that double-adjusts the available space and
+            // clips the composer. Let Android handle the resize natively.
+            // iOS still needs padding to account for its keyboard inset.
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
             keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
             style={styles.flex}
           >
