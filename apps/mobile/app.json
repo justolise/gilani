@@ -64,7 +64,16 @@
         "expo-image-picker",
         {}
       ],
-      "expo-speech-recognition"
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow GilaniAI to use your microphone for voice dictation.",
+          "speechRecognitionPermission": "Allow GilaniAI to turn your speech into text in the chat composer.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
     ]
   }
 }

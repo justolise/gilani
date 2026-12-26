@@ -346,7 +346,7 @@ export function TutorScreen({
       nativeDictationActiveRef.current = false;
       setListening(false);
       if (event.error !== "aborted" && event.error !== "no-speech") {
-        toast.error(event.message || "Voice dictation could not continue.");
+        Alert.alert("Voice dictation", event.message || "Voice dictation could not continue.");
       }
     });
 
@@ -356,7 +356,7 @@ export function TutorScreen({
       endSubscription.remove();
       errorSubscription.remove();
     };
-  }, [toast]);
+  }, []);
 
   const refreshMessageQuota = useCallback(async () => {
     try {

@@ -163,6 +163,7 @@ export const TutorPage: React.FC = () => {
   useEffect(
     () => () => {
       if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
+      recognitionRef.current?.stop();
     },
     [],
   );
