@@ -1,7 +1,7 @@
 """Private, provider-aware transcription for chat audio attachments.
 
-Transcripts are returned to the caller for the current chat request only. This
-module does not write audio or transcript content to Notes, embeddings, or RAG.
+Transcripts are returned to the caller for hidden conversation context. This
+module never writes audio or transcript content to Notes, embeddings, or RAG.
 """
 
 from __future__ import annotations

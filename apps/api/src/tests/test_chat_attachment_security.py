@@ -178,6 +178,60 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
     transcribe.assert_awaited_once_with(_valid_wav(), "audio/wav", "voice.wav")
 
 
+
+def test_hidden_audio_transcript_is_reused_for_chat_retry() -> None:
+    from api.api.v1.chat import _collect_stored_chat_audio_transcripts
+
+    stored_user_message = MagicMock(
+        role="user",
+        parts=[
+            {
+                "type": "attachment",
+                "file_id": str(FILE_ID),
+                "filename": "voice.wav",
+                "content_type": "audio/wav",
+            },
+            {
+                "type": "audio_transcript",
+                "file_id": str(FILE_ID),
+                "filename": "voice.wav",
+                "content_type": "audio/wav",
+                "text": "The water cycle",
+            },
+        ],
+    )
+
+    assert _collect_stored_chat_audio_transcripts([stored_user_message]) == {
+        str(FILE_ID): "The water cycle"
+    }
+
+
+@pytest.mark.asyncio
+async def test_chat_retry_reuses_transcript_without_reading_audio_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from api.api.v1.chat import _transcribe_chat_audio_attachments
+
+    storage = MagicMock()
+    storage.get_object = AsyncMock()
+    monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: storage)
+    records = [
+        {
+            "file_id": str(FILE_ID),
+            "filename": "voice.wav",
+            "content_type": "audio/wav",
+        }
+    ]
+    transcripts = await _transcribe_chat_audio_attachments(
+        records,
+        USER_ID,
+        {str(FILE_ID): "The water cycle"},
+    )
+
+    assert transcripts == {str(FILE_ID): "The water cycle"}
+    storage.get_object.assert_not_awaited()
+
+
 class TestChatAttachmentUrlRenewal:
     def test_renewal_uses_authenticated_users_storage_namespace(self):
         client = _client_for()

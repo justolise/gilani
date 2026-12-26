@@ -606,16 +606,38 @@ def _validate_stored_attachment(data: bytes, mime: str) -> None:
 
 
 
+
+def _collect_stored_chat_audio_transcripts(stored_messages: Sequence[Any]) -> dict[str, str]:
+    """Read hidden transcripts from the newest user turn for retry without re-transcribing."""
+    for stored in reversed(stored_messages):
+        if getattr(stored, "role", None) != "user":
+            continue
+        transcripts: dict[str, str] = {}
+        for part in getattr(stored, "parts", None) or []:
+            if not isinstance(part, dict) or part.get("type") != "audio_transcript":
+                continue
+            identity = part.get("file_id") or part.get("url") or ""
+            transcript = part.get("text")
+            if identity and isinstance(transcript, str):
+                transcripts[identity] = transcript
+        return transcripts
+    return {}
+
+
 async def _transcribe_chat_audio_attachments(
     records: Sequence[Mapping[str, str]],
     user_id: uuid.UUID,
+    existing_transcripts: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Transcribe audio attachments into request-local context, never persistent storage."""
+    """Transcribe audio for hidden chat context without indexing it into personal RAG."""
     transcripts: dict[str, str] = {}
     for record in records:
         identity = record.get("file_id") or record.get("url") or ""
         mime_hint = (record.get("content_type") or "").strip().lower()
         if not identity or not mime_hint.startswith("audio/"):
+            continue
+        if existing_transcripts is not None and identity in existing_transcripts:
+            transcripts[identity] = existing_transcripts[identity]
             continue
 
         filename = record.get("filename", "audio attachment")
@@ -815,10 +837,12 @@ async def _stream_chat(
 
     user_message_id: str | None = None
     last_assistant_to_replace = None
+    persisted_user_message = None
     if payload.is_retry:
         # A retry must repeat the exact newest persisted user turn. The browser
         # cannot replace an earlier turn by submitting a different transcript.
         persisted_user = await repo.get_last_user_message(thread_id)
+        persisted_user_message = persisted_user
         requested_content = typed_safety_assessment.sanitized_text
         if (
             persisted_user is None
@@ -844,21 +868,26 @@ async def _stream_chat(
             parts=user_parts,
         )
         user_message_id = str(user_message.id)
+        persisted_user_message = user_message
     await db.commit()
     _log_chat_timing("user_message_persist", user_persist_started_at, retry=payload.is_retry)
     if user_message_id:
         yield _sse_user_message_id(user_message_id)
 
-    audio_transcript_blocks: dict[str, str] = {}
+    audio_transcript_parts: list[dict[str, object]] = []
     if typed_safety_assessment.action not in {"support", "block"}:
         try:
             attachment_messages = (
                 await repo.list_recent_messages(thread_id, limit=100) if payload.is_retry else []
             )
             audio_records = _collect_chat_attachment_records(attachment_messages, payload)
+            existing_audio_transcripts = _collect_stored_chat_audio_transcripts(
+                attachment_messages
+            )
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
                 audio_records,
                 principal.user_id,
+                existing_audio_transcripts,
             )
             safe_audio_texts: list[str] = []
             audio_flagged = False
@@ -872,12 +901,17 @@ async def _stream_chat(
                     audio_assessment.sanitized_text.strip() if audio_assessment else ""
                 )
                 record = audio_records_by_identity.get(identity, {})
-                safe_name = escape(record.get("filename", "audio"), quote=True)
-                audio_transcript_blocks[identity] = (
-                    f'<attached_audio_transcript name="{safe_name}">\\n'
-                    f"{escape(safe_transcript or '[No speech detected]')}\\n"
-                    "</attached_audio_transcript>"
-                )
+                if identity not in existing_audio_transcripts:
+                    audio_transcript_parts.append(
+                        {
+                            "type": "audio_transcript",
+                            "file_id": record.get("file_id"),
+                            "url": record.get("url"),
+                            "filename": record.get("filename", "audio"),
+                            "content_type": record.get("content_type"),
+                            "text": safe_transcript,
+                        }
+                    )
                 if audio_assessment:
                     safe_audio_texts.append(safe_transcript)
                     if audio_assessment.action in {"support", "block"}:
@@ -885,7 +919,7 @@ async def _stream_chat(
                         audio_flagged = True
                         break
             if not audio_flagged and safe_audio_texts:
-                combined_text = "\\n\\n".join(
+                combined_text = "\n\n".join(
                     [typed_safety_assessment.sanitized_text, *safe_audio_texts]
                 )
                 safety_assessment = SafetyService().assess(combined_text)
@@ -900,6 +934,21 @@ async def _stream_chat(
             )
             yield _sse_done()
             return
+
+    if audio_transcript_parts and persisted_user_message is not None:
+        current_parts = list(persisted_user_message.parts or [])
+        existing_part_ids = {
+            part.get("file_id") or part.get("url")
+            for part in current_parts
+            if isinstance(part, dict) and part.get("type") == "audio_transcript"
+        }
+        current_parts.extend(
+            part
+            for part in audio_transcript_parts
+            if (part.get("file_id") or part.get("url")) not in existing_part_ids
+        )
+        persisted_user_message.parts = current_parts
+        await db.commit()
 
     if last_assistant_to_replace is not None:
         await repo.delete_message(last_assistant_to_replace.id)
@@ -1130,11 +1179,25 @@ async def _stream_chat(
     # assistant/system/tool messages are deliberately ignored to prevent transcript
     # forgery and prompt-boundary manipulation.
     stored_messages = await repo.list_recent_messages(thread_id, limit=100)
-    history = [
-        ChatMessage(role=stored.role, content=stored.content)
-        for stored in stored_messages
-        if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
-    ]
+    history: list[ChatMessage] = []
+    for stored in stored_messages:
+        if stored.role not in {"user", "assistant"} or stored.status not in (None, "complete"):
+            continue
+        content = stored.content
+        if stored.role == "user":
+            transcript_blocks = []
+            for part in stored.parts or []:
+                if not isinstance(part, dict) or part.get("type") != "audio_transcript":
+                    continue
+                transcript = str(part.get("text") or "").strip() or "[No speech detected]"
+                safe_name = escape(str(part.get("filename") or "audio"), quote=True)
+                transcript_blocks.append(
+                    f'<attached_audio_transcript name="{safe_name}">\\n'
+                    f"{escape(transcript)}\\n</attached_audio_transcript>"
+                )
+            if transcript_blocks:
+                content = content + "\\n\\n" + "\\n\\n".join(transcript_blocks)
+        history.append(ChatMessage(role=stored.role, content=content))
 
     effective_att_urls = _collect_chat_attachment_records(stored_messages, payload)
 
@@ -1142,9 +1205,7 @@ async def _stream_chat(
         inline_parts: list[dict[str, object]] = []
         text_blocks: list[str] = []
         for attachment_ref in effective_att_urls:
-            attachment_identity = attachment_ref.get("file_id") or attachment_ref.get("url", "")
-            if attachment_identity in audio_transcript_blocks:
-                text_blocks.append(audio_transcript_blocks[attachment_identity])
+            if (attachment_ref.get("content_type") or "").startswith("audio/"):
                 continue
             _att_name = attachment_ref.get("filename", "attachment")
             _safe_att_name = escape(_att_name, quote=True)
