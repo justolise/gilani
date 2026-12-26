@@ -69,7 +69,7 @@ def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
             return 1
 
         def __getitem__(self, _index: int) -> SimpleNamespace:
-            return SimpleNamespace(get_text=lambda: "")
+            return SimpleNamespace(get_text=lambda *_args: "")
 
         def close(self) -> None:
             pass
@@ -87,7 +87,7 @@ def test_openai_pdf_extraction_returns_extracted_text(monkeypatch: pytest.Monkey
             return 1
 
         def __getitem__(self, _index: int) -> SimpleNamespace:
-            return SimpleNamespace(get_text=lambda: "The water cycle")
+            return SimpleNamespace(get_text=lambda *_args: "The water cycle")
 
         def close(self) -> None:
             pass
