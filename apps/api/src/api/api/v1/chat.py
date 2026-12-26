@@ -147,6 +147,218 @@ MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
 MAX_EXTRACTED_ATTACHMENT_CHARS = 40_000
 
 
+def _format_sheet_rows_as_markdown(rows: list[list[str]], max_chars: int) -> str:
+    """Format spreadsheet rows into a compact Markdown table."""
+    if not rows:
+        return ""
+    max_cols = min(max(len(r) for r in rows), 24)
+    if max_cols == 0:
+        return ""
+    lines: list[str] = []
+    total = 0
+    for r_idx, row in enumerate(rows):
+        padded = [
+            (row[c] if c < len(row) else "").replace("|", "\\|").replace("\n", " ").strip()
+            for c in range(max_cols)
+        ]
+        line = "| " + " | ".join(padded) + " |"
+        if total + len(line) + 1 > max_chars:
+            lines.append("... (truncated)")
+            break
+        lines.append(line)
+        total += len(line) + 1
+        if r_idx == 0:
+            sep = "| " + " | ".join(["---"] * max_cols) + " |"
+            lines.append(sep)
+            total += len(sep) + 1
+    return "\n".join(lines)
+
+
+def _col_index_from_ref(cell_ref: str) -> int:
+    col = 0
+    for ch in cell_ref:
+        if "A" <= ch <= "Z":
+            col = col * 26 + (ord(ch) - ord("A") + 1)
+        elif "a" <= ch <= "z":
+            col = col * 26 + (ord(ch) - ord("a") + 1)
+        else:
+            break
+    return max(0, col - 1)
+
+
+def _extract_xlsx_text(data: bytes) -> str:
+    """Extract sheets and cell values from an .xlsx workbook (Excel / exported Google Sheet)."""
+    import io
+    import zipfile
+    from xml.etree import ElementTree
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            total_uncompressed = sum(info.file_size for info in zf.infolist())
+            if total_uncompressed > 50 * 1024 * 1024:
+                return ""
+
+            shared_strings: list[str] = []
+            if "xl/sharedStrings.xml" in zf.namelist():
+                ss_root = ElementTree.fromstring(zf.read("xl/sharedStrings.xml"))
+                for si in ss_root.iter():
+                    if si.tag.endswith("}si") or si.tag == "si":
+                        txt = "".join(
+                            node.text or ""
+                            for node in si.iter()
+                            if node.tag.endswith("}t") or node.tag == "t"
+                        )
+                        shared_strings.append(txt)
+
+            sheet_names: list[str] = []
+            if "xl/workbook.xml" in zf.namelist():
+                wb_root = ElementTree.fromstring(zf.read("xl/workbook.xml"))
+                for elem in wb_root.iter():
+                    if elem.tag.endswith("}sheet") or elem.tag == "sheet":
+                        name = elem.attrib.get("name")
+                        if name:
+                            sheet_names.append(name)
+
+            sheet_paths = sorted(
+                name
+                for name in zf.namelist()
+                if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
+            )
+            if not sheet_paths:
+                return ""
+
+            sections: list[str] = []
+            remaining = MAX_EXTRACTED_ATTACHMENT_CHARS
+            for idx, path in enumerate(sheet_paths):
+                if remaining <= 200:
+                    break
+                s_root = ElementTree.fromstring(zf.read(path))
+                rows: list[list[str]] = []
+                for row_el in s_root.iter():
+                    if not (row_el.tag.endswith("}row") or row_el.tag == "row"):
+                        continue
+                    row_vals: list[str] = []
+                    for cell in row_el:
+                        if not (cell.tag.endswith("}c") or cell.tag == "c"):
+                            continue
+                        ref = cell.attrib.get("r", "")
+                        col_idx = _col_index_from_ref(ref) if ref else len(row_vals)
+                        while len(row_vals) <= col_idx:
+                            row_vals.append("")
+                        cell_type = cell.attrib.get("t", "")
+                        val = ""
+                        if cell_type == "inlineStr":
+                            val = "".join(
+                                n.text or ""
+                                for n in cell.iter()
+                                if n.tag.endswith("}t") or n.tag == "t"
+                            )
+                        else:
+                            v_el = next(
+                                (n for n in cell if n.tag.endswith("}v") or n.tag == "v"),
+                                None,
+                            )
+                            if v_el is not None and v_el.text is not None:
+                                if cell_type == "s":
+                                    try:
+                                        val = shared_strings[int(v_el.text)]
+                                    except (ValueError, IndexError):
+                                        val = v_el.text
+                                elif cell_type == "b":
+                                    val = "TRUE" if v_el.text == "1" else "FALSE"
+                                else:
+                                    val = v_el.text
+                        row_vals[col_idx] = val
+                    if any(v.strip() for v in row_vals):
+                        rows.append(row_vals)
+                if rows:
+                    label = sheet_names[idx] if idx < len(sheet_names) else f"Sheet {idx + 1}"
+                    table = _format_sheet_rows_as_markdown(rows, remaining - 64)
+                    block = f"### {label}\n{table}"
+                    sections.append(block)
+                    remaining -= len(block) + 2
+            return "\n\n".join(sections).strip()[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+    except Exception:
+        logger.exception("XLSX extraction failed")
+        return ""
+
+
+def _extract_ods_text(data: bytes) -> str:
+    """Extract sheets and cell values from an .ods spreadsheet (LibreOffice / Google Sheet)."""
+    import io
+    import zipfile
+    from xml.etree import ElementTree
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            total_uncompressed = sum(info.file_size for info in zf.infolist())
+            if total_uncompressed > 50 * 1024 * 1024 or "content.xml" not in zf.namelist():
+                return ""
+            root = ElementTree.fromstring(zf.read("content.xml"))
+            sections: list[str] = []
+            remaining = MAX_EXTRACTED_ATTACHMENT_CHARS
+            table_idx = 0
+            for tbl in root.iter():
+                if not tbl.tag.endswith("}table"):
+                    continue
+                table_idx += 1
+                if remaining <= 200:
+                    break
+                name = next(
+                    (v for k, v in tbl.attrib.items() if k.endswith("}name") or k == "name"),
+                    f"Sheet {table_idx}",
+                )
+                rows: list[list[str]] = []
+                for row_el in tbl:
+                    if not row_el.tag.endswith("}table-row"):
+                        continue
+                    row_vals: list[str] = []
+                    for cell in row_el:
+                        if not cell.tag.endswith("}table-cell"):
+                            continue
+                        repeat_raw = next(
+                            (
+                                v
+                                for k, v in cell.attrib.items()
+                                if k.endswith("}number-columns-repeated")
+                            ),
+                            "1",
+                        )
+                        repeat = min(max(1, int(repeat_raw) if repeat_raw.isdigit() else 1), 24)
+                        txt = " ".join(
+                            "".join(p.itertext()).strip()
+                            for p in cell
+                            if p.tag.endswith("}p")
+                        ).strip()
+                        if not txt and repeat >= 8:
+                            continue
+                        row_vals.extend([txt] * repeat)
+                    if any(v for v in row_vals):
+                        rows.append(row_vals)
+                if rows:
+                    table = _format_sheet_rows_as_markdown(rows, remaining - 64)
+                    block = f"### {name}\n{table}"
+                    sections.append(block)
+                    remaining -= len(block) + 2
+            return "\n\n".join(sections).strip()[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+    except Exception:
+        logger.exception("ODS extraction failed")
+        return ""
+
+
+def _extract_csv_text(data: bytes, delimiter: str = ",") -> str:
+    """Parse UTF-8 CSV or TSV into a Markdown table for reliable LLM comprehension."""
+    import csv
+    import io
+
+    text = data.decode("utf-8-sig", errors="replace")
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    rows = [row for row in reader if any(cell.strip() for cell in row)]
+    if not rows:
+        return text.strip()[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+    return _format_sheet_rows_as_markdown(rows, MAX_EXTRACTED_ATTACHMENT_CHARS)
+
+
 def _extract_docx_text(data: bytes) -> str:
     """Extract paragraph and table text from a DOCX archive (with stdlib XML fallback)."""
     import io
@@ -235,11 +447,16 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     }
     if mime in signatures and not signatures[mime]:
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
-    if mime in {"text/plain", "text/markdown"}:
+    if mime in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
+    if mime in {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
+    } and not data.startswith(b"PK\x03\x04"):
+        raise UnprocessableEntityError("Attachment contents do not match the declared spreadsheet type.")
     if mime == ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         KnowledgeService._validate_upload(
             filename="attachment.docx",
@@ -738,7 +955,12 @@ async def _stream_chat(
             if mime.startswith("image/") or mime == "application/pdf":
                 inline_parts.append({"type": "inline_data", "mime_type": mime, "data": data})
             elif mime in ("text/plain", "text/markdown"):
-                decoded = data.decode("utf-8", errors="replace")[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+                decoded = data.decode("utf-8-sig", errors="replace")[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+            elif mime in ("text/csv", "text/tab-separated-values"):
+                decoded = _extract_csv_text(
+                    data, delimiter="\t" if mime == "text/tab-separated-values" else ","
+                )
                 text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 decoded = _extract_docx_text(data)
@@ -750,6 +972,30 @@ async def _stream_chat(
                     yield _sse_error(
                         f"Could not extract readable text from '{_att_name}'. "
                         "If it contains scanned images, please save it as a PDF or attach images."
+                    )
+                    yield _sse_done()
+                    return
+            elif mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+                decoded = _extract_xlsx_text(data)
+                if decoded:
+                    text_blocks.append(
+                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                    )
+                else:
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_att_name}'."
+                    )
+                    yield _sse_done()
+                    return
+            elif mime == "application/vnd.oasis.opendocument.spreadsheet":
+                decoded = _extract_ods_text(data)
+                if decoded:
+                    text_blocks.append(
+                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                    )
+                else:
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_att_name}'."
                     )
                     yield _sse_done()
                     return
@@ -1343,8 +1589,12 @@ ALLOWED_ATTACHMENT_MIME_TYPES = {
     "image/gif",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.oasis.opendocument.spreadsheet",
     "text/plain",
     "text/markdown",
+    "text/csv",
+    "text/tab-separated-values",
 }
 
 
@@ -1385,10 +1635,14 @@ async def upload_chat_attachment(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (
             raw_content.startswith(b"PK\x03\x04")
         ),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+            raw_content.startswith(b"PK\x03\x04")
+        ),
+        "application/vnd.oasis.opendocument.spreadsheet": raw_content.startswith(b"PK\x03\x04"),
     }
     if content_type in signatures and not signatures[content_type]:
         raise UnprocessableEntityError("File contents do not match the declared file type.")
-    if content_type in {"text/plain", "text/markdown"}:
+    if content_type in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
             raw_content.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -1411,8 +1665,12 @@ async def upload_chat_attachment(
         "image/gif": {"gif"},
         "application/pdf": {"pdf"},
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {"docx"},
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {"xlsx"},
+        "application/vnd.oasis.opendocument.spreadsheet": {"ods"},
         "text/plain": {"txt"},
         "text/markdown": {"md", "markdown"},
+        "text/csv": {"csv"},
+        "text/tab-separated-values": {"tsv"},
     }
     if extension not in allowed_extensions.get(content_type, set()):
         raise UnprocessableEntityError(

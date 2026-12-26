@@ -226,6 +226,74 @@ export function needsRichKatexRendering(text: string): boolean {
   );
 }
 
+/**
+ * Convert stray HTML formatting tags emitted by LLMs (`<h4>`, `<br>`, `<b>`, `<i>`, `<p>`, etc.)
+ * into clean Markdown while preserving fenced code/svg/html-preview blocks and inline code spans.
+ */
+export function normalizeHtmlTagsToMarkdown(content: string): string {
+  if (!content || !/<\/?[a-zA-Z]/.test(content)) return content;
+
+  const lines = content.replace(/\r\n?/g, "\n").split("\n");
+  const out: string[] = [];
+  let inFence = false;
+  let fenceMarker = "";
+
+  const convertLine = (line: string): string => {
+    // Protect inline code spans `` `...` ``
+    const codeSpans: string[] = [];
+    const protectedLine = line.replace(/`[^`\n]+`/g, (m) => {
+      const token = `@@HTML_CSPAN_${codeSpans.length}@@`;
+      codeSpans.push(m);
+      return token;
+    });
+
+    const isTableLine = /^\s*\|.*\|\s*$/.test(protectedLine);
+
+    const res = protectedLine
+      // Handle both proper `<h4>...</h4>` and malformed `<h4>...<h4>`
+      .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/?h\1\s*>/gi, (_, lvl: string, inner: string) => {
+        const cleanInner = inner.replace(/<br\s*\/?>/gi, " ").trim();
+        return cleanInner ? `${"#".repeat(Number(lvl))} ${cleanInner}` : "";
+      })
+      .replace(/<br\s*\/?>/gi, isTableLine ? " " : "\n")
+      .replace(/<hr\s*\/?>/gi, "\n---\n")
+      .replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, "**$1**")
+      .replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*")
+      .replace(/<(?:del|s|strike)\b[^>]*>([\s\S]*?)<\/(?:del|s|strike)>/gi, "~~$1~~")
+      .replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, "- $1\n")
+      .replace(
+        /<\/?(?:h[1-6]|p|div|span|ul|ol|li|strong|b|em|i|u|del|s|strike|sub|sup)\b[^>]*>/gi,
+        "",
+      );
+
+    return res.replace(/@@HTML_CSPAN_(\d+)@@/g, (_, idx: string) => codeSpans[Number(idx)] ?? "");
+  };
+
+  for (const line of lines) {
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = marker[0];
+      } else if (marker[0] === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      }
+      out.push(line);
+      continue;
+    }
+
+    if (inFence) {
+      out.push(line);
+    } else {
+      out.push(convertLine(line));
+    }
+  }
+
+  return out.join("\n");
+}
+
 /** One normalization entry point used by tutor, quiz, notes, and planner content. */
 export function prepareMarkdownContent(
   content: string,
@@ -233,7 +301,8 @@ export function prepareMarkdownContent(
 ): string {
   const { streaming = false, kind = "general" } = options;
   const healed = streaming ? healStreamingMarkdown(content) : content;
-  const normalized = preprocessLatex(healed).replace(
+  const htmlClean = normalizeHtmlTagsToMarkdown(healed);
+  const normalized = preprocessLatex(htmlClean).replace(
     /\^\s*(?:°|\{\s*\\circ\s*\}|\\circ\b|\\?degrees?\b)/gi,
     "°",
   );

@@ -55,3 +55,17 @@ test("provides university macros across physics, stats, business, and bio/chem",
   assert.equal(MARKDOWN_KATEX_OPTIONS.macros["\\pH"], "\\operatorname{pH}");
   assert.equal(MARKDOWN_KATEX_OPTIONS.macros["\\SI"], "#1\\,\\mathrm{#2}");
 });
+
+test("normalizes stray HTML tags like <h4><br>texts<br><h4> while preserving code and svg fences", () => {
+  const input = [
+    "<h4><br>Key Concept<br><h4>",
+    "Line 1<br>Line 2 and <b>bold</b> + `<h4>keep</h4>`",
+    "```svg",
+    "<svg><text>keep</text></svg>",
+    "```",
+  ].join("\n");
+  const out = prepareMarkdownContent(input, { kind: "tutor" });
+  assert.ok(out.includes("#### Key Concept"));
+  assert.ok(out.includes("Line 1\nLine 2 and **bold** + `<h4>keep</h4>`"));
+  assert.ok(out.includes("<svg><text>keep</text></svg>"));
+});

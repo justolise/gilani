@@ -1336,7 +1336,7 @@ export const TutorPage: React.FC = () => {
             <input
               ref={docInputRef}
               type="file"
-              accept=".pdf,.txt,.md,.doc,.docx,application/pdf,text/plain"
+              accept=".pdf,.txt,.md,.doc,.docx,.xlsx,.ods,.csv,.tsv,application/pdf,text/plain,text/csv"
               onChange={handleAttachmentSelect}
               className="hidden"
             />

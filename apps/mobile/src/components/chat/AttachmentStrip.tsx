@@ -51,6 +51,24 @@ function getFileMeta(item: PendingAttachmentItem): {
       isImage: false,
     };
   }
+  if (
+    mime.includes("spreadsheetml") ||
+    mime.includes("opendocument.spreadsheet") ||
+    mime === "text/csv" ||
+    mime === "text/tab-separated-values" ||
+    ext === "XLSX" ||
+    ext === "ODS" ||
+    ext === "CSV" ||
+    ext === "TSV"
+  ) {
+    return {
+      label: ext || "SHEET",
+      kindName: "Spreadsheet",
+      bg: "rgba(22, 163, 74, 0.14)",
+      fg: "#16a34a",
+      isImage: false,
+    };
+  }
   if (mime.startsWith("text/") || ext === "TXT" || ext === "MD") {
     return {
       label: ext || "TEXT",
