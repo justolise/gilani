@@ -1192,11 +1192,11 @@ async def _stream_chat(
                 transcript = str(part.get("text") or "").strip() or "[No speech detected]"
                 safe_name = escape(str(part.get("filename") or "audio"), quote=True)
                 transcript_blocks.append(
-                    f'<attached_audio_transcript name="{safe_name}">\\n'
-                    f"{escape(transcript)}\\n</attached_audio_transcript>"
+                    f'<attached_audio_transcript name="{safe_name}">\n'
+                    f"{escape(transcript)}\n</attached_audio_transcript>"
                 )
             if transcript_blocks:
-                content = content + "\\n\\n" + "\\n\\n".join(transcript_blocks)
+                content = content + "\n\n" + "\n\n".join(transcript_blocks)
         history.append(ChatMessage(role=stored.role, content=content))
 
     effective_att_urls = _collect_chat_attachment_records(stored_messages, payload)
