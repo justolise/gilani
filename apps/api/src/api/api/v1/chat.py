@@ -29,7 +29,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
 from html import escape
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
@@ -389,12 +389,33 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     supabase_host = urlparse(settings.supabase_url).hostname
     bucket = settings.s3_bucket or "gilani"
     parsed = urlparse(url)
-    expected_prefix = f"/storage/v1/object/sign/{bucket}/chat-attachments/{user_id}/"
+    try:
+        parsed_port = parsed.port
+    except ValueError:
+        parsed_port = -1
+    path_segments = unquote(parsed.path).split("/")
+    expected_segments = [
+        "",
+        "storage",
+        "v1",
+        "object",
+        "sign",
+        bucket,
+        "chat-attachments",
+        str(user_id),
+    ]
     if (
         not supabase_host
         or parsed.scheme != "https"
         or parsed.hostname != supabase_host
-        or not parsed.path.startswith(expected_prefix)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed_port not in (None, 443)
+        or path_segments[: len(expected_segments)] != expected_segments
+        or len(path_segments) != len(expected_segments) + 1
+        or not path_segments[-1]
+        or path_segments[-1] in {".", ".."}
+        or "\\" in path_segments[-1]
     ):
         raise UnprocessableEntityError("Invalid attachment URL.")
 

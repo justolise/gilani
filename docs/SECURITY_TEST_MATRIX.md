@@ -66,3 +66,20 @@
 | **AI-02** | Model whitelist enforcement (e.g. client requests unapproved model) | Server falls back to approved default (gemini-2.5-flash) | `test_phase4.py::test_send_message_model_whitelist` | 🟢 VERIFIED |
 | **AI-03** | Free tier student exceeds daily message quota                       | Redis limiter returns 429 Too Many Requests              | `test_phase7.py::test_rate_limiter_exceeded_quota`  | 🟢 VERIFIED |
 | **AI-04** | Quota reset at East Africa Time (EAT) midnight                      | Daily counter resets to 0 at 00:00 EAT                   | `test_rate-limit.server.test.ts`                    | 🟢 VERIFIED |
+
+
+---
+
+## 6. Chat Attachment Security & Lifecycle
+
+| Test ID | Scenario | Expected Behavior | Automated Test Location |
+| :-- | :-- | :-- | :-- |
+| ATT-01 | Upload valid attachment | Returns a durable UUID scoped to the authenticated user and a temporary preview URL | `test_chat_attachment_security.py::TestChatAttachmentUpload::test_upload_returns_durable_user_scoped_reference` |
+| ATT-02 | MIME signature or filename extension mismatch | Rejects with 422 before storage write | `test_chat_attachment_security.py::TestChatAttachmentUpload::test_upload_rejects_mismatched_file_before_storage` |
+| ATT-03 | Attachment exceeds configured byte limit | Rejects with 413 before storage write | `test_chat_attachment_security.py::TestChatAttachmentUpload::test_upload_rejects_oversized_file_before_storage` |
+| ATT-04 | Signed URL creation fails after upload | Deletes the just-uploaded object before returning the error | `test_chat_attachment_security.py::TestChatAttachmentUpload::test_upload_removes_object_if_signed_url_creation_fails` |
+| ATT-05 | Renew a historical attachment URL | Signs only the authenticated user's storage namespace with a 5-minute expiry | `test_chat_attachment_security.py::TestChatAttachmentUrlRenewal::test_renewal_uses_authenticated_users_storage_namespace` |
+| ATT-06 | Another user supplies the same attachment UUID | Storage lookup remains scoped to the requesting user's namespace | `test_chat_attachment_security.py::TestChatAttachmentUrlRenewal::test_another_user_cannot_request_the_original_users_storage_key` |
+| ATT-07 | Legacy signed URL contains path traversal | Rejects before making an outbound request | `test_chat_attachment_security.py::TestLegacyAttachmentUrlValidation` |
+| ATT-08 | Legacy signed URL contains userinfo or a nonstandard port | Rejects before making an outbound request | `test_chat_attachment_security.py::TestLegacyAttachmentUrlValidation` |
+
