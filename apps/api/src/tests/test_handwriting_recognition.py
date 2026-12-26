@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import sys
-from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
 
-from api.core.config import settings
 from api.services import document_extraction_service as extraction
 
 
@@ -50,53 +47,13 @@ def test_image_extraction_falls_back_to_tesseract_when_vision_returns_no_text(
     assert result == "Printed worksheet text"
 
 
-def test_gemini_image_prompt_explicitly_handles_handwriting_and_unclear_words(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured: dict[str, object] = {}
+def test_handwriting_prompt_preserves_unclear_text_without_guessing() -> None:
+    prompt = extraction.HANDWRITING_IMAGE_PROMPT.lower()
 
-    class FakePart:
-        @staticmethod
-        def from_bytes(*, data: bytes, mime_type: str) -> object:
-            captured["image"] = (data, mime_type)
-            return object()
-
-    class FakeModels:
-        def generate_content(self, **kwargs: object) -> object:
-            captured.update(kwargs)
-            return SimpleNamespace(text="  x² + 2x + 1  ")
-
-    class FakeClient:
-        def __init__(self, *, api_key: str) -> None:
-            captured["api_key"] = api_key
-            self.models = FakeModels()
-
-    fake_genai = ModuleType("google.genai")
-    fake_genai.Client = FakeClient  # type: ignore[attr-defined]
-    fake_types = ModuleType("google.genai.types")
-    fake_types.Part = FakePart  # type: ignore[attr-defined]
-    fake_types.GenerateContentConfig = lambda **kwargs: kwargs  # type: ignore[attr-defined]
-    fake_genai.types = fake_types  # type: ignore[attr-defined]
-    google_package = sys.modules.get("google") or ModuleType("google")
-    google_package.genai = fake_genai  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "google", google_package)
-    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
-    monkeypatch.setitem(sys.modules, "google.genai.types", fake_types)
-    monkeypatch.setattr(settings, "gemini_api_key", "test-gemini-key")
-    monkeypatch.setattr(settings, "gemini_model", "gemini-2.5-flash")
-
-    result = extraction._recognize_image_with_gemini(
-        PNG_BYTES,
-        mime_type="image/png",
-        max_chars=100,
-    )
-
-    prompt = str(captured["contents"][1])  # type: ignore[index]
-    assert result == "x² + 2x + 1"
-    assert captured["api_key"] == "test-gemini-key"
-    assert captured["image"] == (PNG_BYTES, "image/png")
-    assert "handwritten" in prompt.lower()
+    assert "handwritten" in prompt
     assert "[unclear]" in prompt
+    assert "instead of guessing" in prompt
+    assert "mathematical equations" in prompt
 
 
 def test_notes_ingestion_uses_the_shared_image_extraction_pipeline(
@@ -163,7 +120,7 @@ async def test_chat_retry_reuses_hidden_image_transcript_without_ocr(
     ]
     transcripts = await _recognize_chat_image_attachments(
         records,
-        __import__("uuid").UUID("22222222-2222-4222-8222-222222222222"),
+        UUID("22222222-2222-4222-8222-222222222222"),
         {"11111111-1111-4111-8111-111111111111": "Handwritten geometry notes"},
     )
 

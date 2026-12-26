@@ -21,6 +21,14 @@ MAX_DOCX_IMAGE_COUNT = 10
 MAX_DOCX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 30_000_000
 MAX_OCR_PAGES = 10
+HANDWRITING_IMAGE_PROMPT = (
+    "Read this image as a handwritten or printed study document. Transcribe all visible text "
+    "accurately, including handwriting. Preserve the original language, line breaks, headings, "
+    "lists, labels, symbols, and mathematical equations. If a word or symbol is illegible, write "
+    "[unclear] instead of guessing. For diagrams, include visible labels and only relationships "
+    "that are clearly shown. Do not answer questions, solve problems, infer missing text, or "
+    "invent details. Return only the transcription in useful Markdown."
+)
 
 
 class DocumentExtractionError(Exception):
@@ -194,15 +202,7 @@ def _recognize_image_with_gemini(data: bytes, *, mime_type: str, max_chars: int)
 
         client = genai.Client(api_key=settings.gemini_api_key)
         image_part = gtypes.Part.from_bytes(data=data, mime_type=mime_type)
-        prompt = (
-            "Read this image as a handwritten or printed study document. Transcribe all visible "
-            "text accurately, including handwriting. Preserve the original language, line breaks, "
-            "headings, lists, labels, symbols, and mathematical equations. If a word or symbol is "
-            "illegible, write [unclear] instead of guessing. For diagrams, include visible labels "
-            "and only relationships that are clearly shown. Do not answer questions, solve "
-            "problems, infer missing text, or invent details. Return only the transcription in "
-            "useful Markdown."
-        )
+        prompt = HANDWRITING_IMAGE_PROMPT
         response = client.models.generate_content(
             model=settings.gemini_model or "gemini-2.5-flash",
             contents=[image_part, prompt],
