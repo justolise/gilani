@@ -4,7 +4,14 @@
  * practice questions render inside one unified, sequentially numbered card.
  */
 export function groupPracticeCallouts(markdown: string): string {
-  if (!markdown || !/\[!PRACTICE\]/i.test(markdown)) return markdown;
+  if (
+    !markdown ||
+    !/\[!(?:PRACTICE|NOTE|TIP|HINT|IMPORTANT|WARNING|CAUTION|WATCHOUT|DEFINITION|EXAMPLE|FORMULA|SUMMARY|STEP)\]/i.test(
+      markdown,
+    )
+  ) {
+    return markdown;
+  }
 
   const lines = markdown.split("\n");
   const out: string[] = [];
@@ -36,6 +43,22 @@ export function groupPracticeCallouts(markdown: string): string {
             current.push(lines[j]);
             j += 1;
           }
+          // If the AI omitted the leading `> ` on the question lines immediately
+          // after `> [!PRACTICE]`, absorb the following paragraph into the card
+          // instead of rendering an empty PRACTICE QUESTIONS box.
+          if (current.length === 0) {
+            while (j < lines.length && lines[j].trim() === "") {
+              j += 1;
+            }
+            while (
+              j < lines.length &&
+              lines[j].trim() !== "" &&
+              !/^\s*(?:#{1,6}\s|```|---+$|\*\*\*+$|>|\[![A-Za-z_]+\])/i.test(lines[j])
+            ) {
+              current.push(`> ${lines[j]}`);
+              j += 1;
+            }
+          }
           if (current.length > 0) blocks.push(current);
 
           // Skip blank lines between consecutive [!PRACTICE] blocks
@@ -62,6 +85,47 @@ export function groupPracticeCallouts(markdown: string): string {
         i = j;
         continue;
       }
+    }
+
+    // For any non-PRACTICE callout like `> [!TIP]` / `> [!WARNING]` / `> [!DEFINITION]`
+    // where the AI omitted the leading `> ` on the following paragraph, absorb that paragraph
+    // so the card is never rendered empty with its text orphaned outside.
+    if (
+      !inFence &&
+      /^\s*>\s*\[!(?:NOTE|TIP|HINT|IMPORTANT|WARNING|CAUTION|WATCHOUT|DEFINITION|EXAMPLE|FORMULA|SUMMARY|STEP)\]\s*$/i.test(
+        line,
+      )
+    ) {
+      out.push(line);
+      let j = i + 1;
+      let hasQuotedBody = false;
+      while (j < lines.length && /^\s*>/.test(lines[j])) {
+        hasQuotedBody = true;
+        out.push(lines[j]);
+        j += 1;
+      }
+      if (!hasQuotedBody) {
+        let peek = j;
+        while (peek < lines.length && lines[peek].trim() === "") {
+          peek += 1;
+        }
+        if (
+          peek < lines.length &&
+          !/^\s*(?:#{1,6}\s|```|---+$|\*\*\*+$|>|\[![A-Za-z_]+\])/i.test(lines[peek])
+        ) {
+          j = peek;
+          while (
+            j < lines.length &&
+            lines[j].trim() !== "" &&
+            !/^\s*(?:#{1,6}\s|```|---+$|\*\*\*+$|>|\[![A-Za-z_]+\])/i.test(lines[j])
+          ) {
+            out.push(`> ${lines[j]}`);
+            j += 1;
+          }
+        }
+      }
+      i = j;
+      continue;
     }
 
     out.push(line);

@@ -22,3 +22,20 @@ test("heals incomplete formatting only while a tutor response is streaming", () 
   assert.notEqual(prepareTutorMarkdown("Unclosed **bold", true), "Unclosed **bold");
   assert.equal(prepareTutorMarkdown("Unclosed **bold", false), "Unclosed **bold");
 });
+
+test("absorbs question text immediately after > [!PRACTICE] when > prefix is missing", () => {
+  const source = [
+    "> [!PRACTICE]",
+    "Simplify completely: $\\log_{10}(64) - 3\\log_{10}(2) + \\log_{10}(25)$.",
+  ].join("\n");
+  const prepared = prepareTutorMarkdown(source);
+  assert.match(prepared, /> \[!PRACTICE_GROUP\]\n> Simplify completely:/);
+});
+
+test("absorbs paragraph text immediately after > [!TIP] or > [!WARNING] when > prefix is missing", () => {
+  const source = ["> [!TIP]", "Remember to check units before substituting."].join("\n");
+  assert.equal(
+    prepareTutorMarkdown(source),
+    "> [!TIP]\n> Remember to check units before substituting.",
+  );
+});

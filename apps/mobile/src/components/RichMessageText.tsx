@@ -677,12 +677,38 @@ function InlineFlashcardsBlock({ code, colors }: { code: string; colors: ThemeCo
 }
 
 function splitPracticeBlocks(blocks: ReturnType<typeof parseMarkdownDocument>["blocks"]) {
-  const groups: Array<typeof blocks> = [[]];
+  const hasDivider = blocks.some((b) => b.type === "thematicBreak");
+  if (hasDivider) {
+    const groups: Array<typeof blocks> = [[]];
+    for (const block of blocks) {
+      if (block.type === "thematicBreak") {
+        groups.push([]);
+      } else {
+        groups[groups.length - 1].push(block);
+      }
+    }
+    return groups.filter((g) => g.length > 0);
+  }
+
+  // Fallback when multiple questions appear inside one PRACTICE card without `---` dividers:
+  // group each paragraph/list item with any immediately following answer/solution/math block.
+  const answerRe =
+    /^\s*(?:\*{0,2})(?:answer|solution|model\s+answer|marking\s+scheme|worked\s+solution|hint)(?:\*{0,2})\s*[:\-–]/i;
+  const groups: Array<typeof blocks> = [];
   for (const block of blocks) {
-    if (block.type === "thematicBreak") {
-      groups.push([]);
-    } else {
+    if (block.type === "list") {
+      for (const item of block.items) {
+        groups.push([{ type: "paragraph", lines: [item.text] }]);
+      }
+      continue;
+    }
+    const isAnswer =
+      (block.type === "paragraph" && answerRe.test(block.lines[0] || "")) ||
+      (block.type === "heading" && answerRe.test(block.text || ""));
+    if ((isAnswer || block.type === "math") && groups.length > 0) {
       groups[groups.length - 1].push(block);
+    } else {
+      groups.push([block]);
     }
   }
   return groups.filter((g) => g.length > 0);
@@ -910,6 +936,7 @@ export function RichMessageText({
 
           if (kind === "PRACTICE_GROUP" || kind === "PRACTICE") {
             const groups = splitPracticeBlocks(innerDoc.blocks);
+            if (groups.length === 0) return null;
             return (
               <View
                 key={key}
@@ -1050,6 +1077,7 @@ export function RichMessageText({
 
           if (fencedCallout === "PRACTICE") {
             const groups = splitPracticeBlocks(innerCodeDoc.blocks);
+            if (groups.length === 0) return null;
             return (
               <View
                 key={key}
