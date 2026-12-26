@@ -2,6 +2,7 @@ export const MAX_ATTACHMENTS = 5;
 
 export interface PendingAttachmentItem {
   id: string;
+  fileId?: string;
   filename: string;
   contentType?: string;
   sizeBytes?: number;

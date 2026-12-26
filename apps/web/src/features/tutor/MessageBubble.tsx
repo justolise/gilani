@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useToast } from "../../context/toast-context-def";
+import { useAuth } from "../../context/useAuth";
 import { cn } from "../../components/ui/cn";
 import type { CitationAudit, CitationSource } from "../../api/client";
 
 export interface MessageAttachment {
+  fileId?: string;
   filename: string;
   url: string;
   contentType?: string;
@@ -29,9 +31,72 @@ export interface Message {
   content: string;
   feedback?: "up" | "down" | null;
   attachment?: MessageAttachment;
+  attachments?: MessageAttachment[];
   citations?: CitationSource[];
   citationAudit?: CitationAudit;
 }
+
+const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({ attachment }) => {
+  const { api } = useAuth();
+  const [url, setUrl] = useState(attachment.url);
+
+  useEffect(() => {
+    let active = true;
+    if (!attachment.fileId) return () => { active = false; };
+    void api.renewChatAttachmentUrl(attachment.fileId)
+      .then((response) => {
+        if (active) setUrl(response.url);
+      })
+      .catch(() => {
+        // Keep the last known URL if renewal is temporarily unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, attachment.fileId, attachment.url]);
+
+  const isImage = attachment.contentType?.startsWith("image/") ||
+    /\.(png|jpe?g|gif|webp)$/i.test(attachment.filename);
+
+  if (isImage) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group relative block overflow-hidden rounded-xl border border-white/20 bg-black/15 shadow-xs"
+      >
+        <img
+          src={attachment.previewUrl || url}
+          alt={attachment.filename}
+          className="max-h-64 w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+        />
+        <span className="block truncate bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/90">
+          {attachment.filename}
+        </span>
+      </a>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-primary-foreground hover:bg-white/15 transition-colors max-w-full"
+    >
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
+        <FileText className="size-4" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{attachment.filename}</p>
+        <p className="text-[10px] uppercase tracking-wider opacity-80">
+          {attachment.filename.split(".").pop() || "Document"}
+        </p>
+      </div>
+    </a>
+  );
+};
 
 interface MessageBubbleProps {
   message: Message;
@@ -159,45 +224,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         ) : (
           <>
             <div className="min-w-0 max-w-full overflow-hidden rounded-2xl rounded-tr-xs bg-primary text-primary-foreground px-3.5 sm:px-4 py-3 shadow-xs text-sm leading-relaxed whitespace-pre-wrap wrap-break-word space-y-2.5">
-              {message.attachment && (
-                <div className="space-y-1.5">
-                  {message.attachment.contentType?.startsWith("image/") ||
-                  /\.(png|jpe?g|gif|webp)$/i.test(message.attachment.filename) ? (
-                    <a
-                      href={message.attachment.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative block overflow-hidden rounded-xl border border-white/20 bg-black/15 shadow-xs"
-                    >
-                      <img
-                        src={message.attachment.previewUrl || message.attachment.url}
-                        alt={message.attachment.filename}
-                        className="max-h-64 w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
-                      />
-                      <span className="block truncate bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/90">
-                        {message.attachment.filename}
-                      </span>
-                    </a>
-                  ) : (
-                    <a
-                      href={message.attachment.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs text-primary-foreground hover:bg-white/15 transition-colors max-w-full"
-                    >
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                        <FileText className="size-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{message.attachment.filename}</p>
-                        <p className="text-[10px] uppercase tracking-wider opacity-80">
-                          {message.attachment.filename.split(".").pop() || "Document"}
-                        </p>
-                      </div>
-                    </a>
-                  )}
-                </div>
-              )}
+              {(message.attachments ?? (message.attachment ? [message.attachment] : [])).map((attachment) => (
+                <MessageAttachmentPreview
+                  key={attachment.fileId || attachment.url}
+                  attachment={attachment}
+                />
+              ))}
               {message.content && <div>{message.content}</div>}
             </div>
             <div className="flex items-center gap-1 px-1">

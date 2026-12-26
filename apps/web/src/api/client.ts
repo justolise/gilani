@@ -10,7 +10,20 @@ export type CreateThreadRequest = components["schemas"]["CreateThreadRequest"];
 export type UpdateThreadRequest = components["schemas"]["UpdateThreadRequest"];
 export type MessageResponse = components["schemas"]["MessageResponse"];
 export type MessageListResponse = components["schemas"]["MessageListResponse"];
-export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
+export type SendMessageRequest = {
+  messages: components["schemas"]["ChatMessageInput"][];
+  model?: string | null;
+  is_retry: boolean;
+  attachment_url?: string | null;
+  attachment_filename?: string | null;
+  attachment_content_type?: string | null;
+  attachments?: Array<{
+    file_id?: string | null;
+    url?: string | null;
+    filename?: string | null;
+    content_type?: string | null;
+  }>;
+};
 export type FeedbackRequest = components["schemas"]["FeedbackRequest"];
 export type FeedbackResponse = components["schemas"]["FeedbackResponse"];
 export type EscalationRequest = components["schemas"]["EscalationRequest"];
@@ -34,6 +47,7 @@ export interface ChatAttachmentUploadResponse {
   content_type: string;
   size_bytes: number;
   url: string;
+  expires_in_seconds: number;
 }
 
 export interface CompleteProfileRequest {
@@ -930,6 +944,13 @@ export class GilaniApiClient {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  }
+
+  renewChatAttachmentUrl(fileId: string): Promise<{ url: string; expires_in_seconds: number }> {
+    return this.request<{ url: string; expires_in_seconds: number }>(
+      `/v1/chat/attachments/${encodeURIComponent(fileId)}/url`,
+      { method: "GET" },
+    );
   }
 
   async uploadChatAttachment(

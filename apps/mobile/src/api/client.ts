@@ -65,6 +65,7 @@ export interface TutorActivityStep {
 }
 
 export interface MessageAttachment {
+  fileId?: string;
   filename: string;
   url: string;
   contentType?: string;
@@ -938,6 +939,13 @@ export const mobileApi = {
     );
   },
 
+  renewChatAttachmentUrl(token: string, fileId: string) {
+    return requestJson<{ url: string; expires_in_seconds: number }>(
+      `/v1/chat/attachments/${encodeURIComponent(fileId)}/url`,
+      token,
+    );
+  },
+
   async uploadChatAttachment(
     token: string,
     file: { uri: string; name: string; type: string },
@@ -968,7 +976,8 @@ export const mobileApi = {
       attachment_filename?: string | null;
       attachment_content_type?: string | null;
       attachments?: Array<{
-        url: string;
+        file_id?: string | null;
+        url?: string | null;
         filename?: string | null;
         content_type?: string | null;
       }>;

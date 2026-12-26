@@ -100,27 +100,46 @@ async function cacheAttachmentMeta(att: MessageAttachment): Promise<void> {
   }
 }
 
-async function hydrateMessagesAttachments(items: ChatMessageItem[]): Promise<ChatMessageItem[]> {
+async function hydrateMessagesAttachments(
+  items: ChatMessageItem[],
+  accessToken: string,
+): Promise<ChatMessageItem[]> {
   return Promise.all(
     items.map(async (msg) => {
-      if (!msg.attachment?.url) return msg;
-      try {
-        const raw = await SecureStore.getItemAsync(getAttachmentCacheKey(msg.attachment.url));
-        if (!raw) return msg;
-        const cached = JSON.parse(raw) as Partial<MessageAttachment>;
-        const isUuidName = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(msg.attachment.filename);
-        return {
-          ...msg,
-          attachment: {
-            ...msg.attachment,
-            filename: isUuidName && cached.filename ? cached.filename : msg.attachment.filename,
-            contentType: msg.attachment.contentType || cached.contentType,
-            previewUrl: msg.attachment.previewUrl || cached.previewUrl,
-          },
-        };
-      } catch {
-        return msg;
-      }
+      const source = msg.attachments ?? (msg.attachment ? [msg.attachment] : []);
+      if (source.length === 0) return msg;
+      const attachments = await Promise.all(
+        source.map(async (attachment) => {
+          let refreshedUrl = attachment.url;
+          if (attachment.fileId) {
+            try {
+              const renewed = await mobileApi.renewChatAttachmentUrl(
+                accessToken,
+                attachment.fileId,
+              );
+              refreshedUrl = renewed.url;
+            } catch {
+              // Keep the last known URL for this attachment.
+            }
+          }
+          try {
+            const raw = await SecureStore.getItemAsync(getAttachmentCacheKey(attachment.url));
+            if (!raw) return { ...attachment, url: refreshedUrl };
+            const cached = JSON.parse(raw) as Partial<MessageAttachment>;
+            const isUuidName = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(attachment.filename);
+            return {
+              ...attachment,
+              url: refreshedUrl,
+              filename: isUuidName && cached.filename ? cached.filename : attachment.filename,
+              contentType: attachment.contentType || cached.contentType,
+              previewUrl: attachment.previewUrl || cached.previewUrl,
+            };
+          } catch {
+            return { ...attachment, url: refreshedUrl };
+          }
+        }),
+      );
+      return { ...msg, attachment: attachments[0], attachments };
     }),
   );
 }
@@ -145,9 +164,14 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
   for (const p of parts) {
     if (p && typeof p === "object") {
       const part = p as Record<string, unknown>;
-      if ((part.type === "file" || part.type === "attachment") && typeof part.url === "string") {
+      if (
+        (part.type === "file" || part.type === "attachment") &&
+        (typeof part.file_id === "string" || typeof part.url === "string")
+      ) {
         const filename = String(
-          part.filename || part.url.split("/").pop()?.split("?")[0] || "attachment",
+          part.filename ||
+            (typeof part.url === "string" ? part.url.split("/").pop()?.split("?")[0] : undefined) ||
+            "attachment",
         );
         const contentType =
           typeof part.contentType === "string"
@@ -156,8 +180,9 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
               ? part.content_type
               : inferContentTypeFromName(filename);
         list.push({
+          fileId: typeof part.file_id === "string" ? part.file_id : undefined,
           filename,
-          url: part.url,
+          url: typeof part.url === "string" ? part.url : "",
           contentType,
         });
       }
@@ -447,7 +472,7 @@ export function TutorScreen({
         const res = await mobileApi.listMessages(accessToken, threadId, 50, 0);
         if (requestId !== messageRequestIdRef.current) return;
         const rawItems = (res.messages || []).map(parseApiMessage);
-        const items = await hydrateMessagesAttachments(rawItems);
+        const items = await hydrateMessagesAttachments(rawItems, accessToken);
         if (requestId !== messageRequestIdRef.current) return;
         const pending = pendingUserMessagesRef.current.get(threadId);
         const reconciled = reconcileLoadedMessages(items, pending);
@@ -517,6 +542,7 @@ export function TutorScreen({
           setAttachments(
             arr.slice(0, MAX_ATTACHMENTS).map((att, idx) => ({
               id: `saved-${idx}-${att.url}`,
+              fileId: att.fileId,
               filename: att.filename,
               contentType: att.contentType,
               sizeBytes: att.sizeBytes,
@@ -583,7 +609,8 @@ export function TutorScreen({
         0,
         oldestLoadedMessage.id,
       );
-      const older = (res.messages || []).map(parseApiMessage);
+      const olderRaw = (res.messages || []).map(parseApiMessage);
+      const older = await hydrateMessagesAttachments(olderRaw, accessToken);
       setMessages((prev) => mergeOlderMessages(older, prev));
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -647,6 +674,7 @@ export function TutorScreen({
     const ready: MessageAttachment[] = items
       .filter((item) => item.status === "ready" && Boolean(item.url))
       .map((item) => ({
+        fileId: item.fileId,
         filename: item.filename,
         url: item.url,
         contentType: item.contentType,
@@ -681,6 +709,7 @@ export function TutorScreen({
       if (cancelledUploadsRef.current.has(itemId)) return;
       const resolvedType = uploaded.content_type || type;
       const completedMeta: MessageAttachment = {
+        fileId: uploaded.file_id,
         filename: uploaded.filename,
         url: uploaded.url,
         contentType: resolvedType,
@@ -692,6 +721,7 @@ export function TutorScreen({
           it.id === itemId
             ? {
                 ...it,
+                fileId: uploaded.file_id,
                 filename: uploaded.filename,
                 url: uploaded.url,
                 contentType: resolvedType,
@@ -940,13 +970,15 @@ export function TutorScreen({
       {
         messages: history,
         is_retry: isRetry,
-        attachment_url: firstAtt?.url ?? null,
-        attachment_filename: firstAtt?.filename ?? null,
-        attachment_content_type: firstAtt?.contentType ?? null,
+        attachment_url: attachmentList.length > 0 ? null : (firstAtt?.url ?? null),
+        attachment_filename: attachmentList.length > 0 ? null : (firstAtt?.filename ?? null),
+        attachment_content_type:
+          attachmentList.length > 0 ? null : (firstAtt?.contentType ?? null),
         attachments:
           attachmentList.length > 0
             ? attachmentList.slice(0, MAX_ATTACHMENTS).map((att) => ({
-                url: att.url,
+                file_id: att.fileId ?? null,
+                url: att.url || null,
                 filename: att.filename,
                 content_type: att.contentType ?? null,
               }))
@@ -1212,6 +1244,7 @@ export function TutorScreen({
       .filter((item) => item.status === "ready" && Boolean(item.url))
       .slice(0, MAX_ATTACHMENTS)
       .map((item) => ({
+        fileId: item.fileId,
         filename: item.filename,
         url: item.url,
         contentType: item.contentType,
