@@ -116,6 +116,35 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
   }).slice(0, 5);
 }
 
+const CHAT_AUDIO_MIME_BY_EXTENSION: Record<string, string> = {
+  mp3: "audio/mpeg",
+  mpga: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  wav: "audio/wav",
+  webm: "audio/webm",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
+};
+
+function normalizeChatAttachmentFile(file: File): File {
+  const extension = file.name.split(".").pop()?.toLowerCase() || "";
+  const reported = file.type.trim().toLowerCase();
+  const aliases: Record<string, string> = {
+    "audio/mp3": "audio/mpeg",
+    "audio/m4a": "audio/mp4",
+  };
+  const contentType =
+    aliases[reported] ||
+    (reported && reported !== "application/octet-stream"
+      ? reported
+      : CHAT_AUDIO_MIME_BY_EXTENSION[extension] || reported);
+  if (!contentType || contentType === file.type) return file;
+  return new File([file], file.name, { type: contentType });
+}
+
 export const TutorPage: React.FC = () => {
   const { threadId: paramThreadId } = useParams<{ threadId?: string }>();
   const [searchParams] = useSearchParams();
@@ -705,21 +734,22 @@ export const TutorPage: React.FC = () => {
   };
 
   const uploadAttachmentFile = async (file: File) => {
+    const uploadFile = normalizeChatAttachmentFile(file);
     attachmentSequenceRef.current += 1;
     const id = `attachment-${attachmentSequenceRef.current}`;
-    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+    const previewUrl = uploadFile.type.startsWith("image/") ? URL.createObjectURL(uploadFile) : undefined;
     setAttachments((prev) => [...prev, {
       id,
       filename: file.name,
       url: "",
-      contentType: file.type,
-      sizeBytes: file.size,
+      contentType: uploadFile.type,
+      sizeBytes: uploadFile.size,
       previewUrl,
-      localFile: file,
+      localFile: uploadFile,
       status: "uploading",
       progress: 0,
     }]);
-    await performAttachmentUpload(id, file);
+    await performAttachmentUpload(id, uploadFile);
   };
 
   const handleRetryAttachment = (item: ComposerAttachment) => {
@@ -1419,7 +1449,7 @@ export const TutorPage: React.FC = () => {
             <input
               ref={docInputRef}
               type="file"
-              accept=".pdf,.txt,.md,.docx,.xlsx,.ods,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif"
+              accept=".pdf,.txt,.md,.docx,.xlsx,.ods,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif,.mp3,.mpga,.m4a,.mp4,.wav,.webm,.ogg,.oga,.flac,.aac,audio/*"
               onChange={handleAttachmentSelect}
               multiple
               className="hidden"

@@ -68,6 +68,11 @@ from api.schemas.learning import (
     EscalationRequest,
     SendMessageRequest,
 )
+from api.services.audio_transcription_service import (
+    SUPPORTED_AUDIO_MIME_TYPES,
+    has_valid_audio_signature,
+    transcribe_audio_attachment,
+)
 from api.services.knowledge_service import KnowledgeService
 from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 from api.services.safety_service import SafetyService
@@ -450,6 +455,8 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     }
     if mime in signatures and not signatures[mime]:
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
+    if mime.startswith("audio/") and not has_valid_audio_signature(data, mime):
+        raise UnprocessableEntityError("Audio contents do not match the declared file type.")
     if mime in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
             data.decode("utf-8")
@@ -583,6 +590,8 @@ def _validate_stored_attachment(data: bytes, mime: str) -> None:
     }
     if mime in signatures and not signatures[mime]:
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
+    if mime.startswith("audio/") and not has_valid_audio_signature(data, mime):
+        raise UnprocessableEntityError("Audio contents do not match the declared file type.")
     if mime in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
             data.decode("utf-8")
@@ -594,6 +603,42 @@ def _validate_stored_attachment(data: bytes, mime: str) -> None:
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     } and not data.startswith(b"PK\x03\x04"):
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
+
+
+
+async def _transcribe_chat_audio_attachments(
+    records: Sequence[Mapping[str, str]],
+    user_id: uuid.UUID,
+) -> dict[str, str]:
+    """Transcribe audio attachments into request-local context, never persistent storage."""
+    transcripts: dict[str, str] = {}
+    for record in records:
+        identity = record.get("file_id") or record.get("url") or ""
+        mime_hint = (record.get("content_type") or "").strip().lower()
+        if not identity or not mime_hint.startswith("audio/"):
+            continue
+
+        filename = record.get("filename", "audio attachment")
+        file_id = record.get("file_id")
+        if file_id:
+            try:
+                parsed_file_id = uuid.UUID(file_id)
+            except ValueError as exc:
+                raise UnprocessableEntityError("Invalid attachment reference.") from exc
+            from api.storage.factory import get_storage_adapter
+
+            storage_key = f"chat-attachments/{user_id}/{parsed_file_id}"
+            data = await get_storage_adapter().get_object(key=storage_key)
+            mime = mime_hint
+            _validate_stored_attachment(data, mime)
+        else:
+            data, mime = await fetch_attachment(record.get("url", ""), user_id)
+
+        if mime not in SUPPORTED_AUDIO_MIME_TYPES:
+            raise UnprocessableEntityError("Unsupported audio attachment type.")
+        transcripts[identity] = await transcribe_audio_attachment(data, mime, filename)
+
+    return transcripts
 
 
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
@@ -761,18 +806,20 @@ async def _stream_chat(
     # 3. Persist user message (pre-stream, best-effort on retry)
     user_persist_started_at = time.perf_counter()
     last_input = payload.messages[-1]
-    safety_assessment = SafetyService().assess(last_input.content)
+    typed_safety_assessment = SafetyService().assess(last_input.content)
+    safety_assessment = typed_safety_assessment
     if last_input.role != "user":
         yield _sse_error("The final chat message must be a user message.")
         yield _sse_done()
         return
 
     user_message_id: str | None = None
+    last_assistant_to_replace = None
     if payload.is_retry:
         # A retry must repeat the exact newest persisted user turn. The browser
         # cannot replace an earlier turn by submitting a different transcript.
         persisted_user = await repo.get_last_user_message(thread_id)
-        requested_content = safety_assessment.sanitized_text
+        requested_content = typed_safety_assessment.sanitized_text
         if (
             persisted_user is None
             or sanitize_user_input(persisted_user.content) != requested_content
@@ -782,9 +829,9 @@ async def _stream_chat(
             return
         last_stored = await repo.get_last_message(thread_id)
         if last_stored and last_stored.role == "assistant":
-            await repo.delete_message(last_stored.id)
+            last_assistant_to_replace = last_stored
     else:
-        safe_content = safety_assessment.sanitized_text
+        safe_content = typed_safety_assessment.sanitized_text
         resolved_attachments = _collect_chat_attachment_records([], payload)
         user_parts: list[dict[str, object]] | None = (
             [dict(entry) for entry in resolved_attachments] if resolved_attachments else None
@@ -801,6 +848,62 @@ async def _stream_chat(
     _log_chat_timing("user_message_persist", user_persist_started_at, retry=payload.is_retry)
     if user_message_id:
         yield _sse_user_message_id(user_message_id)
+
+    audio_transcript_blocks: dict[str, str] = {}
+    if typed_safety_assessment.action not in {"support", "block"}:
+        try:
+            attachment_messages = (
+                await repo.list_recent_messages(thread_id, limit=100) if payload.is_retry else []
+            )
+            audio_records = _collect_chat_attachment_records(attachment_messages, payload)
+            raw_audio_transcripts = await _transcribe_chat_audio_attachments(
+                audio_records,
+                principal.user_id,
+            )
+            safe_audio_texts: list[str] = []
+            audio_flagged = False
+            audio_records_by_identity = {
+                record.get("file_id") or record.get("url") or "": record
+                for record in audio_records
+            }
+            for identity, transcript in raw_audio_transcripts.items():
+                audio_assessment = SafetyService().assess(transcript) if transcript.strip() else None
+                safe_transcript = (
+                    audio_assessment.sanitized_text.strip() if audio_assessment else ""
+                )
+                record = audio_records_by_identity.get(identity, {})
+                safe_name = escape(record.get("filename", "audio"), quote=True)
+                audio_transcript_blocks[identity] = (
+                    f'<attached_audio_transcript name="{safe_name}">\\n'
+                    f"{escape(safe_transcript or '[No speech detected]')}\\n"
+                    "</attached_audio_transcript>"
+                )
+                if audio_assessment:
+                    safe_audio_texts.append(safe_transcript)
+                    if audio_assessment.action in {"support", "block"}:
+                        safety_assessment = audio_assessment
+                        audio_flagged = True
+                        break
+            if not audio_flagged and safe_audio_texts:
+                combined_text = "\\n\\n".join(
+                    [typed_safety_assessment.sanitized_text, *safe_audio_texts]
+                )
+                safety_assessment = SafetyService().assess(combined_text)
+        except AppError as exc:
+            yield _sse_error(exc.message)
+            yield _sse_done()
+            return
+        except Exception:
+            logger.exception("[chat] audio attachment transcription failed")
+            yield _sse_error(
+                "Could not transcribe an audio attachment. Please try another file."
+            )
+            yield _sse_done()
+            return
+
+    if last_assistant_to_replace is not None:
+        await repo.delete_message(last_assistant_to_replace.id)
+        await db.commit()
 
     # Stop generation for clear high-risk content. Safety-related disclosures
     # also create a private teacher-review escalation with a generic reason.
@@ -1039,6 +1142,10 @@ async def _stream_chat(
         inline_parts: list[dict[str, object]] = []
         text_blocks: list[str] = []
         for attachment_ref in effective_att_urls:
+            attachment_identity = attachment_ref.get("file_id") or attachment_ref.get("url", "")
+            if attachment_identity in audio_transcript_blocks:
+                text_blocks.append(audio_transcript_blocks[attachment_identity])
+                continue
             _att_name = attachment_ref.get("filename", "attachment")
             _safe_att_name = escape(_att_name, quote=True)
             try:
@@ -1730,7 +1837,7 @@ ALLOWED_ATTACHMENT_MIME_TYPES = {
     "text/markdown",
     "text/csv",
     "text/tab-separated-values",
-}
+} | set(SUPPORTED_AUDIO_MIME_TYPES)
 
 
 @router.get(
@@ -1793,6 +1900,8 @@ async def upload_chat_attachment(
     }
     if content_type in signatures and not signatures[content_type]:
         raise UnprocessableEntityError("File contents do not match the declared file type.")
+    if content_type.startswith("audio/") and not has_valid_audio_signature(raw_content, content_type):
+        raise UnprocessableEntityError("Audio contents do not match the declared file type.")
     if content_type in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
             raw_content.decode("utf-8")
@@ -1822,6 +1931,15 @@ async def upload_chat_attachment(
         "text/markdown": {"md", "markdown"},
         "text/csv": {"csv"},
         "text/tab-separated-values": {"tsv"},
+        "audio/mpeg": {"mp3", "mpga"},
+        "audio/mp4": {"m4a", "mp4"},
+        "audio/x-m4a": {"m4a"},
+        "audio/wav": {"wav"},
+        "audio/x-wav": {"wav"},
+        "audio/webm": {"webm"},
+        "audio/ogg": {"ogg", "oga"},
+        "audio/flac": {"flac"},
+        "audio/aac": {"aac"},
     }
     if extension not in allowed_extensions.get(content_type, set()):
         raise UnprocessableEntityError(
