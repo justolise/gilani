@@ -51,6 +51,7 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import (
+    AppError,
     ConflictError,
     PayloadTooLargeError,
     ServiceUnavailableError,
@@ -1441,7 +1442,15 @@ async def _stream_chat(
         except Exception:
             logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)
-        if "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
+        if isinstance(exc, AppError) and exc.code in {
+            "UNSUPPORTED_ATTACHMENT_TYPE",
+            "INVALID_ATTACHMENT_DATA",
+            "ATTACHMENT_PROCESSING_UNAVAILABLE",
+            "ATTACHMENT_PROCESSING_FAILED",
+            "PDF_TEXT_NOT_AVAILABLE",
+        }:
+            yield _sse_error(exc.message)
+        elif "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():
             yield _sse_error("The AI tutor is temporarily over capacity. Please try again shortly.")
         else:
             yield _sse_error("GilaniAI couldn't generate a response right now. Please try again.")

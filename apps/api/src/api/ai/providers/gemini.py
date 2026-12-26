@@ -17,8 +17,27 @@ from api.ai.base import (
     build_tool_call_records,
     execute_tool_calls,
     resolve_tool_spec,
+    validate_inline_attachment_mime,
 )
-from api.core.errors import RateLimitError
+from api.core.errors import AppError, RateLimitError
+
+
+def _encode_gemini_attachment_parts(message_parts: list[dict[str, Any]], gtypes: Any) -> list[Any]:
+    """Convert validated inline attachments into Gemini SDK parts."""
+    encoded: list[Any] = []
+    for part in message_parts:
+        if part.get("type") != "inline_data":
+            continue
+        mime = validate_inline_attachment_mime(part.get("mime_type"))
+        raw_data = part.get("data")
+        if not isinstance(raw_data, (bytes, bytearray)):
+            raise AppError(
+                code="INVALID_ATTACHMENT_DATA",
+                message="The attached file data is invalid. Please upload it again.",
+                status_code=422,
+            )
+        encoded.append(gtypes.Part.from_bytes(data=bytes(raw_data), mime_type=mime))
+    return encoded
 
 
 class _GeminiRateLimitError(RateLimitError):
@@ -116,9 +135,7 @@ class GeminiProvider(LLMProvider):
         for msg in messages:
             role = "user" if msg.role != "assistant" else "model"
             parts: list[gtypes.Part] = []
-            for p in msg.parts:
-                if p.get("type") == "inline_data":
-                    parts.append(gtypes.Part.from_bytes(data=p["data"], mime_type=p["mime_type"]))
+            parts.extend(_encode_gemini_attachment_parts(msg.parts, gtypes))
             parts.append(gtypes.Part(text=msg.content))
             contents.append(gtypes.Content(role=role, parts=parts))
 

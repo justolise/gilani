@@ -18,6 +18,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
+from api.core.errors import AppError
+
 
 @dataclass(frozen=True, slots=True)
 class ToolDefinition:
@@ -163,3 +165,29 @@ class LLMProvider(Protocol):
     ) -> AsyncIterator[StreamChunk]:
         """Yield StreamChunk objects until is_final=True."""
         ...  # pragma: no cover
+
+
+SUPPORTED_INLINE_ATTACHMENT_MIME_TYPES = frozenset(
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "application/pdf",
+    }
+)
+
+
+def validate_inline_attachment_mime(mime_type: object) -> str:
+    """Reject inline attachment types that provider adapters do not implement."""
+    mime = mime_type.strip().lower() if isinstance(mime_type, str) else ""
+    if mime not in SUPPORTED_INLINE_ATTACHMENT_MIME_TYPES:
+        raise AppError(
+            code="UNSUPPORTED_ATTACHMENT_TYPE",
+            message=(
+                "This AI provider cannot process the attached file type. "
+                "Upload a supported image or PDF, or convert the file to text."
+            ),
+            status_code=422,
+        )
+    return mime

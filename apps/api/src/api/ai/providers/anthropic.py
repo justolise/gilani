@@ -22,6 +22,7 @@ from api.ai.base import (
     build_tool_call_records,
     execute_tool_calls,
     resolve_tool_spec,
+    validate_inline_attachment_mime,
 )
 from api.core.errors import AppError, RateLimitError
 from api.core.http_client import pooled_http_client
@@ -34,27 +35,32 @@ def _encode_anthropic_messages(messages: list[ChatMessage]) -> list[dict[str, An
     for msg in messages:
         role = "user" if msg.role != "assistant" else "assistant"
         blocks: list[dict[str, Any]] = []
-        for p in msg.parts:
-            if p.get("type") == "inline_data":
-                mime = str(p.get("mime_type") or "")
-                raw_data = p.get("data")
-                if not isinstance(raw_data, (bytes, bytearray)):
-                    continue
-                b64 = base64.b64encode(raw_data).decode("ascii")
-                if mime.startswith("image/"):
-                    blocks.append(
-                        {
-                            "type": "image",
-                            "source": {"type": "base64", "media_type": mime, "data": b64},
-                        }
-                    )
-                elif mime == "application/pdf":
-                    blocks.append(
-                        {
-                            "type": "document",
-                            "source": {"type": "base64", "media_type": mime, "data": b64},
-                        }
-                    )
+        for part in msg.parts:
+            if part.get("type") != "inline_data":
+                continue
+            mime = validate_inline_attachment_mime(part.get("mime_type"))
+            raw_data = part.get("data")
+            if not isinstance(raw_data, (bytes, bytearray)):
+                raise AppError(
+                    code="INVALID_ATTACHMENT_DATA",
+                    message="The attached file data is invalid. Please upload it again.",
+                    status_code=422,
+                )
+            b64 = base64.b64encode(raw_data).decode("ascii")
+            if mime.startswith("image/"):
+                blocks.append(
+                    {
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": mime, "data": b64},
+                    }
+                )
+            else:
+                blocks.append(
+                    {
+                        "type": "document",
+                        "source": {"type": "base64", "media_type": mime, "data": b64},
+                    }
+                )
         if blocks:
             blocks.append({"type": "text", "text": msg.content})
             formatted.append({"role": role, "content": blocks})
