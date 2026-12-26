@@ -20,7 +20,7 @@ from api.api.v1.chat import (
     fetch_attachment,
 )
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError
-from api.schemas.learning import SendMessageRequest
+from api.schemas.learning import ChatMessageInput, MessageAttachmentInput, SendMessageRequest
 
 USER_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 OTHER_USER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
@@ -378,10 +378,14 @@ class TestChatSseAttachmentsAndTools:
 class TestCollectChatAttachmentRefs:
     def test_uses_attachments_from_current_request(self):
         payload = SendMessageRequest(
-            messages=[{"role": "user", "content": "Review this document."}],
+            messages=[ChatMessageInput(role="user", content="Review this document.")],
             attachments=[
-                {"url": "https://storage.example/current.pdf", "filename": "current.pdf"},
-                {"url": "https://storage.example/current.pdf", "filename": "duplicate.pdf"},
+                MessageAttachmentInput(
+                    url="https://storage.example/current.pdf", filename="current.pdf"
+                ),
+                MessageAttachmentInput(
+                    url="https://storage.example/current.pdf", filename="duplicate.pdf"
+                ),
             ],
         )
         assert _collect_chat_attachment_refs([], payload) == [
@@ -404,7 +408,7 @@ class TestCollectChatAttachmentRefs:
             parts=[{"type": "text", "text": "Please solve question 2."}],
         )
         payload = SendMessageRequest(
-            messages=[{"role": "user", "content": "Please solve question 2."}]
+            messages=[ChatMessageInput(role="user", content="Please solve question 2.")]
         )
         assert _collect_chat_attachment_refs([earlier, latest], payload) == [
             ("https://storage.example/older.pdf", "older.pdf")
@@ -432,7 +436,7 @@ class TestCollectChatAttachmentRefs:
             ],
         )
         payload = SendMessageRequest(
-            messages=[{"role": "user", "content": "Use the newer document."}]
+            messages=[ChatMessageInput(role="user", content="Use the newer document.")]
         )
         assert _collect_chat_attachment_refs([earlier, latest], payload) == [
             ("https://storage.example/newer.docx", "newer.docx")
@@ -447,6 +451,6 @@ class TestCollectChatAttachmentRefs:
             ],
         )
         payload = SendMessageRequest(
-            messages=[{"role": "user", "content": "What is in this file?"}]
+            messages=[ChatMessageInput(role="user", content="What is in this file?")]
         )
         assert _collect_chat_attachment_refs([message], payload) == []
