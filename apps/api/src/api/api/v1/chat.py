@@ -466,6 +466,49 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     return data, mime
 
 
+def _collect_chat_attachment_refs(
+    stored_messages: Sequence[object],
+    payload: SendMessageRequest,
+) -> list[tuple[str, str]]:
+    """Resolve current attachments or reuse the newest attached user turn."""
+    refs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def add(url: str | None, filename: str | None = None) -> None:
+        normalized_url = (url or "").strip()
+        if not normalized_url or normalized_url in seen or len(refs) >= 5:
+            return
+        seen.add(normalized_url)
+        fallback_name = normalized_url.rstrip("/").split("/")[-1].split("?")[0]
+        refs.append((normalized_url, (filename or "").strip() or fallback_name or "attachment"))
+
+    for attachment in getattr(payload, "attachments", []) or []:
+        add(attachment.url, attachment.filename)
+    add(payload.attachment_url, payload.attachment_filename)
+    if refs:
+        return refs
+
+    # Reuse only the newest user turn with attachments; a newer upload replaces
+    # the previous document context rather than accumulating unrelated files.
+    for message in reversed(stored_messages):
+        if getattr(message, "role", None) != "user":
+            continue
+        found: list[tuple[str, str]] = []
+        for part in getattr(message, "parts", None) or []:
+            if not isinstance(part, Mapping) or part.get("type") != "attachment":
+                continue
+            url = part.get("url")
+            filename = part.get("filename")
+            if isinstance(url, str) and url.strip():
+                found.append((url.strip(), filename if isinstance(filename, str) else "attachment"))
+                if len(found) >= 5:
+                    break
+        if found:
+            for url, filename in found:
+                add(url, filename)
+            return refs
+    return refs
+
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
     "searchWeb": "Web search is temporarily unavailable; the tutor will avoid unverified claims.",
     "evaluateCode": (
@@ -928,19 +971,7 @@ async def _stream_chat(
         if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
     ]
 
-    effective_att_urls: list[tuple[str, str]] = []
-    _seen_att: set[str] = set()
-    for _att in getattr(payload, "attachments", []) or []:
-        _u = (_att.url or "").strip()
-        if _u and _u not in _seen_att:
-            _seen_att.add(_u)
-            _fn = (_att.filename or "").strip() or _u.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
-            effective_att_urls.append((_u, _fn))
-        if len(effective_att_urls) >= 5:
-            break
-    if payload.attachment_url and payload.attachment_url not in _seen_att and len(effective_att_urls) < 5:
-        _fn = (payload.attachment_filename or "").strip() or payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
-        effective_att_urls.append((payload.attachment_url, _fn))
+    effective_att_urls = _collect_chat_attachment_refs(stored_messages, payload)
 
     if effective_att_urls and history and history[-1].role == "user":
         inline_parts: list[dict[str, object]] = []

@@ -14,7 +14,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.ai.base import ChatMessage, StreamChunk, ToolDefinition
-from api.api.v1.chat import MAX_CHAT_ATTACHMENT_BYTES, fetch_attachment
+from api.api.v1.chat import (
+    MAX_CHAT_ATTACHMENT_BYTES,
+    _collect_chat_attachment_refs,
+    fetch_attachment,
+)
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError
 
 USER_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
@@ -368,3 +372,57 @@ class TestChatSseAttachmentsAndTools:
             }
             for e in events
         )
+
+
+class TestCollectChatAttachmentRefs:
+    def test_uses_attachments_from_current_request(self):
+        payload = SimpleNamespace(
+            attachments=[
+                SimpleNamespace(url="https://storage.example/current.pdf", filename="current.pdf"),
+                SimpleNamespace(url="https://storage.example/current.pdf", filename="duplicate.pdf"),
+            ],
+            attachment_url=None,
+            attachment_filename=None,
+        )
+        assert _collect_chat_attachment_refs([], payload) == [
+            ("https://storage.example/current.pdf", "current.pdf")
+        ]
+
+    def test_reuses_latest_persisted_user_attachments_for_follow_up(self):
+        earlier = SimpleNamespace(
+            role="user",
+            parts=[{"type": "attachment", "url": "https://storage.example/older.pdf", "filename": "older.pdf"}],
+        )
+        latest = SimpleNamespace(
+            role="user",
+            parts=[{"type": "text", "text": "Please solve question 2."}],
+        )
+        payload = SimpleNamespace(attachments=[], attachment_url=None, attachment_filename=None)
+        assert _collect_chat_attachment_refs([earlier, latest], payload) == [
+            ("https://storage.example/older.pdf", "older.pdf")
+        ]
+
+    def test_newest_attachment_turn_replaces_older_attachment_context(self):
+        earlier = SimpleNamespace(
+            role="user",
+            parts=[{"type": "attachment", "url": "https://storage.example/older.pdf", "filename": "older.pdf"}],
+        )
+        latest = SimpleNamespace(
+            role="user",
+            parts=[{"type": "attachment", "url": "https://storage.example/newer.docx", "filename": "newer.docx"}],
+        )
+        payload = SimpleNamespace(attachments=[], attachment_url=None, attachment_filename=None)
+        assert _collect_chat_attachment_refs([earlier, latest], payload) == [
+            ("https://storage.example/newer.docx", "newer.docx")
+        ]
+
+    def test_ignores_untrusted_non_attachment_parts(self):
+        message = SimpleNamespace(
+            role="user",
+            parts=[
+                {"type": "text", "url": "https://storage.example/not-an-attachment.pdf"},
+                {"type": "attachment", "url": " ", "filename": "empty.pdf"},
+            ],
+        )
+        payload = SimpleNamespace(attachments=[], attachment_url=None, attachment_filename=None)
+        assert _collect_chat_attachment_refs([message], payload) == []
