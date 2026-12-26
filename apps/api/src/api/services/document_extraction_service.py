@@ -82,13 +82,17 @@ def extract_document_text(
             ocr_timeout_seconds=ocr_timeout_seconds,
         )[:max_chars]
     if mime in IMAGE_MIMES or suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
-        image_mime = mime if mime in IMAGE_MIMES else {
-            ".png": "image/png",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".webp": "image/webp",
-            ".gif": "image/gif",
-        }.get(suffix, "image/png")
+        image_mime = (
+            mime
+            if mime in IMAGE_MIMES
+            else {
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+                ".gif": "image/gif",
+            }.get(suffix, "image/png")
+        )
         recognized = _recognize_image_with_gemini(
             data,
             mime_type=image_mime,
@@ -189,7 +193,6 @@ def _render_pdf_page(page: Any, fitz: Any, *, dpi: int) -> Any:
     return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
 
 
-
 def _recognize_image_with_gemini(data: bytes, *, mime_type: str, max_chars: int) -> str:
     """Use vision recognition for handwriting before falling back to conventional OCR."""
     from api.core.config import settings
@@ -212,6 +215,7 @@ def _recognize_image_with_gemini(data: bytes, *, mime_type: str, max_chars: int)
     except Exception:
         logger.exception("Gemini handwritten-image recognition failed; falling back to OCR")
         return ""
+
 
 def _ocr_image(data: bytes, *, languages: str, timeout_seconds: float) -> str:
     binary = shutil.which("tesseract")

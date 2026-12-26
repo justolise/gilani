@@ -1319,8 +1319,7 @@ async def _stream_chat(
                 safe_name = escape(str(part.get("filename") or "attachment"), quote=True)
                 tag = "attached_audio_transcript" if is_audio else "attached_image_transcript"
                 transcript_blocks.append(
-                    f'<{tag} name="{safe_name}">\n'
-                    f"{escape(transcript)}\n</{tag}>"
+                    f'<{tag} name="{safe_name}">\n{escape(transcript)}\n</{tag}>'
                 )
             if transcript_blocks:
                 content = content + "\n\n" + "\n\n".join(transcript_blocks)
