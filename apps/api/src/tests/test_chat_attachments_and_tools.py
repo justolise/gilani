@@ -378,8 +378,12 @@ class TestCollectChatAttachmentRefs:
     def test_uses_attachments_from_current_request(self):
         payload = SimpleNamespace(
             attachments=[
-                SimpleNamespace(url="https://storage.example/current.pdf", filename="current.pdf"),
-                SimpleNamespace(url="https://storage.example/current.pdf", filename="duplicate.pdf"),
+                SimpleNamespace(
+                    url="https://storage.example/current.pdf", filename="current.pdf"
+                ),
+                SimpleNamespace(
+                    url="https://storage.example/current.pdf", filename="duplicate.pdf"
+                ),
             ],
             attachment_url=None,
             attachment_filename=None,
@@ -391,7 +395,13 @@ class TestCollectChatAttachmentRefs:
     def test_reuses_latest_persisted_user_attachments_for_follow_up(self):
         earlier = SimpleNamespace(
             role="user",
-            parts=[{"type": "attachment", "url": "https://storage.example/older.pdf", "filename": "older.pdf"}],
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/older.pdf",
+                    "filename": "older.pdf",
+                }
+            ],
         )
         latest = SimpleNamespace(
             role="user",
@@ -409,7 +419,13 @@ class TestCollectChatAttachmentRefs:
         )
         latest = SimpleNamespace(
             role="user",
-            parts=[{"type": "attachment", "url": "https://storage.example/newer.docx", "filename": "newer.docx"}],
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/newer.docx",
+                    "filename": "newer.docx",
+                }
+            ],
         )
         payload = SimpleNamespace(attachments=[], attachment_url=None, attachment_filename=None)
         assert _collect_chat_attachment_refs([earlier, latest], payload) == [

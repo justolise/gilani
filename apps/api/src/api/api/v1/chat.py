@@ -456,7 +456,9 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.oasis.opendocument.spreadsheet",
     } and not data.startswith(b"PK\x03\x04"):
-        raise UnprocessableEntityError("Attachment contents do not match the declared spreadsheet type.")
+        raise UnprocessableEntityError(
+            "Attachment contents do not match the declared spreadsheet type."
+        )
     if mime == ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         KnowledgeService._validate_upload(
             filename="attachment.docx",
@@ -714,7 +716,11 @@ async def _stream_chat(
             resolved_attachments.append(entry)
             if len(resolved_attachments) >= 5:
                 break
-        if payload.attachment_url and payload.attachment_url not in seen_urls and len(resolved_attachments) < 5:
+        if (
+            payload.attachment_url
+            and payload.attachment_url not in seen_urls
+            and len(resolved_attachments) < 5
+        ):
             raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
             clean_name = (payload.attachment_filename or "").strip() or raw_name or "attachment"
             part_entry: dict[str, str] = {
@@ -986,8 +992,12 @@ async def _stream_chat(
             if mime.startswith("image/") or mime == "application/pdf":
                 inline_parts.append({"type": "inline_data", "mime_type": mime, "data": data})
             elif mime in ("text/plain", "text/markdown"):
-                decoded = data.decode("utf-8-sig", errors="replace")[:MAX_EXTRACTED_ATTACHMENT_CHARS]
-                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+                decoded = data.decode("utf-8-sig", errors="replace")[
+                    :MAX_EXTRACTED_ATTACHMENT_CHARS
+                ]
+                text_blocks.append(
+                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                )
             elif mime in ("text/csv", "text/tab-separated-values"):
                 decoded = _extract_csv_text(
                     data, delimiter="\t" if mime == "text/tab-separated-values" else ","
