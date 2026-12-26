@@ -48,6 +48,27 @@ type TutorActivityStep = {
   status: "waiting" | "active" | "completed" | "error";
 };
 
+type ComposerAttachment = MessageAttachment & {
+  id: string;
+  sizeBytes: number;
+  localFile: File;
+  status: "uploading" | "ready" | "error";
+  progress: number;
+  error?: string;
+};
+
+function formatAttachmentSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getAttachmentKind(filename: string): string {
+  const extension = filename.split(".").pop()?.toUpperCase();
+  return extension && extension !== filename.toUpperCase() ? extension : "FILE";
+}
+
 interface SpeechRecognitionResultEvent {
   resultIndex: number;
   results: {
@@ -81,6 +102,7 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
       url?: string;
       filename?: string;
       content_type?: string;
+      size_bytes?: number;
     };
     if (!att.file_id && !att.url) return [];
     return [{
@@ -88,6 +110,7 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
       url: att.url || "",
       filename: att.filename || att.url?.split("/").pop()?.split("?")[0] || "attachment",
       contentType: att.content_type,
+      sizeBytes: att.size_bytes,
     }];
   }).slice(0, 5);
 }
@@ -179,9 +202,9 @@ export const TutorPage: React.FC = () => {
       recognitionRef.current?.stop();
     };
   }, []);
-  const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
-  const [uploadingAttachment, setUploadingAttachment] = useState(false);
-  const [attachmentUploadProgress, setAttachmentUploadProgress] = useState(0);
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const uploadingAttachment = attachments.some((item) => item.status === "uploading");
+  const hasUnreadyAttachments = attachments.some((item) => item.status !== "ready");
 
   useEffect(() => {
     if (!attachMenuOpen) return;
@@ -652,31 +675,63 @@ export const TutorPage: React.FC = () => {
     }
   };
 
-  const uploadAttachmentFile = async (file: File) => {
-    if (attachments.length >= 5) {
-      toast.error("You can attach up to 5 files per message.");
-      return;
-    }
-    setUploadingAttachment(true);
-    setAttachmentUploadProgress(0);
+  const performAttachmentUpload = async (id: string, file: File) => {
     try {
-      const uploaded = await api.uploadChatAttachment(file, setAttachmentUploadProgress);
-      const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
-      setAttachments((prev) => [...prev, {
+      const uploaded = await api.uploadChatAttachment(file, (progress) => {
+        setAttachments((prev) => prev.map((item) => item.id === id ? { ...item, progress } : item));
+      });
+      setAttachments((prev) => prev.map((item) => item.id === id ? {
+        ...item,
         fileId: uploaded.file_id,
         filename: uploaded.filename,
         url: uploaded.url,
         contentType: uploaded.content_type || file.type,
-        previewUrl,
-      }]);
-      toast.success(`Attached ${uploaded.filename}. Write what you'd like Gilani to do with it.`);
+        sizeBytes: uploaded.size_bytes || file.size,
+        status: "ready",
+        progress: 100,
+        error: undefined,
+      } : item));
+      toast.success(`Attached ${uploaded.filename}.`);
       window.setTimeout(() => textInputRef.current?.focus(), 0);
     } catch (err: unknown) {
-      toast.error(getFriendlyErrorMessage(err, "Could not upload attachment."));
-    } finally {
-      setUploadingAttachment(false);
-      setAttachmentUploadProgress(0);
+      const message = getFriendlyErrorMessage(err, "Could not upload attachment.");
+      setAttachments((prev) => prev.map((item) => item.id === id
+        ? { ...item, status: "error", progress: 0, error: message }
+        : item));
+      toast.error(message);
     }
+  };
+
+  const uploadAttachmentFile = async (file: File) => {
+    const id = `attachment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+    setAttachments((prev) => [...prev, {
+      id,
+      filename: file.name,
+      url: "",
+      contentType: file.type,
+      sizeBytes: file.size,
+      previewUrl,
+      localFile: file,
+      status: "uploading",
+      progress: 0,
+    }]);
+    await performAttachmentUpload(id, file);
+  };
+
+  const handleRetryAttachment = (item: ComposerAttachment) => {
+    setAttachments((prev) => prev.map((entry) => entry.id === item.id
+      ? { ...entry, status: "uploading", progress: 0, error: undefined }
+      : entry));
+    void performAttachmentUpload(item.id, item.localFile);
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
   };
 
   const handleAttachmentSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -689,11 +744,11 @@ export const TutorPage: React.FC = () => {
       return;
     }
     if (files.length > remaining) toast.info(`Only the first ${remaining} file(s) were added (max 5).`);
-    for (const file of files.slice(0, remaining)) await uploadAttachmentFile(file);
+    await Promise.all(files.slice(0, remaining).map((file) => uploadAttachmentFile(file)));
   };
 
   const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (streaming || !threadId || uploadingAttachment || messagesQuotaReached) return;
+    if (streaming || !threadId || attachments.length >= 5 || messagesQuotaReached) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of Array.from(items)) {
@@ -816,11 +871,11 @@ export const TutorPage: React.FC = () => {
       (!input.trim() && attachments.length === 0) ||
       !threadId ||
       streaming ||
-      uploadingAttachment
+      hasUnreadyAttachments
     )
       return;
 
-    const currentAttachments = attachments;
+    const currentAttachments = attachments.map(({ id, localFile, status, progress, error, ...item }) => item);
     const userText =
       input.trim() ||
       `Please review and help me with ${currentAttachments.map((item) => item.filename).join(", ")}.`;
@@ -1303,31 +1358,36 @@ export const TutorPage: React.FC = () => {
           {attachments.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {attachments.map((item) => (
-                <div key={item.fileId || item.url} className="relative inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-2 py-2 shadow-xs max-w-full">
+                <div key={item.id} className={cn(
+                  "relative inline-flex min-w-0 max-w-full items-center gap-2 rounded-xl border bg-surface px-2.5 py-2 shadow-xs sm:max-w-[260px]",
+                  item.status === "error" ? "border-danger/50 bg-danger/5" : "border-border",
+                )}>
                   {item.previewUrl ? (
-                    <img src={item.previewUrl} alt={item.filename} className="size-12 rounded-lg object-cover" />
+                    <img src={item.previewUrl} alt={item.filename} className="size-12 shrink-0 rounded-lg object-cover" />
                   ) : (
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <FileText className="size-4" />
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <FileText className="size-5" />
                     </div>
                   )}
-                  <div className="min-w-0">
-                    <p className="truncate max-w-40 text-xs font-semibold text-foreground">{item.filename}</p>
-                    <p className="text-[10px] font-medium uppercase tracking-wider text-foreground-muted">
-                      {item.filename.split(".").pop() || "Document"}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{item.filename}</p>
+                    <p className="truncate text-[10px] font-medium uppercase tracking-wider text-foreground-muted">
+                      {[getAttachmentKind(item.filename), formatAttachmentSize(item.sizeBytes)].filter(Boolean).join(" · ")}
                     </p>
+                    {item.status === "uploading" && (
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted" aria-label={`Uploading ${item.filename}: ${item.progress}%`}>
+                        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
+                      </div>
+                    )}
+                    {item.status === "ready" && <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-success"><CheckCircle2 className="size-3" /> Ready</p>}
+                    {item.status === "error" && <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-danger" role="alert"><AlertCircle className="size-3 shrink-0" /> {item.error || "Upload failed"}</p>}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-                      setAttachments((prev) => prev.filter((entry) => entry !== item));
-                    }}
-                    aria-label={`Remove ${item.filename}`}
-                    className="rounded-lg p-1 text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
-                  >
-                    <X className="size-3.5" />
-                  </button>
+                  {item.status === "uploading" ? (
+                    <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-label="Uploading" />
+                  ) : item.status === "error" ? (
+                    <button type="button" onClick={() => handleRetryAttachment(item)} aria-label={`Retry upload of ${item.filename}`} className="rounded-lg p-1.5 text-primary hover:bg-primary/10 cursor-pointer"><RotateCcw className="size-3.5" /></button>
+                  ) : null}
+                  <button type="button" onClick={() => handleRemoveAttachment(item.id)} aria-label={`Remove ${item.filename}`} className="rounded-lg p-1.5 text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"><X className="size-3.5" /></button>
                 </div>
               ))}
             </div>
@@ -1446,20 +1506,13 @@ export const TutorPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAttachMenuOpen((prev) => !prev)}
-                    disabled={streaming || !threadId || uploadingAttachment || messagesQuotaReached}
+                    disabled={streaming || !threadId || attachments.length >= 5 || messagesQuotaReached}
                     aria-label="Attach document, photo, or camera"
                     aria-expanded={attachMenuOpen}
                     title="Attach document, photo, or camera"
                     className="inline-flex items-center justify-center rounded-lg p-2 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    {uploadingAttachment ? (
-                      <span className="relative inline-flex items-center justify-center text-[10px] text-primary">
-                        <Loader2 className="size-4 animate-spin" />
-                        <span className="absolute">{attachmentUploadProgress}</span>
-                      </span>
-                    ) : (
-                      <Paperclip className="size-4" />
-                    )}
+                    {uploadingAttachment ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
                   </button>
                 </div>
                 {speechRecognitionCtor && (
@@ -1501,7 +1554,7 @@ export const TutorPage: React.FC = () => {
                     messagesQuotaReached ||
                     (!input.trim() && attachments.length === 0) ||
                     !threadId ||
-                    uploadingAttachment
+                    hasUnreadyAttachments
                   }
                   aria-label="Send message"
                   title="Send message"

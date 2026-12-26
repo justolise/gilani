@@ -17,12 +17,20 @@ import { useAuth } from "../../context/useAuth";
 import { cn } from "../../components/ui/cn";
 import type { CitationAudit, CitationSource } from "../../api/client";
 
+function formatAttachmentSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export interface MessageAttachment {
   fileId?: string;
   filename: string;
   url: string;
   contentType?: string;
   previewUrl?: string;
+  sizeBytes?: number;
 }
 
 export interface Message {
@@ -72,7 +80,7 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
           className="max-h-64 w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
         />
         <span className="block truncate bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/90">
-          {attachment.filename}
+          {[attachment.filename, formatAttachmentSize(attachment.sizeBytes)].filter(Boolean).join(" · ")}
         </span>
       </a>
     );
@@ -91,7 +99,7 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
       <div className="min-w-0">
         <p className="truncate font-semibold">{attachment.filename}</p>
         <p className="text-[10px] uppercase tracking-wider opacity-80">
-          {attachment.filename.split(".").pop() || "Document"}
+          {[attachment.filename.split(".").pop() || "Document", formatAttachmentSize(attachment.sizeBytes)].filter(Boolean).join(" · ")}
         </p>
       </div>
     </a>
