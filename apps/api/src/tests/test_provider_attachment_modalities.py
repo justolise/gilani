@@ -75,6 +75,10 @@ def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
             pass
 
     monkeypatch.setitem(sys.modules, "fitz", SimpleNamespace(open=lambda **_kwargs: FakePdf()))
+    monkeypatch.setattr(
+        "api.services.document_extraction_service._ocr_image",
+        lambda *_args, **_kwargs: "",
+    )
     with pytest.raises(AppError) as exc_info:
         _extract_pdf_text(b"%PDF-test")
     assert exc_info.value.code == "PDF_TEXT_NOT_AVAILABLE"
