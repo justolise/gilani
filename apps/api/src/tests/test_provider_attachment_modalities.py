@@ -87,7 +87,11 @@ def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
         def close(self) -> None:
             pass
 
-    monkeypatch.setitem(sys.modules, "fitz", SimpleNamespace(open=lambda **_kwargs: FakePdf()))
+    monkeypatch.setitem(
+        sys.modules,
+        "fitz",
+        SimpleNamespace(open=lambda **_kwargs: FakePdf(), Matrix=lambda *_args: None),
+    )
     monkeypatch.setattr(
         "api.services.document_extraction_service._ocr_image",
         lambda *_args, **_kwargs: "",
