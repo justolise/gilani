@@ -1212,14 +1212,16 @@ export function RichMessageText({
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1 },
+    wrap: { gap: 4, width: "100%", minWidth: 0, flexShrink: 1, paddingRight: 2 },
     flex1: { flex: 1, minWidth: 0, flexShrink: 1 },
-    // Mirrors the web tutor's 15px / 1.72 typography scale.
+    // Mirrors the web tutor's 15px / 1.72 typography scale with Android right-edge safety.
     body: {
       fontSize: 15,
       lineHeight: 25.8,
       color: colors.text,
       flexShrink: 1,
+      minWidth: 0,
+      paddingRight: 2,
       marginBottom: 8,
     },
     bodyUser: { color: colors.white },
@@ -1232,10 +1234,38 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
     },
     linkUser: { color: colors.white },
-    h1: { fontSize: 22, fontWeight: "800", color: colors.text, marginTop: 8 },
-    h2: { fontSize: 19, fontWeight: "800", color: colors.text, marginTop: 6 },
-    h3: { fontSize: 17, fontWeight: "700", color: colors.text, marginTop: 4 },
-    h4: { fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 3 },
+    h1: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: colors.text,
+      marginTop: 8,
+      flexShrink: 1,
+      paddingRight: 2,
+    },
+    h2: {
+      fontSize: 19,
+      fontWeight: "800",
+      color: colors.text,
+      marginTop: 6,
+      flexShrink: 1,
+      paddingRight: 2,
+    },
+    h3: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: 4,
+      flexShrink: 1,
+      paddingRight: 2,
+    },
+    h4: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+      marginTop: 3,
+      flexShrink: 1,
+      paddingRight: 2,
+    },
     hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
     inlineCode: {
       fontFamily: "monospace",
@@ -1345,6 +1375,7 @@ const createStyles = (colors: ThemeColors) =>
       width: "100%",
       minWidth: 0,
       flexShrink: 1,
+      overflow: "hidden",
     },
     calloutTitle: {
       fontSize: 12,
@@ -1362,14 +1393,21 @@ const createStyles = (colors: ThemeColors) =>
     },
     practiceList: {
       gap: 12,
+      width: "100%",
+      minWidth: 0,
     },
     practiceItem: {
       gap: 6,
+      width: "100%",
+      minWidth: 0,
+      flexShrink: 1,
     },
     practiceRow: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 10,
+      width: "100%",
+      minWidth: 0,
     },
     practiceBadge: {
       width: 22,
@@ -1428,6 +1466,7 @@ const createStyles = (colors: ThemeColors) =>
       borderLeftWidth: 3,
       borderLeftColor: colors.primary,
       paddingLeft: 10,
+      paddingRight: 4,
       marginVertical: 3,
       width: "100%",
       minWidth: 0,
@@ -1437,6 +1476,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       gap: 8,
       paddingLeft: 4,
+      paddingRight: 4,
       width: "100%",
       minWidth: 0,
       flexShrink: 1,

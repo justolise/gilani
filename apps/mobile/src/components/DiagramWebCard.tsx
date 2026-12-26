@@ -343,14 +343,14 @@ function buildHtml(
 <style>
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:transparent;color:${colors.text};width:100%;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
-  #wrap{padding:${kind === "inline-math" ? "0 0 6px 0" : "6px 0"};width:100%;overflow-x:auto;}
+  #wrap{padding:${kind === "inline-math" ? "0 3px 6px 0" : "6px 2px"};width:100%;max-width:100%;overflow-x:auto;}
   #math{${
     kind === "inline-math"
-      ? "font-size:15px;line-height:1.72;word-wrap:break-word;overflow-wrap:break-word;"
+      ? "font-size:15px;line-height:1.72;max-width:100%;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;"
       : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;"
   }}
   .katex-display{margin:0.35em 0 !important;overflow-x:auto;overflow-y:hidden;padding:2px 0;}
-  .katex{font-size:1.06em;line-height:1.25;}
+  .katex{font-size:1.06em;line-height:1.25;max-width:100%;overflow-x:auto;vertical-align:middle;}
   .katex .frac-line{border-bottom-width:0.06em !important;}
   a{color:${colors.primary};text-decoration:underline;font-weight:600;}
   code{font-family:monospace;font-size:0.9em;background:${colors.surfaceMuted};padding:1px 4px;border-radius:4px;}
