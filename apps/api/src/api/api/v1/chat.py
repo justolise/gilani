@@ -1181,7 +1181,7 @@ async def _stream_chat(
         content = stored.content
         if stored.role == "user":
             transcript_blocks = []
-            for part in stored.parts or []:
+            for part in getattr(stored, "parts", None) or []:
                 if not isinstance(part, dict) or part.get("type") != "audio_transcript":
                     continue
                 transcript = str(part.get("text") or "").strip() or "[No speech detected]"
