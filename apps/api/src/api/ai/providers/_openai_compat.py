@@ -45,7 +45,8 @@ def _extract_pdf_text(raw_data: bytes) -> str:
         try:
             pages = []
             for index in range(min(len(pdf_doc), 30)):
-                page_text = pdf_doc[index].get_text().strip()
+                extracted_text = pdf_doc[index].get_text("text")
+                page_text = extracted_text.strip() if isinstance(extracted_text, str) else ""
                 if page_text:
                     pages.append(f"[PDF page {index + 1}]\n{page_text}")
             pdf_text = "\n\n".join(pages).strip()[:40_000]
