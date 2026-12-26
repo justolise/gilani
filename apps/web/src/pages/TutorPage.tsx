@@ -174,6 +174,9 @@ export const TutorPage: React.FC = () => {
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const dictationBaseRef = useRef("");
+  const dictationFinalRef = useRef("");
+  const dictationPartialRef = useRef("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
@@ -793,30 +796,46 @@ export const TutorPage: React.FC = () => {
     }
     if (listening) {
       recognitionRef.current?.stop();
-      setListening(false);
       return;
     }
     try {
+      dictationBaseRef.current = input.trimEnd();
+      dictationFinalRef.current = "";
+      dictationPartialRef.current = "";
       const recognition = new speechRecognitionCtor();
       recognition.continuous = true;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
       recognition.lang = "en-US";
       recognition.onresult = (event: SpeechRecognitionResultEvent) => {
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          if (event.results[i]?.isFinal) {
-            transcript += event.results[i][0]?.transcript ?? "";
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const result = event.results[i];
+          const transcript = result?.[0]?.transcript?.trim() ?? "";
+          if (!transcript) continue;
+          if (result.isFinal) {
+            dictationFinalRef.current = [dictationFinalRef.current, transcript]
+              .filter(Boolean)
+              .join(" ")
+              .trim();
+            dictationPartialRef.current = "";
+          } else {
+            dictationPartialRef.current = transcript;
           }
         }
-        const cleaned = transcript.trim();
-        if (cleaned) {
-          setInput((prev) => (prev ? `${prev.trimEnd()} ${cleaned}` : cleaned));
-        }
+        setInput(
+          [dictationBaseRef.current, dictationFinalRef.current, dictationPartialRef.current]
+            .filter(Boolean)
+            .join(" "),
+        );
       };
       recognition.onerror = () => {
+        dictationPartialRef.current = "";
         setListening(false);
       };
       recognition.onend = () => {
+        dictationPartialRef.current = "";
+        setInput(
+          [dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "),
+        );
         setListening(false);
       };
       recognitionRef.current = recognition;

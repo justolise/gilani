@@ -21,6 +21,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as SecureStore from "expo-secure-store";
 import * as Speech from "expo-speech";
+import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import * as WebBrowser from "expo-web-browser";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -269,6 +270,10 @@ export function TutorScreen({
 
   const abortRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const dictationBaseRef = useRef("");
+  const dictationFinalRef = useRef("");
+  const dictationPartialRef = useRef("");
+  const nativeDictationActiveRef = useRef(false);
   const composerInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const flatListRef = useRef<FlatList<ChatMessageItem> | null>(null);
   const streamTargetIdRef = useRef<string | null>(null);
@@ -287,6 +292,71 @@ export function TutorScreen({
   const streamErrorRef = useRef(false);
   const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUserMessagesRef = useRef(new Map<string, PendingUserMessage>());
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+
+    const resultSubscription = ExpoSpeechRecognitionModule.addListener("result", (event) => {
+      const transcript = event.results[0]?.transcript?.trim() ?? "";
+      if (!transcript) return;
+
+      if (event.isFinal) {
+        dictationFinalRef.current = [dictationFinalRef.current, transcript]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        dictationPartialRef.current = "";
+      } else {
+        dictationPartialRef.current = transcript;
+      }
+
+      setInput(
+        [dictationBaseRef.current, dictationFinalRef.current, dictationPartialRef.current]
+          .filter(Boolean)
+          .join(" "),
+      );
+    });
+    const startSubscription = ExpoSpeechRecognitionModule.addListener("start", () => {
+      setListening(true);
+    });
+    const endSubscription = ExpoSpeechRecognitionModule.addListener("end", () => {
+      if (
+        nativeDictationActiveRef.current &&
+        Platform.OS === "android" &&
+        Number(Platform.Version) < 33
+      ) {
+        try {
+          ExpoSpeechRecognitionModule.start({
+            lang: "en-US",
+            interimResults: true,
+            continuous: false,
+          });
+          return;
+        } catch {
+          nativeDictationActiveRef.current = false;
+        }
+      }
+      setListening(false);
+      dictationPartialRef.current = "";
+      setInput(
+        [dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "),
+      );
+    });
+    const errorSubscription = ExpoSpeechRecognitionModule.addListener("error", (event) => {
+      nativeDictationActiveRef.current = false;
+      setListening(false);
+      if (event.error !== "aborted" && event.error !== "no-speech") {
+        toast.error(event.message || "Voice dictation could not continue.");
+      }
+    });
+
+    return () => {
+      resultSubscription.remove();
+      startSubscription.remove();
+      endSubscription.remove();
+      errorSubscription.remove();
+    };
+  }, [toast]);
 
   const refreshMessageQuota = useCallback(async () => {
     try {
@@ -878,6 +948,129 @@ export function TutorScreen({
     );
   };
 
+  const toggleDictation = async () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const win = window as unknown as {
+        SpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: ((event: {
+            resultIndex: number;
+            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+          }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: ((event: {
+            resultIndex: number;
+            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+          }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+      };
+      const Recognition = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!Recognition) {
+        toast.error("Voice dictation is not supported in this browser.");
+        return;
+      }
+      if (listening) {
+        recognitionRef.current?.stop();
+        return;
+      }
+
+      dictationBaseRef.current = input.trimEnd();
+      dictationFinalRef.current = "";
+      dictationPartialRef.current = "";
+      const recognition = new Recognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = "en-US";
+      recognition.onresult = (event) => {
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          const transcript = result?.[0]?.transcript?.trim() ?? "";
+          if (!transcript) continue;
+          if (result.isFinal) {
+            dictationFinalRef.current = [dictationFinalRef.current, transcript]
+              .filter(Boolean)
+              .join(" ")
+              .trim();
+            dictationPartialRef.current = "";
+          } else {
+            dictationPartialRef.current = transcript;
+          }
+        }
+        setInput(
+          [dictationBaseRef.current, dictationFinalRef.current, dictationPartialRef.current]
+            .filter(Boolean)
+            .join(" "),
+        );
+      };
+      recognition.onerror = () => {
+        dictationPartialRef.current = "";
+        setListening(false);
+      };
+      recognition.onend = () => {
+        dictationPartialRef.current = "";
+        setInput(
+          [dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "),
+        );
+        setListening(false);
+      };
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+        setListening(true);
+      } catch {
+        setListening(false);
+        toast.error("Could not start microphone dictation.");
+      }
+      return;
+    }
+
+    if (listening || nativeDictationActiveRef.current) {
+      nativeDictationActiveRef.current = false;
+      ExpoSpeechRecognitionModule.stop();
+      return;
+    }
+
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          "Microphone permission needed",
+          "Allow GilaniAI to use the microphone for voice dictation.",
+        );
+        return;
+      }
+      dictationBaseRef.current = input.trimEnd();
+      dictationFinalRef.current = "";
+      dictationPartialRef.current = "";
+      nativeDictationActiveRef.current = true;
+      ExpoSpeechRecognitionModule.start({
+        lang: "en-US",
+        interimResults: true,
+        continuous: Platform.OS !== "android" || Number(Platform.Version) >= 33,
+        addsPunctuation: Platform.OS === "ios",
+      });
+      setListening(true);
+    } catch {
+      nativeDictationActiveRef.current = false;
+      setListening(false);
+      toast.error("Could not start microphone dictation.");
+    }
+  };
+
   const stopDripTimer = () => {
     if (dripTimerRef.current) {
       clearInterval(dripTimerRef.current);
@@ -891,7 +1084,9 @@ export function TutorScreen({
       streamingRef.current = false;
       abortRef.current?.();
       abortRef.current = null;
-      recognitionRef.current?.stop();
+      if (Platform.OS === "web") recognitionRef.current?.stop();
+      else ExpoSpeechRecognitionModule.abort();
+      nativeDictationActiveRef.current = false;
       Speech.stop();
       if (dripTimerRef.current) clearInterval(dripTimerRef.current);
       if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
@@ -2236,80 +2431,7 @@ export function TutorScreen({
                       <Pressable
                         onPress={() => {
                           setAttachMenuOpen(false);
-                          if (Platform.OS === "web" && typeof window !== "undefined") {
-                            const win = window as unknown as {
-                              SpeechRecognition?: new () => {
-                                continuous: boolean;
-                                lang: string;
-                                onresult:
-                                  | ((e: {
-                                      resultIndex: number;
-                                      results: ArrayLike<{
-                                        isFinal: boolean;
-                                        0: { transcript?: string };
-                                      }>;
-                                    }) => void)
-                                  | null;
-                                onerror: (() => void) | null;
-                                onend: (() => void) | null;
-                                start: () => void;
-                                stop: () => void;
-                              };
-                              webkitSpeechRecognition?: new () => {
-                                continuous: boolean;
-                                lang: string;
-                                onresult:
-                                  | ((e: {
-                                      resultIndex: number;
-                                      results: ArrayLike<{
-                                        isFinal: boolean;
-                                        0: { transcript?: string };
-                                      }>;
-                                    }) => void)
-                                  | null;
-                                onerror: (() => void) | null;
-                                onend: (() => void) | null;
-                                start: () => void;
-                                stop: () => void;
-                              };
-                            };
-                            const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-                            if (Ctor) {
-                              if (listening) {
-                                recognitionRef.current?.stop();
-                                setListening(false);
-                                return;
-                              }
-                              const rec = new Ctor();
-                              rec.continuous = true;
-                              rec.lang = "en-US";
-                              rec.onresult = (ev) => {
-                                let out = "";
-                                for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
-                                  if (ev.results[idx]?.isFinal) {
-                                    out += ev.results[idx][0]?.transcript ?? "";
-                                  }
-                                }
-                                const trimmed = out.trim();
-                                if (trimmed) {
-                                  setInput((prev) =>
-                                    prev ? `${prev.trimEnd()} ${trimmed}` : trimmed,
-                                  );
-                                }
-                              };
-                              rec.onerror = () => setListening(false);
-                              rec.onend = () => setListening(false);
-                              recognitionRef.current = rec;
-                              rec.start();
-                              setListening(true);
-                              return;
-                            }
-                          }
-                          composerInputRef.current?.focus();
-                          Alert.alert(
-                            "Voice Dictation",
-                            "Tap the microphone icon on your phone's keyboard to dictate your question.",
-                          );
+                          void toggleDictation();
                         }}
                         disabled={streaming || messageQuotaRemaining === 0}
                         accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
