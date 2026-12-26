@@ -241,7 +241,12 @@ def _extract_docx(
             for info in infos:
                 media_path = PurePosixPath(info.filename)
                 if not info.filename.startswith("word/media/") or media_path.suffix.lower() not in {
-                    ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"
+                    ".png",
+                    ".jpg",
+                    ".jpeg",
+                    ".tif",
+                    ".tiff",
+                    ".bmp",
                 }:
                     continue
                 image_count += 1

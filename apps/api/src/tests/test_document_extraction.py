@@ -18,12 +18,15 @@ from api.services.document_extraction_service import (
 
 
 def test_extracts_utf8_text_and_respects_character_limit() -> None:
-    assert extract_document_text(
-        b"alpha beta gamma",
-        filename="notes.txt",
-        content_type="text/plain",
-        max_chars=5,
-    ) == "alpha"
+    assert (
+        extract_document_text(
+            b"alpha beta gamma",
+            filename="notes.txt",
+            content_type="text/plain",
+            max_chars=5,
+        )
+        == "alpha"
+    )
 
 
 def test_rejects_unsupported_document_type() -> None:
@@ -126,9 +129,9 @@ def test_scanned_pdf_page_uses_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
     monkeypatch.setattr(
         "api.services.document_extraction_service._ocr_image",
-        lambda data, **_kwargs: "OCR extracted equation: 2 + 2 = 4"
-        if data == b"rendered-page"
-        else "",
+        lambda data, **_kwargs: (
+            "OCR extracted equation: 2 + 2 = 4" if data == b"rendered-page" else ""
+        ),
     )
     result = extract_document_text(b"%PDF-test", filename="scan.pdf")
     assert "OCR extracted equation" in result
@@ -148,9 +151,10 @@ def test_docx_extracts_paragraphs_tables_and_embedded_images(
     document.save(buffer)
 
     archive_buffer = BytesIO()
-    with zipfile.ZipFile(BytesIO(buffer.getvalue())) as source, zipfile.ZipFile(
-        archive_buffer, "w"
-    ) as target:
+    with (
+        zipfile.ZipFile(BytesIO(buffer.getvalue())) as source,
+        zipfile.ZipFile(archive_buffer, "w") as target,
+    ):
         for item in source.infolist():
             target.writestr(item, source.read(item.filename))
         target.writestr("word/media/image1.png", b"fake-image")
@@ -162,9 +166,7 @@ def test_docx_extracts_paragraphs_tables_and_embedded_images(
     result = extract_document_text(
         archive_buffer.getvalue(),
         filename="lesson.docx",
-        content_type=(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        ),
+        content_type=("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     )
     assert "Lesson: Photosynthesis" in result
     assert "Input | Output" in result
