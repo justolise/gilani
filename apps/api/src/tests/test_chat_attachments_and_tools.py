@@ -378,9 +378,7 @@ class TestCollectChatAttachmentRefs:
     def test_uses_attachments_from_current_request(self):
         payload = SimpleNamespace(
             attachments=[
-                SimpleNamespace(
-                    url="https://storage.example/current.pdf", filename="current.pdf"
-                ),
+                SimpleNamespace(url="https://storage.example/current.pdf", filename="current.pdf"),
                 SimpleNamespace(
                     url="https://storage.example/current.pdf", filename="duplicate.pdf"
                 ),
