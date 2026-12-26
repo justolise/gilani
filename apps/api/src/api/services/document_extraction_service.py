@@ -98,8 +98,8 @@ def extract_document_text(
             mime_type=image_mime,
             max_chars=max_chars,
         )
-        if recognized:
-            return recognized[:max_chars]
+        if recognized and recognized.strip():
+            return recognized.strip()[:max_chars]
         return _ocr_image(
             data,
             languages=ocr_languages,
