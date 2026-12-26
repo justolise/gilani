@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseApiErrorBody, parseSseLine } from "../src/api/stream-utils.mjs";
+import {
+  getIncompleteStreamError,
+  parseApiErrorBody,
+  parseSseLine,
+} from "../src/api/stream-utils.mjs";
 
 test("parses a final SSE data frame without a trailing newline", () => {
   assert.deepEqual(parseSseLine('data: {"type":"text-delta","textDelta":"hello"}'), {
@@ -70,4 +74,15 @@ test("parses real tool-call activity events", () => {
 
 test("does not expose reasoning stream frames to the client", () => {
   assert.equal(parseSseLine('data: {"type":"reasoning","text":"private reasoning"}'), null);
+});
+
+test("treats an EOF without the terminal DONE frame as an interrupted stream", () => {
+  assert.equal(
+    getIncompleteStreamError(false),
+    "The connection closed before the tutor finished. Your partial answer is saved; retry to continue.",
+  );
+});
+
+test("does not report an error when the terminal DONE frame was received", () => {
+  assert.equal(getIncompleteStreamError(true), null);
 });

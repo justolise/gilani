@@ -16,3 +16,5 @@ export function parseApiErrorBody(
   status: number,
   retryAfterHeader?: string | null,
 ): ParsedApiError;
+
+export function getIncompleteStreamError(receivedDoneFrame: boolean): string | null;

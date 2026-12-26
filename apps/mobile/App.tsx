@@ -473,6 +473,7 @@ function InnerApp() {
                 <DashboardScreen
                   accessToken={token}
                   profile={profile}
+                  unreadCount={unreadCount}
                   onOpenTutor={(threadId) => {
                     setSelectedThreadId(threadId ?? null);
                     navigateToTab("tutor");
