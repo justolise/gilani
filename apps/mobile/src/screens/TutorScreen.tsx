@@ -35,7 +35,11 @@ import {
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { AttachmentStrip } from "../components/chat/AttachmentStrip";
-import { formatFileSize, MAX_ATTACHMENTS, PendingAttachmentItem } from "../components/chat/attachmentTypes";
+import {
+  formatFileSize,
+  MAX_ATTACHMENTS,
+  PendingAttachmentItem,
+} from "../components/chat/attachmentTypes";
 import { TutorModals } from "../components/tutor/TutorModals";
 import { ThinkingShimmer } from "../components/ThinkingShimmer";
 import {
@@ -1736,7 +1740,12 @@ export function TutorScreen({
                                 ]}
                                 numberOfLines={1}
                               >
-                                {[att.filename, formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
+                                {[
+                                  att.filename,
+                                  formatFileSize(att.sizeBytes),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </Text>
                             </Pressable>
                           ) : (
@@ -1782,7 +1791,12 @@ export function TutorScreen({
                                     item.role !== "user" && { color: colors.textMuted },
                                   ]}
                                 >
-                                  {[getAttachmentExtLabel(att), formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
+                                  {[
+                                    getAttachmentExtLabel(att),
+                                    formatFileSize(att.sizeBytes),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </Text>
                               </View>
                               <Feather
