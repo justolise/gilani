@@ -665,7 +665,6 @@ async def _transcribe_chat_audio_attachments(
     return transcripts
 
 
-
 def _collect_stored_chat_image_transcripts(stored_messages: Sequence[Any]) -> dict[str, str]:
     """Read hidden image transcripts from the newest user turn for retry."""
     for stored in reversed(stored_messages):

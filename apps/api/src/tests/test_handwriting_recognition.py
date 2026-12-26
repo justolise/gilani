@@ -121,9 +121,7 @@ async def test_chat_retry_reuses_hidden_image_transcript_without_ocr(
         {"11111111-1111-4111-8111-111111111111": "Handwritten geometry notes"},
     )
 
-    assert transcripts == {
-        "11111111-1111-4111-8111-111111111111": "Handwritten geometry notes"
-    }
+    assert transcripts == {"11111111-1111-4111-8111-111111111111": "Handwritten geometry notes"}
     storage.get_object.assert_not_awaited()
 
 
