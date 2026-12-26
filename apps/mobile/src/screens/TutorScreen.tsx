@@ -1673,106 +1673,115 @@ export function TutorScreen({
                               ? [item.attachment]
                               : [];
                         if (msgAttachments.length === 0) return null;
+                        const renderedAttachments = msgAttachments.map((att, attIdx) =>
+                          isImageAttachment(att) ? (
+                            <Pressable
+                              key={`${item.id}-att-${attIdx}`}
+                              onPress={() =>
+                                setPreviewImage({
+                                  uri: att.previewUrl || att.url,
+                                  filename: att.filename,
+                                })
+                              }
+                              style={styles.userImageWrap}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Preview image ${att.filename}`}
+                            >
+                              <Image
+                                source={{ uri: att.previewUrl || att.url }}
+                                style={[
+                                  styles.userImagePreview,
+                                  msgAttachments.length > 1 && { width: 150, height: 118 },
+                                ]}
+                                resizeMode="cover"
+                              />
+                              <Text
+                                style={[
+                                  styles.userImageCaption,
+                                  msgAttachments.length > 1 && { maxWidth: 150 },
+                                  item.role !== "user" && { color: colors.textSecondary },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {att.filename}
+                              </Text>
+                            </Pressable>
+                          ) : (
+                            <Pressable
+                              key={`${item.id}-att-${attIdx}`}
+                              onPress={() => {
+                                if (att.url) void WebBrowser.openBrowserAsync(att.url);
+                              }}
+                              style={[
+                                styles.userDocCard,
+                                item.role !== "user" && styles.assistantDocCard,
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Open document ${att.filename}`}
+                            >
+                              <View
+                                style={[
+                                  styles.userDocIconWrap,
+                                  item.role !== "user" && {
+                                    backgroundColor: colors.primarySoft,
+                                  },
+                                ]}
+                              >
+                                <Feather
+                                  name="file-text"
+                                  size={16}
+                                  color={item.role === "user" ? colors.white : colors.primary}
+                                />
+                              </View>
+                              <View style={styles.userDocMeta}>
+                                <Text
+                                  style={[
+                                    styles.userDocName,
+                                    item.role !== "user" && { color: colors.text },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {att.filename}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.userDocType,
+                                    item.role !== "user" && { color: colors.textMuted },
+                                  ]}
+                                >
+                                  {getAttachmentExtLabel(att)}
+                                </Text>
+                              </View>
+                              <Feather
+                                name="external-link"
+                                size={14}
+                                color={
+                                  item.role === "user" ? colors.primaryMutedText : colors.textMuted
+                                }
+                              />
+                            </Pressable>
+                          ),
+                        );
+
+                        if (msgAttachments.length === 1) {
+                          return (
+                            <View style={{ marginBottom: item.content ? 6 : 0 }}>
+                              {renderedAttachments}
+                            </View>
+                          );
+                        }
                         return (
                           <ScrollView
-                            horizontal={msgAttachments.length > 1}
+                            horizontal
                             showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={
-                              msgAttachments.length > 1 ? { gap: 8 } : undefined
-                            }
-                            style={{ marginBottom: item.content ? 6 : 0 }}
+                            contentContainerStyle={{ gap: 8 }}
+                            style={{
+                              flexGrow: 0,
+                              flexShrink: 0,
+                              marginBottom: item.content ? 6 : 0,
+                            }}
                           >
-                            {msgAttachments.map((att, attIdx) =>
-                              isImageAttachment(att) ? (
-                                <Pressable
-                                  key={`${item.id}-att-${attIdx}`}
-                                  onPress={() =>
-                                    setPreviewImage({
-                                      uri: att.previewUrl || att.url,
-                                      filename: att.filename,
-                                    })
-                                  }
-                                  style={styles.userImageWrap}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Preview image ${att.filename}`}
-                                >
-                                  <Image
-                                    source={{ uri: att.previewUrl || att.url }}
-                                    style={[
-                                      styles.userImagePreview,
-                                      msgAttachments.length > 1 && { width: 150, height: 118 },
-                                    ]}
-                                    resizeMode="cover"
-                                  />
-                                  <Text
-                                    style={[
-                                      styles.userImageCaption,
-                                      msgAttachments.length > 1 && { maxWidth: 150 },
-                                      item.role !== "user" && { color: colors.textSecondary },
-                                    ]}
-                                    numberOfLines={1}
-                                  >
-                                    {att.filename}
-                                  </Text>
-                                </Pressable>
-                              ) : (
-                                <Pressable
-                                  key={`${item.id}-att-${attIdx}`}
-                                  onPress={() => {
-                                    if (att.url) void WebBrowser.openBrowserAsync(att.url);
-                                  }}
-                                  style={[
-                                    styles.userDocCard,
-                                    item.role !== "user" && styles.assistantDocCard,
-                                  ]}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Open document ${att.filename}`}
-                                >
-                                  <View
-                                    style={[
-                                      styles.userDocIconWrap,
-                                      item.role !== "user" && {
-                                        backgroundColor: colors.primarySoft,
-                                      },
-                                    ]}
-                                  >
-                                    <Feather
-                                      name="file-text"
-                                      size={16}
-                                      color={item.role === "user" ? colors.white : colors.primary}
-                                    />
-                                  </View>
-                                  <View style={styles.userDocMeta}>
-                                    <Text
-                                      style={[
-                                        styles.userDocName,
-                                        item.role !== "user" && { color: colors.text },
-                                      ]}
-                                      numberOfLines={1}
-                                    >
-                                      {att.filename}
-                                    </Text>
-                                    <Text
-                                      style={[
-                                        styles.userDocType,
-                                        item.role !== "user" && { color: colors.textMuted },
-                                      ]}
-                                    >
-                                      {getAttachmentExtLabel(att)}
-                                    </Text>
-                                  </View>
-                                  <Feather
-                                    name="external-link"
-                                    size={14}
-                                    color={
-                                      item.role === "user"
-                                        ? colors.primaryMutedText
-                                        : colors.textMuted
-                                    }
-                                  />
-                                </Pressable>
-                              ),
-                            )}
+                            {renderedAttachments}
                           </ScrollView>
                         );
                       })()}
