@@ -204,6 +204,7 @@ export const TutorPage: React.FC = () => {
     };
   }, []);
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const attachmentSequenceRef = useRef(0);
   const uploadingAttachment = attachments.some((item) => item.status === "uploading");
   const hasUnreadyAttachments = attachments.some((item) => item.status !== "ready");
 
@@ -704,7 +705,8 @@ export const TutorPage: React.FC = () => {
   };
 
   const uploadAttachmentFile = async (file: File) => {
-    const id = `attachment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    attachmentSequenceRef.current += 1;
+    const id = `attachment-${attachmentSequenceRef.current}`;
     const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
     setAttachments((prev) => [...prev, {
       id,
@@ -761,7 +763,7 @@ export const TutorPage: React.FC = () => {
           const namedFile =
             file.name && file.name !== "image.png"
               ? file
-              : new File([file], `pasted-image-${Date.now()}.${ext}`, { type: file.type });
+              : new File([file], `pasted-image.${ext}`, { type: file.type });
           void uploadAttachmentFile(namedFile);
           return;
         }
@@ -876,7 +878,14 @@ export const TutorPage: React.FC = () => {
     )
       return;
 
-    const currentAttachments = attachments.map(({ id, localFile, status, progress, error, ...item }) => item);
+    const currentAttachments: MessageAttachment[] = attachments.map((item) => ({
+      fileId: item.fileId,
+      filename: item.filename,
+      url: item.url,
+      contentType: item.contentType,
+      previewUrl: item.previewUrl,
+      sizeBytes: item.sizeBytes,
+    }));
     const userText =
       input.trim() ||
       `Please review and help me with ${currentAttachments.map((item) => item.filename).join(", ")}.`;
