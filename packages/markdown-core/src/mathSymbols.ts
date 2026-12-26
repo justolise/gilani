@@ -20,8 +20,31 @@ const SUPERSCRIPTS: Record<string, string> = {
   "=": "⁼",
   "(": "⁽",
   ")": "⁾",
-  n: "ⁿ",
+  a: "ᵃ",
+  b: "ᵇ",
+  c: "ᶜ",
+  d: "ᵈ",
+  e: "ᵉ",
+  f: "ᶠ",
+  g: "ᵍ",
+  h: "ʰ",
   i: "ⁱ",
+  j: "ʲ",
+  k: "ᵏ",
+  l: "ˡ",
+  m: "ᵐ",
+  n: "ⁿ",
+  o: "ᵒ",
+  p: "ᵖ",
+  r: "ʳ",
+  s: "ˢ",
+  t: "ᵗ",
+  u: "ᵘ",
+  v: "ᵛ",
+  w: "ʷ",
+  x: "ˣ",
+  y: "ʸ",
+  z: "ᶻ",
 };
 
 const SUBSCRIPTS: Record<string, string> = {
@@ -40,6 +63,23 @@ const SUBSCRIPTS: Record<string, string> = {
   "=": "₌",
   "(": "₍",
   ")": "₎",
+  a: "ₐ",
+  e: "ₑ",
+  h: "ₕ",
+  i: "ᵢ",
+  j: "ⱼ",
+  k: "ₖ",
+  l: "ₗ",
+  m: "ₘ",
+  n: "ₙ",
+  o: "ₒ",
+  p: "ₚ",
+  r: "ᵣ",
+  s: "ₛ",
+  t: "ₜ",
+  u: "ᵤ",
+  v: "ᵥ",
+  x: "ₓ",
 };
 
 function toSuper(s: string): string {
@@ -315,9 +355,9 @@ export function formatMathSymbols(raw: string): string {
       "$1",
     )
     .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
-    .replace(/\^([0-9+\-ni])/g, (_, g: string) => toSuper(g))
+    .replace(/\^([0-9+\-a-pr-z])/g, (_, g: string) => toSuper(g))
     .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))
-    .replace(/_([0-9+\-])/g, (_, g: string) => toSub(g));
+    .replace(/_([0-9+\-aehijklmnoprstuvx])/g, (_, g: string) => toSub(g));
 }
 
 /**
@@ -363,11 +403,25 @@ export function replaceBareLatexSymbols(text: string): string {
     )
     .replace(/\\pKa(?![a-zA-Z])/g, "pKa")
     .replace(/\\pKb(?![a-zA-Z])/g, "pKb")
+    .replace(/\\binom\{([^}]+)\}\{([^}]+)\}/g, "C($1,$2)")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\dfrac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\tfrac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\[([^\]]+)\]\{([^}]+)\}/g, (_, n: string, x: string) => `${toSuper(n)}√(${x})`)
+    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
     .replace(/\\not\s*\\equiv(?![a-zA-Z])/g, "≢")
     .replace(/\\not\s*=/g, "≠")
     .replace(/\\not\s*\\in(?![a-zA-Z])/g, "∉")
     .replace(/\\not\s*\\subset(?![a-zA-Z])/g, "⊄")
-    .replace(LATEX_SYMBOL_PATTERN, (_, cmd: string) => COMMAND_MAP.get(cmd) ?? `\\${cmd}`);
+    .replace(LATEX_SYMBOL_PATTERN, (_, cmd: string) => COMMAND_MAP.get(cmd) ?? `\\${cmd}`)
+    .replace(
+      /\b(log)_([0-9aehijklmnoprstuvx])\b/g,
+      (_, fn: string, base: string) => `${fn}${toSub(base)}`,
+    )
+    .replace(
+      /([A-Za-z0-9)\]])\^([0-9yxtne])\b/g,
+      (_, base: string, exp: string) => `${base}${toSuper(exp)}`,
+    );
 
   return converted.replace(/@@CSPAN_(\d+)@@/g, (_, idx: string) => codeSpans[Number(idx)] ?? "");
 }

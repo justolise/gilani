@@ -819,6 +819,30 @@ export function RichMessageText({
 
       if (block.type === "paragraph") {
         const text = block.lines.join(" ");
+        // Handle bare `[!WARNING] ...` / `[!TIP] ...` callouts emitted without a leading `> `.
+        const bareCallout = /^\[!([A-Za-z_]+)\]\s+([\s\S]+)$/.exec(text.trim());
+        if (bareCallout && isMarkdownCalloutType(bareCallout[1])) {
+          const kind = bareCallout[1].toUpperCase();
+          const styleDef = getCalloutStyle(kind, colors);
+          const innerDoc = parseMarkdownDocument(bareCallout[2]);
+          return (
+            <View
+              key={key}
+              style={[
+                styles.calloutCard,
+                {
+                  backgroundColor: styleDef.bg,
+                  borderLeftColor: styleDef.border,
+                },
+              ]}
+            >
+              <Text style={[styles.calloutTitle, { color: styleDef.titleColor }]}>
+                {styleDef.label}
+              </Text>
+              {renderBlocks(innerDoc.blocks, `${key}-bc`, false)}
+            </View>
+          );
+        }
         if (!streaming && !nestUser && needsRichKatexRendering(text)) {
           return (
             <DiagramWebCard

@@ -390,9 +390,15 @@ function buildHtml(
   }
 
   var lastReportedH = 0;
+  var katexRetries = 0;
 
   function renderWhenReady(){
     if(typeof katex === "undefined"){
+      if (katexRetries < 8) {
+        katexRetries += 1;
+        setTimeout(renderWhenReady, 180);
+        return;
+      }
       el.innerHTML = kind === "inline-math" ? renderInlineFormatting(raw.replace(/\\^°/g, "°")) : esc(raw);
       reportHeight(false);
       return;
@@ -401,7 +407,7 @@ function buildHtml(
     try {
       if(kind === "inline-math"){
         var mathHtml = [];
-        var mathPattern = /(\\$\\$[\\s\\S]*?\\$\\$|\\\\\\[[\\s\\S]*?\\\\\\]|\\\\\\([\\s\\S]*?\\\\\\)|\\$(?!\\d+(?:\\.\\d+)?(?:\\s|$))[^$\\n]+?\\$)/g;
+        var mathPattern = /(\\$\\$[\\s\\S]*?\\$\\$|\\\\\\[[\\s\\S]*?\\\\\\]|\\\\\\([\\s\\S]*?\\\\\\)|\\$(?!\\d+(?:\\.\\d+)?(?:\\s|$))[^$\\n]+?\\$|\\\\(?:d?frac|tfrac)\\{[^{}]+\\}\\{[^{}]+\\}|\\\\sqrt(?:\\[[^\\]]+\\])?\\{[^{}]+\\})/g;
         var tokenized = raw.replace(mathPattern, function(match){
           var isDisplay =
             (match.startsWith("$$") && match.endsWith("$$") && match.length > 4) ||
@@ -410,7 +416,9 @@ function buildHtml(
             ? match.slice(2, -2).trim()
             : match.startsWith("\\\\(") && match.endsWith("\\\\)")
               ? match.slice(2, -2).trim()
-              : match.slice(1, -1).trim();
+              : match.startsWith("$") && match.endsWith("$")
+                ? match.slice(1, -1).trim()
+                : match.trim();
           var rendered = katex.renderToString(tex, {
             displayMode: isDisplay, throwOnError: false, strict: false, trust: false, macros: macros
           });
@@ -640,7 +648,7 @@ export function DiagramWebCard({
           onShouldStartLoadWithRequest={(request) =>
             request.url === "about:blank" || request.url.startsWith("data:text/html")
           }
-          source={{ html: buildHtml(kind, source, colors, isDark), baseUrl: "" }}
+          source={{ html: buildHtml(kind, source, colors, isDark) }}
           style={{
             height,
             width: "100%",

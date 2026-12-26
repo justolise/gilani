@@ -13,7 +13,7 @@ export type MarkdownListItem = {
 };
 
 const INLINE_PATTERN =
-  /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|~~([\s\S]+?)~~|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_/g;
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|~~([\s\S]+?)~~|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|`([^`\n]+)`|\*([^*\n]+)\*|(?<![A-Za-z0-9])_([^_\n]+)_(?![A-Za-z0-9])/g;
 
 function trimUrlPunctuation(value: string): { url: string; trailing: string } {
   const match = /[.,!?;:]+$/.exec(value);
@@ -29,7 +29,20 @@ export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
 
   for (let match = INLINE_PATTERN.exec(input); match; match = INLINE_PATTERN.exec(input)) {
     if (match.index > cursor) tokens.push({ type: "text", text: input.slice(cursor, match.index) });
-    const [, label, markdownUrl, angleUrl, bareUrl, wwwUrl, strike, boldA, boldB, code, italicA, italicB] = match;
+    const [
+      ,
+      label,
+      markdownUrl,
+      angleUrl,
+      bareUrl,
+      wwwUrl,
+      strike,
+      boldA,
+      boldB,
+      code,
+      italicA,
+      italicB,
+    ] = match;
     if (markdownUrl) tokens.push({ type: "link", text: label, href: markdownUrl });
     else if (angleUrl || bareUrl || wwwUrl) {
       const rawUrl = angleUrl ?? bareUrl ?? wwwUrl;
@@ -38,9 +51,11 @@ export function parseInlineMarkdown(input: string): InlineMarkdownToken[] {
       if (url) tokens.push({ type: "link", text: url, href });
       if (trailing) tokens.push({ type: "text", text: trailing });
     } else if (strike !== undefined) tokens.push({ type: "strike", text: strike });
-    else if (boldA !== undefined || boldB !== undefined) tokens.push({ type: "bold", text: boldA ?? boldB ?? "" });
+    else if (boldA !== undefined || boldB !== undefined)
+      tokens.push({ type: "bold", text: boldA ?? boldB ?? "" });
     else if (code !== undefined) tokens.push({ type: "code", text: code });
-    else if (italicA !== undefined || italicB !== undefined) tokens.push({ type: "italic", text: italicA ?? italicB ?? "" });
+    else if (italicA !== undefined || italicB !== undefined)
+      tokens.push({ type: "italic", text: italicA ?? italicB ?? "" });
     cursor = INLINE_PATTERN.lastIndex;
   }
   if (cursor < input.length) tokens.push({ type: "text", text: input.slice(cursor) });
@@ -74,15 +89,22 @@ export function parseMarkdownTableRow(line: string): string[] | null {
   let codeTicks = 0;
   for (let index = 0; index < source.length; index += 1) {
     const character = source[index];
-    if (character === "\\" && !escaped) { escaped = true; cell += character; continue; }
+    if (character === "\\" && !escaped) {
+      escaped = true;
+      cell += character;
+      continue;
+    }
     if (character === "\x60" && !escaped) {
       let count = 1;
       while (source[index + count] === "\x60") count += 1;
       codeTicks = codeTicks === 0 ? count : codeTicks === count ? 0 : codeTicks;
-      cell += "\x60".repeat(count); index += count - 1; continue;
+      cell += "\x60".repeat(count);
+      index += count - 1;
+      continue;
     }
     if (character === "|" && !escaped && codeTicks === 0) {
-      cells.push(cell.replace(/\\\|/g, "|").trim()); cell = "";
+      cells.push(cell.replace(/\\\|/g, "|").trim());
+      cell = "";
     } else cell += character;
     escaped = false;
   }
@@ -91,5 +113,9 @@ export function parseMarkdownTableRow(line: string): string[] | null {
 }
 
 export function isMarkdownTableSeparator(cells: string[] | null): boolean {
-  return Array.isArray(cells) && cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()));
+  return (
+    Array.isArray(cells) &&
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()))
+  );
 }
