@@ -371,9 +371,9 @@ function buildHtml(
     var html = esc(text);
     html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2">$1</a>');
     html = html.replace(/\\*\\*([\\s\\S]+?)\\*\\*/g, "<strong>$1</strong>");
-    html = html.replace(/(^|[^*])\\*([^*\n]+?)\\*/g, "$1<em>$2</em>");
+    html = html.replace(/(^|[^*])\\*([^*\\n]+?)\\*/g, "$1<em>$2</em>");
     html = html.replace(/~~([\\s\\S]+?)~~/g, "<del>$1</del>");
-    html = html.replace(/\`([^\`\n]+)\`/g, "<code>$1</code>");
+    html = html.replace(/\`([^\`\\n]+)\`/g, "<code>$1</code>");
     return html;
   }
 

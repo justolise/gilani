@@ -354,6 +354,7 @@ export function formatMathSymbols(raw: string): string {
       /\\(det|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|lim|max|min|sup|inf|mod|gcd|lcm)(?![a-zA-Z])/g,
       "$1",
     )
+    .replace(/\^\s*(?:°|\{\s*\\circ\s*\}|\\circ\b|\\?degrees?\b)/gi, "°")
     .replace(/\^\{([^}]+)\}/g, (_, g: string) => toSuper(g))
     .replace(/\^([0-9+\-a-pr-z])/g, (_, g: string) => toSuper(g))
     .replace(/_\{([^}]+)\}/g, (_, g: string) => toSub(g))

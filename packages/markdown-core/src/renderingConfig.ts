@@ -233,6 +233,9 @@ export function prepareMarkdownContent(
 ): string {
   const { streaming = false, kind = "general" } = options;
   const healed = streaming ? healStreamingMarkdown(content) : content;
-  const normalized = preprocessLatex(healed).replace(/\^\s*°/g, "°");
+  const normalized = preprocessLatex(healed).replace(
+    /\^\s*(?:°|\{\s*\\circ\s*\}|\\circ\b|\\?degrees?\b)/gi,
+    "°",
+  );
   return kind === "tutor" ? groupPracticeCallouts(normalized) : normalized;
 }
