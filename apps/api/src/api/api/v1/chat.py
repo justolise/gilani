@@ -956,22 +956,31 @@ async def _stream_chat(
         yield _sse_user_message_id(user_message_id)
 
     audio_transcript_parts: list[dict[str, object]] = []
+    image_transcript_parts: list[dict[str, object]] = []
     if typed_safety_assessment.action not in {"support", "block"}:
         try:
             attachment_messages = (
                 await repo.list_recent_messages(thread_id, limit=100) if payload.is_retry else []
             )
-            audio_records = _collect_chat_attachment_records(attachment_messages, payload)
+            attachment_records = _collect_chat_attachment_records(attachment_messages, payload)
             existing_audio_transcripts = _collect_stored_chat_audio_transcripts(attachment_messages)
+            existing_image_transcripts = _collect_stored_chat_image_transcripts(attachment_messages)
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
-                audio_records,
+                attachment_records,
                 principal.user_id,
                 existing_audio_transcripts,
             )
+            raw_image_transcripts = await _recognize_chat_image_attachments(
+                attachment_records,
+                principal.user_id,
+                existing_image_transcripts,
+            )
             safe_audio_texts: list[str] = []
-            audio_flagged = False
-            audio_records_by_identity = {
-                record.get("file_id") or record.get("url") or "": record for record in audio_records
+            safe_image_texts: list[str] = []
+            attachment_flagged = False
+            attachment_records_by_identity = {
+                record.get("file_id") or record.get("url") or "": record
+                for record in attachment_records
             }
             for identity, transcript in raw_audio_transcripts.items():
                 audio_assessment = (
@@ -980,7 +989,7 @@ async def _stream_chat(
                 safe_transcript = (
                     audio_assessment.sanitized_text.strip() if audio_assessment else ""
                 )
-                record = audio_records_by_identity.get(identity, {})
+                record = attachment_records_by_identity.get(identity, {})
                 if identity not in existing_audio_transcripts:
                     audio_transcript_parts.append(
                         {
@@ -996,11 +1005,43 @@ async def _stream_chat(
                     safe_audio_texts.append(safe_transcript)
                     if audio_assessment.action in {"support", "block"}:
                         safety_assessment = audio_assessment
-                        audio_flagged = True
+                        attachment_flagged = True
                         break
-            if not audio_flagged and safe_audio_texts:
+
+            if not attachment_flagged:
+                for identity, transcript in raw_image_transcripts.items():
+                    image_assessment = (
+                        SafetyService().assess(transcript) if transcript.strip() else None
+                    )
+                    safe_transcript = (
+                        image_assessment.sanitized_text.strip() if image_assessment else ""
+                    )
+                    record = attachment_records_by_identity.get(identity, {})
+                    if identity not in existing_image_transcripts:
+                        image_transcript_parts.append(
+                            {
+                                "type": "image_transcript",
+                                "file_id": record.get("file_id"),
+                                "url": record.get("url"),
+                                "filename": record.get("filename", "image"),
+                                "content_type": record.get("content_type"),
+                                "text": safe_transcript,
+                            }
+                        )
+                    if image_assessment:
+                        safe_image_texts.append(safe_transcript)
+                        if image_assessment.action in {"support", "block"}:
+                            safety_assessment = image_assessment
+                            attachment_flagged = True
+                            break
+
+            if not attachment_flagged and (safe_audio_texts or safe_image_texts):
                 combined_text = "\n\n".join(
-                    [typed_safety_assessment.sanitized_text, *safe_audio_texts]
+                    [
+                        typed_safety_assessment.sanitized_text,
+                        *safe_audio_texts,
+                        *safe_image_texts,
+                    ]
                 )
                 safety_assessment = SafetyService().assess(combined_text)
         except AppError as exc:
@@ -1008,22 +1049,24 @@ async def _stream_chat(
             yield _sse_done()
             return
         except Exception:
-            logger.exception("[chat] audio attachment transcription failed")
-            yield _sse_error("Could not transcribe an audio attachment. Please try another file.")
+            logger.exception("[chat] attachment transcription failed")
+            yield _sse_error("Could not process an attachment. Please try another file.")
             yield _sse_done()
             return
 
-    if audio_transcript_parts and persisted_user_message is not None:
+    hidden_transcript_parts = audio_transcript_parts + image_transcript_parts
+    if hidden_transcript_parts and persisted_user_message is not None:
         current_parts = list(persisted_user_message.parts or [])
         existing_part_ids = {
-            part.get("file_id") or part.get("url")
+            (part.get("type"), part.get("file_id") or part.get("url"))
             for part in current_parts
-            if isinstance(part, dict) and part.get("type") == "audio_transcript"
+            if isinstance(part, dict)
+            and part.get("type") in {"audio_transcript", "image_transcript"}
         }
         current_parts.extend(
             part
-            for part in audio_transcript_parts
-            if (part.get("file_id") or part.get("url")) not in existing_part_ids
+            for part in hidden_transcript_parts
+            if (part.get("type"), part.get("file_id") or part.get("url")) not in existing_part_ids
         )
         persisted_user_message.parts = current_parts
         await db.commit()
