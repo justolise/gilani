@@ -20,7 +20,6 @@ file — only the LLMProvider protocol and its factory.
 from __future__ import annotations
 
 import asyncio
-from html import escape
 import json
 import logging
 import re
@@ -28,6 +27,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
+from html import escape
 from typing import Any
 from urllib.parse import urlparse
 
@@ -1098,7 +1098,9 @@ async def _stream_chat(
                         f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_safe_att_name}'.")
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_safe_att_name}'."
+                    )
                     yield _sse_done()
                     return
             elif mime == "application/vnd.oasis.opendocument.spreadsheet":
@@ -1108,7 +1110,9 @@ async def _stream_chat(
                         f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_safe_att_name}'.")
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_safe_att_name}'."
+                    )
                     yield _sse_done()
                     return
 
