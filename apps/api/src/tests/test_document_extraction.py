@@ -78,7 +78,7 @@ def test_pdf_extracts_text_without_invoking_ocr(monkeypatch: pytest.MonkeyPatch)
     class FakePage:
         rect = SimpleNamespace(width=612, height=792)
 
-        def get_text(self, _kind: str) -> str:
+        def get_text(self) -> str:
             return "A water cycle is the continuous movement of water."
 
     class FakeDocument:
@@ -109,7 +109,7 @@ def test_scanned_pdf_page_uses_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakePage:
         rect = SimpleNamespace(width=612, height=792)
 
-        def get_text(self, _kind: str) -> str:
+        def get_text(self) -> str:
             return ""
 
         def get_pixmap(self, **_kwargs: object) -> FakePixmap:
@@ -195,7 +195,7 @@ def test_scanned_pdf_ocr_page_count_is_bounded(monkeypatch: pytest.MonkeyPatch) 
     class FakePage:
         rect = SimpleNamespace(width=612, height=792)
 
-        def get_text(self, _kind: str) -> str:
+        def get_text(self) -> str:
             return ""
 
         def get_pixmap(self, **_kwargs: object) -> FakePixmap:

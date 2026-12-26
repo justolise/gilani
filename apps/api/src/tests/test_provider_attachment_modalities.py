@@ -99,7 +99,7 @@ def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
     with pytest.raises(AppError) as exc_info:
         _extract_pdf_text(b"%PDF-test")
     assert exc_info.value.code == "PDF_TEXT_NOT_AVAILABLE"
-    assert "scanned or image-only" in exc_info.value.message
+    assert "scanned or image-only" in exc_info.value.message.lower()
 
 
 def test_openai_pdf_extraction_returns_extracted_text(monkeypatch: pytest.MonkeyPatch) -> None:
