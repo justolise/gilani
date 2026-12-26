@@ -415,7 +415,13 @@ class TestCollectChatAttachmentRefs:
     def test_newest_attachment_turn_replaces_older_attachment_context(self):
         earlier = SimpleNamespace(
             role="user",
-            parts=[{"type": "attachment", "url": "https://storage.example/older.pdf", "filename": "older.pdf"}],
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/older.pdf",
+                    "filename": "older.pdf",
+                }
+            ],
         )
         latest = SimpleNamespace(
             role="user",

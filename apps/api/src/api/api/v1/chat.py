@@ -1002,7 +1002,9 @@ async def _stream_chat(
                 decoded = _extract_csv_text(
                     data, delimiter="\t" if mime == "text/tab-separated-values" else ","
                 )
-                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+                text_blocks.append(
+                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                )
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 decoded = _extract_docx_text(data)
                 if decoded:
