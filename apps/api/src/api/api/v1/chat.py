@@ -605,8 +605,6 @@ def _validate_stored_attachment(data: bytes, mime: str) -> None:
         raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
 
 
-
-
 def _collect_stored_chat_audio_transcripts(stored_messages: Sequence[Any]) -> dict[str, str]:
     """Read hidden transcripts from the newest user turn for retry without re-transcribing."""
     for stored in reversed(stored_messages):

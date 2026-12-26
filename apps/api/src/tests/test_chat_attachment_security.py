@@ -176,7 +176,6 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
     transcribe.assert_awaited_once_with(_valid_wav(), "audio/wav", "voice.wav")
 
 
-
 def test_hidden_audio_transcript_is_reused_for_chat_retry() -> None:
     from api.api.v1.chat import _collect_stored_chat_audio_transcripts
 
