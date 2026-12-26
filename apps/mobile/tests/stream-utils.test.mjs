@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getIncompleteStreamError, parseApiErrorBody, parseSseLine } from "../src/api/stream-utils.mjs";
+import {
+  getIncompleteStreamError,
+  parseApiErrorBody,
+  parseSseLine,
+} from "../src/api/stream-utils.mjs";
 
 test("parses a final SSE data frame without a trailing newline", () => {
   assert.deepEqual(parseSseLine('data: {"type":"text-delta","textDelta":"hello"}'), {

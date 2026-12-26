@@ -144,11 +144,7 @@ export function DashboardScreen({
         <View style={styles.headerRight}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={
-              unreadCount > 0
-                ? `Notifications, ${unreadCount} unread`
-                : "Notifications"
-            }
+            accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
             onPress={() => onOpenMoreTab("notifications")}
             style={styles.notificationBtn}
             hitSlop={8}
