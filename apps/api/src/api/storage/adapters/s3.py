@@ -67,6 +67,13 @@ class S3StorageAdapter:
         logger.debug("s3.put_object bucket=%s key=%s bytes=%d", self._bucket, key, len(data))
         return StoredObject(key=key, content_type=content_type, size_bytes=len(data))
 
+    async def get_object(self, *, key: str) -> bytes:
+        """Read an object by its private storage key."""
+        async with self._client() as s3:
+            response = await s3.get_object(Bucket=self._bucket, Key=key)
+            body = response["Body"]
+            return bytes(await body.read())
+
     async def get_signed_url(
         self,
         *,

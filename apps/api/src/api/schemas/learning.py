@@ -121,9 +121,16 @@ class ChatMessageInput(BaseModel):
 
 
 class MessageAttachmentInput(BaseModel):
-    url: str = Field(min_length=1, max_length=1000)
+    file_id: uuid.UUID | None = None
+    url: str | None = Field(default=None, min_length=1, max_length=1000)
     filename: str | None = Field(default=None, max_length=255)
     content_type: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_attachment_reference(self) -> MessageAttachmentInput:
+        if self.file_id is None and not self.url:
+            raise ValueError("An attachment must include file_id or url.")
+        return self
 
 
 class SendMessageRequest(BaseModel):
@@ -398,3 +405,9 @@ class ChatAttachmentUploadResponse(BaseModel):
     content_type: str
     size_bytes: int
     url: str
+    expires_in_seconds: int = 604800
+
+
+class ChatAttachmentDownloadUrlResponse(BaseModel):
+    url: str
+    expires_in_seconds: int = 300

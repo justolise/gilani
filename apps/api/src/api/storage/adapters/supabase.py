@@ -67,6 +67,15 @@ class SupabaseStorageAdapter:
         )
         return StoredObject(key=key, content_type=content_type, size_bytes=len(data))
 
+    async def get_object(self, *, key: str) -> bytes:
+        """Read an object by its private storage key."""
+        client = self._get_client()
+        result = await self._run_storage_op(
+            f"download bucket={self._bucket} key={key}",
+            lambda: client.storage.from_(self._bucket).download(path=key),
+        )
+        return bytes(result)
+
     async def get_signed_url(
         self,
         *,
