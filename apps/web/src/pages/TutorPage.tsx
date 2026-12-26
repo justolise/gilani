@@ -160,14 +160,6 @@ export const TutorPage: React.FC = () => {
 
   const abortRef = useRef<AbortController | null>(null);
   const streamFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
-      recognitionRef.current?.stop();
-    },
-    [],
-  );
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -183,6 +175,14 @@ export const TutorPage: React.FC = () => {
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickSearchQuery, setQuickSearchQuery] = useState("");
   const [mobileContextOpen, setMobileContextOpen] = useState(false);
+
+  useEffect(
+    () => () => {
+      if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
 
   useEffect(() => {
     const el = textInputRef.current;
