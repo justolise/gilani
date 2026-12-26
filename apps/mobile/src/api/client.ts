@@ -69,6 +69,7 @@ export interface MessageAttachment {
   url: string;
   contentType?: string;
   previewUrl?: string;
+  sizeBytes?: number;
 }
 
 export interface MessageListResponse {
@@ -89,6 +90,7 @@ export interface ChatMessageItem {
   role: "user" | "assistant" | "system";
   content: string;
   attachment?: MessageAttachment;
+  attachments?: MessageAttachment[];
   sources?: CitationSource[];
   citationAudit?: CitationAudit;
   activitySteps?: TutorActivityStep[];
@@ -965,6 +967,11 @@ export const mobileApi = {
       attachment_url?: string | null;
       attachment_filename?: string | null;
       attachment_content_type?: string | null;
+      attachments?: Array<{
+        url: string;
+        filename?: string | null;
+        content_type?: string | null;
+      }>;
     },
     onEvent: (event: StreamEvent) => void,
   ): () => void {

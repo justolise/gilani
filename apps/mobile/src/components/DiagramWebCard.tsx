@@ -349,8 +349,8 @@ function buildHtml(
       ? "font-size:15px;line-height:1.72;max-width:100%;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;"
       : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;"
   }}
-  .katex-display{margin:0.35em 0 !important;overflow-x:auto;overflow-y:hidden;padding:2px 0;}
-  .katex{font-size:1.06em;line-height:1.25;max-width:100%;overflow-x:auto;vertical-align:middle;}
+  .katex-display{margin:0.35em 0 !important;overflow:hidden;padding:2px 0;}
+  .katex{font-size:1.06em;line-height:1.25;vertical-align:middle;}
   .katex .frac-line{border-bottom-width:0.06em !important;}
   a{color:${colors.primary};text-decoration:underline;font-weight:600;}
   code{font-family:monospace;font-size:0.9em;background:${colors.surfaceMuted};padding:1px 4px;border-radius:4px;}
@@ -431,6 +431,25 @@ function buildHtml(
           return mathHtml[Number(idx)] || "";
         });
         el.innerHTML = formatted;
+        // Move any inline equation that would overflow the line onto its own line,
+        // and scale it down proportionally if it is still wider than the viewport.
+        var wrapW = Math.max(120, (document.getElementById("wrap") || el).clientWidth - 6);
+        var inlineNodes = el.querySelectorAll(".katex");
+        for (var ki = 0; ki < inlineNodes.length; ki++) {
+          var kn = inlineNodes[ki];
+          if (kn.closest(".katex-display")) continue;
+          var kr = kn.getBoundingClientRect();
+          if (kr.width > wrapW * 0.92) {
+            kn.style.display = "block";
+            kn.style.margin = "4px 0";
+            kn.style.textAlign = "center";
+            if (kr.width > wrapW) {
+              var kScale = Math.max(0.58, wrapW / kr.width);
+              kn.style.transformOrigin = "left center";
+              kn.style.transform = "scale(" + kScale.toFixed(3) + ")";
+            }
+          }
+        }
       } else {
         katex.render(raw, el, {
           displayMode: true,

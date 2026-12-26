@@ -34,6 +34,8 @@ import {
   TutorActivityStep,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { AttachmentStrip } from "../components/chat/AttachmentStrip";
+import { MAX_ATTACHMENTS, PendingAttachmentItem } from "../components/chat/attachmentTypes";
 import { TutorModals } from "../components/tutor/TutorModals";
 import { ThinkingShimmer } from "../components/ThinkingShimmer";
 import {
@@ -137,8 +139,9 @@ function inferContentTypeFromName(filename: string): string | undefined {
   return undefined;
 }
 
-function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefined {
-  if (!Array.isArray(parts)) return undefined;
+function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
+  if (!Array.isArray(parts)) return [];
+  const list: MessageAttachment[] = [];
   for (const p of parts) {
     if (p && typeof p === "object") {
       const part = p as Record<string, unknown>;
@@ -152,24 +155,26 @@ function extractAttachmentFromParts(parts: unknown): MessageAttachment | undefin
             : typeof part.content_type === "string"
               ? part.content_type
               : inferContentTypeFromName(filename);
-        return {
+        list.push({
           filename,
           url: part.url,
           contentType,
-        };
+        });
       }
     }
   }
-  return undefined;
+  return list;
 }
 
 function parseApiMessage(raw: Record<string, unknown>, idx: number): ChatMessageItem {
   const rating = raw.feedback_rating;
+  const attachments = extractAttachmentsFromParts(raw.parts);
   return {
     id: String(raw.id || `msg-${idx}`),
     role: raw.role === "user" || raw.role === "system" ? raw.role : "assistant",
     content: String(raw.content || ""),
-    attachment: extractAttachmentFromParts(raw.parts),
+    attachment: attachments[0],
+    attachments: attachments.length > 0 ? attachments : undefined,
     sources: Array.isArray(raw.citations) ? (raw.citations as CitationSource[]) : undefined,
     citationAudit:
       raw.citation_audit && typeof raw.citation_audit === "object"
@@ -209,10 +214,8 @@ export function TutorScreen({
   const [messagesLoadError, setMessagesLoadError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [input, setInput] = useState("");
-  const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
+  const [attachments, setAttachments] = useState<PendingAttachmentItem[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [loading, setLoading] = useState(true);
   const [streaming, setStreaming] = useState(false);
   const [quotaError, setQuotaError] = useState<string | null>(null);
@@ -248,6 +251,7 @@ export function TutorScreen({
   const pendingPrefillRef = useRef(false);
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const streamingRef = useRef(false);
+  const cancelledUploadsRef = useRef<Set<string>>(new Set());
   const streamRequestIdRef = useRef(0);
   const streamThreadIdRef = useRef<string | null>(null);
   const streamErrorRef = useRef(false);
@@ -499,18 +503,35 @@ export function TutorScreen({
     SecureStore.getItemAsync(attKey)
       .then((raw) => {
         if (!active) return;
-        if (raw) {
-          try {
-            setAttachment(JSON.parse(raw) as MessageAttachment);
-          } catch {
-            setAttachment(null);
-          }
-        } else {
-          setAttachment(null);
+        if (!raw) {
+          setAttachments([]);
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          const arr = Array.isArray(parsed)
+            ? (parsed as MessageAttachment[])
+            : parsed && typeof parsed === "object"
+              ? [parsed as MessageAttachment]
+              : [];
+          setAttachments(
+            arr.slice(0, MAX_ATTACHMENTS).map((att, idx) => ({
+              id: `saved-${idx}-${att.url}`,
+              filename: att.filename,
+              contentType: att.contentType,
+              sizeBytes: att.sizeBytes,
+              url: att.url,
+              previewUrl: att.previewUrl,
+              status: "ready" as const,
+              progress: 100,
+            })),
+          );
+        } catch {
+          setAttachments([]);
         }
       })
       .catch(() => {
-        if (active) setAttachment(null);
+        if (active) setAttachments([]);
       });
     if (previousThreadIdRef.current !== activeThreadId) {
       previousThreadIdRef.current = activeThreadId;
@@ -620,60 +641,179 @@ export function TutorScreen({
     }
   };
 
-  const persistPendingAttachment = (threadId: string | null, next: MessageAttachment | null) => {
+  const persistPendingAttachments = (threadId: string | null, items: PendingAttachmentItem[]) => {
     if (!threadId) return;
     const attKey = `gilani_pending_att_${threadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    if (next) {
-      void SecureStore.setItemAsync(attKey, JSON.stringify(next)).catch(() => {});
+    const ready: MessageAttachment[] = items
+      .filter((item) => item.status === "ready" && Boolean(item.url))
+      .map((item) => ({
+        filename: item.filename,
+        url: item.url,
+        contentType: item.contentType,
+        previewUrl: item.previewUrl,
+        sizeBytes: item.sizeBytes,
+      }));
+    if (ready.length > 0) {
+      void SecureStore.setItemAsync(attKey, JSON.stringify(ready)).catch(() => {});
     } else {
       void SecureStore.deleteItemAsync(attKey).catch(() => {});
     }
   };
 
-  const uploadFile = async (uri: string, name: string, type: string) => {
-    setUploading(true);
-    setUploadProgress(0);
+  const uploadSingleAttachment = async (
+    itemId: string,
+    uri: string,
+    name: string,
+    type: string,
+    sizeBytes?: number,
+  ) => {
     try {
       const uploaded = await mobileApi.uploadChatAttachment(
         accessToken,
-        {
-          uri,
-          name,
-          type,
+        { uri, name, type },
+        (pct) => {
+          if (cancelledUploadsRef.current.has(itemId)) return;
+          setAttachments((prev) =>
+            prev.map((it) => (it.id === itemId ? { ...it, progress: pct } : it)),
+          );
         },
-        setUploadProgress,
       );
+      if (cancelledUploadsRef.current.has(itemId)) return;
       const resolvedType = uploaded.content_type || type;
-      const nextAttachment: MessageAttachment = {
+      const completedMeta: MessageAttachment = {
         filename: uploaded.filename,
         url: uploaded.url,
         contentType: resolvedType,
         previewUrl: resolvedType.startsWith("image/") ? uri : undefined,
+        sizeBytes,
       };
-      setAttachment(nextAttachment);
-      persistPendingAttachment(activeThreadId, nextAttachment);
-      void cacheAttachmentMeta(nextAttachment);
+      setAttachments((prev) => {
+        const next = prev.map((it) =>
+          it.id === itemId
+            ? {
+                ...it,
+                filename: uploaded.filename,
+                url: uploaded.url,
+                contentType: resolvedType,
+                previewUrl: completedMeta.previewUrl,
+                status: "ready" as const,
+                progress: 100,
+                error: undefined,
+              }
+            : it,
+        );
+        persistPendingAttachments(activeThreadId, next);
+        return next;
+      });
+      void cacheAttachmentMeta(completedMeta);
       toast.success(`Attached ${uploaded.filename}`);
     } catch (err) {
-      Alert.alert("Upload failed", getFriendlyErrorMessage(err, "Could not upload attachment."));
-    } finally {
-      setUploading(false);
-      setUploadProgress(0);
+      if (cancelledUploadsRef.current.has(itemId)) return;
+      const msg = getFriendlyErrorMessage(err, "Upload failed.");
+      setAttachments((prev) =>
+        prev.map((it) =>
+          it.id === itemId ? { ...it, status: "error" as const, progress: 0, error: msg } : it,
+        ),
+      );
     }
   };
 
+  const enqueueFiles = async (
+    files: Array<{ uri: string; name: string; type: string; sizeBytes?: number }>,
+  ) => {
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      toast.error(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+      return;
+    }
+    const chosen = files.slice(0, remaining);
+    if (files.length > remaining) {
+      toast.info(`Only the first ${remaining} file(s) were added (max ${MAX_ATTACHMENTS}).`);
+    }
+    const newItems: PendingAttachmentItem[] = chosen.map((file, idx) => ({
+      id: `att-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      filename: file.name,
+      contentType: file.type,
+      sizeBytes: file.sizeBytes,
+      url: "",
+      previewUrl: file.type.startsWith("image/") ? file.uri : undefined,
+      localUri: file.uri,
+      status: "uploading",
+      progress: 0,
+    }));
+    setAttachments((prev) => [...prev, ...newItems]);
+    await Promise.all(
+      newItems.map((item, idx) =>
+        uploadSingleAttachment(
+          item.id,
+          chosen[idx].uri,
+          chosen[idx].name,
+          chosen[idx].type,
+          chosen[idx].sizeBytes,
+        ),
+      ),
+    );
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    cancelledUploadsRef.current.add(id);
+    setAttachments((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      persistPendingAttachments(activeThreadId, next);
+      return next;
+    });
+  };
+
+  const handleRetryAttachment = (item: PendingAttachmentItem) => {
+    if (!item.localUri) return;
+    cancelledUploadsRef.current.delete(item.id);
+    setAttachments((prev) =>
+      prev.map((it) =>
+        it.id === item.id
+          ? { ...it, status: "uploading" as const, progress: 0, error: undefined }
+          : it,
+      ),
+    );
+    void uploadSingleAttachment(
+      item.id,
+      item.localUri,
+      item.filename,
+      item.contentType || "application/octet-stream",
+      item.sizeBytes,
+    );
+  };
+
   const handlePickDocument = async () => {
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      toast.error(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+      return;
+    }
     const res = await DocumentPicker.getDocumentAsync({
       type: TUTOR_PICKER_MIME_TYPES,
       copyToCacheDirectory: true,
+      multiple: true,
     });
-    if (res.canceled || !res.assets?.[0]) return;
-    const asset = res.assets[0];
-    const name = asset.name || `document-${Date.now()}`;
-    await uploadFile(asset.uri, name, resolveUploadMimeType(name, asset.mimeType));
+    if (res.canceled || !res.assets?.length) return;
+    await enqueueFiles(
+      res.assets.map((asset) => {
+        const name = asset.name || `document-${Date.now()}`;
+        return {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType),
+          sizeBytes: asset.size,
+        };
+      }),
+    );
   };
 
   const handlePickImage = async (fromCamera: boolean) => {
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      toast.error(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+      return;
+    }
     const perm = fromCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -686,11 +826,21 @@ export function TutorScreen({
       : await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images"],
           quality: 0.85,
+          allowsMultipleSelection: true,
+          selectionLimit: remaining,
         });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    const name = asset.fileName || `photo-${Date.now()}.jpg`;
-    await uploadFile(asset.uri, name, resolveUploadMimeType(name, asset.mimeType, "image/jpeg"));
+    if (result.canceled || !result.assets?.length) return;
+    await enqueueFiles(
+      result.assets.map((asset) => {
+        const name = asset.fileName || `photo-${Date.now()}.jpg`;
+        return {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType, "image/jpeg"),
+          sizeBytes: asset.fileSize,
+        };
+      }),
+    );
   };
 
   const stopDripTimer = () => {
@@ -752,7 +902,7 @@ export function TutorScreen({
     history: Array<{ role: "user" | "assistant" | "system"; content: string }>,
     assistantId: string,
     isRetry = false,
-    attachmentMeta?: MessageAttachment | null,
+    attachmentMeta?: MessageAttachment | MessageAttachment[] | null,
     isFirstTurn = false,
     userMessageId?: string,
   ) => {
@@ -777,15 +927,30 @@ export function TutorScreen({
     );
     startDripLoop();
 
+    const attachmentList = Array.isArray(attachmentMeta)
+      ? attachmentMeta
+      : attachmentMeta
+        ? [attachmentMeta]
+        : [];
+    const firstAtt = attachmentList[0] ?? null;
+
     abortRef.current = mobileApi.streamChatMessage(
       accessToken,
       threadId,
       {
         messages: history,
         is_retry: isRetry,
-        attachment_url: attachmentMeta?.url ?? null,
-        attachment_filename: attachmentMeta?.filename ?? null,
-        attachment_content_type: attachmentMeta?.contentType ?? null,
+        attachment_url: firstAtt?.url ?? null,
+        attachment_filename: firstAtt?.filename ?? null,
+        attachment_content_type: firstAtt?.contentType ?? null,
+        attachments:
+          attachmentList.length > 0
+            ? attachmentList.slice(0, MAX_ATTACHMENTS).map((att) => ({
+                url: att.url,
+                filename: att.filename,
+                content_type: att.contentType ?? null,
+              }))
+            : undefined,
       },
       (event) => {
         if (
@@ -1017,9 +1182,21 @@ export function TutorScreen({
     );
   };
 
+  const isUploadingAny = attachments.some((item) => item.status === "uploading");
+  const hasReadyAttachments = attachments.some(
+    (item) => item.status === "ready" && Boolean(item.url),
+  );
+
   const handleSend = () => {
     const text = input.trim();
-    if ((!text && !attachment) || !activeThreadId || streamingRef.current || uploading) return;
+    if (
+      (!text && !hasReadyAttachments) ||
+      !activeThreadId ||
+      streamingRef.current ||
+      isUploadingAny
+    ) {
+      return;
+    }
     if (messageQuotaRemaining === 0) {
       const message = "Daily tutor message limit reached. Upgrade or try again after midnight EAT.";
       setQuotaError(message);
@@ -1031,17 +1208,33 @@ export function TutorScreen({
       return;
     }
     const threadId = activeThreadId;
-    const currentAttachment = attachment || undefined;
+    const readyAttachments: MessageAttachment[] = attachments
+      .filter((item) => item.status === "ready" && Boolean(item.url))
+      .slice(0, MAX_ATTACHMENTS)
+      .map((item) => ({
+        filename: item.filename,
+        url: item.url,
+        contentType: item.contentType,
+        previewUrl: item.previewUrl,
+        sizeBytes: item.sizeBytes,
+      }));
     const isFirstTurn = messages.length === 0;
     const previousLastUserId =
       [...messages].reverse().find((message) => message.role === "user")?.id ?? null;
-    const userContent = text || (currentAttachment ? `Uploaded ${currentAttachment.filename}` : "");
+    const userContent =
+      text ||
+      (readyAttachments.length === 1
+        ? `Uploaded ${readyAttachments[0].filename}`
+        : readyAttachments.length > 1
+          ? `Uploaded ${readyAttachments.length} files`
+          : "");
 
     const userMsg: ChatMessageItem = {
       id: `user-${Date.now()}`,
       role: "user",
       content: userContent,
-      attachment: currentAttachment,
+      attachment: readyAttachments[0],
+      attachments: readyAttachments.length > 0 ? readyAttachments : undefined,
     };
     pendingUserMessagesRef.current.set(threadId, {
       message: userMsg,
@@ -1054,8 +1247,8 @@ export function TutorScreen({
     ];
 
     setInput("");
-    setAttachment(null);
-    persistPendingAttachment(threadId, null);
+    setAttachments([]);
+    persistPendingAttachments(threadId, []);
     setMessages((prev) => [
       ...prev,
       userMsg,
@@ -1071,14 +1264,7 @@ export function TutorScreen({
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 60);
 
-    streamConversation(
-      nextHistory,
-      assistantId,
-      false,
-      currentAttachment ?? null,
-      isFirstTurn,
-      userMsg.id,
-    );
+    streamConversation(nextHistory, assistantId, false, readyAttachments, isFirstTurn, userMsg.id);
   };
 
   const handleRegenerate = (assistantMsgId: string) => {
@@ -1272,6 +1458,18 @@ export function TutorScreen({
     (t.title || "New Study Session").toLowerCase().includes(threadSearch.trim().toLowerCase()),
   );
 
+  function setUploadProgress(arg0: number) {
+    throw new Error("Function not implemented.");
+  }
+
+  function setUploading(arg0: boolean) {
+    throw new Error("Function not implemented.");
+  }
+
+  function persistPendingAttachment(activeThreadId: string | null, arg1: null) {
+    throw new Error("Function not implemented.");
+  }
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -1296,39 +1494,11 @@ export function TutorScreen({
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Rename conversation"
-            onPress={() => {
-              setRenameTitle(activeThread?.title || "");
-              setRenameSubject(activeThread?.subject || "");
-              setRenameOpen(true);
-            }}
-            style={styles.iconBtn}
-          >
-            <Feather name="edit-2" size={17} color={colors.textSecondary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share conversation"
-            onPress={handleExport}
-            style={styles.iconBtn}
-          >
-            <Feather name="share" size={18} color={colors.textSecondary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setEscalateOpen(true)}
-            style={styles.teacherBtn}
-          >
-            <Ionicons name="school-outline" size={15} color={colors.primary} />
-            <Text style={styles.teacherBtnText}>Teacher</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Start a new study session"
+            accessibilityLabel="New chat"
             onPress={handleNewSession}
-            style={styles.newBtn}
+            style={styles.claudeNewChatBtn}
           >
-            <Feather name="plus" size={18} color={colors.white} />
+            <Feather name="edit" size={19} color={colors.text} />
           </Pressable>
         </View>
       </View>
@@ -1495,91 +1665,117 @@ export function TutorScreen({
                         item.role === "user" ? styles.userBubble : styles.aiBubble,
                       ]}
                     >
-                      {item.attachment ? (
-                        isImageAttachment(item.attachment) ? (
-                          <Pressable
-                            onPress={() =>
-                              setPreviewImage({
-                                uri: item.attachment!.previewUrl || item.attachment!.url,
-                                filename: item.attachment!.filename,
-                              })
+                      {(() => {
+                        const msgAttachments =
+                          item.attachments && item.attachments.length > 0
+                            ? item.attachments
+                            : item.attachment
+                              ? [item.attachment]
+                              : [];
+                        if (msgAttachments.length === 0) return null;
+                        return (
+                          <ScrollView
+                            horizontal={msgAttachments.length > 1}
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={
+                              msgAttachments.length > 1 ? { gap: 8 } : undefined
                             }
-                            style={styles.userImageWrap}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Preview image ${item.attachment.filename}`}
+                            style={{ marginBottom: item.content ? 6 : 0 }}
                           >
-                            <Image
-                              source={{
-                                uri: item.attachment.previewUrl || item.attachment.url,
-                              }}
-                              style={styles.userImagePreview}
-                              resizeMode="cover"
-                            />
-                            <Text
-                              style={[
-                                styles.userImageCaption,
-                                item.role !== "user" && { color: colors.textSecondary },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {item.attachment.filename}
-                            </Text>
-                          </Pressable>
-                        ) : (
-                          <Pressable
-                            onPress={() => {
-                              if (item.attachment?.url) {
-                                void WebBrowser.openBrowserAsync(item.attachment.url);
-                              }
-                            }}
-                            style={[
-                              styles.userDocCard,
-                              item.role !== "user" && styles.assistantDocCard,
-                            ]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open document ${item.attachment.filename}`}
-                          >
-                            <View
-                              style={[
-                                styles.userDocIconWrap,
-                                item.role !== "user" && { backgroundColor: colors.primarySoft },
-                              ]}
-                            >
-                              <Feather
-                                name="file-text"
-                                size={16}
-                                color={item.role === "user" ? colors.white : colors.primary}
-                              />
-                            </View>
-                            <View style={styles.userDocMeta}>
-                              <Text
-                                style={[
-                                  styles.userDocName,
-                                  item.role !== "user" && { color: colors.text },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {item.attachment.filename}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.userDocType,
-                                  item.role !== "user" && { color: colors.textMuted },
-                                ]}
-                              >
-                                {getAttachmentExtLabel(item.attachment)}
-                              </Text>
-                            </View>
-                            <Feather
-                              name="external-link"
-                              size={14}
-                              color={
-                                item.role === "user" ? colors.primaryMutedText : colors.textMuted
-                              }
-                            />
-                          </Pressable>
-                        )
-                      ) : null}
+                            {msgAttachments.map((att, attIdx) =>
+                              isImageAttachment(att) ? (
+                                <Pressable
+                                  key={`${item.id}-att-${attIdx}`}
+                                  onPress={() =>
+                                    setPreviewImage({
+                                      uri: att.previewUrl || att.url,
+                                      filename: att.filename,
+                                    })
+                                  }
+                                  style={styles.userImageWrap}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Preview image ${att.filename}`}
+                                >
+                                  <Image
+                                    source={{ uri: att.previewUrl || att.url }}
+                                    style={[
+                                      styles.userImagePreview,
+                                      msgAttachments.length > 1 && { width: 150, height: 118 },
+                                    ]}
+                                    resizeMode="cover"
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.userImageCaption,
+                                      msgAttachments.length > 1 && { maxWidth: 150 },
+                                      item.role !== "user" && { color: colors.textSecondary },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {att.filename}
+                                  </Text>
+                                </Pressable>
+                              ) : (
+                                <Pressable
+                                  key={`${item.id}-att-${attIdx}`}
+                                  onPress={() => {
+                                    if (att.url) void WebBrowser.openBrowserAsync(att.url);
+                                  }}
+                                  style={[
+                                    styles.userDocCard,
+                                    item.role !== "user" && styles.assistantDocCard,
+                                  ]}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Open document ${att.filename}`}
+                                >
+                                  <View
+                                    style={[
+                                      styles.userDocIconWrap,
+                                      item.role !== "user" && {
+                                        backgroundColor: colors.primarySoft,
+                                      },
+                                    ]}
+                                  >
+                                    <Feather
+                                      name="file-text"
+                                      size={16}
+                                      color={item.role === "user" ? colors.white : colors.primary}
+                                    />
+                                  </View>
+                                  <View style={styles.userDocMeta}>
+                                    <Text
+                                      style={[
+                                        styles.userDocName,
+                                        item.role !== "user" && { color: colors.text },
+                                      ]}
+                                      numberOfLines={1}
+                                    >
+                                      {att.filename}
+                                    </Text>
+                                    <Text
+                                      style={[
+                                        styles.userDocType,
+                                        item.role !== "user" && { color: colors.textMuted },
+                                      ]}
+                                    >
+                                      {getAttachmentExtLabel(att)}
+                                    </Text>
+                                  </View>
+                                  <Feather
+                                    name="external-link"
+                                    size={14}
+                                    color={
+                                      item.role === "user"
+                                        ? colors.primaryMutedText
+                                        : colors.textMuted
+                                    }
+                                  />
+                                </Pressable>
+                              ),
+                            )}
+                          </ScrollView>
+                        );
+                      })()}
 
                       {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
                       {showInitialThinking ? (
@@ -1888,38 +2084,12 @@ export function TutorScreen({
             />
 
             <View style={styles.composerDock}>
-              {attachment ? (
-                <View style={styles.pendingAttachment}>
-                  {isImageAttachment(attachment) ? (
-                    <Image
-                      source={{ uri: attachment.previewUrl || attachment.url }}
-                      style={styles.pendingThumb}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <Feather name="file-text" size={16} color={colors.primary} />
-                  )}
-                  <View style={styles.userDocMeta}>
-                    <Text style={styles.pendingAttachmentText} numberOfLines={1}>
-                      {attachment.filename}
-                    </Text>
-                    <Text style={styles.pendingAttachmentSub}>
-                      {getAttachmentExtLabel(attachment)}
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove attachment"
-                    hitSlop={8}
-                    onPress={() => {
-                      setAttachment(null);
-                      persistPendingAttachment(activeThreadId, null);
-                    }}
-                  >
-                    <Feather name="x" size={17} color={colors.textMuted} />
-                  </Pressable>
-                </View>
-              ) : null}
+              <AttachmentStrip
+                items={attachments}
+                onRemove={handleRemoveAttachment}
+                onRetry={handleRetryAttachment}
+                onPreviewImage={(uri, filename) => setPreviewImage({ uri, filename })}
+              />
 
               <View style={styles.composerOuter}>
                 {attachMenuOpen ? (
@@ -1992,29 +2162,26 @@ export function TutorScreen({
                     <View style={styles.composerActions}>
                       <Pressable
                         onPress={() => setAttachMenuOpen((prev) => !prev)}
-                        disabled={uploading || streaming || messageQuotaRemaining === 0}
+                        disabled={
+                          attachments.length >= MAX_ATTACHMENTS ||
+                          streaming ||
+                          messageQuotaRemaining === 0
+                        }
                         accessibilityLabel="Attach document, photo, or camera"
                         style={[
                           styles.attachBtn,
                           attachMenuOpen && styles.attachBtnActive,
-                          (uploading || streaming || messageQuotaRemaining === 0) &&
+                          (attachments.length >= MAX_ATTACHMENTS ||
+                            streaming ||
+                            messageQuotaRemaining === 0) &&
                             styles.sendDisabled,
                         ]}
                       >
-                        {uploading ? (
-                          <View style={{ alignItems: "center" }}>
-                            <ActivityIndicator size="small" color={colors.primary} />
-                            <Text style={{ color: colors.textMuted, fontSize: 9 }}>
-                              {uploadProgress}%
-                            </Text>
-                          </View>
-                        ) : (
-                          <Ionicons
-                            name="attach"
-                            size={20}
-                            color={attachMenuOpen ? colors.primary : colors.textSecondary}
-                          />
-                        )}
+                        <Ionicons
+                          name="attach"
+                          size={20}
+                          color={attachMenuOpen ? colors.primary : colors.textSecondary}
+                        />
                       </Pressable>
                       <Pressable
                         onPress={() => {
@@ -2120,14 +2287,18 @@ export function TutorScreen({
                       }}
                       disabled={
                         !streaming &&
-                        ((!input.trim() && !attachment) || messageQuotaRemaining === 0)
+                        (isUploadingAny ||
+                          (!input.trim() && !hasReadyAttachments) ||
+                          messageQuotaRemaining === 0)
                       }
                       accessibilityLabel={streaming ? "Stop generating" : "Send message"}
                       style={[
                         styles.sendBtn,
                         streaming && styles.stopBtn,
                         !streaming &&
-                          ((!input.trim() && !attachment) || messageQuotaRemaining === 0) &&
+                          (isUploadingAny ||
+                            (!input.trim() && !hasReadyAttachments) ||
+                            messageQuotaRemaining === 0) &&
                           styles.sendDisabled,
                       ]}
                     >
@@ -2153,6 +2324,14 @@ export function TutorScreen({
       <TutorModals
         threadsModalOpen={threadsModalOpen}
         onCloseThreadsModal={() => setThreadsModalOpen(false)}
+        onNewSession={handleNewSession}
+        onOpenRename={() => {
+          setRenameTitle(activeThread?.title || "");
+          setRenameSubject(activeThread?.subject || "");
+          setRenameOpen(true);
+        }}
+        onShareThread={handleExport}
+        onOpenEscalate={() => setEscalateOpen(true)}
         threadSearch={threadSearch}
         onChangeThreadSearch={setThreadSearch}
         filteredThreads={filteredThreads}
@@ -2254,6 +2433,13 @@ const createStyles = (colors: ThemeColors) =>
     },
     teacherBtnText: { fontSize: 12, fontWeight: "700", color: colors.primary },
     newBtn: { backgroundColor: colors.primary, padding: 6, borderRadius: 8 },
+    claudeNewChatBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     quotaBanner: {
       flexDirection: "row",
       alignItems: "center",
@@ -2510,30 +2696,83 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      marginHorizontal: 14,
-      marginBottom: 6,
-      backgroundColor: colors.primarySoft,
-      paddingHorizontal: 12,
+      marginHorizontal: 4,
+      marginBottom: 8,
+      backgroundColor: colors.surface,
+      paddingHorizontal: 10,
       paddingVertical: 8,
-      borderRadius: 12,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: "rgba(212, 117, 74, 0.35)",
+    },
+    pendingThumbWrap: {
+      position: "relative",
+      width: 48,
+      height: 48,
+      borderRadius: 10,
+      overflow: "hidden",
+      flexShrink: 0,
     },
     pendingThumb: {
-      width: 36,
-      height: 36,
-      borderRadius: 8,
+      width: 48,
+      height: 48,
+      borderRadius: 10,
       backgroundColor: colors.surfaceMuted,
     },
+    pendingDocIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 10,
+      backgroundColor: colors.primarySoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pendingThumbOverlay: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pendingMeta: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
     pendingAttachmentText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
-      color: colors.primaryDark,
+      color: colors.text,
     },
     pendingAttachmentSub: {
-      fontSize: 11,
-      fontWeight: "700",
+      fontSize: 11.5,
+      fontWeight: "600",
       color: colors.textMuted,
+    },
+    pendingProgressTrack: {
+      height: 3,
+      width: "100%",
+      borderRadius: 999,
+      backgroundColor: colors.surfaceMuted,
+      overflow: "hidden",
+      marginTop: 3,
+    },
+    pendingProgressFill: {
+      height: "100%",
+      borderRadius: 999,
+      backgroundColor: colors.primary,
+    },
+    pendingRemoveBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceMuted,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
     },
     imageModalBackdrop: {
       flex: 1,

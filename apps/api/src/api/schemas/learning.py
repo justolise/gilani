@@ -120,6 +120,12 @@ class ChatMessageInput(BaseModel):
     content: str = Field(max_length=50_000)
 
 
+class MessageAttachmentInput(BaseModel):
+    url: str = Field(min_length=1, max_length=1000)
+    filename: str | None = Field(default=None, max_length=255)
+    content_type: str | None = Field(default=None, max_length=120)
+
+
 class SendMessageRequest(BaseModel):
     messages: list[ChatMessageInput] = Field(min_length=1, max_length=100)
     model: str | None = Field(default=None, max_length=80)
@@ -127,6 +133,7 @@ class SendMessageRequest(BaseModel):
     attachment_url: str | None = Field(default=None, max_length=1000)
     attachment_filename: str | None = Field(default=None, max_length=255)
     attachment_content_type: str | None = Field(default=None, max_length=120)
+    attachments: list[MessageAttachmentInput] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode="after")
     def validate_chat_turn(self) -> SendMessageRequest:

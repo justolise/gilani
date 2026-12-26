@@ -393,17 +393,34 @@ async def _stream_chat(
     else:
         safe_content = safety_assessment.sanitized_text
         user_parts: list[dict[str, object]] | None = None
-        if payload.attachment_url:
+        resolved_attachments: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        for item in getattr(payload, "attachments", []) or []:
+            item_url = (item.url or "").strip()
+            if not item_url or item_url in seen_urls:
+                continue
+            seen_urls.add(item_url)
+            raw_name = item_url.rstrip("/").split("/")[-1].split("?")[0]
+            clean_name = (item.filename or "").strip() or raw_name or "attachment"
+            entry: dict[str, str] = {"type": "attachment", "url": item_url, "filename": clean_name}
+            if item.content_type:
+                entry["content_type"] = item.content_type.strip()
+            resolved_attachments.append(entry)
+            if len(resolved_attachments) >= 5:
+                break
+        if payload.attachment_url and payload.attachment_url not in seen_urls and len(resolved_attachments) < 5:
             raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
             clean_name = (payload.attachment_filename or "").strip() or raw_name or "attachment"
-            part_entry: dict[str, object] = {
+            part_entry: dict[str, str] = {
                 "type": "attachment",
                 "url": payload.attachment_url,
                 "filename": clean_name,
             }
             if payload.attachment_content_type:
                 part_entry["content_type"] = payload.attachment_content_type.strip()
-            user_parts = [part_entry]
+            resolved_attachments.append(part_entry)
+        if resolved_attachments:
+            user_parts = [dict(entry) for entry in resolved_attachments]
         user_message = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
@@ -648,27 +665,43 @@ async def _stream_chat(
         if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
     ]
 
-    if payload.attachment_url and history and history[-1].role == "user":
-        try:
-            data, mime = await fetch_attachment(payload.attachment_url, principal.user_id)
-        except (UnprocessableEntityError, PayloadTooLargeError) as exc:
-            yield _sse_error(exc.message)
-            yield _sse_done()
-            return
+    effective_att_urls: list[tuple[str, str]] = []
+    _seen_att: set[str] = set()
+    for _att in getattr(payload, "attachments", []) or []:
+        _u = (_att.url or "").strip()
+        if _u and _u not in _seen_att:
+            _seen_att.add(_u)
+            _fn = (_att.filename or "").strip() or _u.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
+            effective_att_urls.append((_u, _fn))
+        if len(effective_att_urls) >= 5:
+            break
+    if payload.attachment_url and payload.attachment_url not in _seen_att and len(effective_att_urls) < 5:
+        _fn = (payload.attachment_filename or "").strip() or payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
+        effective_att_urls.append((payload.attachment_url, _fn))
+
+    if effective_att_urls and history and history[-1].role == "user":
+        inline_parts: list[dict[str, object]] = []
+        text_blocks: list[str] = []
+        for _att_url, _att_name in effective_att_urls:
+            try:
+                data, mime = await fetch_attachment(_att_url, principal.user_id)
+            except (UnprocessableEntityError, PayloadTooLargeError) as exc:
+                yield _sse_error(exc.message)
+                yield _sse_done()
+                return
+            if mime.startswith("image/") or mime == "application/pdf":
+                inline_parts.append({"type": "inline_data", "mime_type": mime, "data": data})
+            elif mime in ("text/plain", "text/markdown"):
+                decoded = data.decode("utf-8", errors="replace")
+                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
 
         last = history[-1]
-        if mime.startswith("image/") or mime == "application/pdf":
-            history[-1] = ChatMessage(
-                role=last.role,
-                content=last.content,
-                parts=[{"type": "inline_data", "mime_type": mime, "data": data}],
-            )
-        elif mime in ("text/plain", "text/markdown"):
-            text = data.decode("utf-8", errors="replace")
-            history[-1] = ChatMessage(
-                role=last.role,
-                content=f"{last.content}\n\n<attached_file>\n{text}\n</attached_file>",
-            )
+        next_content = last.content + ("\n\n" + "\n\n".join(text_blocks) if text_blocks else "")
+        history[-1] = ChatMessage(
+            role=last.role,
+            content=next_content,
+            parts=inline_parts,
+        )
 
     profile_curr = getattr(profile, "curriculum", None)
     profile_grade = getattr(profile, "grade_level", None)

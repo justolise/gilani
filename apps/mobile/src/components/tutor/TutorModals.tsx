@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThreadSummary } from "../../api/client";
 import { ThemeColors } from "../../theme/colors";
 import { useTheme } from "../../theme/ThemeContext";
@@ -28,6 +28,10 @@ interface TutorModalsProps {
   activeThreadId: string | null;
   onSelectThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
+  onNewSession?: () => void;
+  onOpenRename?: () => void;
+  onShareThread?: () => void;
+  onOpenEscalate?: () => void;
 
   renameOpen: boolean;
   onCloseRename: () => void;
@@ -59,83 +63,157 @@ export function TutorModals(props: TutorModalsProps) {
 
   return (
     <>
-      {/* Threads Drawer Modal */}
+      {/* Threads Slide-Over Sidebar Drawer */}
       <Modal
         visible={props.threadsModalOpen}
-        animationType="slide"
+        transparent
+        animationType="fade"
         onRequestClose={props.onCloseThreadsModal}
       >
-        <KeyboardAvoidingView behavior="padding" style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Study Conversations</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close conversations"
-              onPress={props.onCloseThreadsModal}
-            >
-              <Ionicons name="close" size={24} color={colors.text} />
-            </Pressable>
-          </View>
-          <TextInput
-            accessibilityLabel="Search conversations"
-            value={props.threadSearch}
-            onChangeText={props.onChangeThreadSearch}
-            placeholder="Search conversations..."
-            placeholderTextColor={colors.textMuted}
-            style={styles.searchInput}
-          />
-          <FlatList
-            data={props.filteredThreads}
-            keyExtractor={(t) => t.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
-            ListFooterComponent={
-              props.threadsCount < props.threadsTotal ? (
-                <Pressable
-                  onPress={props.onLoadMoreThreads}
-                  disabled={props.loadingMoreThreads}
-                  style={styles.loadOlderBtn}
-                >
-                  <Text style={styles.loadOlderText}>
-                    {props.loadingMoreThreads
-                      ? "Loading…"
-                      : `Load more (${props.threadsTotal - props.threadsCount})`}
-                  </Text>
-                </Pressable>
-              ) : undefined
-            }
-            renderItem={({ item }) => (
-              <View style={styles.threadRow}>
-                <Pressable
-                  onPress={() => {
-                    props.onSelectThread(item.id);
-                    props.onCloseThreadsModal();
-                  }}
-                  style={[
-                    styles.threadSelect,
-                    item.id === props.activeThreadId && styles.threadSelectActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.threadSelectText,
-                      item.id === props.activeThreadId && { color: colors.primary },
-                    ]}
-                    numberOfLines={1}
+        <View style={styles.drawerBackdrop}>
+          <KeyboardAvoidingView behavior="padding" style={styles.drawerPanel}>
+            <View style={styles.drawerTopBar}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                Conversations
+              </Text>
+              <View style={styles.drawerTopActions}>
+                {props.onNewSession ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="New chat"
+                    onPress={() => {
+                      props.onCloseThreadsModal();
+                      props.onNewSession?.();
+                    }}
+                    style={styles.drawerIconBtn}
                   >
-                    {item.title || "New Study Session"}
-                  </Text>
-                </Pressable>
+                    <Feather name="edit" size={18} color={colors.primary} />
+                  </Pressable>
+                ) : null}
                 <Pressable
-                  onPress={() => props.onDeleteThread(item.id)}
-                  style={styles.deleteThreadBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close conversations"
+                  onPress={props.onCloseThreadsModal}
+                  style={styles.drawerIconBtn}
                 >
-                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  <Ionicons name="close" size={22} color={colors.text} />
                 </Pressable>
               </View>
-            )}
+            </View>
+
+            {/* Quick actions moved from Tutor header into the top of the drawer */}
+            <View style={styles.drawerQuickActions}>
+              {props.onOpenRename ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Rename conversation"
+                  onPress={() => {
+                    props.onCloseThreadsModal();
+                    props.onOpenRename?.();
+                  }}
+                  style={styles.drawerActionChip}
+                >
+                  <Feather name="edit-2" size={14} color={colors.textSecondary} />
+                  <Text style={styles.drawerActionText}>Edit</Text>
+                </Pressable>
+              ) : null}
+              {props.onShareThread ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Share conversation"
+                  onPress={() => {
+                    props.onCloseThreadsModal();
+                    props.onShareThread?.();
+                  }}
+                  style={styles.drawerActionChip}
+                >
+                  <Feather name="share" size={14} color={colors.textSecondary} />
+                  <Text style={styles.drawerActionText}>Share</Text>
+                </Pressable>
+              ) : null}
+              {props.onOpenEscalate ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ask a teacher"
+                  onPress={() => {
+                    props.onCloseThreadsModal();
+                    props.onOpenEscalate?.();
+                  }}
+                  style={[styles.drawerActionChip, styles.drawerActionChipPrimary]}
+                >
+                  <Ionicons name="school-outline" size={14} color={colors.primary} />
+                  <Text style={[styles.drawerActionText, { color: colors.primary }]}>Teacher</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <TextInput
+              accessibilityLabel="Search conversations"
+              value={props.threadSearch}
+              onChangeText={props.onChangeThreadSearch}
+              placeholder="Search conversations..."
+              placeholderTextColor={colors.textMuted}
+              style={styles.searchInput}
+            />
+            <FlatList
+              data={props.filteredThreads}
+              keyExtractor={(t) => t.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
+              ListFooterComponent={
+                props.threadsCount < props.threadsTotal ? (
+                  <Pressable
+                    onPress={props.onLoadMoreThreads}
+                    disabled={props.loadingMoreThreads}
+                    style={styles.loadOlderBtn}
+                  >
+                    <Text style={styles.loadOlderText}>
+                      {props.loadingMoreThreads
+                        ? "Loading…"
+                        : `Load more (${props.threadsTotal - props.threadsCount})`}
+                    </Text>
+                  </Pressable>
+                ) : undefined
+              }
+              renderItem={({ item }) => (
+                <View style={styles.threadRow}>
+                  <Pressable
+                    onPress={() => {
+                      props.onSelectThread(item.id);
+                      props.onCloseThreadsModal();
+                    }}
+                    style={[
+                      styles.threadSelect,
+                      item.id === props.activeThreadId && styles.threadSelectActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.threadSelectText,
+                        item.id === props.activeThreadId && { color: colors.primary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.title || "New Study Session"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => props.onDeleteThread(item.id)}
+                    style={styles.deleteThreadBtn}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  </Pressable>
+                </View>
+              )}
+            />
+          </KeyboardAvoidingView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss conversations drawer"
+            style={styles.drawerScrim}
+            onPress={props.onCloseThreadsModal}
           />
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       {/* Rename / Subject Modal */}
@@ -249,6 +327,74 @@ export function TutorModals(props: TutorModalsProps) {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    drawerBackdrop: {
+      flex: 1,
+      flexDirection: "row",
+      backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    drawerPanel: {
+      width: "82%",
+      maxWidth: 320,
+      height: "100%",
+      backgroundColor: colors.bg,
+      paddingHorizontal: 14,
+      paddingTop: Platform.OS === "ios" ? 56 : 44,
+      paddingBottom: 16,
+      borderRightWidth: 1,
+      borderRightColor: colors.border,
+      gap: 10,
+    },
+    drawerScrim: {
+      flex: 1,
+    },
+    drawerTopBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    drawerTopActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    drawerIconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    drawerQuickActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingBottom: 4,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    drawerActionChip: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 5,
+      paddingVertical: 8,
+      paddingHorizontal: 8,
+      borderRadius: 10,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    drawerActionChipPrimary: {
+      backgroundColor: colors.primarySoft,
+      borderColor: "rgba(212, 117, 74, 0.35)",
+    },
+    drawerActionText: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: colors.text,
+    },
     modalContainer: {
       flex: 1,
       backgroundColor: colors.bg,
