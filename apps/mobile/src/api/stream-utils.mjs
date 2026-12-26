@@ -133,3 +133,13 @@ export function parseSseLine(rawLine) {
     return null;
   }
 }
+
+/**
+ * Return a recoverable error when the transport closes without the server's
+ * explicit terminal SSE frame. A clean EOF alone is not proof of completion.
+ */
+export function getIncompleteStreamError(receivedDoneFrame) {
+  return receivedDoneFrame
+    ? null
+    : "The connection closed before the tutor finished. Your partial answer is saved; retry to continue.";
+}

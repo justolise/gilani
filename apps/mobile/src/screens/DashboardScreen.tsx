@@ -29,6 +29,7 @@ interface DashboardScreenProps {
   onOpenTutor: (threadId?: string) => void;
   onOpenStudyTab: (subTab: "notes" | "quizzes" | "planner" | "library") => void;
   onOpenMoreTab: (subPage: "billing" | "notifications") => void;
+  unreadCount: number;
 }
 
 export function DashboardScreen({
@@ -37,8 +38,9 @@ export function DashboardScreen({
   onOpenTutor,
   onOpenStudyTab,
   onOpenMoreTab,
+  unreadCount,
 }: DashboardScreenProps) {
-  const { colors, isDark, mode, setMode } = useTheme();
+  const { colors } = useTheme();
   const { isTablet, gridColumns, maxContentWidth } = useResponsiveLayout();
   const styles = useMemo(
     () => createStyles(colors, gridColumns, isTablet, maxContentWidth),
@@ -117,12 +119,6 @@ export function DashboardScreen({
     { label: "Study Plans", bucket: rateLimits?.planners },
   ].filter((q) => q.bucket && q.bucket.limit > 0);
 
-  const cycleTheme = () => {
-    if (mode === "system") setMode(isDark ? "light" : "dark");
-    else if (mode === "light") setMode("dark");
-    else setMode("system");
-  };
-
   return (
     <ScrollView
       style={styles.container}
@@ -148,11 +144,23 @@ export function DashboardScreen({
         <View style={styles.headerRight}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Theme is ${mode}. Change theme.`}
-            onPress={cycleTheme}
-            style={styles.themeBtn}
+            accessibilityLabel={
+              unreadCount > 0
+                ? `Notifications, ${unreadCount} unread`
+                : "Notifications"
+            }
+            onPress={() => onOpenMoreTab("notifications")}
+            style={styles.notificationBtn}
+            hitSlop={8}
           >
-            <Ionicons name={isDark ? "moon" : "sunny-outline"} size={17} color={colors.text} />
+            <Ionicons name="notifications-outline" size={20} color={colors.text} />
+            {unreadCount > 0 ? (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </Text>
+              </View>
+            ) : null}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -458,12 +466,36 @@ const createStyles = (
     },
     headerText: { flex: 1, marginRight: 12 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-    themeBtn: {
-      padding: 7,
+    notificationBtn: {
+      width: 38,
+      height: 38,
+      alignItems: "center",
+      justifyContent: "center",
       borderRadius: 999,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
+      position: "relative",
+    },
+    notificationBadge: {
+      position: "absolute",
+      top: -3,
+      right: -4,
+      minWidth: 17,
+      height: 17,
+      paddingHorizontal: 4,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.danger,
+      borderWidth: 1,
+      borderColor: colors.bg,
+    },
+    notificationBadgeText: {
+      color: colors.white,
+      fontSize: 9,
+      fontWeight: "800",
+      lineHeight: 12,
     },
     greeting: { fontSize: 21, fontWeight: "800", color: colors.text },
     meta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },

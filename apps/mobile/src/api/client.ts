@@ -1,7 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { ENV } from "../config/env";
 import { ApiClientError } from "../lib/errors";
-import { parseApiErrorBody, parseSseLine } from "./stream-utils.mjs";
+import { getIncompleteStreamError, parseApiErrorBody, parseSseLine } from "./stream-utils.mjs";
 import { normalizeRateLimitStatus } from "./rate-limit-utils.mjs";
 import { clearStoredToken, getStoredRefreshToken, setStoredSession } from "../lib/session";
 
@@ -1040,6 +1040,7 @@ export const mobileApi = {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        let receivedDoneFrame = false;
 
         while (true) {
           const { done, value } = await readStreamChunk(reader).catch(async (error) => {
@@ -1052,11 +1053,21 @@ export const mobileApi = {
           buffer = lines.pop() ?? "";
 
           for (const rawLine of lines) {
-            if (dispatchSseLine(rawLine, onEvent)) return;
+            if (dispatchSseLine(rawLine, onEvent)) {
+              receivedDoneFrame = true;
+              return;
+            }
           }
         }
         buffer += decoder.decode();
-        if (buffer.trim() && dispatchSseLine(buffer, onEvent)) return;
+        if (buffer.trim() && dispatchSseLine(buffer, onEvent)) {
+          receivedDoneFrame = true;
+          return;
+        }
+        const incompleteStreamError = getIncompleteStreamError(receivedDoneFrame);
+        if (incompleteStreamError) {
+          onEvent({ type: "error", errorText: incompleteStreamError });
+        }
         onEvent({ type: "done" });
       } catch (err) {
         if (!controller.signal.aborted) {
