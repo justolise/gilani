@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import sys
-import uuid
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID
 
 import pytest
 
@@ -133,7 +133,7 @@ async def test_chat_image_recognition_uses_user_scoped_storage(
             "content_type": "image/png",
         }
     ]
-    user_id = uuid.UUID("22222222-2222-4222-8222-222222222222")
+    user_id = UUID("22222222-2222-4222-8222-222222222222")
     transcripts = await _recognize_chat_image_attachments(records, user_id)
 
     assert transcripts == {
