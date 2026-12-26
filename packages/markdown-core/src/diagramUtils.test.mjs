@@ -7,6 +7,7 @@ import {
   sanitizeHtml,
   sanitizeSvg,
 } from "./diagramUtils.ts";
+import { validateEducationalBlock } from "./educationalBlockValidation.ts";
 
 test("prepareMermaidSource strips \\ce wrappers inside Mermaid labels", () => {
   const input = 'flowchart LR\n  A["\\ce{2H2 + O2 -> 2H2O}"] --> B["Done"]';
@@ -69,4 +70,22 @@ test("compileGraphExpression and renderFunctionGraphSvg support expressions and 
   assert.ok(result.svg.includes("<circle"));
   assert.equal(result.legend.length, 1);
   assert.equal(result.legend[0].label, "KClO3");
+});
+
+test("validateEducationalBlock accepts points-only datasets for scatter, solubility, and yield plots", () => {
+  const payload = JSON.stringify({
+    xAxis: { domain: [0, 100], label: "Fertilizer (kg/ha)" },
+    yAxis: { domain: [0, 60], label: "Maize Yield (bags/ha)" },
+    data: [
+      {
+        points: [
+          [0, 12],
+          [50, 34],
+          [100, 48],
+        ],
+        label: "Yield Curve",
+      },
+    ],
+  });
+  assert.deepEqual(validateEducationalBlock("graph", payload), { valid: true });
 });

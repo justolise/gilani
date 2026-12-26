@@ -30,6 +30,7 @@ export {
   MARKDOWN_CODE_LANGUAGES,
   MARKDOWN_KATEX_OPTIONS,
   MERMAID_DIAGRAM_PATTERN,
+  needsRichKatexRendering,
   prepareMarkdownContent,
   resolveMarkdownCodeBlock,
   resolveMarkdownFencedCallout,

@@ -343,14 +343,16 @@ function buildHtml(
 <style>
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:transparent;color:${colors.text};width:100%;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
-  #wrap{padding:${kind === "inline-math" ? "2px 0" : "6px 0"};width:100%;overflow-x:auto;}
+  #wrap{padding:${kind === "inline-math" ? "0 0 6px 0" : "6px 0"};width:100%;overflow-x:auto;}
   #math{${
     kind === "inline-math"
-      ? "font-size:16px;line-height:1.55;word-wrap:break-word;"
+      ? "font-size:15px;line-height:1.72;word-wrap:break-word;overflow-wrap:break-word;"
       : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;"
   }}
-  .katex-display{margin:0.25em 0 !important;overflow-x:auto;overflow-y:hidden;padding:2px 0;}
-  .katex{font-size:1.05em;}
+  .katex-display{margin:0.35em 0 !important;overflow-x:auto;overflow-y:hidden;padding:2px 0;}
+  .katex{font-size:1.06em;line-height:1.25;}
+  .katex .frac-line{border-bottom-width:0.06em !important;}
+  a{color:${colors.primary};text-decoration:underline;font-weight:600;}
   code{font-family:monospace;font-size:0.9em;background:${colors.surfaceMuted};padding:1px 4px;border-radius:4px;}
 </style>
 </head><body><div id="wrap"><div id="math"></div></div>
@@ -367,6 +369,7 @@ function buildHtml(
 
   function renderInlineFormatting(text){
     var html = esc(text);
+    html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2">$1</a>');
     html = html.replace(/\\*\\*([\\s\\S]+?)\\*\\*/g, "<strong>$1</strong>");
     html = html.replace(/(^|[^*])\\*([^*\n]+?)\\*/g, "$1<em>$2</em>");
     html = html.replace(/~~([\\s\\S]+?)~~/g, "<del>$1</del>");
@@ -398,9 +401,16 @@ function buildHtml(
     try {
       if(kind === "inline-math"){
         var mathHtml = [];
-        var tokenized = raw.replace(/(\\$\\$[\\s\\S]*?\\$\\$|\\$(?!\\d+(?:\\.\\d+)?(?:\\s|$))[^$\\n]+?\\$)/g, function(match){
-          var isDisplay = match.startsWith("$$") && match.endsWith("$$") && match.length > 4;
-          var tex = isDisplay ? match.slice(2, -2).trim() : match.slice(1, -1).trim();
+        var mathPattern = /(\\$\\$[\\s\\S]*?\\$\\$|\\\\\\[[\\s\\S]*?\\\\\\]|\\\\\\([\\s\\S]*?\\\\\\)|\\$(?!\\d+(?:\\.\\d+)?(?:\\s|$))[^$\\n]+?\\$)/g;
+        var tokenized = raw.replace(mathPattern, function(match){
+          var isDisplay =
+            (match.startsWith("$$") && match.endsWith("$$") && match.length > 4) ||
+            (match.startsWith("\\\\[") && match.endsWith("\\\\]") && match.length > 4);
+          var tex = isDisplay
+            ? match.slice(2, -2).trim()
+            : match.startsWith("\\\\(") && match.endsWith("\\\\)")
+              ? match.slice(2, -2).trim()
+              : match.slice(1, -1).trim();
           var rendered = katex.renderToString(tex, {
             displayMode: isDisplay, throwOnError: false, strict: false, trust: false, macros: macros
           });

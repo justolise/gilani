@@ -59,15 +59,21 @@ function validateFunctionPlot(source: string): ValidationResult {
   for (const entry of functions) {
     if (!isObject(entry)) return invalid("Each graph function must be an object.");
     const expression = entry.expr ?? entry.fn;
+    const hasExpression = typeof expression === "string" && expression.trim().length > 0;
+    const hasPoints =
+      Array.isArray(entry.points) &&
+      entry.points.length > 0 &&
+      entry.points.length <= 500 &&
+      entry.points.every(isPairOfNumbers);
+
     if (
-      typeof expression !== "string" ||
-      !expression.trim() ||
-      expression.length > 200 ||
+      (!hasExpression && !hasPoints) ||
+      (hasExpression && (expression as string).length > 200) ||
       (entry.label !== undefined && typeof entry.label !== "string") ||
       (entry.color !== undefined && typeof entry.color !== "string")
     ) {
       return invalid(
-        "Each graph function needs a supported expression and optional text label/color.",
+        "Each graph series needs a supported expression or numeric [x, y] points, with optional label/color.",
       );
     }
   }

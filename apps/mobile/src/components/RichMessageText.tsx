@@ -5,10 +5,10 @@ import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import {
   formatMathSymbols,
-  hasComplexInlineLatex,
   isMarkdownCalloutType,
   MARKDOWN_CALLOUT_LABELS,
   MERMAID_DIAGRAM_PATTERN,
+  needsRichKatexRendering,
   parseInlineMarkdown,
   parseMarkdownDocument,
   parseSharedQuizBlock,
@@ -819,6 +819,21 @@ export function RichMessageText({
 
       if (block.type === "paragraph") {
         const text = block.lines.join(" ");
+        if (!streaming && !nestUser && needsRichKatexRendering(text)) {
+          return (
+            <DiagramWebCard
+              key={key}
+              kind="inline-math"
+              source={text}
+              fallbackText={formatMathText(text)}
+              fallbackNode={
+                <Text selectable style={styles.body}>
+                  {renderInlineSpans(text, false, key, styles)}
+                </Text>
+              }
+            />
+          );
+        }
         return (
           <Text key={key} selectable style={[styles.body, nestUser && styles.bodyUser]}>
             {renderInlineSpans(text, nestUser, key, styles)}
@@ -958,7 +973,7 @@ export function RichMessageText({
                       ? item.marker
                       : "•"}
                 </Text>
-                {!streaming && !nestUser && hasComplexInlineLatex(item.text) ? (
+                {!streaming && !nestUser && needsRichKatexRendering(item.text) ? (
                   <View style={styles.flex1}>
                     <DiagramWebCard
                       kind="inline-math"

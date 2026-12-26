@@ -23,17 +23,69 @@ export const MARKDOWN_KATEX_OPTIONS = {
   strict: false,
   trust: false,
   macros: {
+    // Core mathematics & calculus
     "\\vec": "\\overrightarrow{#1}",
     "\\unit": "\\mathrm{#1}",
     "\\degree": "^\\circ",
+    "\\celsius": "^\\circ\\mathrm{C}",
     "\\mol": "\\mathrm{mol}",
     "\\diff": "\\mathrm{d}",
     "\\pdiff": "\\partial",
+    "\\dv": "\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}",
+    "\\pdv": "\\frac{\\partial #1}{\\partial #2}",
+    "\\abs": "\\left\\lvert #1 \\right\\rvert",
+    "\\norm": "\\left\\lVert #1 \\right\\rVert",
+    "\\qty": "\\left(#1\\right)",
     "\\N": "\\mathbb{N}",
     "\\Z": "\\mathbb{Z}",
     "\\Q": "\\mathbb{Q}",
     "\\R": "\\mathbb{R}",
     "\\C": "\\mathbb{C}",
+
+    // Physics & engineering (mechanics, EM, quantum, thermo, electronics)
+    "\\bra": "\\langle #1 \\vert",
+    "\\ket": "\\vert #1 \\rangle",
+    "\\braket": "\\langle #1 \\vert #2 \\rangle",
+    "\\ev": "\\left\\langle #1 \\right\\rangle",
+    "\\grad": "\\nabla",
+    "\\curl": "\\nabla \\times",
+    "\\laplacian": "\\nabla^2",
+    "\\SI": "#1\\,\\mathrm{#2}",
+    "\\si": "\\mathrm{#1}",
+    "\\ohm": "\\Omega",
+    "\\micro": "\\mu",
+    "\\angstrom": "\\text{\\AA}",
+
+    // Statistics, data science, economics, business & finance
+    "\\E": "\\mathbb{E}",
+    "\\Prob": "\\mathbb{P}",
+    "\\Var": "\\operatorname{Var}",
+    "\\Cov": "\\operatorname{Cov}",
+    "\\Corr": "\\operatorname{Corr}",
+    "\\SD": "\\operatorname{SD}",
+    "\\SE": "\\operatorname{SE}",
+    "\\Bias": "\\operatorname{Bias}",
+    "\\MSE": "\\operatorname{MSE}",
+    "\\RMSE": "\\operatorname{RMSE}",
+    "\\argmax": "\\operatorname*{arg\\,max}",
+    "\\argmin": "\\operatorname*{arg\\,min}",
+    "\\plim": "\\operatorname*{plim}",
+    "\\ind": "\\mathbf{1}",
+    "\\iid": "\\overset{\\text{i.i.d.}}{\\sim}",
+    "\\NPV": "\\operatorname{NPV}",
+    "\\IRR": "\\operatorname{IRR}",
+    "\\PV": "\\operatorname{PV}",
+    "\\FV": "\\operatorname{FV}",
+    "\\PMT": "\\operatorname{PMT}",
+    "\\WACC": "\\operatorname{WACC}",
+    "\\ROI": "\\operatorname{ROI}",
+    "\\ROE": "\\operatorname{ROE}",
+
+    // Chemistry, biology, agriculture & medical sciences
+    "\\pH": "\\operatorname{pH}",
+    "\\pOH": "\\operatorname{pOH}",
+    "\\pKa": "\\mathrm{p}K_a",
+    "\\pKb": "\\mathrm{p}K_b",
   },
 };
 
@@ -133,15 +185,42 @@ export const MERMAID_DIAGRAM_PATTERN =
 export function hasComplexInlineLatex(text: string): boolean {
   return (
     /\$[^$\n]+\$/.test(text) ||
+    /\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/.test(text) ||
     /\\begin\{[a-zA-Z*]+\}/.test(text) ||
     /\\ce\{/.test(text) ||
-    /\\frac\{/.test(text) ||
-    /\\dfrac\{/.test(text) ||
-    /\\sqrt\{/.test(text) ||
-    /\\binom\{/.test(text) ||
-    /\\mathbb\{/.test(text) ||
-    /\\(det|implies|iff|therefore|because|sum|int|iint|oint|prod|lim|partial|nabla)\b/.test(text) ||
+    /\\pu\{/.test(text) ||
+    /\\(frac|dfrac|tfrac|cfrac|sqrt|binom|mathbb|overline|underline|vec|hat|bar|dot)\b/.test(
+      text,
+    ) ||
+    /\\(det|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|lim|sum|int|iint|iiint|oint|prod|partial|nabla|implies|iff|therefore|because)\b/.test(
+      text,
+    ) ||
     /\\(leq|geq|neq|leqslant|geqslant|leqq|geqq|le|ge|ne|approx|equiv|simeq|cong|propto|ll|gg|subseteq|supseteq|subset|supset|in|notin|cup|cap|emptyset|forall|exists|times|div|pm|mp|cdot)\b/.test(
+      text,
+    )
+  );
+}
+
+/**
+ * Returns true only for inline text that genuinely benefits from full KaTeX layout
+ * (stacked fractions, surds/roots, integrals, summations, limits, logs/trig with
+ * subscripts/powers, matrices, chemistry `\ce{...}`, accents, or display math).
+ * Simple symbols like `$x$` or `x \le 5` render instantly via native text/Unicode.
+ */
+export function needsRichKatexRendering(text: string): boolean {
+  return (
+    /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/.test(text) ||
+    /\\begin\{[a-zA-Z*]+\}/.test(text) ||
+    /\\(?:ce|pu|frac|dfrac|tfrac|cfrac|sqrt|binom|dv|pdv|abs|norm|bra|ket|braket|ev|SI|si|overline|underline|vec|hat|bar|dot|mathbb|mathcal|operatorname|overset|underset)\s*(?:\{|\[)/.test(
+      text,
+    ) ||
+    /\\(?:int|iint|iiint|oint|sum|prod|coprod|lim|partial|nabla|diff|pdiff|laplacian)\b/.test(
+      text,
+    ) ||
+    /\\(?:log|ln|lg|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh)(?:_|\^|\s*\{)/.test(
+      text,
+    ) ||
+    /\$[^$\n]*(?:\\(?:frac|dfrac|tfrac|sqrt|int|sum|prod|lim|log|ln|sin|cos|tan|theta|partial|nabla|ce|binom|dv|pdv|bra|ket|SI|E|Var|Cov|Prob|pH|pKa|left|right|overline|vec|hat|bar|matrix|pmatrix|bmatrix|cases))[^$\n]*\$/.test(
       text,
     )
   );
