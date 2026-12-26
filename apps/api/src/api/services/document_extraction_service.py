@@ -46,7 +46,9 @@ def extract_document_text(
 ) -> str:
     """Extract text from supported documents, OCR-ing scanned pages and embedded images."""
     if not data:
-        raise DocumentExtractionError("DOCUMENT_EXTRACTION_FAILED", "The uploaded document is empty.")
+        raise DocumentExtractionError(
+            "DOCUMENT_EXTRACTION_FAILED", "The uploaded document is empty."
+        )
     if max_chars <= 0 or max_pages <= 0 or max_archive_bytes <= 0:
         raise ValueError("Document extraction limits must be positive.")
     if ocr_timeout_seconds <= 0 or ocr_dpi <= 0:
@@ -176,8 +178,7 @@ def _ocr_image(data: bytes, *, languages: str, timeout_seconds: float) -> str:
         result = subprocess.run(
             [binary, "stdin", "stdout", "-l", languages, "--psm", "3"],
             input=data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
             timeout=timeout_seconds,
         )
