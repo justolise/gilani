@@ -14,8 +14,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.ai.base import ChatMessage, StreamChunk, ToolDefinition
-from api.api.v1.chat import MAX_CHAT_ATTACHMENT_BYTES, fetch_attachment
+from api.api.v1.chat import (
+    MAX_CHAT_ATTACHMENT_BYTES,
+    _collect_chat_attachment_refs,
+    fetch_attachment,
+)
 from api.core.errors import PayloadTooLargeError, UnprocessableEntityError
+from api.schemas.learning import ChatMessageInput, MessageAttachmentInput, SendMessageRequest
 
 USER_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 OTHER_USER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
@@ -368,3 +373,84 @@ class TestChatSseAttachmentsAndTools:
             }
             for e in events
         )
+
+
+class TestCollectChatAttachmentRefs:
+    def test_uses_attachments_from_current_request(self):
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="Review this document.")],
+            attachments=[
+                MessageAttachmentInput(
+                    url="https://storage.example/current.pdf", filename="current.pdf"
+                ),
+                MessageAttachmentInput(
+                    url="https://storage.example/current.pdf", filename="duplicate.pdf"
+                ),
+            ],
+        )
+        assert _collect_chat_attachment_refs([], payload) == [
+            ("https://storage.example/current.pdf", "current.pdf")
+        ]
+
+    def test_reuses_latest_persisted_user_attachments_for_follow_up(self):
+        earlier = SimpleNamespace(
+            role="user",
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/older.pdf",
+                    "filename": "older.pdf",
+                }
+            ],
+        )
+        latest = SimpleNamespace(
+            role="user",
+            parts=[{"type": "text", "text": "Please solve question 2."}],
+        )
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="Please solve question 2.")]
+        )
+        assert _collect_chat_attachment_refs([earlier, latest], payload) == [
+            ("https://storage.example/older.pdf", "older.pdf")
+        ]
+
+    def test_newest_attachment_turn_replaces_older_attachment_context(self):
+        earlier = SimpleNamespace(
+            role="user",
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/older.pdf",
+                    "filename": "older.pdf",
+                }
+            ],
+        )
+        latest = SimpleNamespace(
+            role="user",
+            parts=[
+                {
+                    "type": "attachment",
+                    "url": "https://storage.example/newer.docx",
+                    "filename": "newer.docx",
+                }
+            ],
+        )
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="Use the newer document.")]
+        )
+        assert _collect_chat_attachment_refs([earlier, latest], payload) == [
+            ("https://storage.example/newer.docx", "newer.docx")
+        ]
+
+    def test_ignores_untrusted_non_attachment_parts(self):
+        message = SimpleNamespace(
+            role="user",
+            parts=[
+                {"type": "text", "url": "https://storage.example/not-an-attachment.pdf"},
+                {"type": "attachment", "url": " ", "filename": "empty.pdf"},
+            ],
+        )
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="What is in this file?")]
+        )
+        assert _collect_chat_attachment_refs([message], payload) == []

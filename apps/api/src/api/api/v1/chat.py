@@ -220,9 +220,7 @@ def _extract_xlsx_text(data: bytes) -> str:
                             sheet_names.append(name)
 
             sheet_paths = sorted(
-                name
-                for name in zf.namelist()
-                if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
+                name for name in zf.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
             )
             if not sheet_paths:
                 return ""
@@ -326,9 +324,7 @@ def _extract_ods_text(data: bytes) -> str:
                         )
                         repeat = min(max(1, int(repeat_raw) if repeat_raw.isdigit() else 1), 24)
                         txt = " ".join(
-                            "".join(p.itertext()).strip()
-                            for p in cell
-                            if p.tag.endswith("}p")
+                            "".join(p.itertext()).strip() for p in cell if p.tag.endswith("}p")
                         ).strip()
                         if not txt and repeat >= 8:
                             continue
@@ -456,7 +452,9 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.oasis.opendocument.spreadsheet",
     } and not data.startswith(b"PK\x03\x04"):
-        raise UnprocessableEntityError("Attachment contents do not match the declared spreadsheet type.")
+        raise UnprocessableEntityError(
+            "Attachment contents do not match the declared spreadsheet type."
+        )
     if mime == ("application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         KnowledgeService._validate_upload(
             filename="attachment.docx",
@@ -464,6 +462,50 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
             data=data,
         )
     return data, mime
+
+
+def _collect_chat_attachment_refs(
+    stored_messages: Sequence[object],
+    payload: SendMessageRequest,
+) -> list[tuple[str, str]]:
+    """Resolve current attachments or reuse the newest attached user turn."""
+    refs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def add(url: str | None, filename: str | None = None) -> None:
+        normalized_url = (url or "").strip()
+        if not normalized_url or normalized_url in seen or len(refs) >= 5:
+            return
+        seen.add(normalized_url)
+        fallback_name = normalized_url.rstrip("/").split("/")[-1].split("?")[0]
+        refs.append((normalized_url, (filename or "").strip() or fallback_name or "attachment"))
+
+    for attachment in getattr(payload, "attachments", []) or []:
+        add(attachment.url, attachment.filename)
+    add(payload.attachment_url, payload.attachment_filename)
+    if refs:
+        return refs
+
+    # Reuse only the newest user turn with attachments; a newer upload replaces
+    # the previous document context rather than accumulating unrelated files.
+    for message in reversed(stored_messages):
+        if getattr(message, "role", None) != "user":
+            continue
+        found: list[tuple[str, str]] = []
+        for part in getattr(message, "parts", None) or []:
+            if not isinstance(part, Mapping) or part.get("type") != "attachment":
+                continue
+            url = part.get("url")
+            filename = part.get("filename")
+            if isinstance(url, str) and url.strip():
+                found.append((url.strip(), filename if isinstance(filename, str) else "attachment"))
+                if len(found) >= 5:
+                    break
+        if found:
+            for url, filename in found:
+                add(url, filename)
+            return refs
+    return refs
 
 
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
@@ -671,7 +713,11 @@ async def _stream_chat(
             resolved_attachments.append(entry)
             if len(resolved_attachments) >= 5:
                 break
-        if payload.attachment_url and payload.attachment_url not in seen_urls and len(resolved_attachments) < 5:
+        if (
+            payload.attachment_url
+            and payload.attachment_url not in seen_urls
+            and len(resolved_attachments) < 5
+        ):
             raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
             clean_name = (payload.attachment_filename or "").strip() or raw_name or "attachment"
             part_entry: dict[str, str] = {
@@ -928,19 +974,7 @@ async def _stream_chat(
         if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
     ]
 
-    effective_att_urls: list[tuple[str, str]] = []
-    _seen_att: set[str] = set()
-    for _att in getattr(payload, "attachments", []) or []:
-        _u = (_att.url or "").strip()
-        if _u and _u not in _seen_att:
-            _seen_att.add(_u)
-            _fn = (_att.filename or "").strip() or _u.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
-            effective_att_urls.append((_u, _fn))
-        if len(effective_att_urls) >= 5:
-            break
-    if payload.attachment_url and payload.attachment_url not in _seen_att and len(effective_att_urls) < 5:
-        _fn = (payload.attachment_filename or "").strip() or payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0] or "attachment"
-        effective_att_urls.append((payload.attachment_url, _fn))
+    effective_att_urls = _collect_chat_attachment_refs(stored_messages, payload)
 
     if effective_att_urls and history and history[-1].role == "user":
         inline_parts: list[dict[str, object]] = []
@@ -955,13 +989,19 @@ async def _stream_chat(
             if mime.startswith("image/") or mime == "application/pdf":
                 inline_parts.append({"type": "inline_data", "mime_type": mime, "data": data})
             elif mime in ("text/plain", "text/markdown"):
-                decoded = data.decode("utf-8-sig", errors="replace")[:MAX_EXTRACTED_ATTACHMENT_CHARS]
-                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+                decoded = data.decode("utf-8-sig", errors="replace")[
+                    :MAX_EXTRACTED_ATTACHMENT_CHARS
+                ]
+                text_blocks.append(
+                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                )
             elif mime in ("text/csv", "text/tab-separated-values"):
                 decoded = _extract_csv_text(
                     data, delimiter="\t" if mime == "text/tab-separated-values" else ","
                 )
-                text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+                text_blocks.append(
+                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                )
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 decoded = _extract_docx_text(data)
                 if decoded:
@@ -982,9 +1022,7 @@ async def _stream_chat(
                         f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(
-                        f"Could not extract spreadsheet cells from '{_att_name}'."
-                    )
+                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
                     yield _sse_done()
                     return
             elif mime == "application/vnd.oasis.opendocument.spreadsheet":
@@ -994,9 +1032,7 @@ async def _stream_chat(
                         f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(
-                        f"Could not extract spreadsheet cells from '{_att_name}'."
-                    )
+                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
                     yield _sse_done()
                     return
 
