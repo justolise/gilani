@@ -261,37 +261,6 @@ def _parse_text(raw: bytes, *, storage_key: str) -> str:
     from api.core.config import settings
     from api.services.document_extraction_service import extract_document_text
 
-    key_lower = storage_key.lower()
-    if any(key_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp")):
-        # Preserve richer Gemini descriptions for diagrams and handwritten study notes.
-        if settings.gemini_api_key:
-            try:
-                import google.genai as genai  # type: ignore[import-untyped]
-                from google.genai import types as gtypes  # type: ignore[import-untyped]
-
-                client = genai.Client(api_key=settings.gemini_api_key)
-                mime = (
-                    "image/png"
-                    if key_lower.endswith(".png")
-                    else "image/webp"
-                    if key_lower.endswith(".webp")
-                    else "image/jpeg"
-                )
-                part = gtypes.Part.from_bytes(data=raw, mime_type=mime)
-                prompt = (
-                    "Transcribe the study notes, questions, formulas, and labels accurately. "
-                    "Describe diagrams briefly. Return useful Markdown and do not invent "
-                    "content that is not visible."
-                )
-                response = client.models.generate_content(
-                    model=settings.gemini_model,
-                    contents=[part, prompt],
-                )
-                if response.text and response.text.strip():
-                    return response.text.strip()[: settings.document_max_chars]
-            except Exception:
-                logger.exception("Gemini image understanding failed; falling back to OCR")
-
     return extract_document_text(
         raw,
         filename=storage_key,

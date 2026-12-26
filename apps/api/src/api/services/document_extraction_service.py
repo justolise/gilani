@@ -74,6 +74,20 @@ def extract_document_text(
             ocr_timeout_seconds=ocr_timeout_seconds,
         )[:max_chars]
     if mime in IMAGE_MIMES or suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+        image_mime = mime if mime in IMAGE_MIMES else {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+        }.get(suffix, "image/png")
+        recognized = _recognize_image_with_gemini(
+            data,
+            mime_type=image_mime,
+            max_chars=max_chars,
+        )
+        if recognized:
+            return recognized[:max_chars]
         return _ocr_image(
             data,
             languages=ocr_languages,
@@ -166,6 +180,38 @@ def _render_pdf_page(page: Any, fitz: Any, *, dpi: int) -> Any:
     scale = min(dpi / 72.0, (MAX_IMAGE_PIXELS / (width * height)) ** 0.5)
     return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
 
+
+
+def _recognize_image_with_gemini(data: bytes, *, mime_type: str, max_chars: int) -> str:
+    """Use vision recognition for handwriting before falling back to conventional OCR."""
+    from api.core.config import settings
+
+    if not settings.gemini_api_key:
+        return ""
+    try:
+        import google.genai as genai  # type: ignore[import-untyped]
+        from google.genai import types as gtypes  # type: ignore[import-untyped]
+
+        client = genai.Client(api_key=settings.gemini_api_key)
+        image_part = gtypes.Part.from_bytes(data=data, mime_type=mime_type)
+        prompt = (
+            "Read this image as a handwritten or printed study document. Transcribe all visible "
+            "text accurately, including handwriting. Preserve the original language, line breaks, "
+            "headings, lists, labels, symbols, and mathematical equations. If a word or symbol is "
+            "illegible, write [unclear] instead of guessing. For diagrams, include visible labels "
+            "and only relationships that are clearly shown. Do not answer questions, solve "
+            "problems, infer missing text, or invent details. Return only the transcription in "
+            "useful Markdown."
+        )
+        response = client.models.generate_content(
+            model=settings.gemini_model or "gemini-2.5-flash",
+            contents=[image_part, prompt],
+            config=gtypes.GenerateContentConfig(temperature=0),
+        )
+        return (getattr(response, "text", None) or "").strip()[:max_chars]
+    except Exception:
+        logger.exception("Gemini handwritten-image recognition failed; falling back to OCR")
+        return ""
 
 def _ocr_image(data: bytes, *, languages: str, timeout_seconds: float) -> str:
     binary = shutil.which("tesseract")
