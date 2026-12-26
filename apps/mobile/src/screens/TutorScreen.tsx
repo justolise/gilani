@@ -297,7 +297,10 @@ export function TutorScreen({
     if (Platform.OS === "web") return;
 
     const resultSubscription = ExpoSpeechRecognitionModule.addListener("result", (event) => {
-      const transcript = event.results[0]?.transcript?.trim() ?? "";
+      const transcript = event.results
+        .map((result) => result.transcript?.trim())
+        .filter(Boolean)
+        .join(" ");
       if (!transcript) return;
 
       if (event.isFinal) {
