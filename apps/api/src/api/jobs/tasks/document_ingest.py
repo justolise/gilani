@@ -163,7 +163,7 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                 raise ValueError("Global resource has no storage key.")
 
             raw = await _download(get_storage_adapter(), storage_key)
-            text = _parse_text(raw, storage_key=storage_key)
+            text = await asyncio.to_thread(_parse_text, raw, storage_key=storage_key)
             if not text.strip():
                 raise ValueError("Parsed global resource is empty.")
 
