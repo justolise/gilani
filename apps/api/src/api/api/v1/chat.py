@@ -881,9 +881,7 @@ async def _stream_chat(
                 await repo.list_recent_messages(thread_id, limit=100) if payload.is_retry else []
             )
             audio_records = _collect_chat_attachment_records(attachment_messages, payload)
-            existing_audio_transcripts = _collect_stored_chat_audio_transcripts(
-                attachment_messages
-            )
+                    existing_audio_transcripts = _collect_stored_chat_audio_transcripts(attachment_messages)
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
                 audio_records,
                 principal.user_id,
@@ -892,8 +890,7 @@ async def _stream_chat(
             safe_audio_texts: list[str] = []
             audio_flagged = False
             audio_records_by_identity = {
-                record.get("file_id") or record.get("url") or "": record
-                for record in audio_records
+                record.get("file_id") or record.get("url") or "": record for record in audio_records
             }
             for identity, transcript in raw_audio_transcripts.items():
                 audio_assessment = (
@@ -931,9 +928,7 @@ async def _stream_chat(
             return
         except Exception:
             logger.exception("[chat] audio attachment transcription failed")
-            yield _sse_error(
-                "Could not transcribe an audio attachment. Please try another file."
-            )
+            yield _sse_error("Could not transcribe an audio attachment. Please try another file.")
             yield _sse_done()
             return
 

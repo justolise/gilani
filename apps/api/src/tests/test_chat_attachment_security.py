@@ -172,9 +172,7 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
     transcripts = await _transcribe_chat_audio_attachments(records, USER_ID)
 
     assert transcripts == {str(FILE_ID): "The water cycle"}
-    storage.get_object.assert_awaited_once_with(
-        key=f"chat-attachments/{USER_ID}/{FILE_ID}"
-    )
+    storage.get_object.assert_awaited_once_with(key=f"chat-attachments/{USER_ID}/{FILE_ID}")
     transcribe.assert_awaited_once_with(_valid_wav(), "audio/wav", "voice.wav")
 
 

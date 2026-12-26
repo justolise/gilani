@@ -162,9 +162,7 @@ async def transcribe_audio_attachment(data: bytes, mime_type: str, filename: str
     if len(data) > MAX_AUDIO_TRANSCRIPTION_BYTES:
         raise PayloadTooLargeError("Audio attachment too large.")
     if not has_valid_audio_signature(data, mime):
-        raise UnprocessableEntityError(
-            "Audio contents do not match the declared file type."
-        )
+        raise UnprocessableEntityError("Audio contents do not match the declared file type.")
 
     provider, api_key = _select_transcription_provider()
     try:
