@@ -1063,7 +1063,7 @@ async def _stream_chat(
                     f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                 )
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                decoded = _extract_docx_text(data)
+                decoded = await asyncio.to_thread(_extract_docx_text, data)
                 if decoded:
                     text_blocks.append(
                         f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'

@@ -7,6 +7,7 @@ tool call accumulation, and attachment encoding.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -124,7 +125,7 @@ async def stream_openai_compatible(
     tools: dict[str, Any] | None,
     response_schema: type[Any] | None,
 ) -> AsyncIterator[StreamChunk]:
-    formatted_messages = _encode_messages(messages, system_prompt)
+    formatted_messages = await asyncio.to_thread(_encode_messages, messages, system_prompt)
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",

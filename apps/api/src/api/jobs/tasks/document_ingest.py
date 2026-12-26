@@ -14,6 +14,7 @@ All configuration from env — no hardcoded values.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
@@ -57,7 +58,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             raw: bytes = await _download(storage, job.storage_key)
 
             # 2. Parse text
-            text = _parse_text(raw, storage_key=job.storage_key)
+            text = await asyncio.to_thread(_parse_text, raw, storage_key=job.storage_key)
             if not text.strip():
                 raise ValueError("Parsed document is empty")
 
