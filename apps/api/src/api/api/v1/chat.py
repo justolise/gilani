@@ -220,7 +220,7 @@ def _extract_xlsx_text(data: bytes) -> str:
                             sheet_names.append(name)
 
             sheet_paths = sorted(
-                name for name in zf.namelist() if re.fullmatch(r"xl/worksheets/sheet\\d+\\.xml", name)
+                name for name in zf.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
             )
             if not sheet_paths:
                 return ""
