@@ -1308,16 +1308,22 @@ async def _stream_chat(
         if stored.role == "user":
             transcript_blocks = []
             for part in getattr(stored, "parts", None) or []:
-                if not isinstance(part, dict) or part.get("type") != "audio_transcript":
+                if not isinstance(part, dict):
                     continue
-                transcript = str(part.get("text") or "").strip() or "[No speech detected]"
-                safe_name = escape(str(part.get("filename") or "audio"), quote=True)
+                part_type = part.get("type")
+                if part_type not in {"audio_transcript", "image_transcript"}:
+                    continue
+                is_audio = part_type == "audio_transcript"
+                empty_label = "[No speech detected]" if is_audio else "[No readable text detected]"
+                transcript = str(part.get("text") or "").strip() or empty_label
+                safe_name = escape(str(part.get("filename") or "attachment"), quote=True)
+                tag = "attached_audio_transcript" if is_audio else "attached_image_transcript"
                 transcript_blocks.append(
-                    f'<attached_audio_transcript name="{safe_name}">\n'
-                    f"{escape(transcript)}\n</attached_audio_transcript>"
+                    f'<{tag} name="{safe_name}">\\n'
+                    f"{escape(transcript)}\\n</{tag}>"
                 )
             if transcript_blocks:
-                content = content + "\n\n" + "\n\n".join(transcript_blocks)
+                content = content + "\\n\\n" + "\\n\\n".join(transcript_blocks)
         history.append(ChatMessage(role=stored.role, content=content))
 
     effective_att_urls = _collect_chat_attachment_records(stored_messages, payload)
