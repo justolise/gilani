@@ -90,7 +90,7 @@ async def test_chat_image_recognition_uses_user_scoped_storage(
             "content_type": "image/png",
         }
     ]
-    user_id = uuid.UUID("22222222-2222-4222-8222-222222222222")
+    user_id = uuid.uuid.UUID("22222222-2222-4222-8222-222222222222")
     transcripts = await _recognize_chat_image_attachments(records, user_id)
 
     assert transcripts == {
@@ -120,7 +120,7 @@ async def test_chat_retry_reuses_hidden_image_transcript_without_ocr(
     ]
     transcripts = await _recognize_chat_image_attachments(
         records,
-        UUID("22222222-2222-4222-8222-222222222222"),
+        uuid.UUID("22222222-2222-4222-8222-222222222222"),
         {"11111111-1111-4111-8111-111111111111": "Handwritten geometry notes"},
     )
 
