@@ -21,11 +21,55 @@ from api.ai.base import (
     build_tool_call_records,
     execute_tool_calls,
     resolve_tool_spec,
+    validate_inline_attachment_mime,
 )
 from api.core.errors import AppError, RateLimitError
 from api.core.http_client import pooled_http_client
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_pdf_text(raw_data: bytes) -> str:
+    """Extract text for OpenAI-compatible providers, which lack native PDF input."""
+    try:
+        import fitz  # type: ignore[import-untyped]
+    except ImportError as exc:
+        raise AppError(
+            code="ATTACHMENT_PROCESSING_UNAVAILABLE",
+            message="PDF text extraction is unavailable for the selected AI provider.",
+            status_code=422,
+        ) from exc
+
+    try:
+        pdf_doc = fitz.open(stream=raw_data, filetype="pdf")
+        try:
+            pages = []
+            for index in range(min(len(pdf_doc), 30)):
+                extracted_text = pdf_doc[index].get_text("text")
+                page_text = extracted_text.strip() if isinstance(extracted_text, str) else ""
+                if page_text:
+                    pages.append(f"[PDF page {index + 1}]\n{page_text}")
+            pdf_text = "\n\n".join(pages).strip()[:40_000]
+        finally:
+            pdf_doc.close()
+    except Exception as exc:
+        raise AppError(
+            code="ATTACHMENT_PROCESSING_FAILED",
+            message="The selected AI provider could not read this PDF. Try exporting it again.",
+            status_code=422,
+        ) from exc
+
+    if not pdf_text:
+        raise AppError(
+            code="PDF_TEXT_NOT_AVAILABLE",
+            message=(
+                "The selected AI provider can read text-based PDFs but cannot interpret "
+                "this scanned or image-only PDF. Use an OCR-processed PDF or upload its pages "
+                "as images."
+            ),
+            status_code=422,
+        )
+    return pdf_text
 
 
 def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[dict[str, Any]]:
@@ -36,37 +80,28 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
     for msg in messages:
         image_parts: list[dict[str, Any]] = []
         extra_text_parts: list[str] = []
-        for p in msg.parts:
-            if p.get("type") == "inline_data":
-                mime = str(p.get("mime_type") or "")
-                raw_data = p.get("data")
-                if mime.startswith("image/") and isinstance(raw_data, (bytes, bytearray)):
-                    b64 = base64.b64encode(raw_data).decode("ascii")
-                    image_parts.append(
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:{mime};base64,{b64}"},
-                        }
-                    )
-                elif mime == "application/pdf" and isinstance(raw_data, (bytes, bytearray)):
-                    try:
-                        import fitz  # type: ignore[import-untyped]
-
-                        pdf_doc = fitz.open(stream=bytes(raw_data), filetype="pdf")
-                        try:
-                            pages = [
-                                f"[PDF page {i + 1}]\n{pdf_doc[i].get_text()}"
-                                for i in range(min(len(pdf_doc), 30))
-                            ]
-                            pdf_text = "\n\n".join(pages).strip()[:40_000]
-                            if pdf_text:
-                                extra_text_parts.append(
-                                    f"<attached_pdf>\n{pdf_text}\n</attached_pdf>"
-                                )
-                        finally:
-                            pdf_doc.close()
-                    except Exception:
-                        logger.warning("OpenAI-compat PDF text extraction failed")
+        for part in msg.parts:
+            if part.get("type") != "inline_data":
+                continue
+            mime = validate_inline_attachment_mime(part.get("mime_type"))
+            raw_data = part.get("data")
+            if not isinstance(raw_data, (bytes, bytearray)):
+                raise AppError(
+                    code="INVALID_ATTACHMENT_DATA",
+                    message="The attached file data is invalid. Please upload it again.",
+                    status_code=422,
+                )
+            if mime.startswith("image/"):
+                b64 = base64.b64encode(raw_data).decode("ascii")
+                image_parts.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"},
+                    }
+                )
+            else:
+                pdf_text = _extract_pdf_text(bytes(raw_data))
+                extra_text_parts.append(f"<attached_pdf>\n{pdf_text}\n</attached_pdf>")
         combined_text = (
             f"{msg.content}\n\n" + "\n\n".join(extra_text_parts)
             if extra_text_parts
