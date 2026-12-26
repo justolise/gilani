@@ -220,7 +220,9 @@ def _extract_xlsx_text(data: bytes) -> str:
                             sheet_names.append(name)
 
             sheet_paths = sorted(
-                name for name in zf.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
+                name
+                for name in zf.namelist()
+                if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
             )
             if not sheet_paths:
                 return ""
@@ -324,7 +326,9 @@ def _extract_ods_text(data: bytes) -> str:
                         )
                         repeat = min(max(1, int(repeat_raw) if repeat_raw.isdigit() else 1), 24)
                         txt = " ".join(
-                            "".join(p.itertext()).strip() for p in cell if p.tag.endswith("}p")
+                            "".join(p.itertext()).strip()
+                            for p in cell
+                            if p.tag.endswith("}p")
                         ).strip()
                         if not txt and repeat >= 8:
                             continue
@@ -506,7 +510,6 @@ def _collect_chat_attachment_refs(
                 add(url, filename)
             return refs
     return refs
-
 
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
     "searchWeb": "Web search is temporarily unavailable; the tutor will avoid unverified claims.",
@@ -1022,7 +1025,9 @@ async def _stream_chat(
                         f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_att_name}'."
+                    )
                     yield _sse_done()
                     return
             elif mime == "application/vnd.oasis.opendocument.spreadsheet":
@@ -1032,7 +1037,9 @@ async def _stream_chat(
                         f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
+                    yield _sse_error(
+                        f"Could not extract spreadsheet cells from '{_att_name}'."
+                    )
                     yield _sse_done()
                     return
 
