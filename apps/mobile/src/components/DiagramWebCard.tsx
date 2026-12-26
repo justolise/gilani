@@ -343,14 +343,17 @@ function buildHtml(
 <style>
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:transparent;color:${colors.text};width:100%;font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
-  #wrap{padding:${kind === "inline-math" ? "0 3px 6px 0" : "6px 2px"};width:100%;max-width:100%;overflow-x:auto;}
+  #wrap{padding:${kind === "inline-math" ? "0 3px 6px 0" : "6px 2px"};width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x;}
+  #wrap::-webkit-scrollbar{display:none;}
   #math{${
     kind === "inline-math"
-      ? "font-size:15px;line-height:1.72;max-width:100%;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;"
-      : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;"
+      ? "width:100%;min-width:0;max-width:100%;font-size:15px;line-height:1.72;overflow-wrap:normal;word-break:normal;"
+      : "font-size:16px;display:flex;justify-content:center;align-items:center;min-width:100%;width:max-content;"
   }}
-  .katex-display{margin:0.35em 0 !important;overflow:hidden;padding:2px 0;}
-  .katex{font-size:1.06em;line-height:1.25;vertical-align:middle;}
+  .katex{display:inline-block;max-width:100%;font-size:1.06em;line-height:1.25;vertical-align:middle;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;}
+  .katex::-webkit-scrollbar,.katex-display::-webkit-scrollbar{display:none;}
+  .katex-display{width:max-content;min-width:100%;max-width:none;margin:0.35em 0 !important;overflow:visible;padding:2px 0;}
+  .katex-display > .katex{max-width:none;}
   .katex .frac-line{border-bottom-width:0.06em !important;}
   a{color:${colors.primary};text-decoration:underline;font-weight:600;}
   code{font-family:monospace;font-size:0.9em;background:${colors.surfaceMuted};padding:1px 4px;border-radius:4px;}
@@ -431,8 +434,8 @@ function buildHtml(
           return mathHtml[Number(idx)] || "";
         });
         el.innerHTML = formatted;
-        // Move any inline equation that would overflow the line onto its own line,
-        // and scale it down proportionally if it is still wider than the viewport.
+        // Keep long inline equations intact. Move them to their own row when
+        // they would crowd the remaining text line; the outer wrapper scrolls horizontally.
         var wrapW = Math.max(120, (document.getElementById("wrap") || el).clientWidth - 6);
         var inlineNodes = el.querySelectorAll(".katex");
         for (var ki = 0; ki < inlineNodes.length; ki++) {
@@ -441,13 +444,10 @@ function buildHtml(
           var kr = kn.getBoundingClientRect();
           if (kr.width > wrapW * 0.92) {
             kn.style.display = "block";
+            kn.style.width = "max-content";
+            kn.style.maxWidth = "none";
             kn.style.margin = "4px 0";
-            kn.style.textAlign = "center";
-            if (kr.width > wrapW) {
-              var kScale = Math.max(0.58, wrapW / kr.width);
-              kn.style.transformOrigin = "left center";
-              kn.style.transform = "scale(" + kScale.toFixed(3) + ")";
-            }
+            kn.style.textAlign = "left";
           }
         }
       } else {

@@ -189,25 +189,38 @@
 /* KaTeX math & mhchem chemistry */
 .markdown-content .katex {
   position: relative;
-  font-size: 1.04em;
+  display: inline-block;
+  vertical-align: middle;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  display: inline-block;
-  vertical-align: middle;
+  font-size: 1.04em;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.markdown-content .katex::-webkit-scrollbar,
+.markdown-content .katex-display::-webkit-scrollbar {
+  display: none;
+}
+.markdown-content .katex .katex-html {
+  white-space: nowrap;
 }
 .markdown-content .katex .katex-mathml {
   user-select: none;
 }
 .markdown-content .katex-display {
+  max-width: 100%;
   margin: 0.9rem 0;
   padding: 0.65rem 0.9rem;
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   border-radius: 0.75rem;
   background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
   border: 1px solid var(--border);
 }
 .markdown-content .katex-display > .katex {
+  max-width: none;
   font-size: 1.1em;
 }
