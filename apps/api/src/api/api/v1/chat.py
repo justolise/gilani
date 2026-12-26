@@ -73,6 +73,10 @@ from api.services.audio_transcription_service import (
     has_valid_audio_signature,
     transcribe_audio_attachment,
 )
+from api.services.document_extraction_service import (
+    DocumentExtractionError,
+    extract_document_text,
+)
 from api.services.knowledge_service import KnowledgeService
 from api.services.rate_limiter_service import RateLimiterService, resolve_user_plan_key
 from api.services.safety_service import SafetyService
@@ -657,6 +661,85 @@ async def _transcribe_chat_audio_attachments(
         if mime not in SUPPORTED_AUDIO_MIME_TYPES:
             raise UnprocessableEntityError("Unsupported audio attachment type.")
         transcripts[identity] = await transcribe_audio_attachment(data, mime, filename)
+
+    return transcripts
+
+
+
+def _collect_stored_chat_image_transcripts(stored_messages: Sequence[Any]) -> dict[str, str]:
+    """Read hidden image transcripts from the newest user turn for retry."""
+    for stored in reversed(stored_messages):
+        if getattr(stored, "role", None) != "user":
+            continue
+        transcripts: dict[str, str] = {}
+        for part in getattr(stored, "parts", None) or []:
+            if not isinstance(part, dict) or part.get("type") != "image_transcript":
+                continue
+            identity = part.get("file_id") or part.get("url") or ""
+            transcript = part.get("text")
+            if identity and isinstance(transcript, str):
+                transcripts[identity] = transcript
+        return transcripts
+    return {}
+
+
+async def _recognize_chat_image_attachments(
+    records: Sequence[Mapping[str, str]],
+    user_id: uuid.UUID,
+    existing_transcripts: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Recognize handwriting for hidden conversation context, not personal RAG."""
+    transcripts: dict[str, str] = {}
+    for record in records:
+        identity = record.get("file_id") or record.get("url") or ""
+        mime_hint = (record.get("content_type") or "").strip().lower()
+        if not identity or not mime_hint.startswith("image/"):
+            continue
+        if existing_transcripts is not None and identity in existing_transcripts:
+            transcripts[identity] = existing_transcripts[identity]
+            continue
+
+        filename = record.get("filename", "image attachment")
+        file_id = record.get("file_id")
+        if file_id:
+            try:
+                parsed_file_id = uuid.UUID(file_id)
+            except ValueError as exc:
+                raise UnprocessableEntityError("Invalid attachment reference.") from exc
+            from api.storage.factory import get_storage_adapter
+
+            storage_key = f"chat-attachments/{user_id}/{parsed_file_id}"
+            data = await get_storage_adapter().get_object(key=storage_key)
+            mime = mime_hint
+            _validate_stored_attachment(data, mime)
+        else:
+            data, mime = await fetch_attachment(record.get("url", ""), user_id)
+
+        if not mime.startswith("image/"):
+            continue
+        try:
+            transcripts[identity] = await asyncio.to_thread(
+                extract_document_text,
+                data,
+                filename=filename,
+                content_type=mime,
+                max_chars=MAX_EXTRACTED_ATTACHMENT_CHARS,
+                max_pages=settings.document_max_pages,
+                max_archive_bytes=settings.document_max_archive_bytes,
+                ocr_languages=settings.document_ocr_languages,
+                ocr_timeout_seconds=settings.document_ocr_timeout_seconds,
+                ocr_dpi=settings.document_ocr_dpi,
+            )
+        except DocumentExtractionError as exc:
+            logger.warning(
+                "[chat] image text extraction skipped filename=%s code=%s",
+                filename,
+                exc.code,
+            )
+            transcripts[identity] = ""
+        except Exception:
+            logger.exception("[chat] image text extraction failed filename=%s", filename)
+            transcripts[identity] = ""
 
     return transcripts
 
