@@ -20,6 +20,7 @@ file — only the LLMProvider protocol and its factory.
 from __future__ import annotations
 
 import asyncio
+from html import escape
 import json
 import logging
 import re
@@ -61,6 +62,7 @@ from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import (
+    ChatAttachmentDownloadUrlResponse,
     ChatAttachmentUploadResponse,
     EscalationRequest,
     SendMessageRequest,
@@ -464,48 +466,129 @@ async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     return data, mime
 
 
+def _collect_chat_attachment_records(
+    stored_messages: Sequence[object],
+    payload: SendMessageRequest,
+) -> list[dict[str, str]]:
+    """Resolve durable file IDs or legacy URLs from the current/latest attached user turn."""
+    records: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def add(
+        *,
+        file_id: object = None,
+        url: str | None = None,
+        filename: str | None = None,
+        content_type: str | None = None,
+    ) -> None:
+        normalized_id = str(file_id) if file_id else ""
+        normalized_url = (url or "").strip()
+        identity = normalized_id or normalized_url
+        if not identity or identity in seen or len(records) >= 5:
+            return
+        seen.add(identity)
+        fallback_name = normalized_url.rstrip("/").split("/")[-1].split("?")[0]
+        record = {
+            "type": "attachment",
+            "filename": (filename or "").strip() or fallback_name or "attachment",
+        }
+        if normalized_id:
+            record["file_id"] = normalized_id
+        if normalized_url:
+            record["url"] = normalized_url
+        if content_type:
+            record["content_type"] = content_type.strip().lower()
+        records.append(record)
+
+    for attachment in getattr(payload, "attachments", []) or []:
+        add(
+            file_id=attachment.file_id,
+            url=attachment.url,
+            filename=attachment.filename,
+            content_type=attachment.content_type,
+        )
+    add(
+        url=payload.attachment_url,
+        filename=payload.attachment_filename,
+        content_type=payload.attachment_content_type,
+    )
+    if records:
+        return records
+
+    for message in reversed(stored_messages):
+        if getattr(message, "role", None) != "user":
+            continue
+        found: list[dict[str, str]] = []
+        for part in getattr(message, "parts", None) or []:
+            if not isinstance(part, Mapping) or part.get("type") != "attachment":
+                continue
+            file_id = part.get("file_id")
+            url = part.get("url")
+            if (isinstance(file_id, str) and file_id) or (isinstance(url, str) and url.strip()):
+                item: dict[str, str] = {"type": "attachment"}
+                if isinstance(file_id, str):
+                    item["file_id"] = file_id
+                if isinstance(url, str):
+                    item["url"] = url.strip()
+                filename = part.get("filename")
+                if isinstance(filename, str):
+                    item["filename"] = filename
+                content_type = part.get("content_type")
+                if isinstance(content_type, str):
+                    item["content_type"] = content_type
+                found.append(item)
+                if len(found) >= 5:
+                    break
+        if found:
+            for item in found:
+                add(
+                    file_id=item.get("file_id"),
+                    url=item.get("url"),
+                    filename=item.get("filename"),
+                    content_type=item.get("content_type"),
+                )
+            return records
+    return records
+
+
 def _collect_chat_attachment_refs(
     stored_messages: Sequence[object],
     payload: SendMessageRequest,
 ) -> list[tuple[str, str]]:
-    """Resolve current attachments or reuse the newest attached user turn."""
-    refs: list[tuple[str, str]] = []
-    seen: set[str] = set()
+    """Compatibility helper for tests and legacy URL-only attachments."""
+    return [
+        (record["url"], record["filename"])
+        for record in _collect_chat_attachment_records(stored_messages, payload)
+        if record.get("url")
+    ]
 
-    def add(url: str | None, filename: str | None = None) -> None:
-        normalized_url = (url or "").strip()
-        if not normalized_url or normalized_url in seen or len(refs) >= 5:
-            return
-        seen.add(normalized_url)
-        fallback_name = normalized_url.rstrip("/").split("/")[-1].split("?")[0]
-        refs.append((normalized_url, (filename or "").strip() or fallback_name or "attachment"))
 
-    for attachment in getattr(payload, "attachments", []) or []:
-        add(attachment.url, attachment.filename)
-    add(payload.attachment_url, payload.attachment_filename)
-    if refs:
-        return refs
-
-    # Reuse only the newest user turn with attachments; a newer upload replaces
-    # the previous document context rather than accumulating unrelated files.
-    for message in reversed(stored_messages):
-        if getattr(message, "role", None) != "user":
-            continue
-        found: list[tuple[str, str]] = []
-        for part in getattr(message, "parts", None) or []:
-            if not isinstance(part, Mapping) or part.get("type") != "attachment":
-                continue
-            url = part.get("url")
-            filename = part.get("filename")
-            if isinstance(url, str) and url.strip():
-                found.append((url.strip(), filename if isinstance(filename, str) else "attachment"))
-                if len(found) >= 5:
-                    break
-        if found:
-            for url, filename in found:
-                add(url, filename)
-            return refs
-    return refs
+def _validate_stored_attachment(data: bytes, mime: str) -> None:
+    """Apply size, MIME allowlist, and basic signature checks to private storage bytes."""
+    if len(data) > MAX_CHAT_ATTACHMENT_BYTES:
+        raise PayloadTooLargeError("Attachment too large.")
+    if mime not in ALLOWED_ATTACHMENT_MIME_TYPES:
+        raise UnprocessableEntityError("Unsupported attachment type.")
+    signatures = {
+        "application/pdf": data.startswith(b"%PDF-"),
+        "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+        "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+        "image/gif": data.startswith((b"GIF87a", b"GIF89a")),
+    }
+    if mime in signatures and not signatures[mime]:
+        raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
+    if mime in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise UnprocessableEntityError("Text attachments must be valid UTF-8.") from exc
+    if mime in {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    } and not data.startswith(b"PK\x03\x04"):
+        raise UnprocessableEntityError("Attachment contents do not match the declared file type.")
 
 
 _TOOL_UNAVAILABLE_MESSAGES: dict[str, str] = {
@@ -697,39 +780,10 @@ async def _stream_chat(
             await repo.delete_message(last_stored.id)
     else:
         safe_content = safety_assessment.sanitized_text
-        user_parts: list[dict[str, object]] | None = None
-        resolved_attachments: list[dict[str, str]] = []
-        seen_urls: set[str] = set()
-        for item in getattr(payload, "attachments", []) or []:
-            item_url = (item.url or "").strip()
-            if not item_url or item_url in seen_urls:
-                continue
-            seen_urls.add(item_url)
-            raw_name = item_url.rstrip("/").split("/")[-1].split("?")[0]
-            clean_name = (item.filename or "").strip() or raw_name or "attachment"
-            entry: dict[str, str] = {"type": "attachment", "url": item_url, "filename": clean_name}
-            if item.content_type:
-                entry["content_type"] = item.content_type.strip()
-            resolved_attachments.append(entry)
-            if len(resolved_attachments) >= 5:
-                break
-        if (
-            payload.attachment_url
-            and payload.attachment_url not in seen_urls
-            and len(resolved_attachments) < 5
-        ):
-            raw_name = payload.attachment_url.rstrip("/").split("/")[-1].split("?")[0]
-            clean_name = (payload.attachment_filename or "").strip() or raw_name or "attachment"
-            part_entry: dict[str, str] = {
-                "type": "attachment",
-                "url": payload.attachment_url,
-                "filename": clean_name,
-            }
-            if payload.attachment_content_type:
-                part_entry["content_type"] = payload.attachment_content_type.strip()
-            resolved_attachments.append(part_entry)
-        if resolved_attachments:
-            user_parts = [dict(entry) for entry in resolved_attachments]
+        resolved_attachments = _collect_chat_attachment_records([], payload)
+        user_parts: list[dict[str, object]] | None = (
+            [dict(entry) for entry in resolved_attachments] if resolved_attachments else None
+        )
         user_message = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
@@ -974,16 +1028,38 @@ async def _stream_chat(
         if stored.role in {"user", "assistant"} and stored.status in (None, "complete")
     ]
 
-    effective_att_urls = _collect_chat_attachment_refs(stored_messages, payload)
+    effective_att_urls = _collect_chat_attachment_records(stored_messages, payload)
 
     if effective_att_urls and history and history[-1].role == "user":
         inline_parts: list[dict[str, object]] = []
         text_blocks: list[str] = []
-        for _att_url, _att_name in effective_att_urls:
+        for attachment_ref in effective_att_urls:
+            _att_name = attachment_ref.get("filename", "attachment")
+            _safe_att_name = escape(_att_name, quote=True)
             try:
-                data, mime = await fetch_attachment(_att_url, principal.user_id)
+                file_id = attachment_ref.get("file_id")
+                if file_id:
+                    from api.storage.factory import get_storage_adapter
+
+                    try:
+                        parsed_file_id = uuid.UUID(file_id)
+                    except ValueError as exc:
+                        raise UnprocessableEntityError("Invalid attachment reference.") from exc
+                    storage_key = f"chat-attachments/{principal.user_id}/{parsed_file_id}"
+                    data = await get_storage_adapter().get_object(key=storage_key)
+                    mime = attachment_ref.get("content_type", "application/octet-stream")
+                    _validate_stored_attachment(data, mime)
+                else:
+                    data, mime = await fetch_attachment(
+                        attachment_ref.get("url", ""), principal.user_id
+                    )
             except (UnprocessableEntityError, PayloadTooLargeError) as exc:
                 yield _sse_error(exc.message)
+                yield _sse_done()
+                return
+            except Exception:
+                logger.exception("Could not read chat attachment user_id=%s", principal.user_id)
+                yield _sse_error(f"Could not retrieve '{_safe_att_name}'. Please upload it again.")
                 yield _sse_done()
                 return
             if mime.startswith("image/") or mime == "application/pdf":
@@ -993,24 +1069,24 @@ async def _stream_chat(
                     :MAX_EXTRACTED_ATTACHMENT_CHARS
                 ]
                 text_blocks.append(
-                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                    f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                 )
             elif mime in ("text/csv", "text/tab-separated-values"):
                 decoded = _extract_csv_text(
                     data, delimiter="\t" if mime == "text/tab-separated-values" else ","
                 )
                 text_blocks.append(
-                    f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                    f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                 )
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 decoded = _extract_docx_text(data)
                 if decoded:
                     text_blocks.append(
-                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                        f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
                     yield _sse_error(
-                        f"Could not extract readable text from '{_att_name}'. "
+                        f"Could not extract readable text from '{_safe_att_name}'. "
                         "If it contains scanned images, please save it as a PDF or attach images."
                     )
                     yield _sse_done()
@@ -1019,20 +1095,20 @@ async def _stream_chat(
                 decoded = _extract_xlsx_text(data)
                 if decoded:
                     text_blocks.append(
-                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                        f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
+                    yield _sse_error(f"Could not extract spreadsheet cells from '{_safe_att_name}'.")
                     yield _sse_done()
                     return
             elif mime == "application/vnd.oasis.opendocument.spreadsheet":
                 decoded = _extract_ods_text(data)
                 if decoded:
                     text_blocks.append(
-                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                        f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                     )
                 else:
-                    yield _sse_error(f"Could not extract spreadsheet cells from '{_att_name}'.")
+                    yield _sse_error(f"Could not extract spreadsheet cells from '{_safe_att_name}'.")
                     yield _sse_done()
                     return
 
@@ -1634,6 +1710,24 @@ ALLOWED_ATTACHMENT_MIME_TYPES = {
 }
 
 
+
+@router.get(
+    "/chat/attachments/{file_id}/url",
+    response_model=ChatAttachmentDownloadUrlResponse,
+    summary="Renew a short-lived attachment download URL",
+)
+async def renew_chat_attachment_url(
+    file_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> ChatAttachmentDownloadUrlResponse:
+    """Issue a short-lived URL for an attachment owned by the authenticated user."""
+    from api.storage.factory import get_storage_adapter
+
+    storage_key = f"chat-attachments/{principal.user_id}/{file_id}"
+    url = await get_storage_adapter().get_signed_url(key=storage_key, expires_in_seconds=300)
+    return ChatAttachmentDownloadUrlResponse(url=url, expires_in_seconds=300)
+
+
 @router.post(
     "/chat/attachments/upload",
     response_model=ChatAttachmentUploadResponse,
@@ -1645,8 +1739,7 @@ async def upload_chat_attachment(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> ChatAttachmentUploadResponse:
     """
-    Upload a file (image or document) for inclusion in a chat conversation.
-    Stores the file via the configured object storage adapter and returns a signed/public URL.
+    Upload a file for chat and return its durable ID plus a short-lived preview URL.
     """
     raw_content = await file.read(MAX_CHAT_ATTACHMENT_BYTES + 1)
     size_bytes = len(raw_content)
@@ -1748,4 +1841,5 @@ async def upload_chat_attachment(
         content_type=content_type,
         size_bytes=size_bytes,
         url=url,
+        expires_in_seconds=86400 * 7,
     )

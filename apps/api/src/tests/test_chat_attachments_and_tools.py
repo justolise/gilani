@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from api.ai.base import ChatMessage, StreamChunk, ToolDefinition
 from api.api.v1.chat import (
     MAX_CHAT_ATTACHMENT_BYTES,
+    _collect_chat_attachment_records,
     _collect_chat_attachment_refs,
     fetch_attachment,
 )
@@ -381,15 +382,46 @@ class TestCollectChatAttachmentRefs:
             messages=[ChatMessageInput(role="user", content="Review this document.")],
             attachments=[
                 MessageAttachmentInput(
-                    url="https://storage.example/current.pdf", filename="current.pdf"
+                    file_id=uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                    filename="current.pdf",
+                    content_type="application/pdf",
                 ),
                 MessageAttachmentInput(
-                    url="https://storage.example/current.pdf", filename="duplicate.pdf"
+                    file_id=uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                    filename="duplicate.pdf",
+                    content_type="application/pdf",
                 ),
             ],
         )
-        assert _collect_chat_attachment_refs([], payload) == [
-            ("https://storage.example/current.pdf", "current.pdf")
+        assert _collect_chat_attachment_refs([], payload) == []
+        assert _collect_chat_attachment_records([], payload) == [
+            {
+                "type": "attachment",
+                "file_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "filename": "current.pdf",
+                "content_type": "application/pdf",
+            }
+        ]
+
+
+    def test_accepts_legacy_signed_url_attachment(self):
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="Review the PDF.")],
+            attachments=[
+                MessageAttachmentInput(
+                    url="https://proj.supabase.co/storage/v1/object/sign/gilani/chat-attachments/file.pdf?token=old",
+                    filename="file.pdf",
+                    content_type="application/pdf",
+                )
+            ],
+        )
+        assert _collect_chat_attachment_records([], payload) == [
+            {
+                "type": "attachment",
+                "filename": "file.pdf",
+                "url": "https://proj.supabase.co/storage/v1/object/sign/gilani/chat-attachments/file.pdf?token=old",
+                "content_type": "application/pdf",
+            }
         ]
 
     def test_reuses_latest_persisted_user_attachments_for_follow_up(self):
@@ -441,6 +473,56 @@ class TestCollectChatAttachmentRefs:
         assert _collect_chat_attachment_refs([earlier, latest], payload) == [
             ("https://storage.example/newer.docx", "newer.docx")
         ]
+
+    def test_reuses_latest_persisted_durable_file_id_for_follow_up(self):
+        file_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        attached_turn = SimpleNamespace(
+            role="user",
+            parts=[
+                {
+                    "type": "attachment",
+                    "file_id": file_id,
+                    "filename": "lesson.pdf",
+                    "content_type": "application/pdf",
+                }
+            ],
+        )
+        follow_up = SimpleNamespace(
+            role="user",
+            parts=[{"type": "text", "text": "Explain page 3."}],
+        )
+        payload = SendMessageRequest(
+            messages=[ChatMessageInput(role="user", content="Explain page 3.")]
+        )
+        assert _collect_chat_attachment_records([attached_turn, follow_up], payload) == [
+            {
+                "type": "attachment",
+                "file_id": file_id,
+                "filename": "lesson.pdf",
+                "content_type": "application/pdf",
+            }
+        ]
+
+    def test_rejects_attachment_without_reference(self):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match="file_id or url"):
+            MessageAttachmentInput(filename="missing.pdf")
+
+    def test_rejects_mime_mismatch_for_private_storage_bytes(self):
+        from api.api.v1.chat import _validate_stored_attachment
+
+        with pytest.raises(UnprocessableEntityError, match="do not match"):
+            _validate_stored_attachment(b"not-a-png", "image/png")
+
+    def test_rejects_oversized_private_storage_object(self):
+        from api.api.v1.chat import _validate_stored_attachment
+
+        with pytest.raises(PayloadTooLargeError, match="too large"):
+            _validate_stored_attachment(
+                b"x" * (MAX_CHAT_ATTACHMENT_BYTES + 1),
+                "text/plain",
+            )
 
     def test_ignores_untrusted_non_attachment_parts(self):
         message = SimpleNamespace(
