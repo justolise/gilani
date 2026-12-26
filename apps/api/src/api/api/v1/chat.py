@@ -881,7 +881,7 @@ async def _stream_chat(
                 await repo.list_recent_messages(thread_id, limit=100) if payload.is_retry else []
             )
             audio_records = _collect_chat_attachment_records(attachment_messages, payload)
-                    existing_audio_transcripts = _collect_stored_chat_audio_transcripts(attachment_messages)
+            existing_audio_transcripts = _collect_stored_chat_audio_transcripts(attachment_messages)
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
                 audio_records,
                 principal.user_id,
