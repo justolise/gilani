@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import uuid
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -90,7 +91,7 @@ def test_gemini_image_prompt_explicitly_handles_handwriting_and_unclear_words(
         max_chars=100,
     )
 
-    prompt = captured["contents"][1]  # type: ignore[index]
+    prompt = str(captured["contents"][1])  # type: ignore[index]
     assert result == "x² + 2x + 1"
     assert captured["api_key"] == "test-gemini-key"
     assert captured["image"] == (PNG_BYTES, "image/png")
@@ -132,7 +133,7 @@ async def test_chat_image_recognition_uses_user_scoped_storage(
             "content_type": "image/png",
         }
     ]
-    user_id = __import__("uuid").UUID("22222222-2222-4222-8222-222222222222")
+    user_id = uuid.UUID("22222222-2222-4222-8222-222222222222")
     transcripts = await _recognize_chat_image_attachments(records, user_id)
 
     assert transcripts == {
