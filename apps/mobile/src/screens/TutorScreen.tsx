@@ -972,8 +972,7 @@ export function TutorScreen({
         is_retry: isRetry,
         attachment_url: attachmentList.length > 0 ? null : (firstAtt?.url ?? null),
         attachment_filename: attachmentList.length > 0 ? null : (firstAtt?.filename ?? null),
-        attachment_content_type:
-          attachmentList.length > 0 ? null : (firstAtt?.contentType ?? null),
+        attachment_content_type: attachmentList.length > 0 ? null : (firstAtt?.contentType ?? null),
         attachments:
           attachmentList.length > 0
             ? attachmentList.slice(0, MAX_ATTACHMENTS).map((att) => ({
