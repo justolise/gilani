@@ -1434,6 +1434,7 @@ async def _stream_chat(
             "DOCUMENT_OCR_UNAVAILABLE",
             "DOCUMENT_OCR_TIMEOUT",
             "DOCUMENT_OCR_FAILED",
+            "DOCUMENT_OCR_PAGE_LIMIT",
             "DOCUMENT_EXTRACTION_UNAVAILABLE",
             "DOCUMENT_EXTRACTION_FAILED",
         }:

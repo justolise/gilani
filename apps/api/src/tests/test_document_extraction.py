@@ -183,3 +183,38 @@ def test_docx_archive_expansion_is_bounded() -> None:
             max_archive_bytes=50,
         )
     assert exc_info.value.code == "DOCUMENT_EXTRACTION_FAILED"
+
+
+def test_scanned_pdf_ocr_page_count_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakePixmap:
+        def tobytes(self, _format: str) -> bytes:
+            return b"rendered-page"
+
+    class FakePage:
+        rect = SimpleNamespace(width=612, height=792)
+
+        def get_text(self, _kind: str) -> str:
+            return ""
+
+        def get_pixmap(self, **_kwargs: object) -> FakePixmap:
+            return FakePixmap()
+
+    class FakeDocument:
+        def __len__(self) -> int:
+            return 11
+
+        def __getitem__(self, _index: int) -> FakePage:
+            return FakePage()
+
+        def close(self) -> None:
+            pass
+
+    fake_fitz = SimpleNamespace(open=lambda **_kwargs: FakeDocument(), Matrix=lambda *_args: None)
+    monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
+    monkeypatch.setattr(
+        "api.services.document_extraction_service._ocr_image",
+        lambda *_args, **_kwargs: "recognized page",
+    )
+    with pytest.raises(DocumentExtractionError) as exc_info:
+        extract_document_text(b"%PDF-test", filename="long-scan.pdf")
+    assert exc_info.value.code == "DOCUMENT_OCR_PAGE_LIMIT"
