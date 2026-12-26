@@ -35,6 +35,7 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
 
     for msg in messages:
         image_parts: list[dict[str, Any]] = []
+        extra_text_parts: list[str] = []
         for p in msg.parts:
             if p.get("type") == "inline_data":
                 mime = str(p.get("mime_type") or "")
@@ -47,15 +48,39 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
                             "image_url": {"url": f"data:{mime};base64,{b64}"},
                         }
                     )
+                elif mime == "application/pdf" and isinstance(raw_data, (bytes, bytearray)):
+                    try:
+                        import fitz  # type: ignore[import-untyped]
+
+                        pdf_doc = fitz.open(stream=bytes(raw_data), filetype="pdf")
+                        try:
+                            pages = [
+                                f"[PDF page {i + 1}]\n{pdf_doc[i].get_text()}"
+                                for i in range(min(len(pdf_doc), 30))
+                            ]
+                            pdf_text = "\n\n".join(pages).strip()[:40_000]
+                            if pdf_text:
+                                extra_text_parts.append(
+                                    f"<attached_pdf>\n{pdf_text}\n</attached_pdf>"
+                                )
+                        finally:
+                            pdf_doc.close()
+                    except Exception:
+                        logger.warning("OpenAI-compat PDF text extraction failed")
+        combined_text = (
+            f"{msg.content}\n\n" + "\n\n".join(extra_text_parts)
+            if extra_text_parts
+            else msg.content
+        )
         if image_parts:
             formatted.append(
                 {
                     "role": msg.role,
-                    "content": [*image_parts, {"type": "text", "text": msg.content}],
+                    "content": [*image_parts, {"type": "text", "text": combined_text}],
                 }
             )
         else:
-            formatted.append({"role": msg.role, "content": msg.content})
+            formatted.append({"role": msg.role, "content": combined_text})
     return formatted
 
 

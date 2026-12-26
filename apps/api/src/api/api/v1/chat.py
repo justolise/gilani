@@ -144,6 +144,52 @@ def _resolve_chat_model(requested_model: str | None) -> str:
 MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
 
+MAX_EXTRACTED_ATTACHMENT_CHARS = 40_000
+
+
+def _extract_docx_text(data: bytes) -> str:
+    """Extract paragraph and table text from a DOCX archive (with stdlib XML fallback)."""
+    import io
+    import zipfile
+    from xml.etree import ElementTree
+
+    try:
+        from docx import Document  # type: ignore[import-untyped]
+
+        doc = Document(io.BytesIO(data))
+        blocks: list[str] = []
+        for para in doc.paragraphs:
+            text = (para.text or "").strip()
+            if text:
+                blocks.append(text)
+        for table in doc.tables:
+            for row in table.rows:
+                cells = [(cell.text or "").strip().replace("\n", " ") for cell in row.cells]
+                if any(cells):
+                    blocks.append(" | ".join(cells))
+        extracted = "\n".join(blocks).strip()
+        if extracted:
+            return extracted[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+    except Exception:
+        logger.warning("python-docx extraction failed; trying XML fallback")
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            xml_bytes = archive.read("word/document.xml")
+        root = ElementTree.fromstring(xml_bytes)
+        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+        paragraphs: list[str] = []
+        for para in root.findall(".//w:p", ns):
+            runs = [node.text or "" for node in para.findall(".//w:t", ns)]
+            line = "".join(runs).strip()
+            if line:
+                paragraphs.append(line)
+        return "\n".join(paragraphs).strip()[:MAX_EXTRACTED_ATTACHMENT_CHARS]
+    except Exception:
+        logger.exception("DOCX XML fallback extraction failed")
+        return ""
+
+
 async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
     """Fetch a signed Supabase chat attachment, blocking SSRF and cross-user paths."""
     supabase_host = urlparse(settings.supabase_url).hostname
@@ -692,8 +738,21 @@ async def _stream_chat(
             if mime.startswith("image/") or mime == "application/pdf":
                 inline_parts.append({"type": "inline_data", "mime_type": mime, "data": data})
             elif mime in ("text/plain", "text/markdown"):
-                decoded = data.decode("utf-8", errors="replace")
+                decoded = data.decode("utf-8", errors="replace")[:MAX_EXTRACTED_ATTACHMENT_CHARS]
                 text_blocks.append(f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>')
+            elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+                decoded = _extract_docx_text(data)
+                if decoded:
+                    text_blocks.append(
+                        f'<attached_file name="{_att_name}">\n{decoded}\n</attached_file>'
+                    )
+                else:
+                    yield _sse_error(
+                        f"Could not extract readable text from '{_att_name}'. "
+                        "If it contains scanned images, please save it as a PDF or attach images."
+                    )
+                    yield _sse_done()
+                    return
 
         last = history[-1]
         next_content = last.content + ("\n\n" + "\n\n".join(text_blocks) if text_blocks else "")
