@@ -403,7 +403,6 @@ class TestCollectChatAttachmentRefs:
             }
         ]
 
-
     def test_accepts_legacy_signed_url_attachment(self):
         payload = SendMessageRequest(
             messages=[ChatMessageInput(role="user", content="Review the PDF.")],

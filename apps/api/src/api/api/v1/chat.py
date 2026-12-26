@@ -1714,7 +1714,6 @@ ALLOWED_ATTACHMENT_MIME_TYPES = {
 }
 
 
-
 @router.get(
     "/chat/attachments/{file_id}/url",
     response_model=ChatAttachmentDownloadUrlResponse,
