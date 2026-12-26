@@ -9,7 +9,6 @@ import pytest
 
 from api.services import document_extraction_service as extraction
 
-
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
 
 
