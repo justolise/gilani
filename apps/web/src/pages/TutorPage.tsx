@@ -24,6 +24,7 @@ import {
   Mic,
   MicOff,
   Download,
+  RotateCcw,
 } from "lucide-react";
 import { Button, Input, Modal, Drawer, Loader, Badge } from "../components/ui";
 import { ErrorBoundary } from "../components/ErrorBoundary";

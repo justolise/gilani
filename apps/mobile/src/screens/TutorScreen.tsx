@@ -35,7 +35,7 @@ import {
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { AttachmentStrip } from "../components/chat/AttachmentStrip";
-import { MAX_ATTACHMENTS, PendingAttachmentItem } from "../components/chat/attachmentTypes";
+import { formatFileSize, MAX_ATTACHMENTS, PendingAttachmentItem } from "../components/chat/attachmentTypes";
 import { TutorModals } from "../components/tutor/TutorModals";
 import { ThinkingShimmer } from "../components/ThinkingShimmer";
 import {
@@ -184,6 +184,7 @@ function extractAttachmentsFromParts(parts: unknown): MessageAttachment[] {
           filename,
           url: typeof part.url === "string" ? part.url : "",
           contentType,
+          sizeBytes: typeof part.size_bytes === "number" ? part.size_bytes : undefined,
         });
       }
     }
@@ -1735,7 +1736,7 @@ export function TutorScreen({
                                 ]}
                                 numberOfLines={1}
                               >
-                                {att.filename}
+                                {[att.filename, formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
                               </Text>
                             </Pressable>
                           ) : (
@@ -1781,7 +1782,7 @@ export function TutorScreen({
                                     item.role !== "user" && { color: colors.textMuted },
                                   ]}
                                 >
-                                  {getAttachmentExtLabel(att)}
+                                  {[getAttachmentExtLabel(att), formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
                                 </Text>
                               </View>
                               <Feather
