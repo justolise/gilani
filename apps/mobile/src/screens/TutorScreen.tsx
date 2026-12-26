@@ -1740,12 +1740,7 @@ export function TutorScreen({
                                 ]}
                                 numberOfLines={1}
                               >
-                                {[
-                                  att.filename,
-                                  formatFileSize(att.sizeBytes),
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
+                                {[att.filename, formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
                               </Text>
                             </Pressable>
                           ) : (
@@ -1791,12 +1786,7 @@ export function TutorScreen({
                                     item.role !== "user" && { color: colors.textMuted },
                                   ]}
                                 >
-                                  {[
-                                    getAttachmentExtLabel(att),
-                                    formatFileSize(att.sizeBytes),
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                                  {[getAttachmentExtLabel(att), formatFileSize(att.sizeBytes)].filter(Boolean).join(" · ")}
                                 </Text>
                               </View>
                               <Feather
