@@ -896,7 +896,9 @@ async def _stream_chat(
                 for record in audio_records
             }
             for identity, transcript in raw_audio_transcripts.items():
-                audio_assessment = SafetyService().assess(transcript) if transcript.strip() else None
+                audio_assessment = (
+                    SafetyService().assess(transcript) if transcript.strip() else None
+                )
                 safe_transcript = (
                     audio_assessment.sanitized_text.strip() if audio_assessment else ""
                 )
@@ -1961,7 +1963,9 @@ async def upload_chat_attachment(
     }
     if content_type in signatures and not signatures[content_type]:
         raise UnprocessableEntityError("File contents do not match the declared file type.")
-    if content_type.startswith("audio/") and not has_valid_audio_signature(raw_content, content_type):
+    if content_type.startswith("audio/") and not has_valid_audio_signature(
+        raw_content, content_type
+    ):
         raise UnprocessableEntityError("Audio contents do not match the declared file type.")
     if content_type in {"text/plain", "text/markdown", "text/csv", "text/tab-separated-values"}:
         try:
