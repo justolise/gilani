@@ -14,6 +14,7 @@ All configuration from env — no hardcoded values.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
@@ -57,7 +58,7 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             raw: bytes = await _download(storage, job.storage_key)
 
             # 2. Parse text
-            text = _parse_text(raw, storage_key=job.storage_key)
+            text = await asyncio.to_thread(_parse_text, raw, storage_key=job.storage_key)
             if not text.strip():
                 raise ValueError("Parsed document is empty")
 
@@ -162,7 +163,7 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                 raise ValueError("Global resource has no storage key.")
 
             raw = await _download(get_storage_adapter(), storage_key)
-            text = _parse_text(raw, storage_key=storage_key)
+            text = await asyncio.to_thread(_parse_text, raw, storage_key=storage_key)
             if not text.strip():
                 raise ValueError("Parsed global resource is empty.")
 
@@ -256,78 +257,51 @@ async def _download(storage: object, key: str) -> bytes:  # type: ignore[return]
 
 
 def _parse_text(raw: bytes, *, storage_key: str) -> str:
-    """
-    Extract plain text or AI-described visual notes from raw bytes.
-    Images (PNG, JPG, WEBP) are sent to the AI vision model to extract
-    and transcribe academic notes, equations, diagrams, and formulas directly.
-    """
+    """Extract searchable text through the shared document extraction pipeline."""
+    from api.core.config import settings
+    from api.services.document_extraction_service import extract_document_text
+
     key_lower = storage_key.lower()
-
-    # Image attachments: use Gemini / Multimodal AI vision directly
     if any(key_lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp")):
-        try:
-            from api.core.config import settings
-
-            api_key = settings.gemini_api_key
-            if api_key:
+        # Preserve richer Gemini descriptions for diagrams and handwritten study notes.
+        if settings.gemini_api_key:
+            try:
                 import google.genai as genai  # type: ignore[import-untyped]
                 from google.genai import types as gtypes  # type: ignore[import-untyped]
 
-                client = genai.Client(api_key=api_key)
-                mime = "image/png" if key_lower.endswith(".png") else "image/jpeg"
-                if key_lower.endswith(".webp"):
-                    mime = "image/webp"
-
+                client = genai.Client(api_key=settings.gemini_api_key)
+                mime = (
+                    "image/png"
+                    if key_lower.endswith(".png")
+                    else "image/webp"
+                    if key_lower.endswith(".webp")
+                    else "image/jpeg"
+                )
                 part = gtypes.Part.from_bytes(data=raw, mime_type=mime)
                 prompt = (
-                    "You are an academic study assistant. Transcribe and extract all "
-                    "study notes, questions, diagrams, mathematical formulas, and concepts "
-                    "from this student note image accurately into markdown text."
+                    "Transcribe the study notes, questions, formulas, and labels accurately. "
+                    "Describe diagrams briefly. Return useful Markdown and do not invent "
+                    "content that is not visible."
                 )
-                resp = client.models.generate_content(
+                response = client.models.generate_content(
                     model=settings.gemini_model,
                     contents=[part, prompt],
                 )
-                if resp.text:
-                    return resp.text.strip()
-        except Exception as exc:
-            logger.warning("AI vision analysis failed for note image: %s", exc)
+                if response.text and response.text.strip():
+                    return response.text.strip()[: settings.document_max_chars]
+            except Exception:
+                logger.exception("Gemini image understanding failed; falling back to OCR")
 
-    # PDF attachments: extract text page by page
-    if key_lower.endswith(".pdf"):
-        try:
-            import fitz  # type: ignore[import-untyped]  # PyMuPDF
-        except ModuleNotFoundError as exc:
-            raise RuntimeError(
-                "PDF extraction is unavailable because PyMuPDF is not installed. "
-                "Check the API service build dependencies."
-            ) from exc
-
-        doc = fitz.open(stream=raw, filetype="pdf")
-        try:
-            pages = []
-            for idx in range(len(doc)):
-                page = doc[idx]
-                pages.append(f"[PDF page {idx + 1}]\n{page.get_text()}")
-
-            return "\n\n".join(pages)
-        finally:
-            doc.close()
-
-    # DOCX attachments: extract paragraph text
-    if key_lower.endswith(".docx"):
-        try:
-            import io
-
-            from docx import Document  # type: ignore[import-untyped]
-
-            doc = Document(io.BytesIO(raw))
-            return "\n".join(p.text for p in doc.paragraphs)
-        except ModuleNotFoundError:
-            logger.warning("python-docx not installed; falling back to raw UTF-8 decode")
-
-    # Fallback: treat as UTF-8 text (txt, md, etc.)
-    return raw.decode("utf-8", errors="replace")
+    return extract_document_text(
+        raw,
+        filename=storage_key,
+        max_chars=settings.document_max_chars,
+        max_pages=settings.document_max_pages,
+        max_archive_bytes=settings.document_max_archive_bytes,
+        ocr_languages=settings.document_ocr_languages,
+        ocr_timeout_seconds=settings.document_ocr_timeout_seconds,
+        ocr_dpi=settings.document_ocr_dpi,
+    )
 
 
 def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:

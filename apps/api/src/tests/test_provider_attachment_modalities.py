@@ -64,21 +64,42 @@ def test_gemini_encoder_rejects_missing_attachment_bytes() -> None:
 def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    class FakePixmap:
+        def tobytes(self, _format: str) -> bytes:
+            return b"rendered-page"
+
+    class FakePage:
+        rect = SimpleNamespace(width=612, height=792)
+
+        def get_text(self) -> str:
+            return ""
+
+        def get_pixmap(self, **_kwargs: object) -> FakePixmap:
+            return FakePixmap()
+
     class FakePdf:
         def __len__(self) -> int:
             return 1
 
-        def __getitem__(self, _index: int) -> SimpleNamespace:
-            return SimpleNamespace(get_text=lambda *_args: "")
+        def __getitem__(self, _index: int) -> FakePage:
+            return FakePage()
 
         def close(self) -> None:
             pass
 
-    monkeypatch.setitem(sys.modules, "fitz", SimpleNamespace(open=lambda **_kwargs: FakePdf()))
+    monkeypatch.setitem(
+        sys.modules,
+        "fitz",
+        SimpleNamespace(open=lambda **_kwargs: FakePdf(), Matrix=lambda *_args: None),
+    )
+    monkeypatch.setattr(
+        "api.services.document_extraction_service._ocr_image",
+        lambda *_args, **_kwargs: "",
+    )
     with pytest.raises(AppError) as exc_info:
         _extract_pdf_text(b"%PDF-test")
     assert exc_info.value.code == "PDF_TEXT_NOT_AVAILABLE"
-    assert "scanned or image-only" in exc_info.value.message
+    assert "scanned or image-only" in exc_info.value.message.lower()
 
 
 def test_openai_pdf_extraction_returns_extracted_text(monkeypatch: pytest.MonkeyPatch) -> None:

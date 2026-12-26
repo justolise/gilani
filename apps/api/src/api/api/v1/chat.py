@@ -359,46 +359,29 @@ def _extract_csv_text(data: bytes, delimiter: str = ",") -> str:
 
 
 def _extract_docx_text(data: bytes) -> str:
-    """Extract paragraph and table text from a DOCX archive (with stdlib XML fallback)."""
-    import io
-    import zipfile
-    from xml.etree import ElementTree
+    """Extract DOCX text and OCR embedded images through the shared pipeline."""
+    from api.core.config import settings
+    from api.services.document_extraction_service import (
+        DocumentExtractionError,
+        extract_document_text,
+    )
 
     try:
-        from docx import Document  # type: ignore[import-untyped]
-
-        doc = Document(io.BytesIO(data))
-        blocks: list[str] = []
-        for para in doc.paragraphs:
-            text = (para.text or "").strip()
-            if text:
-                blocks.append(text)
-        for table in doc.tables:
-            for row in table.rows:
-                cells = [(cell.text or "").strip().replace("\n", " ") for cell in row.cells]
-                if any(cells):
-                    blocks.append(" | ".join(cells))
-        extracted = "\n".join(blocks).strip()
-        if extracted:
-            return extracted[:MAX_EXTRACTED_ATTACHMENT_CHARS]
-    except Exception:
-        logger.warning("python-docx extraction failed; trying XML fallback")
-
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            xml_bytes = archive.read("word/document.xml")
-        root = ElementTree.fromstring(xml_bytes)
-        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-        paragraphs: list[str] = []
-        for para in root.findall(".//w:p", ns):
-            runs = [node.text or "" for node in para.findall(".//w:t", ns)]
-            line = "".join(runs).strip()
-            if line:
-                paragraphs.append(line)
-        return "\n".join(paragraphs).strip()[:MAX_EXTRACTED_ATTACHMENT_CHARS]
-    except Exception:
-        logger.exception("DOCX XML fallback extraction failed")
-        return ""
+        return extract_document_text(
+            data,
+            filename="attachment.docx",
+            content_type=(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ),
+            max_chars=MAX_EXTRACTED_ATTACHMENT_CHARS,
+            max_pages=settings.document_max_pages,
+            max_archive_bytes=settings.document_max_archive_bytes,
+            ocr_languages=settings.document_ocr_languages,
+            ocr_timeout_seconds=settings.document_ocr_timeout_seconds,
+            ocr_dpi=settings.document_ocr_dpi,
+        )
+    except DocumentExtractionError as exc:
+        raise AppError(code=exc.code, message=exc.message, status_code=422) from exc
 
 
 async def fetch_attachment(url: str, user_id: uuid.UUID) -> tuple[bytes, str]:
@@ -1080,7 +1063,7 @@ async def _stream_chat(
                     f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
                 )
             elif mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                decoded = _extract_docx_text(data)
+                decoded = await asyncio.to_thread(_extract_docx_text, data)
                 if decoded:
                     text_blocks.append(
                         f'<attached_file name="{_safe_att_name}">\n{decoded}\n</attached_file>'
@@ -1448,6 +1431,12 @@ async def _stream_chat(
             "ATTACHMENT_PROCESSING_UNAVAILABLE",
             "ATTACHMENT_PROCESSING_FAILED",
             "PDF_TEXT_NOT_AVAILABLE",
+            "DOCUMENT_OCR_UNAVAILABLE",
+            "DOCUMENT_OCR_TIMEOUT",
+            "DOCUMENT_OCR_FAILED",
+            "DOCUMENT_OCR_PAGE_LIMIT",
+            "DOCUMENT_EXTRACTION_UNAVAILABLE",
+            "DOCUMENT_EXTRACTION_FAILED",
         }:
             yield _sse_error(exc.message)
         elif "429" in err_msg or "rate" in err_msg.lower() or "quota" in err_msg.lower():

@@ -81,6 +81,7 @@ The GilaniAI backend is designed under strict domain-driven, provider-independen
 - **Python**: `3.12.x` (strictly enforced via pyproject.toml)
 - **uv**: Fast Python package installer and resolver (`uv>=0.13.4`)
 - **Docker & Docker Compose**: For local PostgreSQL + pgvector, Redis, and MinIO storage
+- **Tesseract OCR**: Required for scanned PDFs, images, and embedded DOCX images. On Fedora run `sudo dnf install tesseract`; on Debian/Ubuntu run `sudo apt-get install tesseract-ocr`. Install language packs matching `DOCUMENT_OCR_LANGUAGES`.
 
 ### Quick Start
 
@@ -119,6 +120,8 @@ The GilaniAI backend is designed under strict domain-driven, provider-independen
    ```bash
    uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
    ```
+
+Scanned-document OCR uses the system Tesseract executable. The API detects when it is missing and returns an actionable extraction error rather than silently dropping scanned content. Configure `DOCUMENT_OCR_LANGUAGES`, `DOCUMENT_OCR_TIMEOUT_SECONDS`, and `DOCUMENT_OCR_DPI` for the runtime environment. PDF pages, DOCX archives, embedded image counts, and extracted text are bounded by the document extraction settings in `api/core/config.py`.
 
 Interactive Swagger documentation is available at `http://127.0.0.1:8000/docs` in development mode.
 

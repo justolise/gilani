@@ -7,6 +7,7 @@ tool call accumulation, and attachment encoding.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -30,42 +31,34 @@ logger = logging.getLogger(__name__)
 
 
 def _extract_pdf_text(raw_data: bytes) -> str:
-    """Extract text for OpenAI-compatible providers, which lack native PDF input."""
-    try:
-        import fitz  # type: ignore[import-untyped]
-    except ImportError as exc:
-        raise AppError(
-            code="ATTACHMENT_PROCESSING_UNAVAILABLE",
-            message="PDF text extraction is unavailable for the selected AI provider.",
-            status_code=422,
-        ) from exc
+    """Extract PDF text, using bounded OCR when a page is image-only."""
+    from api.core.config import settings
+    from api.services.document_extraction_service import (
+        DocumentExtractionError,
+        extract_document_text,
+    )
 
     try:
-        pdf_doc = fitz.open(stream=raw_data, filetype="pdf")
-        try:
-            pages = []
-            for index in range(min(len(pdf_doc), 30)):
-                extracted_text = pdf_doc[index].get_text("text")
-                page_text = extracted_text.strip() if isinstance(extracted_text, str) else ""
-                if page_text:
-                    pages.append(f"[PDF page {index + 1}]\n{page_text}")
-            pdf_text = "\n\n".join(pages).strip()[:40_000]
-        finally:
-            pdf_doc.close()
-    except Exception as exc:
-        raise AppError(
-            code="ATTACHMENT_PROCESSING_FAILED",
-            message="The selected AI provider could not read this PDF. Try exporting it again.",
-            status_code=422,
-        ) from exc
+        pdf_text = extract_document_text(
+            raw_data,
+            filename="attachment.pdf",
+            content_type="application/pdf",
+            max_chars=settings.document_max_chars,
+            max_pages=settings.document_max_pages,
+            max_archive_bytes=settings.document_max_archive_bytes,
+            ocr_languages=settings.document_ocr_languages,
+            ocr_timeout_seconds=settings.document_ocr_timeout_seconds,
+            ocr_dpi=settings.document_ocr_dpi,
+        )
+    except DocumentExtractionError as exc:
+        raise AppError(code=exc.code, message=exc.message, status_code=422) from exc
 
     if not pdf_text:
         raise AppError(
             code="PDF_TEXT_NOT_AVAILABLE",
             message=(
-                "The selected AI provider can read text-based PDFs but cannot interpret "
-                "this scanned or image-only PDF. Use an OCR-processed PDF or upload its pages "
-                "as images."
+                "No readable text was found in this PDF. Scanned or image-only pages require "
+                "a clear scan and an available OCR engine."
             ),
             status_code=422,
         )
@@ -132,7 +125,7 @@ async def stream_openai_compatible(
     tools: dict[str, Any] | None,
     response_schema: type[Any] | None,
 ) -> AsyncIterator[StreamChunk]:
-    formatted_messages = _encode_messages(messages, system_prompt)
+    formatted_messages = await asyncio.to_thread(_encode_messages, messages, system_prompt)
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",

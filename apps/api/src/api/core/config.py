@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     document_chunk_size: int = 800
     document_chunk_overlap: int = 100
     note_max_upload_bytes: int = 20 * 1024 * 1024  # 20 MB
+    document_max_pages: int = 30
+    document_max_chars: int = 40_000
+    document_max_archive_bytes: int = 50 * 1024 * 1024
+    document_ocr_languages: str = "eng"
+    document_ocr_timeout_seconds: float = 20.0
+    document_ocr_dpi: int = 150
 
     # Background worker
     arq_redis_url: str = ""  # falls back to redis_url if unset
