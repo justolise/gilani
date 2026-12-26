@@ -341,9 +341,7 @@ export function TutorScreen({
       }
       setListening(false);
       dictationPartialRef.current = "";
-      setInput(
-        [dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "),
-      );
+      setInput([dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "));
     });
     const errorSubscription = ExpoSpeechRecognitionModule.addListener("error", (event) => {
       nativeDictationActiveRef.current = false;
@@ -958,10 +956,12 @@ export function TutorScreen({
           continuous: boolean;
           interimResults: boolean;
           lang: string;
-          onresult: ((event: {
-            resultIndex: number;
-            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
-          }) => void) | null;
+          onresult:
+            | ((event: {
+                resultIndex: number;
+                results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+              }) => void)
+            | null;
           onerror: (() => void) | null;
           onend: (() => void) | null;
           start: () => void;
@@ -971,10 +971,12 @@ export function TutorScreen({
           continuous: boolean;
           interimResults: boolean;
           lang: string;
-          onresult: ((event: {
-            resultIndex: number;
-            results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
-          }) => void) | null;
+          onresult:
+            | ((event: {
+                resultIndex: number;
+                results: ArrayLike<{ isFinal: boolean; 0: { transcript?: string } }>;
+              }) => void)
+            | null;
           onerror: (() => void) | null;
           onend: (() => void) | null;
           start: () => void;
@@ -1025,9 +1027,7 @@ export function TutorScreen({
       };
       recognition.onend = () => {
         dictationPartialRef.current = "";
-        setInput(
-          [dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "),
-        );
+        setInput([dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "));
         setListening(false);
       };
       recognitionRef.current = recognition;
