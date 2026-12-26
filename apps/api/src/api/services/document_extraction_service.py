@@ -119,7 +119,7 @@ def _extract_pdf(
             ocr_page_count = 0
             for index in range(page_count):
                 page = document[index]
-                page_text = page.get_text("text")
+                page_text = page.get_text()
                 text = page_text.strip() if isinstance(page_text, str) else ""
                 if not text:
                     ocr_page_count += 1

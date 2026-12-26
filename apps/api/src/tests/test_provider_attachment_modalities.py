@@ -64,12 +64,25 @@ def test_gemini_encoder_rejects_missing_attachment_bytes() -> None:
 def test_openai_pdf_extraction_reports_scanned_pdf_instead_of_dropping_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    class FakePixmap:
+        def tobytes(self, _format: str) -> bytes:
+            return b"rendered-page"
+
+    class FakePage:
+        rect = SimpleNamespace(width=612, height=792)
+
+        def get_text(self) -> str:
+            return ""
+
+        def get_pixmap(self, **_kwargs: object) -> FakePixmap:
+            return FakePixmap()
+
     class FakePdf:
         def __len__(self) -> int:
             return 1
 
-        def __getitem__(self, _index: int) -> SimpleNamespace:
-            return SimpleNamespace(get_text=lambda *_args: "")
+        def __getitem__(self, _index: int) -> FakePage:
+            return FakePage()
 
         def close(self) -> None:
             pass
