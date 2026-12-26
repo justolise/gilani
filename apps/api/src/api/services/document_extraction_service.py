@@ -20,6 +20,7 @@ MAX_DOCX_ENTRIES = 1000
 MAX_DOCX_IMAGE_COUNT = 10
 MAX_DOCX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 30_000_000
+MAX_OCR_PAGES = 10
 
 
 class DocumentExtractionError(Exception):
@@ -48,6 +49,8 @@ def extract_document_text(
         raise DocumentExtractionError("DOCUMENT_EXTRACTION_FAILED", "The uploaded document is empty.")
     if max_chars <= 0 or max_pages <= 0 or max_archive_bytes <= 0:
         raise ValueError("Document extraction limits must be positive.")
+    if ocr_timeout_seconds <= 0 or ocr_dpi <= 0:
+        raise ValueError("OCR timeout and DPI must be positive.")
 
     mime = (content_type or "").split(";", maxsplit=1)[0].strip().lower()
     suffix = PurePosixPath(filename).suffix.lower()
@@ -111,11 +114,19 @@ def _extract_pdf(
             page_count = min(len(document), max_pages)
             sections: list[str] = []
             remaining = max_chars
+            ocr_page_count = 0
             for index in range(page_count):
                 page = document[index]
                 page_text = page.get_text("text")
                 text = page_text.strip() if isinstance(page_text, str) else ""
                 if not text:
+                    ocr_page_count += 1
+                    if ocr_page_count > MAX_OCR_PAGES:
+                        raise DocumentExtractionError(
+                            "DOCUMENT_OCR_PAGE_LIMIT",
+                            f"OCR is limited to {MAX_OCR_PAGES} scanned pages per document. "
+                            "Split the PDF into smaller files and retry.",
+                        )
                     pixmap = _render_pdf_page(page, fitz, dpi=ocr_dpi)
                     text = _ocr_image(
                         pixmap.tobytes("png"),
@@ -150,7 +161,7 @@ def _render_pdf_page(page: Any, fitz: Any, *, dpi: int) -> Any:
         raise DocumentExtractionError(
             "DOCUMENT_EXTRACTION_FAILED", "The PDF contains a page with invalid dimensions."
         )
-    scale = max(1.0, min(dpi / 72.0, (MAX_IMAGE_PIXELS / (width * height)) ** 0.5))
+    scale = min(dpi / 72.0, (MAX_IMAGE_PIXELS / (width * height)) ** 0.5)
     return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
 
 
