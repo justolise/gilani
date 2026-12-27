@@ -11,6 +11,8 @@ import {
   AlertCircle,
   Search,
   ArrowLeft,
+  LayoutGrid,
+  List as ListIcon,
 } from "lucide-react";
 import { Card, Badge, Button, Input, EmptyState, Loader } from "../components/ui";
 import { StreamingMarkdown } from "../features/tutor/StreamingMarkdown";
@@ -28,6 +30,10 @@ export const NotesPage: React.FC = () => {
   const [notes, setNotes] = useState<NoteResponse[]>([]);
   const [selectedNote, setSelectedNote] = useState<NoteResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "ready" | "processing" | "failed">("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [notesTotal, setNotesTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -41,9 +47,14 @@ export const NotesPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.listNotes({ limit: 50 });
+      const res = await api.listNotes({
+        limit: 50,
+        search: debouncedSearchQuery || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter,
+      });
       if (res?.items) {
         setNotes(res.items);
+        setNotesTotal(res.total ?? res.items.length);
       }
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load your notes right now.");
@@ -53,6 +64,11 @@ export const NotesPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     let ignore = false;
@@ -65,9 +81,14 @@ export const NotesPage: React.FC = () => {
           if (!ignore) setSelectedNote(single);
         } else {
           setSelectedNote(null);
-          const res = await api.listNotes({ limit: 50 });
+          const res = await api.listNotes({
+            limit: 50,
+            search: debouncedSearchQuery || undefined,
+            status: statusFilter === "all" ? undefined : statusFilter,
+          });
           if (!ignore && res?.items) {
             setNotes(res.items);
+            setNotesTotal(res.total ?? res.items.length);
           }
         }
       } catch (err: unknown) {
@@ -84,7 +105,7 @@ export const NotesPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, noteId, toast]);
+  }, [api, noteId, toast, debouncedSearchQuery, statusFilter]);
 
   // Keep the detail view in sync while its document is being processed.
   useEffect(() => {
@@ -129,8 +150,15 @@ export const NotesPage: React.FC = () => {
       if (inFlight) return;
       inFlight = true;
       try {
-        const res = await api.listNotes({ limit: 50 });
-        if (!cancelled && res?.items) setNotes(res.items);
+        const res = await api.listNotes({
+          limit: 50,
+          search: debouncedSearchQuery || undefined,
+          status: statusFilter === "all" ? undefined : statusFilter,
+        });
+        if (!cancelled && res?.items) {
+          setNotes(res.items);
+          setNotesTotal(res.total ?? res.items.length);
+        }
       } catch {
         // Keep the last known status; the next poll can recover.
       } finally {
@@ -143,7 +171,7 @@ export const NotesPage: React.FC = () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [api, noteId, hasProcessingNotes]);
+  }, [api, noteId, hasProcessingNotes, debouncedSearchQuery, statusFilter]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -324,9 +352,7 @@ export const NotesPage: React.FC = () => {
     );
   }
 
-  const filteredNotes = notes.filter((n) =>
-    n.title.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
+  const filteredNotes = notes;
 
   return (
     <div className="app-page space-y-6 sm:space-y-8">
@@ -408,20 +434,55 @@ export const NotesPage: React.FC = () => {
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <h3 className="text-xs font-bold text-foreground-muted tracking-wide uppercase">
-            Your Study Files ({filteredNotes.length})
+            Your Study Files ({notesTotal})
           </h3>
-          {notes.length > 0 && (
-            <div className="w-full sm:w-64 relative">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-64">
               <Search className="size-3.5 text-foreground-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 type="search"
-                placeholder="Search notes..."
+                placeholder="Search title or summary..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8 py-1.5 text-xs"
+                aria-label="Search saved study notes by title or summary"
               />
             </div>
-          )}
+            <div className="inline-flex items-center self-start rounded-xl border border-border bg-surface p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+                className={`rounded-lg p-2 transition-colors ${viewMode === "grid" ? "bg-primary/10 text-primary" : "text-foreground-muted hover:text-foreground"}`}
+              >
+                <LayoutGrid className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
+                className={`rounded-lg p-2 transition-colors ${viewMode === "list" ? "bg-primary/10 text-primary" : "text-foreground-muted hover:text-foreground"}`}
+              >
+                <ListIcon className="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2" aria-label="Filter study notes by processing status">
+          {(["all", "ready", "processing", "failed"] as const).map((status) => (
+            <button
+              key={status}
+              type="button"
+              onClick={() => setStatusFilter(status)}
+              aria-pressed={statusFilter === status}
+              className={`min-h-10 rounded-full border px-3 text-xs font-semibold capitalize transition-colors ${statusFilter === status ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-foreground-muted hover:text-foreground"}`}
+            >
+              {status === "all" ? "All files" : status}
+            </button>
+          ))}
         </div>
 
         {loading ? (
@@ -433,24 +494,24 @@ export const NotesPage: React.FC = () => {
             icon={<FileText className="size-6" />}
             title={searchQuery ? "No matching notes" : "No revision files uploaded yet"}
             description={
-              searchQuery
-                ? "Try a different search term."
+              searchQuery || statusFilter !== "all"
+                ? "Try a different search term or clear the status filter."
                 : "Upload a PDF, Word doc, or markdown summary above to activate study grounding."
             }
           />
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 min-w-0">
+          <div className={viewMode === "grid" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 min-w-0" : "flex flex-col gap-2.5 min-w-0"}>
             {filteredNotes.map((note) => (
               <Card
                 key={note.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 min-w-0 overflow-hidden"
+                className={viewMode === "grid" ? "flex min-w-0 flex-col gap-4 overflow-hidden p-4" : "flex min-w-0 flex-col justify-between gap-3 overflow-hidden p-4 sm:flex-row sm:items-center"}
               >
                 <button
                   type="button"
                   onClick={() => navigate(`/app/notes/${note.id}`)}
                   className="flex items-start sm:items-center gap-3 text-left w-full sm:w-auto min-w-0 flex-1 overflow-hidden cursor-pointer group"
                 >
-                  <div className="size-10 rounded-xl bg-surface-muted flex items-center justify-center text-foreground shrink-0">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-foreground">
                     <FileText className="size-5" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -466,13 +527,13 @@ export const NotesPage: React.FC = () => {
                       />
                     ) : (
                       <p className="text-xs text-foreground-muted mt-0.5 truncate">
-                        Uploaded {new Date(note.created_at).toLocaleDateString()}
+                        {note.title.split(".").pop()?.toUpperCase() || "FILE"} · Uploaded {new Date(note.created_at).toLocaleDateString()}
                       </p>
                     )}
                   </div>
                 </button>
 
-                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                <div className={viewMode === "grid" ? "flex flex-wrap items-center gap-2" : "flex shrink-0 items-center gap-2 self-end sm:self-center"}>
                   {renderStatusBadge(note.status)}
                   {note.status === "failed" && (
                     <Button
