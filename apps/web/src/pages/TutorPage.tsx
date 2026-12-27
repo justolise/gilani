@@ -1500,6 +1500,8 @@ export const TutorPage: React.FC = () => {
             <textarea
               ref={textInputRef}
               rows={1}
+              aria-label="Message for AI Tutor"
+              aria-keyshortcuts="Enter Shift+Enter"
               placeholder={
                 messages.length === 0 ? "How can I help you study today?" : "Reply to Gilani..."
               }
@@ -1590,7 +1592,7 @@ export const TutorPage: React.FC = () => {
                     aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
                     title={listening ? "Stop voice dictation" : "Voice dictation"}
                     className={cn(
-                      "inline-flex items-center justify-center rounded-lg p-2 transition-colors cursor-pointer disabled:opacity-50",
+                      "app-touch-target inline-flex size-11 items-center justify-center rounded-lg transition-colors cursor-pointer disabled:opacity-50",
                       listening
                         ? "bg-danger/15 text-danger animate-pulse"
                         : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
