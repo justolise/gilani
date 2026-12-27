@@ -177,7 +177,10 @@ export function MoreScreen({
 
   const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
   const visibleNotifications = useMemo(
-    () => notificationFilter === "unread" ? notifications.filter((item) => !item.read) : notifications,
+    () =>
+      notificationFilter === "unread"
+        ? notifications.filter((item) => !item.read)
+        : notifications,
     [notificationFilter, notifications],
   );
 
@@ -633,17 +636,27 @@ export function MoreScreen({
                     </View>
                   </>
                 )}
-                <View style={styles.row} accessibilityRole="toolbar" accessibilityLabel="Notification filters">
+                <View
+                  style={styles.row}
+                  accessibilityRole="toolbar"
+                  accessibilityLabel="Notification filters"
+                >
                   {(["all", "unread"] as const).map((filter) => (
                     <Pressable
                       key={filter}
                       onPress={() => setNotificationFilter(filter)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: notificationFilter === filter }}
-                      style={[styles.chip, notificationFilter === filter && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
+                      style={[
+                        styles.chip,
+                        notificationFilter === filter && styles.chipActive,
+                        { minHeight: 44, justifyContent: "center" },
+                      ]}
                     >
                       <Text style={styles.chipText}>
-                        {filter === "all" ? `All (${notifications.length})` : `Unread (${notificationUnreadCount})`}
+                        {filter === "all"
+                          ? `All (${notifications.length})`
+                          : `Unread (${notificationUnreadCount})`}
                       </Text>
                     </Pressable>
                   ))}
@@ -666,7 +679,9 @@ export function MoreScreen({
                         }
                       }}
                     >
-                      <Text style={styles.linkText}>Mark all read ({notificationUnreadCount})</Text>
+                      <Text style={styles.linkText}>
+                        Mark all read ({notificationUnreadCount})
+                      </Text>
                     </Pressable>
                   ) : (
                     <Text style={styles.cardSub}>All caught up</Text>
@@ -710,7 +725,9 @@ export function MoreScreen({
                   <ActivityIndicator color={colors.primary} />
                 ) : visibleNotifications.length === 0 ? (
                   <Text style={styles.emptyText}>
-                    {notificationFilter === "unread" ? "You have no unread notifications." : "No notifications yet."}
+                    {notificationFilter === "unread"
+                      ? "You have no unread notifications."
+                      : "No notifications yet."}
                   </Text>
                 ) : (
                   visibleNotifications.map((n) => (
@@ -751,7 +768,12 @@ export function MoreScreen({
                               onPress={() => void markNotificationRead(n.id)}
                               accessibilityRole="button"
                               accessibilityLabel={`Mark ${n.title} as read`}
-                              style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                              style={{
+                                minWidth: 44,
+                                minHeight: 44,
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
                             >
                               <Text style={styles.linkText}>Mark read</Text>
                             </Pressable>
@@ -1413,7 +1435,9 @@ export function MoreScreen({
           {profile?.display_name || (isTeacherOrAdmin ? "GilaniAI Teacher" : "GilaniAI Learner")}
         </Text>
         <Text style={styles.profileEmail}>{profile?.email || ""}</Text>
-        <Text style={styles.subLabel}>{profile?.roles?.map((role) => role.replace(/_/g, " ")).join(" · ") || "Learner account"}</Text>
+        <Text style={styles.subLabel}>
+          {profile?.roles?.map((role) => role.replace(/_/g, " ")).join(" · ") || "Learner account"}
+        </Text>
       </View>
 
       {[
