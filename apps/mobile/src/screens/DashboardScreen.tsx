@@ -112,6 +112,10 @@ export function DashboardScreen({
 
   const name = profile?.display_name || profile?.email?.split("@")[0] || "Student";
 
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayTasks = activePlan?.items.filter((item) => item.scheduled_date === todayKey) ?? [];
+
   const quotaBuckets = [
     { label: "Tutor Messages", bucket: rateLimits?.messages },
     { label: "Quizzes", bucket: rateLimits?.quizzes },
@@ -207,6 +211,35 @@ export function DashboardScreen({
           <Text style={styles.statValue}>{notesCount ?? "—"}</Text>
           <Text style={styles.statLabel}>Study Notes</Text>
         </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Today's Study</Text>
+          <Pressable onPress={() => onOpenStudyTab("planner")}>
+            <Text style={styles.linkText}>Open planner</Text>
+          </Pressable>
+        </View>
+        {todayTasks.length ? (
+          todayTasks.map((item) => (
+            <View key={item.id} style={styles.topicRow}>
+              <Ionicons
+                name={item.completed ? "checkmark-circle" : "ellipse-outline"}
+                size={17}
+                color={item.completed ? colors.success : colors.primary}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.topicName}>{item.subject}: {item.topic}</Text>
+                <Text style={styles.threadSub}>{item.duration_minutes} minutes</Text>
+              </View>
+              <Text style={styles.threadSub}>{item.completed ? "Done" : "To do"}</Text>
+            </View>
+          ))
+        ) : (
+          <Text style={styles.threadSub}>
+            No sessions scheduled for today in your current plan.
+          </Text>
+        )}
       </View>
 
       <Text style={styles.sectionTitle}>Quick Actions</Text>
