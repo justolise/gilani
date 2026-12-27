@@ -1383,33 +1383,35 @@ export function StudyScreen({
                     {visibleItems.length ? (
                       visibleItems.map((item) => (
                         <Pressable
-                        key={item.id}
-                        onPress={() => void handleTogglePlanItem(item.id, item.completed)}
-                        disabled={!!updatingPlanItems[item.id]}
-                        accessibilityRole="checkbox"
-                        accessibilityLabel={`${item.subject}: ${item.topic}`}
-                        accessibilityState={{
-                          checked: item.completed,
-                          disabled: !!updatingPlanItems[item.id],
-                        }}
-                        style={styles.planItemRow}
-                      >
-                        <Ionicons
-                          name={item.completed ? "checkbox" : "square-outline"}
-                          size={18}
-                          color={item.completed ? colors.success : colors.textMuted}
-                        />
-                        <View style={{ flex: 1, opacity: item.completed ? 0.65 : 1 }}>
-                          <RichMessageText
-                            content={`**${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
-                            contentKind="planner"
+                          key={item.id}
+                          onPress={() => void handleTogglePlanItem(item.id, item.completed)}
+                          disabled={!!updatingPlanItems[item.id]}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={`${item.subject}: ${item.topic}`}
+                          accessibilityState={{
+                            checked: item.completed,
+                            disabled: !!updatingPlanItems[item.id],
+                          }}
+                          style={styles.planItemRow}
+                        >
+                          <Ionicons
+                            name={item.completed ? "checkbox" : "square-outline"}
+                            size={18}
+                            color={item.completed ? colors.success : colors.textMuted}
                           />
-                        </View>
+                          <View style={{ flex: 1, opacity: item.completed ? 0.65 : 1 }}>
+                            <RichMessageText
+                              content={`${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
+                              contentKind="planner"
+                            />
+                          </View>
                         </Pressable>
                       ))
                     ) : (
                       <Text style={styles.emptyText}>
-                        No {plannerFilter === "all" ? "" : plannerFilter + " "}sessions in this plan.
+                        No{" "}
+                        {plannerFilter === "all" ? "" : plannerFilter + " "}
+                        sessions in this plan.
                       </Text>
                     )}
                   </View>
