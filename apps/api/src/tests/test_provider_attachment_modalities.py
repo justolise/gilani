@@ -117,7 +117,6 @@ def test_openai_pdf_extraction_returns_extracted_text(monkeypatch: pytest.Monkey
     assert "The water cycle" in _extract_pdf_text(b"%PDF-test")
 
 
-
 def test_openai_compatible_encoder_sends_scanned_pdf_pages_to_vision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -105,9 +105,7 @@ def _render_scanned_pdf_pages_for_vision(
             has_embedded_images = bool(page.get_images(full=True))
             if native_text:
                 native_sections.append(f"[PDF page {index + 1}]\n{native_text}")
-            if native_text and not (
-                has_embedded_images and len(native_text) < 250
-            ):
+            if native_text and not (has_embedded_images and len(native_text) < 250):
                 continue
 
             if len(rendered_pages) >= MAX_OCR_PAGES:
@@ -212,13 +210,9 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
                     native_text, scanned_pages = "", []
 
                 if pdf_text:
-                    extra_text_parts.append(
-                        f"<attached_pdf>\n{pdf_text}\n</attached_pdf>"
-                    )
+                    extra_text_parts.append(f"<attached_pdf>\n{pdf_text}\n</attached_pdf>")
                 elif native_text:
-                    extra_text_parts.append(
-                        f"<attached_pdf>\n{native_text}\n</attached_pdf>"
-                    )
+                    extra_text_parts.append(f"<attached_pdf>\n{native_text}\n</attached_pdf>")
 
                 for page_number, page_bytes in scanned_pages:
                     page_b64 = base64.b64encode(page_bytes).decode("ascii")
