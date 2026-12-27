@@ -76,12 +76,12 @@ export const ProfilePage: React.FC = () => {
         <div>
           <p className="app-page-eyebrow">Account identity</p>
           <h1 className="app-page-title text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
-          {isTeacher
-            ? "Instructor Profile"
-            : isStudent
-              ? "Student Profile"
-              : "Administrator Profile"}
-        </h1>
+            {isTeacher
+              ? "Instructor Profile"
+              : isStudent
+                ? "Student Profile"
+                : "Administrator Profile"}
+          </h1>
         <p className="text-xs text-foreground-muted mt-1">
           {isTeacher
             ? "Manage your account identity and contact details."
@@ -124,7 +124,9 @@ export const ProfilePage: React.FC = () => {
                   {isStudent ? "Learning Profile" : "Account Profile"}
                 </h2>
                 <p className="mt-1 text-xs text-foreground-muted">
-                  {isStudent ? "These details help tailor explanations and study guidance." : "Keep your display name up to date."}
+                  {isStudent
+                    ? "These details help tailor explanations and study guidance."
+                    : "Keep your display name up to date."}
                 </p>
               </div>
             </div>
@@ -154,26 +156,28 @@ export const ProfilePage: React.FC = () => {
               <div className="space-y-3 rounded-xl border border-border bg-surface-muted/30 p-4">
                 <div>
                   <h3 className="text-xs font-semibold text-foreground">Study context</h3>
-                  <p className="mt-1 text-xs text-foreground-muted">Use the curriculum and level you are currently studying.</p>
+                  <p className="mt-1 text-xs text-foreground-muted">
+                    Use the curriculum and level you are currently studying.
+                  </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  id="profile-curriculum"
-                  label="Curriculum, Exam Board, or Program"
-                  value={curriculum}
-                  onChange={(e) => setCurriculum(e.target.value)}
-                  placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science..."
-                  maxLength={120}
-                />
+                  <Input
+                    id="profile-curriculum"
+                    label="Curriculum, Exam Board, or Program"
+                    value={curriculum}
+                    onChange={(e) => setCurriculum(e.target.value)}
+                    placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science..."
+                    maxLength={120}
+                  />
 
-                <Input
-                  id="profile-grade-level"
-                  label="Class, Year, Level, or Module"
-                  value={gradeLevel}
-                  onChange={(e) => setGradeLevel(e.target.value)}
-                  placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
-                  maxLength={120}
-                />
+                  <Input
+                    id="profile-grade-level"
+                    label="Class, Year, Level, or Module"
+                    value={gradeLevel}
+                    onChange={(e) => setGradeLevel(e.target.value)}
+                    placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
+                    maxLength={120}
+                  />
                 </div>
               </div>
             )}
