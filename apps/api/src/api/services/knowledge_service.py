@@ -270,7 +270,11 @@ class KnowledgeService:
                 continue
             if any(title_norm == term for term in quoted_terms):
                 scored.append((3, note))
-            elif any(term in title_norm or title_norm in term for term in quoted_terms if len(term) >= 3):
+            elif any(
+                (term in title_norm or title_norm in term)
+                for term in quoted_terms
+                if len(term) >= 3
+            ):
                 scored.append((2, note))
             elif len(title_norm) >= 4 and title_norm in normalized_query:
                 scored.append((1, note))
