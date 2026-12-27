@@ -35,7 +35,36 @@ def _valid_pdf() -> bytes:
     return b"%PDF-1.7\nGilaniAI attachment test"
 
 
+def _valid_wav() -> bytes:
+    return b"RIFF" + (36).to_bytes(4, "little") + b"WAVE" + b"fmt " + b"\x00" * 20
+
+
 class TestChatAttachmentUpload:
+    def test_upload_accepts_audio_and_keeps_it_in_private_chat_storage(self):
+        client = _client_for()
+        storage = MagicMock()
+        storage.put_object = AsyncMock()
+        storage.get_signed_url = AsyncMock(return_value="https://storage.example/audio")
+        with patch("api.storage.factory.get_storage_adapter", return_value=storage):
+            response = client.post(
+                "/v1/chat/attachments/upload",
+                files={"file": ("voice.wav", _valid_wav(), "audio/wav")},
+            )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["content_type"] == "audio/wav"
+        assert body["filename"] == "voice.wav"
+        assert storage.put_object.await_args.kwargs["data"] == _valid_wav()
+        assert storage.put_object.await_args.kwargs["content_type"] == "audio/wav"
+
+    def test_stored_audio_attachment_requires_a_matching_signature(self):
+        from api.api.v1.chat import _validate_stored_attachment
+
+        _validate_stored_attachment(_valid_wav(), "audio/wav")
+        with pytest.raises(UnprocessableEntityError, match="Audio contents"):
+            _validate_stored_attachment(b"not audio", "audio/wav")
+
     def test_upload_returns_durable_user_scoped_reference(self):
         client = _client_for()
         storage = MagicMock()
@@ -64,6 +93,7 @@ class TestChatAttachmentUpload:
         ("filename", "content", "content_type"),
         [
             ("lesson.pdf", b"not a PDF", "application/pdf"),
+            ("voice.wav", b"not audio", "audio/wav"),
             ("lesson.exe", _valid_pdf(), "application/pdf"),
         ],
     )
@@ -118,6 +148,85 @@ class TestChatAttachmentUpload:
         storage.delete_object.assert_awaited_once()
         stored_key = storage.put_object.await_args.kwargs["key"]
         assert storage.delete_object.await_args.kwargs["key"] == stored_key
+
+
+@pytest.mark.asyncio
+async def test_audio_transcription_uses_authenticated_storage_namespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from api.api.v1.chat import _transcribe_chat_audio_attachments
+
+    storage = MagicMock()
+    storage.get_object = AsyncMock(return_value=_valid_wav())
+    monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: storage)
+    transcribe = AsyncMock(return_value="The water cycle")
+    monkeypatch.setattr("api.api.v1.chat.transcribe_audio_attachment", transcribe)
+
+    records = [
+        {
+            "file_id": str(FILE_ID),
+            "filename": "voice.wav",
+            "content_type": "audio/wav",
+        }
+    ]
+    transcripts = await _transcribe_chat_audio_attachments(records, USER_ID)
+
+    assert transcripts == {str(FILE_ID): "The water cycle"}
+    storage.get_object.assert_awaited_once_with(key=f"chat-attachments/{USER_ID}/{FILE_ID}")
+    transcribe.assert_awaited_once_with(_valid_wav(), "audio/wav", "voice.wav")
+
+
+def test_hidden_audio_transcript_is_reused_for_chat_retry() -> None:
+    from api.api.v1.chat import _collect_stored_chat_audio_transcripts
+
+    stored_user_message = MagicMock(
+        role="user",
+        parts=[
+            {
+                "type": "attachment",
+                "file_id": str(FILE_ID),
+                "filename": "voice.wav",
+                "content_type": "audio/wav",
+            },
+            {
+                "type": "audio_transcript",
+                "file_id": str(FILE_ID),
+                "filename": "voice.wav",
+                "content_type": "audio/wav",
+                "text": "The water cycle",
+            },
+        ],
+    )
+
+    assert _collect_stored_chat_audio_transcripts([stored_user_message]) == {
+        str(FILE_ID): "The water cycle"
+    }
+
+
+@pytest.mark.asyncio
+async def test_chat_retry_reuses_transcript_without_reading_audio_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from api.api.v1.chat import _transcribe_chat_audio_attachments
+
+    storage = MagicMock()
+    storage.get_object = AsyncMock()
+    monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: storage)
+    records = [
+        {
+            "file_id": str(FILE_ID),
+            "filename": "voice.wav",
+            "content_type": "audio/wav",
+        }
+    ]
+    transcripts = await _transcribe_chat_audio_attachments(
+        records,
+        USER_ID,
+        {str(FILE_ID): "The water cycle"},
+    )
+
+    assert transcripts == {str(FILE_ID): "The water cycle"}
+    storage.get_object.assert_not_awaited()
 
 
 class TestChatAttachmentUrlRenewal:

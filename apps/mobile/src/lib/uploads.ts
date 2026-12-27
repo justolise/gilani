@@ -13,6 +13,7 @@ export const TUTOR_PICKER_MIME_TYPES = [
   "image/webp",
   "image/gif",
   "image/*",
+  "audio/*",
 ];
 
 export const NOTES_PICKER_MIME_TYPES = [
@@ -50,6 +51,16 @@ const EXT_TO_MIME: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
+  mp3: "audio/mpeg",
+  mpga: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  wav: "audio/wav",
+  webm: "audio/webm",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
 };
 
 /**
@@ -67,6 +78,8 @@ export function resolveUploadMimeType(
     return "text/csv";
   }
   if (normalized === "image/jpg") return "image/jpeg";
+  if (normalized === "audio/mp3") return "audio/mpeg";
+  if (normalized === "audio/m4a") return "audio/mp4";
   if (
     normalized &&
     normalized !== "application/octet-stream" &&

@@ -80,6 +80,7 @@ function getAttachmentExtLabel(att: MessageAttachment): string {
   if (att.contentType === "application/pdf") return "PDF";
   if (att.contentType?.includes("wordprocessingml")) return "DOCX";
   if (att.contentType?.startsWith("text/")) return "TEXT";
+  if (att.contentType?.startsWith("audio/")) return "AUDIO";
   if (att.contentType?.startsWith("image/")) return "IMAGE";
   return "DOCUMENT";
 }
