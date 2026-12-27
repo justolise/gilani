@@ -2258,6 +2258,7 @@ export function TutorScreen({
                               ]}
                               accessibilityRole="button"
                               accessibilityLabel="Mark response helpful"
+                              accessibilityState={{ selected: item.feedback === "up" }}
                             >
                               <Feather
                                 name="thumbs-up"
@@ -2273,6 +2274,7 @@ export function TutorScreen({
                               ]}
                               accessibilityRole="button"
                               accessibilityLabel="Mark response not helpful"
+                              accessibilityState={{ selected: item.feedback === "down" }}
                             >
                               <Feather
                                 name="thumbs-down"
