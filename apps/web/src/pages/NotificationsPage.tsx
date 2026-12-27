@@ -144,11 +144,21 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       {items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Notification filters">
-          <Button variant={!unreadOnly ? "primary" : "outline"} size="sm" onClick={() => setUnreadOnly(false)} aria-pressed={!unreadOnly}>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Notification filters">
+          <Button
+            variant={!unreadOnly ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setUnreadOnly(false)}
+            aria-pressed={!unreadOnly}
+          >
             All ({items.length})
           </Button>
-          <Button variant={unreadOnly ? "primary" : "outline"} size="sm" onClick={() => setUnreadOnly(true)} aria-pressed={unreadOnly}>
+          <Button
+            variant={unreadOnly ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setUnreadOnly(true)}
+            aria-pressed={unreadOnly}
+          >
             Unread ({unreadCount})
           </Button>
         </div>
@@ -172,7 +182,11 @@ export const NotificationsPage: React.FC = () => {
         <EmptyState
           icon={<Bell className="size-6" />}
           title="No notifications"
-          description={unreadOnly ? "You have no unread notifications." : "You are caught up. Updates about teacher reviews and study schedules will appear here."}
+          description={
+            unreadOnly
+              ? "You have no unread notifications."
+              : "You are caught up. Updates about teacher reviews and study schedules will appear here."
+          }
         />
       ) : (
         <div className="space-y-2.5">
