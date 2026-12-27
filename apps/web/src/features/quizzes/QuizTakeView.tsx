@@ -113,12 +113,21 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
     );
   }
 
+  const resultAnswers = result?.answers as
+    | {
+        correct_count?: number;
+        weak_topics?: string[];
+      }
+    | undefined;
   const correctCount =
-    typeof result?.answers?.correct_count === "number"
-      ? result.answers.correct_count
+    typeof resultAnswers?.correct_count === "number"
+      ? resultAnswers.correct_count
       : result?.total
         ? Math.round((result.score / 100) * result.total)
         : 0;
+  const weakTopics = Array.isArray(resultAnswers?.weak_topics)
+    ? resultAnswers.weak_topics.filter((topic): topic is string => typeof topic === "string")
+    : [];
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
@@ -161,34 +170,82 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
       )}
 
       {result ? (
-        <Card className="p-6 sm:p-8 text-center space-y-4 border-primary/25">
-          <div className="size-14 rounded-full bg-success/15 text-success mx-auto flex items-center justify-center">
-            <CheckCircle2 className="size-7" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">Your result</p>
-            <h3 className="text-3xl font-bold font-serif text-foreground mt-1">
-              {correctCount}/{result.total}
-            </h3>
-            <p className="text-sm text-foreground-muted mt-1">{Math.round(result.score)}% accuracy</p>
-            <p className="text-xs text-foreground-muted mt-2">
-              Attempt {result.attempt_number} of {result.max_attempts}
+        <div className="space-y-4">
+          <Card className="p-6 sm:p-8 text-center space-y-4 border-primary/25">
+            <div className="size-14 rounded-full bg-success/15 text-success mx-auto flex items-center justify-center">
+              <CheckCircle2 className="size-7" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">Your result</p>
+              <h3 className="text-3xl font-bold font-serif text-foreground mt-1">
+                {correctCount}/{result.total}
+              </h3>
+              <p className="text-sm text-foreground-muted mt-1">{Math.round(result.score)}% accuracy</p>
+              <p className="text-xs text-foreground-muted mt-2">
+                Attempt {result.attempt_number} of {result.max_attempts}
+              </p>
+            </div>
+            <p className="text-sm text-foreground-muted">
+              {result.score >= 80
+                ? "Excellent work. You have a strong grasp of this topic."
+                : result.score >= 50
+                  ? "Good effort. Review the explanations to strengthen your understanding."
+                  : "Keep practising. Review each explanation and try another quiz."}
             </p>
-          </div>
-          <p className="text-sm text-foreground-muted">
-            {result.score >= 80
-              ? "Excellent work. You have a strong grasp of this topic."
-              : result.score >= 50
-                ? "Good effort. Review the explanations to strengthen your understanding."
-                : "Keep practising. Review each explanation and try another quiz."}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {result.attempt_number < result.max_attempts && (
-              <Button onClick={handleRetake}>Retake Quiz</Button>
+            {weakTopics.length > 0 && (
+              <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-left">
+                <h4 className="text-sm font-semibold text-foreground">Topics to review</h4>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {weakTopics.map((weakTopic) => (
+                    <Badge key={weakTopic} variant="warning">{weakTopic}</Badge>
+                  ))}
+                </div>
+              </div>
             )}
-            <Button variant="outline" onClick={onClose}>Return to Quizzes</Button>
-          </div>
-        </Card>
+            <div className="flex flex-wrap justify-center gap-2">
+              {result.attempt_number < result.max_attempts && (
+                <Button onClick={handleRetake}>Retake Quiz</Button>
+              )}
+              <Button variant="outline" onClick={onClose}>Return to Quizzes</Button>
+            </div>
+          </Card>
+          <Card className="p-5 sm:p-6 space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-foreground">Answer review</h3>
+              <p className="text-xs text-foreground-muted mt-1">
+                Review each response and its explanation before moving on.
+              </p>
+            </div>
+            {questions.map((question, index) => {
+              const answerFeedback = feedback[question.id];
+              const selectedIndex = selectedAnswers[question.id];
+              return (
+                <div key={question.id} className="border-t border-border pt-4 first:border-0 first:pt-0 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-foreground-muted">
+                      Question {index + 1}{question.topic ? ` · ${question.topic}` : ""}
+                    </p>
+                    <Badge variant={answerFeedback?.correct ? "success" : "danger"}>
+                      {answerFeedback?.correct ? "Correct" : "Incorrect"}
+                    </Badge>
+                  </div>
+                  <StreamingMarkdown content={question.question} contentKind="quiz" className="text-sm font-semibold" />
+                  <p className="text-xs text-foreground-muted">
+                    Your answer: {typeof selectedIndex === "number" ? question.options[selectedIndex] : "Not answered"}
+                  </p>
+                  {answerFeedback && (
+                    <>
+                      <p className="text-xs text-success">
+                        Correct answer: {answerFeedback.correct_answer}
+                      </p>
+                      <StreamingMarkdown content={answerFeedback.explanation} contentKind="quiz" className="text-sm" />
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </Card>
+        </div>
       ) : (
         <Card className="p-5 sm:p-7 space-y-5">
           <div className="flex items-start gap-3">
@@ -269,7 +326,14 @@ export const QuizTakeView: React.FC<QuizTakeViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <Button
+              variant="outline"
+              onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))}
+              disabled={currentIndex === 0 || checking || submitting}
+            >
+              Previous
+            </Button>
             <span className="text-xs text-foreground-muted">
               {currentFeedback ? "Answer recorded for this question" : "Choose one answer to continue"}
             </span>
