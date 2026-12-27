@@ -137,6 +137,10 @@ export function AttachmentStrip({
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.filename}, ${subtitle}`}
+              accessibilityHint={item.status === "error" ? "Double tap to retry the upload." : meta.isImage ? "Double tap to preview this image." : "Attachment status."}
+              disabled={item.status !== "error" && !meta.isImage}
             >
               <View style={styles.thumbWrap}>
                 {meta.isImage && previewUri ? (
@@ -171,6 +175,9 @@ export function AttachmentStrip({
                 {item.status === "uploading" ? (
                   <View style={styles.progressTrack}>
                     <View
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`Upload progress for ${item.filename}`}
+                      accessibilityValue={{ min: 0, max: 100, now: item.progress }}
                       style={[
                         styles.progressFill,
                         { width: `${Math.max(8, Math.min(100, item.progress))}%` },
