@@ -318,7 +318,7 @@ export const PlannerPage: React.FC = () => {
                       onClick={() => handleDeletePlan(p.id)}
                       disabled={pendingActions.has(`plan:${p.id}`)}
                       aria-label={`Delete plan ${p.goal}`}
-                      className="p-1.5 rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground-muted transition-colors hover:bg-danger/10 hover:text-danger"
                     >
                       <Trash2 className="size-4" />
                     </button>
@@ -334,6 +334,7 @@ export const PlannerPage: React.FC = () => {
                       disabled={
                         pendingActions.has(`item:${it.id}`) || pendingActions.has(`plan:${p.id}`)
                       }
+                      aria-pressed={it.completed}
                       aria-busy={pendingActions.has(`item:${it.id}`)}
                       className={`w-full text-left flex items-center gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
                         it.completed
