@@ -989,11 +989,13 @@ export class GilaniApiClient {
   listNotes(params?: {
     limit?: number;
     offset?: number;
+    search?: string;
     status?: string;
   }): Promise<NoteListResponse> {
     const query = new URLSearchParams();
     if (params?.limit !== undefined) query.set("limit", String(params.limit));
     if (params?.offset !== undefined) query.set("offset", String(params.offset));
+    if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.status) query.set("status", params.status);
     const qs = query.toString();
     const path = qs ? `${API_ENDPOINTS.notes.list}?${qs}` : API_ENDPOINTS.notes.list;
