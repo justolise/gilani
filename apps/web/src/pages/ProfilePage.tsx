@@ -84,10 +84,10 @@ export const ProfilePage: React.FC = () => {
           </h1>
           <p className="text-xs text-foreground-muted mt-1">
             {isTeacher
-            ? "Manage your account identity and contact details."
-            : isStudent
-              ? "Personal details and learning preferences used by the AI Tutor."
-              : "Manage your administrator account identity and contact details."}
+              ? "Manage your account identity and contact details."
+              : isStudent
+                ? "Personal details and learning preferences used by the AI Tutor."
+                : "Manage your administrator account identity and contact details."}
           </p>
         </div>
       </div>
