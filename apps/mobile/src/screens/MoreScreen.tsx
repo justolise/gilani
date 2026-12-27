@@ -717,7 +717,12 @@ export function MoreScreen({
                 {notificationsError ? (
                   <View style={styles.infoBanner}>
                     <Text style={{ color: colors.danger }}>{notificationsError}</Text>
-                    <Pressable onPress={() => void loadNotifications()}>
+                    <Pressable
+                      onPress={() => void loadNotifications()}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry loading notifications"
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
                       <Text style={styles.linkText}>Try again</Text>
                     </Pressable>
                   </View>
@@ -968,7 +973,11 @@ export function MoreScreen({
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorTone === tone }}
                             onPress={() => setTutorTone(tone)}
-                            style={[styles.chip, tutorTone === tone && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
+                            style={[
+                              styles.chip,
+                              tutorTone === tone && styles.chipActive,
+                              { minHeight: 44, justifyContent: "center" },
+                            ]}
                           >
                             <Text style={styles.chipText}>{tone}</Text>
                           </Pressable>
@@ -982,7 +991,11 @@ export function MoreScreen({
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorStyle === st }}
                             onPress={() => setTutorStyle(st)}
-                            style={[styles.chip, tutorStyle === st && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
+                            style={[
+                              styles.chip,
+                              tutorStyle === st && styles.chipActive,
+                              { minHeight: 44, justifyContent: "center" },
+                            ]}
                           >
                             <Text style={styles.chipText}>{st.replace(/_/g, " ")}</Text>
                           </Pressable>
@@ -996,7 +1009,11 @@ export function MoreScreen({
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorDepth === dp }}
                             onPress={() => setTutorDepth(dp)}
-                            style={[styles.chip, tutorDepth === dp && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
+                            style={[
+                              styles.chip,
+                              tutorDepth === dp && styles.chipActive,
+                              { minHeight: 44, justifyContent: "center" },
+                            ]}
                           >
                             <Text style={styles.chipText}>{dp}</Text>
                           </Pressable>
