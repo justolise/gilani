@@ -160,14 +160,17 @@ export const QuizzesPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+    <div className="app-page space-y-6 sm:space-y-8">
+      <div className="app-page-header">
+        <div>
+          <p className="app-page-eyebrow">Practice &amp; progress</p>
+          <h1 className="app-page-title text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
           Self-Assessment &amp; Practice Quizzes
         </h1>
-        <p className="text-xs text-foreground-muted mt-0.5">
-          Curriculum-aligned practice tests with server-verified grading and explanations.
-        </p>
+        <p className="app-page-description text-xs text-foreground-muted mt-0.5">
+            Curriculum-aligned practice tests with server-verified grading and explanations.
+          </p>
+        </div>
       </div>
 
       {quizQuotaReached && (
