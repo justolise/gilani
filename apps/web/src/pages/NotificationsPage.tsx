@@ -144,12 +144,17 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       {items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Notification filters">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Notification filters"
+        >
           <Button
             variant={!unreadOnly ? "primary" : "outline"}
             size="sm"
             onClick={() => setUnreadOnly(false)}
             aria-pressed={!unreadOnly}
+            className="h-11"
           >
             All ({items.length})
           </Button>
@@ -158,6 +163,7 @@ export const NotificationsPage: React.FC = () => {
             size="sm"
             onClick={() => setUnreadOnly(true)}
             aria-pressed={unreadOnly}
+            className="h-11"
           >
             Unread ({unreadCount})
           </Button>
@@ -231,6 +237,7 @@ export const NotificationsPage: React.FC = () => {
                     size="sm"
                     onClick={() => handleMarkRead(item.id)}
                     disabled={busy}
+                    className="h-11"
                   >
                     Mark read
                   </Button>
