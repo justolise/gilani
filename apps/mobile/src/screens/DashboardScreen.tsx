@@ -229,7 +229,9 @@ export function DashboardScreen({
                 color={item.completed ? colors.success : colors.primary}
               />
               <View style={{ flex: 1 }}>
-                <Text style={styles.topicName}>{item.subject}: {item.topic}</Text>
+                <Text style={styles.topicName}>
+                  {item.subject}: {item.topic}
+                </Text>
                 <Text style={styles.threadSub}>{item.duration_minutes} minutes</Text>
               </View>
               <Text style={styles.threadSub}>{item.completed ? "Done" : "To do"}</Text>
