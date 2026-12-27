@@ -44,7 +44,7 @@ This PR adds:
 - `scripts/capture-schema-snapshot.sh`
 - `scripts/supabase-schema-snapshot.sql`
 
-The runner uses `SCHEMA_SNAPSHOT_DATABASE_URL`, enforces PostgreSQL read-only mode, and writes a private local report (directory mode `0700`, file mode `0600`). The SQL reads catalog metadata only: schemas, extensions, role attributes, tables and RLS flags, columns, constraints, indexes, enum types, policies, table/schema grants, triggers, functions/procedures, views, materialized views and (when pg_cron is installed) scheduled jobs. It does not select application table rows or role password hashes.
+The runner uses `SCHEMA_SNAPSHOT_DATABASE_URL`, enforces PostgreSQL read-only mode, and writes a private local report (directory mode `0700`, file mode `0600`). The SQL reads catalog metadata only: schemas, extensions, role attributes and memberships, table owners and RLS flags, columns, constraints, indexes, enum types, policies, table/schema/default grants, triggers, functions/procedures, views, materialized views and (when pg_cron is installed) scheduled jobs. It does not select application table rows or role password hashes.
 
 Run it from the repository root after arranging a read-only connection string locally:
 
