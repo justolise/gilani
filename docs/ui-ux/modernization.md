@@ -11,6 +11,7 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Aligned browser theme-color metadata with the actual light and dark application surfaces.
 - Applied the shared page framing to the student dashboard, notes, quizzes, planner, profile, settings and notifications pages.
 - Applied a constrained responsive workspace frame to the tutor without changing its conversation behaviour.
+- Refined the native Android dashboard's type scale, card hierarchy, spacing and touch target sizing while retaining its existing API-backed data.
 
 ## Screen experience principles
 
