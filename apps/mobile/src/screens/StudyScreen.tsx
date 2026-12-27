@@ -135,7 +135,9 @@ export function StudyScreen({
   const [planSubjects, setPlanSubjects] = useState("");
   const [examDate, setExamDate] = useState("");
   const [dailyHours, setDailyHours] = useState(2);
-  const [plannerFilter, setPlannerFilter] = useState<"all" | "today" | "upcoming" | "overdue" | "completed">("all");
+  const [plannerFilter, setPlannerFilter] = useState<
+    "all" | "today" | "upcoming" | "overdue" | "completed"
+  >("all");
   const [generatingPlan, setGeneratingPlan] = useState(false);
   const [updatingPlanItems, setUpdatingPlanItems] = useState<Record<string, boolean>>({});
   const updatingPlanItemsRef = useRef(new Set<string>());
@@ -1271,8 +1273,12 @@ export function StudyScreen({
                 const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
                 const allItems = plans.flatMap((plan) => plan.items);
                 const doneCount = allItems.filter((item) => item.completed).length;
-                const todayCount = allItems.filter((item) => item.scheduled_date === todayKey && !item.completed).length;
-                const overdueCount = allItems.filter((item) => item.scheduled_date < todayKey && !item.completed).length;
+                const todayCount = allItems.filter(
+                  (item) => item.scheduled_date === todayKey && !item.completed,
+                ).length;
+                const overdueCount = allItems.filter(
+                  (item) => item.scheduled_date < todayKey && !item.completed,
+                ).length;
                 return (
                   <>
                     <View style={styles.card}>
@@ -1297,13 +1303,15 @@ export function StudyScreen({
                       </View>
                     </View>
                     <View style={styles.row}>
-                      {([
-                        ["all", "All"],
-                        ["today", "Today"],
-                        ["upcoming", "Upcoming"],
-                        ["overdue", "Overdue"],
-                        ["completed", "Done"],
-                      ] as const).map(([value, label]) => (
+                      {(
+                        [
+                          ["all", "All"],
+                          ["today", "Today"],
+                          ["upcoming", "Upcoming"],
+                          ["overdue", "Overdue"],
+                          ["completed", "Done"],
+                        ] as const
+                      ).map(([value, label]) => (
                         <Pressable
                           key={value}
                           onPress={() => setPlannerFilter(value)}
@@ -1328,9 +1336,15 @@ export function StudyScreen({
                 const now = new Date();
                 const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
                 const visibleItems = p.items.filter((item) => {
-                  if (plannerFilter === "today") return item.scheduled_date === todayKey && !item.completed;
-                  if (plannerFilter === "upcoming") return item.scheduled_date > todayKey && !item.completed;
-                  if (plannerFilter === "overdue") return item.scheduled_date < todayKey && !item.completed;
+                  if (plannerFilter === "today") {
+                    return item.scheduled_date === todayKey && !item.completed;
+                  }
+                  if (plannerFilter === "upcoming") {
+                    return item.scheduled_date > todayKey && !item.completed;
+                  }
+                  if (plannerFilter === "overdue") {
+                    return item.scheduled_date < todayKey && !item.completed;
+                  }
                   if (plannerFilter === "completed") return item.completed;
                   return true;
                 });
@@ -1344,7 +1358,12 @@ export function StudyScreen({
                         onPress={() => void handleDeletePlan(p.id)}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete study plan ${p.goal}`}
-                        style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                        style={{
+                          minWidth: 44,
+                          minHeight: 44,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
                       >
                         <Ionicons name="trash-outline" size={17} color={colors.danger} />
                       </Pressable>
@@ -1361,8 +1380,9 @@ export function StudyScreen({
                         ]}
                       />
                     </View>
-                    {visibleItems.length ? visibleItems.map((item) => (
-                      <Pressable
+                    {visibleItems.length ? (
+                      visibleItems.map((item) => (
+                        <Pressable
                         key={item.id}
                         onPress={() => void handleTogglePlanItem(item.id, item.completed)}
                         disabled={!!updatingPlanItems[item.id]}
@@ -1385,8 +1405,9 @@ export function StudyScreen({
                             contentKind="planner"
                           />
                         </View>
-                      </Pressable>
-                    )) : (
+                        </Pressable>
+                      ))
+                    ) : (
                       <Text style={styles.emptyText}>
                         No {plannerFilter === "all" ? "" : plannerFilter + " "}sessions in this plan.
                       </Text>
