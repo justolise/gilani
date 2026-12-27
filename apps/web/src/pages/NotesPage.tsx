@@ -31,9 +31,9 @@ export const NotesPage: React.FC = () => {
   const [selectedNote, setSelectedNote] = useState<NoteResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "ready" | "processing" | "failed"
-  >("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "ready" | "processing" | "failed">(
+    "all",
+  );
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [notesTotal, setNotesTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -457,10 +457,10 @@ export const NotesPage: React.FC = () => {
                 aria-label="Grid view"
                 aria-pressed={viewMode === "grid"}
                 className={`rounded-lg p-2 transition-colors ${
-                viewMode === "grid"
-                  ? "bg-primary/10 text-primary"
-                  : "text-foreground-muted hover:text-foreground"
-              }`}
+                  viewMode === "grid"
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground-muted hover:text-foreground"
+                }`}
               >
                 <LayoutGrid className="size-4" />
               </button>
@@ -470,10 +470,10 @@ export const NotesPage: React.FC = () => {
                 aria-label="List view"
                 aria-pressed={viewMode === "list"}
                 className={`rounded-lg p-2 transition-colors ${
-                viewMode === "list"
-                  ? "bg-primary/10 text-primary"
-                  : "text-foreground-muted hover:text-foreground"
-              }`}
+                  viewMode === "list"
+                    ? "bg-primary/10 text-primary"
+                    : "text-foreground-muted hover:text-foreground"
+                }`}
               >
                 <ListIcon className="size-4" />
               </button>
@@ -543,13 +543,19 @@ export const NotesPage: React.FC = () => {
                       {new Date(note.created_at).toLocaleDateString()}
                     </p>
                     {note.summary ? (
-                      <StreamingMarkdown
-                        content={note.summary}
-                        contentKind="notes"
-                        disableLinks
-                        className="mt-2 overflow-hidden text-xs text-foreground-muted [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:wrap-break-word"
-                      />
+                      <div className="relative mt-2 max-h-16 overflow-hidden">
+                        <StreamingMarkdown
+                          content={note.summary}
+                          contentKind="notes"
+                          disableLinks
+                          className="text-xs text-foreground-muted [&_p]:mb-1 [&_p]:wrap-break-word [&_h1]:text-xs [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs"
+                        />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-t from-surface to-transparent" />
+                      </div>
                     ) : null}
+                    <span className="mt-1.5 inline-block text-[11px] font-medium text-primary">
+                      Open full note →
+                    </span>
                   </div>
                 </button>
 

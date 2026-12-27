@@ -16,6 +16,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
   LearningResourceItem,
@@ -798,18 +799,23 @@ export function StudyScreen({
                       accessibilityRole="button"
                       accessibilityLabel={`Open study note ${n.title}`}
                       accessibilityHint="Opens the indexed summary and note actions."
-                      style={styles.cardTop}
+                      style={{ gap: 6 }}
                     >
-                      <Text style={styles.cardTitle} numberOfLines={2}>
-                        {n.title}
-                      </Text>
-                      <Text style={styles.badge}>{n.status}</Text>
-                    </Pressable>
-                    {n.summary ? (
-                      <View style={{ maxHeight: 110, overflow: "hidden" }}>
-                        <RichMessageText content={n.summary} contentKind="notes" />
+                      <View style={styles.cardTop}>
+                        <Text style={styles.cardTitle} numberOfLines={2}>
+                          {n.title}
+                        </Text>
+                        <Text style={styles.badge}>{n.status}</Text>
                       </View>
-                    ) : null}
+                      {n.summary ? (
+                        <View style={{ maxHeight: 84, overflow: "hidden" }}>
+                          <RichMessageText content={n.summary} contentKind="notes" />
+                        </View>
+                      ) : null}
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: colors.primary }}>
+                        Tap to read full note →
+                      </Text>
+                    </Pressable>
                     <View style={styles.cardActions}>
                       <Pressable
                         onPress={() =>
@@ -1487,24 +1493,58 @@ export function StudyScreen({
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Note Details Modal */}
+      {/* Note Details Full-Screen View */}
       <Modal
         visible={Boolean(selectedNote) && isActive}
-        transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setSelectedNote(null)}
       >
-        <View style={styles.overlay}>
-          <View style={styles.dialog}>
-            <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
-            <View style={styles.cardTop}>
-              <Text style={styles.badge}>{selectedNote?.status}</Text>
-              {selectedNote?.created_at ? (
-                <Text style={styles.cardSub}>
-                  Uploaded {new Date(selectedNote.created_at).toLocaleDateString()}
-                </Text>
-              ) : null}
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top", "bottom"]}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+              backgroundColor: colors.surface,
+            }}
+          >
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={styles.cardTitle} numberOfLines={2}>
+                {selectedNote?.title}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={styles.badge}>{selectedNote?.status}</Text>
+                {selectedNote?.created_at ? (
+                  <Text style={styles.cardSub}>
+                    Uploaded {new Date(selectedNote.created_at).toLocaleDateString()}
+                  </Text>
+                ) : null}
+              </View>
             </View>
+            <Pressable
+              onPress={() => setSelectedNote(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Close note"
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="close" size={24} color={colors.text} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 12 }}
+          >
             {selectedNote?.status === "failed" ? (
               <View style={styles.errorBanner}>
                 <Text style={styles.errorText}>
@@ -1527,37 +1567,49 @@ export function StudyScreen({
                 Your document is being processed. This view will update when the summary is ready.
               </Text>
             ) : null}
-            <ScrollView style={{ maxHeight: 340 }}>
-              <RichMessageText
-                content={selectedNote?.summary || "No summary generated yet."}
-                contentKind="notes"
-              />
-            </ScrollView>
-            <View style={styles.dialogActions}>
-              <Pressable
-                onPress={() => setSelectedNote(null)}
-                accessibilityRole="button"
-                style={{ minHeight: 44, justifyContent: "center" }}
-              >
-                <Text style={styles.actionLink}>Close</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  const t = selectedNote?.title || "";
-                  setSelectedNote(null);
-                  setTimeout(() => {
-                    onAskTutor(`Explain key concepts from my note: "${t}"`);
-                  }, 120);
-                }}
-                style={styles.primaryBtn}
-                accessibilityRole="button"
-                accessibilityLabel={`Ask AI Tutor about ${selectedNote?.title || "this note"}`}
-              >
-                <Text style={styles.primaryBtnText}>Ask AI Tutor</Text>
-              </Pressable>
-            </View>
+
+            <RichMessageText
+              content={selectedNote?.summary || "No summary generated yet."}
+              contentKind="notes"
+            />
+          </ScrollView>
+
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "flex-end",
+              alignItems: "center",
+              gap: 12,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+              backgroundColor: colors.surface,
+            }}
+          >
+            <Pressable
+              onPress={() => setSelectedNote(null)}
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+            >
+              <Text style={styles.actionLink}>Close</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                const t = selectedNote?.title || "";
+                setSelectedNote(null);
+                setTimeout(() => {
+                  onAskTutor(`Explain key concepts from my note: "${t}"`);
+                }, 120);
+              }}
+              style={styles.primaryBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Ask AI Tutor about ${selectedNote?.title || "this note"}`}
+            >
+              <Text style={styles.primaryBtnText}>Ask AI Tutor</Text>
+            </Pressable>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

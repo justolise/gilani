@@ -181,7 +181,12 @@ export const CalloutCard: React.FC<{
   if (kind === "PRACTICE_GROUP" || kind === "PRACTICE") {
     const items = splitByHr(children);
     return (
-      <div className={cn("my-3.5 rounded-xl border p-4 space-y-3", meta.borderClass)}>
+      <div
+        className={cn(
+          "my-3.5 min-w-0 max-w-full overflow-hidden rounded-xl border p-4 space-y-3",
+          meta.borderClass,
+        )}
+      >
         <div
           className={cn(
             "flex items-center gap-2 text-xs font-semibold uppercase tracking-wide border-b border-border/60 pb-2",
@@ -191,7 +196,7 @@ export const CalloutCard: React.FC<{
           {meta.icon}
           <span>Practice Questions</span>
         </div>
-        <div className="space-y-3.5">
+        <div className="max-h-130 space-y-3.5 overflow-y-auto pr-1 wrap-break-word">
           {items.map((nodes, idx) => (
             <PracticeItem key={idx} index={idx + 1} nodes={nodes} />
           ))}
@@ -201,7 +206,12 @@ export const CalloutCard: React.FC<{
   }
 
   return (
-    <div className={cn("my-3.5 rounded-xl border p-3.5 space-y-1.5", meta.borderClass)}>
+    <div
+      className={cn(
+        "my-3.5 min-w-0 max-w-full overflow-hidden rounded-xl border p-3.5 space-y-1.5",
+        meta.borderClass,
+      )}
+    >
       <div
         className={cn(
           "flex items-center gap-2 text-xs font-semibold uppercase tracking-wide",
@@ -211,7 +221,9 @@ export const CalloutCard: React.FC<{
         {meta.icon}
         <span>{meta.label}</span>
       </div>
-      <div className="text-sm text-foreground space-y-1.5 min-w-0">{children}</div>
+      <div className="max-h-105 overflow-y-auto pr-1 text-sm text-foreground space-y-1.5 min-w-0 wrap-break-word">
+        {children}
+      </div>
     </div>
   );
 };
