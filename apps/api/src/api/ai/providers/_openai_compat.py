@@ -196,7 +196,16 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
                     extraction_error = exc
                     pdf_text = ""
 
-                native_text, scanned_pages = _render_scanned_pdf_pages_for_vision(pdf_bytes)
+                try:
+                    native_text, scanned_pages = _render_scanned_pdf_pages_for_vision(pdf_bytes)
+                except AppError:
+                    if not pdf_text:
+                        raise
+                    logger.warning(
+                        "Could not render scanned PDF pages; continuing with extracted text"
+                    )
+                    native_text, scanned_pages = "", []
+
                 if pdf_text:
                     extra_text_parts.append(
                         f"<attached_pdf>\\n{pdf_text}\\n</attached_pdf>"
