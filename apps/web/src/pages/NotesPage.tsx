@@ -329,13 +329,14 @@ export const NotesPage: React.FC = () => {
   );
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="app-page space-y-6 sm:space-y-8">
+      <div className="app-page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+          <p className="app-page-eyebrow">Your study library</p>
+          <h1 className="app-page-title text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
             Study Materials &amp; Notes
           </h1>
-          <p className="text-xs text-foreground-muted mt-0.5">
+          <p className="app-page-description text-xs text-foreground-muted mt-0.5">
             Upload class notes, textbooks, or summaries so the AI Tutor can ground answers in your
             materials.
           </p>
