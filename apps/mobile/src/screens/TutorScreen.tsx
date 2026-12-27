@@ -24,6 +24,7 @@ import * as Speech from "expo-speech";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import * as WebBrowser from "expo-web-browser";
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { formatTextForSpeech } from "@gilaniai/markdown-core";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   ChatMessageItem,
@@ -36,6 +37,7 @@ import {
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { AttachmentStrip } from "../components/chat/AttachmentStrip";
+import { AudioPreviewModal } from "../components/chat/AudioPreviewModal";
 import {
   formatFileSize,
   MAX_ATTACHMENTS,
@@ -71,6 +73,12 @@ function isImageAttachment(att?: MessageAttachment): boolean {
   if (!att) return false;
   if (att.contentType?.startsWith("image/")) return true;
   return /\.(png|jpe?g|gif|webp|heic|heif|bmp)$/i.test(att.filename || "");
+}
+
+function isAudioAttachment(att?: MessageAttachment): boolean {
+  if (!att) return false;
+  if (att.contentType?.startsWith("audio/")) return true;
+  return /\.(wav|mp3|m4a|mp4|webm|ogg|oga|flac|aac)$/i.test(att.filename || "");
 }
 
 function getAttachmentExtLabel(att: MessageAttachment): string {
@@ -265,9 +273,16 @@ export function TutorScreen({
   const [teacherEmail, setTeacherEmail] = useState("");
   const [escalating, setEscalating] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ uri: string; filename: string } | null>(null);
+  const [previewAudio, setPreviewAudio] = useState<{
+    uri: string;
+    filename: string;
+    contentType?: string;
+  } | null>(null);
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
+  const [recordingAudio, setRecordingAudio] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const abortRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
@@ -275,6 +290,14 @@ export function TutorScreen({
   const dictationFinalRef = useRef("");
   const dictationPartialRef = useRef("");
   const nativeDictationActiveRef = useRef(false);
+  const voiceNoteModeRef = useRef(false);
+  const holdRecordingRef = useRef(false);
+  const enqueueFilesRef = useRef<
+    | ((
+        files: Array<{ uri: string; name: string; type: string; sizeBytes?: number }>,
+      ) => Promise<void>)
+    | null
+  >(null);
   const composerInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const flatListRef = useRef<FlatList<ChatMessageItem> | null>(null);
   const streamTargetIdRef = useRef<string | null>(null);
@@ -296,34 +319,62 @@ export function TutorScreen({
 
   useEffect(() => {
     if (Platform.OS === "web") return;
+    if (!ExpoSpeechRecognitionModule?.addListener) return;
 
-    const resultSubscription = ExpoSpeechRecognitionModule.addListener("result", (event) => {
-      const transcript = event.results
-        .map((result) => result.transcript?.trim())
-        .filter(Boolean)
-        .join(" ");
-      if (!transcript) return;
-
-      if (event.isFinal) {
-        dictationFinalRef.current = [dictationFinalRef.current, transcript]
+    const resultSubscription = ExpoSpeechRecognitionModule.addListener(
+      "result",
+      (event: { results: any[]; isFinal: any }) => {
+        if (voiceNoteModeRef.current) return;
+        const transcript = event.results
+          .map((result: { transcript: string }) => result.transcript?.trim())
           .filter(Boolean)
-          .join(" ")
-          .trim();
-        dictationPartialRef.current = "";
-      } else {
-        dictationPartialRef.current = transcript;
-      }
+          .join(" ");
+        if (!transcript) return;
 
-      setInput(
-        [dictationBaseRef.current, dictationFinalRef.current, dictationPartialRef.current]
-          .filter(Boolean)
-          .join(" "),
-      );
-    });
+        if (event.isFinal) {
+          dictationFinalRef.current = [dictationFinalRef.current, transcript]
+            .filter(Boolean)
+            .join(" ")
+            .trim();
+          dictationPartialRef.current = "";
+        } else {
+          dictationPartialRef.current = transcript;
+        }
+
+        setInput(
+          [dictationBaseRef.current, dictationFinalRef.current, dictationPartialRef.current]
+            .filter(Boolean)
+            .join(" "),
+        );
+      },
+    );
     const startSubscription = ExpoSpeechRecognitionModule.addListener("start", () => {
       setListening(true);
     });
+    const audioEndSubscription = ExpoSpeechRecognitionModule.addListener(
+      "audioend",
+      (event: { uri?: string | null }) => {
+        if (!voiceNoteModeRef.current) return;
+        voiceNoteModeRef.current = false;
+        setRecordingAudio(false);
+        if (event?.uri) {
+          const audioName = `voice-note-${Date.now()}.wav`;
+          setPreviewAudio({ uri: event.uri, filename: audioName, contentType: "audio/wav" });
+          void enqueueFilesRef.current?.([
+            {
+              uri: event.uri,
+              name: audioName,
+              type: "audio/wav",
+            },
+          ]);
+        }
+      },
+    );
     const endSubscription = ExpoSpeechRecognitionModule.addListener("end", () => {
+      if (voiceNoteModeRef.current) {
+        setListening(false);
+        return;
+      }
       if (
         nativeDictationActiveRef.current &&
         Platform.OS === "android" &&
@@ -344,17 +395,23 @@ export function TutorScreen({
       dictationPartialRef.current = "";
       setInput([dictationBaseRef.current, dictationFinalRef.current].filter(Boolean).join(" "));
     });
-    const errorSubscription = ExpoSpeechRecognitionModule.addListener("error", (event) => {
-      nativeDictationActiveRef.current = false;
-      setListening(false);
-      if (event.error !== "aborted" && event.error !== "no-speech") {
-        Alert.alert("Voice dictation", event.message || "Voice dictation could not continue.");
-      }
-    });
+    const errorSubscription = ExpoSpeechRecognitionModule.addListener(
+      "error",
+      (event: { error: string; message: any }) => {
+        nativeDictationActiveRef.current = false;
+        voiceNoteModeRef.current = false;
+        setRecordingAudio(false);
+        setListening(false);
+        if (event.error !== "aborted" && event.error !== "no-speech") {
+          Alert.alert("Voice dictation", event.message || "Voice dictation could not continue.");
+        }
+      },
+    );
 
     return () => {
       resultSubscription.remove();
       startSubscription.remove();
+      audioEndSubscription.remove();
       endSubscription.remove();
       errorSubscription.remove();
     };
@@ -469,7 +526,7 @@ export function TutorScreen({
         setThreadsTotal(res.total);
         if (items.length > 0) {
           setThreads(items);
-          setActiveThreadId((prev) => prev || items[0].id);
+          setActiveThreadId((prev: any) => prev || items[0].id);
         } else {
           const created = await mobileApi.createThread(accessToken, {
             title: "New Study Session",
@@ -507,7 +564,7 @@ export function TutorScreen({
     let active = true;
     setInput("");
     SecureStore.getItemAsync(draftKey)
-      .then((raw) => {
+      .then((raw: any) => {
         if (!active) return;
         if (pendingPrefillRef.current) {
           pendingPrefillRef.current = false;
@@ -603,7 +660,7 @@ export function TutorScreen({
     let active = true;
     const attKey = `gilani_pending_att_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     SecureStore.getItemAsync(attKey)
-      .then((raw) => {
+      .then((raw: string) => {
         if (!active) return;
         if (!raw) {
           setAttachments([]);
@@ -654,8 +711,8 @@ export function TutorScreen({
     setLoadingMoreThreads(true);
     try {
       const res = await mobileApi.listThreads(accessToken, 30, threads.length);
-      setThreads((prev) => {
-        const seen = new Set(prev.map((t) => t.id));
+      setThreads((prev: any[]) => {
+        const seen = new Set(prev.map((t: { id: any }) => t.id));
         return [...prev, ...res.threads.filter((t) => !seen.has(t.id))];
       });
       setThreadsTotal(res.total);
@@ -667,8 +724,12 @@ export function TutorScreen({
   };
 
   const handleLoadOlder = async () => {
-    const loadedServerCount = messages.filter((message) => isPersistedMessageId(message.id)).length;
-    const oldestLoadedMessage = messages.find((message) => isPersistedMessageId(message.id));
+    const loadedServerCount = messages.filter((message: { id: string }) =>
+      isPersistedMessageId(message.id),
+    ).length;
+    const oldestLoadedMessage = messages.find((message: { id: string }) =>
+      isPersistedMessageId(message.id),
+    );
     if (
       !activeThreadId ||
       !oldestLoadedMessage ||
@@ -688,7 +749,7 @@ export function TutorScreen({
       );
       const olderRaw = (res.messages || []).map(parseApiMessage);
       const older = await hydrateMessagesAttachments(olderRaw, accessToken);
-      setMessages((prev) => mergeOlderMessages(older, prev));
+      setMessages((prev: ChatMessageItem[]) => mergeOlderMessages(older, prev));
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     } finally {
@@ -701,8 +762,8 @@ export function TutorScreen({
       const created = await mobileApi.createThread(accessToken, {
         title: "New Study Session",
       });
-      setThreads((prev) => [created, ...prev]);
-      setThreadsTotal((n) => n + 1);
+      setThreads((prev: any) => [created, ...prev]);
+      setThreadsTotal((n: number) => n + 1);
       setActiveThreadId(created.id);
       setMessages([]);
       setTotalMessages(0);
@@ -715,15 +776,15 @@ export function TutorScreen({
   const handleDeleteThread = async (id: string) => {
     try {
       await mobileApi.deleteThread(accessToken, id);
-      setThreads((prev) => {
-        const next = prev.filter((t) => t.id !== id);
+      setThreads((prev: any[]) => {
+        const next = prev.filter((t: { id: string }) => t.id !== id);
         if (activeThreadId === id) {
           setActiveThreadId(next[0]?.id ?? null);
           if (next.length === 0) setMessages([]);
         }
         return next;
       });
-      setThreadsTotal((n) => Math.max(0, n - 1));
+      setThreadsTotal((n: number) => Math.max(0, n - 1));
       toast.success("Conversation deleted.");
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
@@ -737,7 +798,9 @@ export function TutorScreen({
         title: renameTitle.trim() || undefined,
         subject: renameSubject.trim() || undefined,
       });
-      setThreads((prev) => prev.map((t) => (t.id === activeThreadId ? { ...t, ...updated } : t)));
+      setThreads((prev: any[]) =>
+        prev.map((t: { id: any }) => (t.id === activeThreadId ? { ...t, ...updated } : t)),
+      );
       setRenameOpen(false);
       toast.success("Conversation updated.");
     } catch (err) {
@@ -778,8 +841,8 @@ export function TutorScreen({
         { uri, name, type },
         (pct) => {
           if (cancelledUploadsRef.current.has(itemId)) return;
-          setAttachments((prev) =>
-            prev.map((it) => (it.id === itemId ? { ...it, progress: pct } : it)),
+          setAttachments((prev: any[]) =>
+            prev.map((it: { id: string }) => (it.id === itemId ? { ...it, progress: pct } : it)),
           );
         },
       );
@@ -793,8 +856,8 @@ export function TutorScreen({
         previewUrl: resolvedType.startsWith("image/") ? uri : undefined,
         sizeBytes,
       };
-      setAttachments((prev) => {
-        const next = prev.map((it) =>
+      setAttachments((prev: any[]) => {
+        const next = prev.map((it: { id: string }) =>
           it.id === itemId
             ? {
                 ...it,
@@ -817,8 +880,8 @@ export function TutorScreen({
     } catch (err) {
       if (cancelledUploadsRef.current.has(itemId)) return;
       const msg = getFriendlyErrorMessage(err, "Upload failed.");
-      setAttachments((prev) =>
-        prev.map((it) =>
+      setAttachments((prev: any[]) =>
+        prev.map((it: { id: string }) =>
           it.id === itemId ? { ...it, status: "error" as const, progress: 0, error: msg } : it,
         ),
       );
@@ -848,7 +911,7 @@ export function TutorScreen({
       status: "uploading",
       progress: 0,
     }));
-    setAttachments((prev) => [...prev, ...newItems]);
+    setAttachments((prev: any) => [...prev, ...newItems]);
     await Promise.all(
       newItems.map((item, idx) =>
         uploadSingleAttachment(
@@ -862,10 +925,60 @@ export function TutorScreen({
     );
   };
 
+  useEffect(() => {
+    if (!recordingAudio) {
+      setRecordingSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setRecordingSeconds((sec: number) => sec + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [recordingAudio]);
+
+  enqueueFilesRef.current = enqueueFiles;
+
+  const toggleVoiceNoteRecording = async () => {
+    if (Platform.OS === "web") {
+      toast.info("Use the paperclip Document picker to attach an audio file on web.");
+      return;
+    }
+    if (recordingAudio || voiceNoteModeRef.current) {
+      ExpoSpeechRecognitionModule?.stop?.();
+      return;
+    }
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      toast.error(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+      return;
+    }
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          "Microphone permission needed",
+          "Allow GilaniAI to use the microphone to record a voice note.",
+        );
+        return;
+      }
+      voiceNoteModeRef.current = true;
+      setRecordingAudio(true);
+      ExpoSpeechRecognitionModule.start({
+        lang: "en-US",
+        interimResults: false,
+        continuous: Platform.OS !== "android" || Number(Platform.Version) >= 33,
+        recordingOptions: { persist: true },
+      });
+    } catch {
+      voiceNoteModeRef.current = false;
+      setRecordingAudio(false);
+      toast.error("Voice recording requires a build with speech recognition enabled.");
+    }
+  };
+
   const handleRemoveAttachment = (id: string) => {
     cancelledUploadsRef.current.add(id);
-    setAttachments((prev) => {
-      const next = prev.filter((item) => item.id !== id);
+    setAttachments((prev: any[]) => {
+      const next = prev.filter((item: { id: string }) => item.id !== id);
       persistPendingAttachments(activeThreadId, next);
       return next;
     });
@@ -874,8 +987,8 @@ export function TutorScreen({
   const handleRetryAttachment = (item: PendingAttachmentItem) => {
     if (!item.localUri) return;
     cancelledUploadsRef.current.delete(item.id);
-    setAttachments((prev) =>
-      prev.map((it) =>
+    setAttachments((prev: any[]) =>
+      prev.map((it: { id: string }) =>
         it.id === item.id
           ? { ...it, status: "uploading" as const, progress: 0, error: undefined }
           : it,
@@ -903,15 +1016,17 @@ export function TutorScreen({
     });
     if (res.canceled || !res.assets?.length) return;
     await enqueueFiles(
-      res.assets.map((asset) => {
-        const name = asset.name || `document-${Date.now()}`;
-        return {
-          uri: asset.uri,
-          name,
-          type: resolveUploadMimeType(name, asset.mimeType),
-          sizeBytes: asset.size,
-        };
-      }),
+      res.assets.map(
+        (asset: { name: string; uri: any; mimeType: string | null | undefined; size: any }) => {
+          const name = asset.name || `document-${Date.now()}`;
+          return {
+            uri: asset.uri,
+            name,
+            type: resolveUploadMimeType(name, asset.mimeType),
+            sizeBytes: asset.size,
+          };
+        },
+      ),
     );
   };
 
@@ -938,15 +1053,22 @@ export function TutorScreen({
         });
     if (result.canceled || !result.assets?.length) return;
     await enqueueFiles(
-      result.assets.map((asset) => {
-        const name = asset.fileName || `photo-${Date.now()}.jpg`;
-        return {
-          uri: asset.uri,
-          name,
-          type: resolveUploadMimeType(name, asset.mimeType, "image/jpeg"),
-          sizeBytes: asset.fileSize,
-        };
-      }),
+      result.assets.map(
+        (asset: {
+          fileName: string;
+          uri: any;
+          mimeType: string | null | undefined;
+          fileSize: any;
+        }) => {
+          const name = asset.fileName || `photo-${Date.now()}.jpg`;
+          return {
+            uri: asset.uri,
+            name,
+            type: resolveUploadMimeType(name, asset.mimeType, "image/jpeg"),
+            sizeBytes: asset.fileSize,
+          };
+        },
+      ),
     );
   };
 
@@ -1117,8 +1239,10 @@ export function TutorScreen({
         const slice = pending.slice(0, takeCount);
         pendingQueueRef.current = pending.slice(takeCount);
 
-        setMessages((prev) =>
-          prev.map((m) => (m.id === targetId ? { ...m, content: m.content + slice } : m)),
+        setMessages((prev: any[]) =>
+          prev.map((m: { id: any; content: any }) =>
+            m.id === targetId ? { ...m, content: m.content + slice } : m,
+          ),
         );
         flatListRef.current?.scrollToEnd({ animated: false });
       } else if (streamDoneRef.current) {
@@ -1152,8 +1276,8 @@ export function TutorScreen({
     streamingRef.current = true;
     setQuotaError(null);
     setStreaming(true);
-    setMessages((prev) =>
-      prev.map((message) =>
+    setMessages((prev: any[]) =>
+      prev.map((message: { id: string }) =>
         message.id === assistantId
           ? { ...message, status: "streaming", errorText: undefined }
           : message,
@@ -1217,17 +1341,17 @@ export function TutorScreen({
             label,
             status: "active",
           };
-          setMessages((prev) =>
-            prev.map((message) => {
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; activitySteps: never[] }) => {
               if (message.id !== targetId) return message;
               const steps = message.activitySteps || [];
-              const existingIndex = steps.findIndex((item) => item.id === step.id);
+              const existingIndex = steps.findIndex((item: { id: string }) => item.id === step.id);
               return {
                 ...message,
                 activitySteps:
                   existingIndex < 0
                     ? [...steps, step]
-                    : steps.map((item, index) => (index === existingIndex ? step : item)),
+                    : steps.map((item: any, index: any) => (index === existingIndex ? step : item)),
               };
             }),
           );
@@ -1239,12 +1363,12 @@ export function TutorScreen({
           ) {
             return;
           }
-          setMessages((prev) =>
-            prev.map((message) =>
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; activitySteps: any }) =>
               message.id === targetId
                 ? {
                     ...message,
-                    activitySteps: (message.activitySteps || []).map((step) =>
+                    activitySteps: (message.activitySteps || []).map((step: { id: string }) =>
                       step.id === `tool-${event.toolCallId}`
                         ? { ...step, status: event.ok === false ? "error" : "completed" }
                         : step,
@@ -1257,21 +1381,22 @@ export function TutorScreen({
           const toolName = event.toolName;
           const label = formatStreamToolLabel(toolName);
           if (!toolName || !label) return;
-          setMessages((prev) =>
-            prev.map((message) => {
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; activitySteps: never[] }) => {
               if (message.id !== targetId) return message;
               const existing = message.activitySteps || [];
               if (event.status === "unavailable") {
                 return {
                   ...message,
-                  activitySteps: existing.map((step) =>
+                  activitySteps: existing.map((step: { toolName: string; status: string }) =>
                     step.toolName === toolName && step.status === "active"
                       ? { ...step, status: "error" }
                       : step,
                   ),
                 };
               }
-              if (existing.some((step) => step.toolName === toolName)) return message;
+              if (existing.some((step: { toolName: string }) => step.toolName === toolName))
+                return message;
               return {
                 ...message,
                 activitySteps: [
@@ -1296,15 +1421,15 @@ export function TutorScreen({
             label: activity.label,
             status: activity.status,
           };
-          setMessages((prev) =>
-            prev.map((message) => {
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; activitySteps: never[] }) => {
               if (message.id !== targetId) return message;
               const existing = message.activitySteps || [];
-              const index = existing.findIndex((item) => item.id === id);
+              const index = existing.findIndex((item: { id: string }) => item.id === id);
               if (index >= 0) {
                 return {
                   ...message,
-                  activitySteps: existing.map((item) =>
+                  activitySteps: existing.map((item: { id: string }) =>
                     item.id === id ? { ...item, ...step } : item,
                   ),
                 };
@@ -1318,24 +1443,24 @@ export function TutorScreen({
           const pendingUser = pendingUserMessagesRef.current.get(threadId);
           const localUserId = userMessageId || pendingUser?.message.id;
           if (event.userMessageId && localUserId) {
-            setMessages((prev) =>
-              prev.map((message) =>
+            setMessages((prev: any[]) =>
+              prev.map((message: { id: any }) =>
                 message.id === localUserId ? { ...message, id: event.userMessageId! } : message,
               ),
             );
             pendingUserMessagesRef.current.delete(threadId);
           }
           if (event.threadTitle) {
-            setThreads((prev) =>
-              prev.map((thread) =>
+            setThreads((prev: any[]) =>
+              prev.map((thread: { id: any }) =>
                 thread.id === threadId ? { ...thread, title: event.threadTitle } : thread,
               ),
             );
           }
           const nextId = event.messageId || targetId;
           if (event.messageId) streamTargetIdRef.current = event.messageId;
-          setMessages((prev) =>
-            prev.map((message) =>
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; sources: any; citationAudit: any }) =>
               message.id === targetId
                 ? {
                     ...message,
@@ -1360,8 +1485,8 @@ export function TutorScreen({
             setQuotaError(friendlyError);
             setMessageQuotaRemaining(0);
           }
-          setMessages((prev) =>
-            prev.map((message) =>
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; content: any }) =>
               message.id === targetId
                 ? {
                     ...message,
@@ -1377,13 +1502,13 @@ export function TutorScreen({
           void refreshMessageQuota();
           streamDoneRef.current = true;
           if (!streamErrorRef.current) refreshMessageTotal(threadId);
-          setMessages((prev) =>
-            prev.map((message) =>
+          setMessages((prev: any[]) =>
+            prev.map((message: { id: any; status: any; activitySteps: any }) =>
               message.id === targetId
                 ? {
                     ...message,
                     status: streamErrorRef.current ? message.status || "interrupted" : "complete",
-                    activitySteps: (message.activitySteps || []).map((step) =>
+                    activitySteps: (message.activitySteps || []).map((step: { status: string }) =>
                       step.status === "active"
                         ? { ...step, status: streamErrorRef.current ? "error" : "completed" }
                         : step,
@@ -1404,8 +1529,8 @@ export function TutorScreen({
             mobileApi
               .generateThreadTitle(accessToken, threadId)
               .then((updated) => {
-                setThreads((prev) =>
-                  prev.map((thread) =>
+                setThreads((prev: any[]) =>
+                  prev.map((thread: { id: any }) =>
                     thread.id === threadId ? { ...thread, ...updated } : thread,
                   ),
                 );
@@ -1417,9 +1542,11 @@ export function TutorScreen({
     );
   };
 
-  const isUploadingAny = attachments.some((item) => item.status === "uploading");
+  const isUploadingAny = attachments.some(
+    (item: { status: string }) => item.status === "uploading",
+  );
   const hasReadyAttachments = attachments.some(
-    (item) => item.status === "ready" && Boolean(item.url),
+    (item: { status: string; url: any }) => item.status === "ready" && Boolean(item.url),
   );
 
   const handleSend = () => {
@@ -1444,19 +1571,29 @@ export function TutorScreen({
     }
     const threadId = activeThreadId;
     const readyAttachments: MessageAttachment[] = attachments
-      .filter((item) => item.status === "ready" && Boolean(item.url))
+      .filter((item: { status: string; url: any }) => item.status === "ready" && Boolean(item.url))
       .slice(0, MAX_ATTACHMENTS)
-      .map((item) => ({
-        fileId: item.fileId,
-        filename: item.filename,
-        url: item.url,
-        contentType: item.contentType,
-        previewUrl: item.previewUrl,
-        sizeBytes: item.sizeBytes,
-      }));
+      .map(
+        (item: {
+          fileId: any;
+          filename: any;
+          url: any;
+          contentType: any;
+          previewUrl: any;
+          sizeBytes: any;
+        }) => ({
+          fileId: item.fileId,
+          filename: item.filename,
+          url: item.url,
+          contentType: item.contentType,
+          previewUrl: item.previewUrl,
+          sizeBytes: item.sizeBytes,
+        }),
+      );
     const isFirstTurn = messages.length === 0;
     const previousLastUserId =
-      [...messages].reverse().find((message) => message.role === "user")?.id ?? null;
+      [...messages].reverse().find((message: { role: string }) => message.role === "user")?.id ??
+      null;
     const userContent =
       text ||
       (readyAttachments.length === 1
@@ -1478,14 +1615,17 @@ export function TutorScreen({
     });
     const assistantId = `assistant-${Date.now()}`;
     const nextHistory = [
-      ...messages.map((message) => ({ role: message.role, content: message.content })),
+      ...messages.map((message: { role: any; content: any }) => ({
+        role: message.role,
+        content: message.content,
+      })),
       { role: "user" as const, content: userContent },
     ];
 
     setInput("");
     setAttachments([]);
     persistPendingAttachments(threadId, []);
-    setMessages((prev) => [
+    setMessages((prev: any) => [
       ...prev,
       userMsg,
       {
@@ -1511,18 +1651,20 @@ export function TutorScreen({
       toast.error(message);
       return;
     }
-    const idx = messages.findIndex((message) => message.id === assistantMsgId);
+    const idx = messages.findIndex((message: { id: string }) => message.id === assistantMsgId);
     if (idx <= 0) return;
     const historyMessages = messages.slice(0, idx);
-    const historyUpToUser = historyMessages.map((message) => ({
+    const historyUpToUser = historyMessages.map((message: { role: any; content: any }) => ({
       role: message.role,
       content: message.content,
     }));
-    const lastUser = [...historyMessages].reverse().find((message) => message.role === "user");
+    const lastUser = [...historyMessages]
+      .reverse()
+      .find((message: { role: string }) => message.role === "user");
     if (!lastUser) return;
     const retryAsNewMessage = !isPersistedMessageId(lastUser.id);
     const newAssistantId = `assistant-${Date.now()}`;
-    setMessages((prev) => [
+    setMessages((prev: string | any[]) => [
       ...prev.slice(0, idx),
       {
         id: newAssistantId,
@@ -1544,11 +1686,11 @@ export function TutorScreen({
   };
 
   const handleRetryUserMessage = (userMessageId: string) => {
-    const userIndex = messages.findIndex((message) => message.id === userMessageId);
+    const userIndex = messages.findIndex((message: { id: string }) => message.id === userMessageId);
     if (userIndex < 0) return;
     const assistantResponse = messages
       .slice(userIndex + 1)
-      .find((message) => message.role === "assistant");
+      .find((message: { role: string }) => message.role === "assistant");
     if (assistantResponse) handleRegenerate(assistantResponse.id);
   };
 
@@ -1562,8 +1704,8 @@ export function TutorScreen({
     const remaining = pendingQueueRef.current;
     pendingQueueRef.current = "";
     if (targetId) {
-      setMessages((prev) =>
-        prev.map((message) =>
+      setMessages((prev: any[]) =>
+        prev.map((message: { id: any; content: any }) =>
           message.id === targetId
             ? {
                 ...message,
@@ -1588,7 +1730,9 @@ export function TutorScreen({
     if (!activeThreadId) return;
     try {
       await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating);
-      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
+      setMessages((prev: any[]) =>
+        prev.map((m: { id: string }) => (m.id === msgId ? { ...m, feedback: rating } : m)),
+      );
       toast.success("Feedback saved.");
     } catch (err) {
       Alert.alert("Feedback not saved", getFriendlyErrorMessage(err));
@@ -1612,7 +1756,7 @@ export function TutorScreen({
     try {
       await mobileApi.editMessage(accessToken, threadId, msgId, nextContent);
       if (activeThreadIdRef.current !== threadId) return;
-      const idx = messages.findIndex((message) => message.id === msgId);
+      const idx = messages.findIndex((message: { id: any }) => message.id === msgId);
       const prior = idx >= 0 ? messages.slice(0, idx) : messages;
       const userMsg: ChatMessageItem = {
         id: msgId,
@@ -1633,7 +1777,10 @@ export function TutorScreen({
       ]);
       streamConversation(
         [
-          ...prior.map((message) => ({ role: message.role, content: message.content })),
+          ...prior.map((message: { role: any; content: any }) => ({
+            role: message.role,
+            content: message.content,
+          })),
           { role: "user", content: nextContent },
         ],
         assistantId,
@@ -1650,7 +1797,7 @@ export function TutorScreen({
     if (!activeThreadId) return;
     try {
       await mobileApi.deleteMessage(accessToken, activeThreadId, msgId);
-      setMessages((prev) => prev.filter((m) => m.id !== msgId));
+      setMessages((prev: any[]) => prev.filter((m: { id: string }) => m.id !== msgId));
     } catch (err) {
       Alert.alert("Error", getFriendlyErrorMessage(err));
     }
@@ -1660,7 +1807,10 @@ export function TutorScreen({
     if (messages.length === 0) return;
     const title = activeThread?.title || "GilaniAI Study Session";
     const body = messages
-      .map((m) => `${m.role === "user" ? "Student" : "GilaniAI"}:\n${m.content}`)
+      .map(
+        (m: { role: string; content: any }) =>
+          `${m.role === "user" ? "Student" : "GilaniAI"}:\n${m.content}`,
+      )
       .join("\n\n---\n\n");
     await Share.share({ title, message: `# ${title}\n\n${body}` });
   };
@@ -1689,8 +1839,8 @@ export function TutorScreen({
     }
   };
 
-  const activeThread = threads.find((t) => t.id === activeThreadId);
-  const filteredThreads = threads.filter((t) =>
+  const activeThread = threads.find((t: { id: any }) => t.id === activeThreadId);
+  const filteredThreads = threads.filter((t: { title: any }) =>
     (t.title || "New Study Session").toLowerCase().includes(threadSearch.trim().toLowerCase()),
   );
 
@@ -1776,11 +1926,11 @@ export function TutorScreen({
                 placeholderTextColor={colors.textMuted}
                 style={styles.splitSearchInput}
               />
-              <FlatList
+              <FlatList<ThreadSummary>
                 data={filteredThreads}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item: ThreadSummary) => item.id}
                 contentContainerStyle={{ gap: 6, paddingBottom: 16 }}
-                renderItem={({ item: t }) => (
+                renderItem={({ item: t }: { item: ThreadSummary }) => (
                   <Pressable
                     onPress={() => setActiveThreadId(t.id)}
                     style={[
@@ -1802,11 +1952,11 @@ export function TutorScreen({
             keyboardVerticalOffset={0}
             style={styles.flex}
           >
-            <FlatList
+            <FlatList<ChatMessageItem>
               ref={flatListRef}
               data={messages}
               style={styles.flex}
-              keyExtractor={(item) => item.id}
+              keyExtractor={(item: { id: any }) => item.id}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
               initialNumToRender={12}
@@ -1866,7 +2016,7 @@ export function TutorScreen({
                   </View>
                 )
               }
-              renderItem={({ item, index }) => {
+              renderItem={({ item, index }: { item: ChatMessageItem; index: number }) => {
                 const isLastStreaming = streaming && index === messages.length - 1;
                 const isPersisted =
                   !item.id.startsWith("user-") && !item.id.startsWith("assistant-");
@@ -1902,105 +2052,120 @@ export function TutorScreen({
                       ]}
                     >
                       {(() => {
-                        const msgAttachments =
+                        const msgAttachments: MessageAttachment[] =
                           item.attachments && item.attachments.length > 0
                             ? item.attachments
                             : item.attachment
                               ? [item.attachment]
                               : [];
                         if (msgAttachments.length === 0) return null;
-                        const renderedAttachments = msgAttachments.map((att, attIdx) =>
-                          isImageAttachment(att) ? (
-                            <Pressable
-                              key={`${item.id}-att-${attIdx}`}
-                              onPress={() =>
-                                setPreviewImage({
-                                  uri: att.previewUrl || att.url,
-                                  filename: att.filename,
-                                })
-                              }
-                              style={styles.userImageWrap}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Preview image ${att.filename}`}
-                            >
-                              <Image
-                                source={{ uri: att.previewUrl || att.url }}
-                                style={[
-                                  styles.userImagePreview,
-                                  msgAttachments.length > 1 && { width: 150, height: 118 },
-                                ]}
-                                resizeMode="cover"
-                              />
-                              <Text
-                                style={[
-                                  styles.userImageCaption,
-                                  msgAttachments.length > 1 && { maxWidth: 150 },
-                                  item.role !== "user" && { color: colors.textSecondary },
-                                ]}
-                                numberOfLines={1}
+                        const renderedAttachments = msgAttachments.map(
+                          (att: MessageAttachment, attIdx: number) =>
+                            isImageAttachment(att) ? (
+                              <Pressable
+                                key={`${item.id}-att-${attIdx}`}
+                                onPress={() =>
+                                  setPreviewImage({
+                                    uri: att.previewUrl || att.url,
+                                    filename: att.filename,
+                                  })
+                                }
+                                style={styles.userImageWrap}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Preview image ${att.filename}`}
                               >
-                                {[att.filename, formatFileSize(att.sizeBytes)]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </Text>
-                            </Pressable>
-                          ) : (
-                            <Pressable
-                              key={`${item.id}-att-${attIdx}`}
-                              onPress={() => {
-                                if (att.url) void WebBrowser.openBrowserAsync(att.url);
-                              }}
-                              style={[
-                                styles.userDocCard,
-                                item.role !== "user" && styles.assistantDocCard,
-                              ]}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Open document ${att.filename}`}
-                            >
-                              <View
-                                style={[
-                                  styles.userDocIconWrap,
-                                  item.role !== "user" && {
-                                    backgroundColor: colors.primarySoft,
-                                  },
-                                ]}
-                              >
-                                <Feather
-                                  name="file-text"
-                                  size={16}
-                                  color={item.role === "user" ? colors.white : colors.primary}
+                                <Image
+                                  source={{ uri: att.previewUrl || att.url }}
+                                  style={[
+                                    styles.userImagePreview,
+                                    msgAttachments.length > 1 && { width: 150, height: 118 },
+                                  ]}
+                                  resizeMode="cover"
                                 />
-                              </View>
-                              <View style={styles.userDocMeta}>
                                 <Text
                                   style={[
-                                    styles.userDocName,
-                                    item.role !== "user" && { color: colors.text },
+                                    styles.userImageCaption,
+                                    msgAttachments.length > 1 && { maxWidth: 150 },
+                                    item.role !== "user" && { color: colors.textSecondary },
                                   ]}
                                   numberOfLines={1}
                                 >
-                                  {att.filename}
-                                </Text>
-                                <Text
-                                  style={[
-                                    styles.userDocType,
-                                    item.role !== "user" && { color: colors.textMuted },
-                                  ]}
-                                >
-                                  {[getAttachmentExtLabel(att), formatFileSize(att.sizeBytes)]
+                                  {[att.filename, formatFileSize(att.sizeBytes)]
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </Text>
-                              </View>
-                              <Feather
-                                name="external-link"
-                                size={14}
-                                color={
-                                  item.role === "user" ? colors.primaryMutedText : colors.textMuted
+                              </Pressable>
+                            ) : (
+                              <Pressable
+                                key={`${item.id}-att-${attIdx}`}
+                                onPress={() => {
+                                  if (isAudioAttachment(att) && att.url) {
+                                    setPreviewAudio({
+                                      uri: att.url,
+                                      filename: att.filename,
+                                      contentType: att.contentType,
+                                    });
+                                  } else if (att.url) {
+                                    void WebBrowser.openBrowserAsync(att.url);
+                                  }
+                                }}
+                                style={[
+                                  styles.userDocCard,
+                                  item.role !== "user" && styles.assistantDocCard,
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                  isAudioAttachment(att)
+                                    ? `Play audio ${att.filename}`
+                                    : `Open document ${att.filename}`
                                 }
-                              />
-                            </Pressable>
-                          ),
+                              >
+                                <View
+                                  style={[
+                                    styles.userDocIconWrap,
+                                    item.role !== "user" && {
+                                      backgroundColor: colors.primarySoft,
+                                    },
+                                  ]}
+                                >
+                                  <Feather
+                                    name={isAudioAttachment(att) ? "play-circle" : "file-text"}
+                                    size={16}
+                                    color={item.role === "user" ? colors.white : colors.primary}
+                                  />
+                                </View>
+                                <View style={styles.userDocMeta}>
+                                  <Text
+                                    style={[
+                                      styles.userDocName,
+                                      item.role !== "user" && { color: colors.text },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {att.filename}
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.userDocType,
+                                      item.role !== "user" && { color: colors.textMuted },
+                                    ]}
+                                  >
+                                    {[getAttachmentExtLabel(att), formatFileSize(att.sizeBytes)]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </Text>
+                                </View>
+                                <Feather
+                                  name="external-link"
+                                  size={14}
+                                  color={
+                                    item.role === "user"
+                                      ? colors.primaryMutedText
+                                      : colors.textMuted
+                                  }
+                                />
+                              </Pressable>
+                            ),
                         );
 
                         if (msgAttachments.length === 1) {
@@ -2035,48 +2200,54 @@ export function TutorScreen({
 
                       {item.role === "assistant" && steps.length > 0 ? (
                         <View style={styles.stepsContainer}>
-                          {steps.map((st) => {
-                            const isExpanded = expandedStepId === st.id;
-                            return (
-                              <Pressable
-                                key={st.id}
-                                onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
-                                style={styles.stepPill}
-                              >
-                                <View style={styles.stepRow}>
-                                  {st.status === "active" || st.status === "waiting" ? (
-                                    <ActivityIndicator size="small" color={colors.primary} />
-                                  ) : (
+                          {steps.map(
+                            (st: { id: any; status: string; label: string; detail: string }) => {
+                              const isExpanded = expandedStepId === st.id;
+                              return (
+                                <Pressable
+                                  key={st.id}
+                                  onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
+                                  style={styles.stepPill}
+                                >
+                                  <View style={styles.stepRow}>
+                                    {st.status === "active" || st.status === "waiting" ? (
+                                      <ActivityIndicator size="small" color={colors.primary} />
+                                    ) : (
+                                      <Ionicons
+                                        name={
+                                          st.status === "error"
+                                            ? "alert-circle"
+                                            : "checkmark-circle"
+                                        }
+                                        size={15}
+                                        color={
+                                          st.status === "error" ? colors.danger : colors.success
+                                        }
+                                      />
+                                    )}
+                                    {st.status === "active" || st.status === "waiting" ? (
+                                      <ThinkingShimmer label={st.label} colors={colors} />
+                                    ) : (
+                                      <Text style={styles.stepLabel} numberOfLines={1}>
+                                        {st.label}
+                                      </Text>
+                                    )}
                                     <Ionicons
-                                      name={
-                                        st.status === "error" ? "alert-circle" : "checkmark-circle"
-                                      }
-                                      size={15}
-                                      color={st.status === "error" ? colors.danger : colors.success}
+                                      name={isExpanded ? "chevron-up" : "chevron-down"}
+                                      size={14}
+                                      color={colors.textMuted}
                                     />
-                                  )}
-                                  {st.status === "active" || st.status === "waiting" ? (
-                                    <ThinkingShimmer label={st.label} colors={colors} />
-                                  ) : (
-                                    <Text style={styles.stepLabel} numberOfLines={1}>
-                                      {st.label}
-                                    </Text>
-                                  )}
-                                  <Ionicons
-                                    name={isExpanded ? "chevron-up" : "chevron-down"}
-                                    size={14}
-                                    color={colors.textMuted}
-                                  />
-                                </View>
-                                {isExpanded ? (
-                                  <View style={styles.stepDetailBox}>
-                                    <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
-                                    {st.detail ? <RichMessageText content={st.detail} /> : null}
                                   </View>
-                                ) : null}
-                              </Pressable>
-                            );
-                          })}
+                                  {isExpanded ? (
+                                    <View style={styles.stepDetailBox}>
+                                      <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
+                                      {st.detail ? <RichMessageText content={st.detail} /> : null}
+                                    </View>
+                                  ) : null}
+                                </Pressable>
+                              );
+                            },
+                          )}
                         </View>
                       ) : null}
 
@@ -2107,57 +2278,77 @@ export function TutorScreen({
                             <Ionicons name="document-text-outline" size={14} color={colors.text} />
                             <Text style={styles.sourcesLabel}>Sources & references</Text>
                           </View>
-                          {item.sources.map((s, idx) => {
-                            const rawUrl = s.url ?? s.source_url;
-                            const safeUrl =
-                              rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-                            const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
-                            const sourceType = s.sourceType ?? s.source_type;
-                            const pages = s.pageNumbers ?? s.page_numbers ?? [];
-                            const meta = [
-                              s.curriculum,
-                              s.subject,
-                              s.level,
-                              pages.length > 0 ? `p. ${pages.join(", ")}` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ");
+                          {item.sources.map(
+                            (
+                              s: {
+                                url: any;
+                                source_url: any;
+                                id: any;
+                                citation_id: any;
+                                sourceType: any;
+                                source_type: any;
+                                pageNumbers: any;
+                                page_numbers: any;
+                                curriculum: any;
+                                subject: any;
+                                level: any;
+                                title: any;
+                                sourceClass: any;
+                                source_class: any;
+                              },
+                              idx: number,
+                            ) => {
+                              const rawUrl = s.url ?? s.source_url;
+                              const safeUrl =
+                                rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                              const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                              const sourceType = s.sourceType ?? s.source_type;
+                              const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                              const meta = [
+                                s.curriculum,
+                                s.subject,
+                                s.level,
+                                pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
 
-                            return (
-                              <Pressable
-                                key={`${item.id}-src-${sourceId}-${idx}`}
-                                onPress={() => {
-                                  if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
-                                }}
-                                style={styles.sourceItem}
-                              >
-                                <View style={styles.sourceTopRow}>
-                                  <Text style={styles.sourceId}>[{sourceId}]</Text>
-                                  <Text
-                                    style={[
-                                      styles.sourceLink,
-                                      !safeUrl && {
-                                        color: colors.text,
-                                        textDecorationLine: "none",
-                                      },
-                                    ]}
-                                    numberOfLines={2}
-                                  >
-                                    {s.title || safeUrl || "Curriculum Source"}
-                                  </Text>
-                                  <Text style={styles.sourceBadge}>
-                                    {sourceType === "private_note"
-                                      ? "Your note"
-                                      : s.sourceClass ||
-                                        s.source_class ||
-                                        sourceType ||
-                                        "Reference"}
-                                  </Text>
-                                </View>
-                                {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
-                              </Pressable>
-                            );
-                          })}
+                              return (
+                                <Pressable
+                                  key={`${item.id}-src-${sourceId}-${idx}`}
+                                  onPress={() => {
+                                    if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                                  }}
+                                  style={styles.sourceItem}
+                                >
+                                  <View style={styles.sourceTopRow}>
+                                    <Text style={styles.sourceId}>[{sourceId}]</Text>
+                                    <Text
+                                      style={[
+                                        styles.sourceLink,
+                                        !safeUrl && {
+                                          color: colors.text,
+                                          textDecorationLine: "none",
+                                        },
+                                      ]}
+                                      numberOfLines={2}
+                                    >
+                                      {s.title || safeUrl || "Curriculum Source"}
+                                    </Text>
+                                    <Text style={styles.sourceBadge}>
+                                      {sourceType === "private_note"
+                                        ? "Your note"
+                                        : s.sourceClass ||
+                                          s.source_class ||
+                                          sourceType ||
+                                          "Reference"}
+                                    </Text>
+                                  </View>
+                                  {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                                </Pressable>
+                              );
+                            },
+                          )}
                           {citationAuditText ? (
                             <Text
                               style={[
@@ -2189,7 +2380,12 @@ export function TutorScreen({
                                 }
                                 Speech.stop();
                                 setSpeakingMsgId(item.id);
-                                Speech.speak(item.content.replace(/[`*_#$]/g, ""), {
+                                const spokenText = formatTextForSpeech(item.content);
+                                if (!spokenText) {
+                                  setSpeakingMsgId(null);
+                                  return;
+                                }
+                                Speech.speak(spokenText, {
                                   onDone: () => setSpeakingMsgId(null),
                                   onStopped: () => setSpeakingMsgId(null),
                                   onError: () => setSpeakingMsgId(null),
@@ -2335,11 +2531,22 @@ export function TutorScreen({
             />
 
             <View style={styles.composerDock}>
+              {recordingAudio ? (
+                <View style={styles.recordingBanner}>
+                  <View style={styles.recordingDot} />
+                  <Text style={styles.recordingText}>
+                    {`Recording voice note ${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")} · Release to attach`}
+                  </Text>
+                </View>
+              ) : null}
               <AttachmentStrip
                 items={attachments}
                 onRemove={handleRemoveAttachment}
                 onRetry={handleRetryAttachment}
                 onPreviewImage={(uri, filename) => setPreviewImage({ uri, filename })}
+                onPreviewAudio={(uri, filename, contentType) =>
+                  setPreviewAudio({ uri, filename, contentType })
+                }
               />
 
               <View style={styles.composerOuter}>
@@ -2384,6 +2591,23 @@ export function TutorScreen({
                       <Ionicons name="camera-outline" size={18} color={colors.primary} />
                       <Text style={styles.attachMenuText}>Camera</Text>
                     </Pressable>
+                    {Platform.OS !== "web" ? (
+                      <Pressable
+                        onPress={() => {
+                          setAttachMenuOpen(false);
+                          void toggleVoiceNoteRecording();
+                        }}
+                        style={({ pressed }) => [
+                          styles.attachMenuItem,
+                          pressed && styles.attachMenuItemPressed,
+                        ]}
+                      >
+                        <Ionicons name="mic-circle-outline" size={18} color={colors.primary} />
+                        <Text style={styles.attachMenuText}>
+                          {recordingAudio ? "Stop Recording" : "Voice Note"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : null}
 
@@ -2412,7 +2636,7 @@ export function TutorScreen({
                   <View style={styles.composerToolbar}>
                     <View style={styles.composerActions}>
                       <Pressable
-                        onPress={() => setAttachMenuOpen((prev) => !prev)}
+                        onPress={() => setAttachMenuOpen((prev: any) => !prev)}
                         disabled={
                           attachments.length >= MAX_ATTACHMENTS ||
                           streaming ||
@@ -2435,21 +2659,51 @@ export function TutorScreen({
                         />
                       </Pressable>
                       <Pressable
+                        delayLongPress={250}
+                        onLongPress={() => {
+                          setAttachMenuOpen(false);
+                          if (Platform.OS !== "web" && !recordingAudio) {
+                            holdRecordingRef.current = true;
+                            void toggleVoiceNoteRecording();
+                          }
+                        }}
+                        onPressOut={() => {
+                          if (holdRecordingRef.current) {
+                            holdRecordingRef.current = false;
+                            if (voiceNoteModeRef.current) {
+                              ExpoSpeechRecognitionModule?.stop?.();
+                            }
+                          }
+                        }}
                         onPress={() => {
                           setAttachMenuOpen(false);
-                          void toggleDictation();
+                          if (holdRecordingRef.current) return;
+                          if (recordingAudio) {
+                            void toggleVoiceNoteRecording();
+                          } else {
+                            void toggleDictation();
+                          }
                         }}
                         disabled={streaming || messageQuotaRemaining === 0}
-                        accessibilityLabel={listening ? "Stop voice dictation" : "Voice dictation"}
+                        accessibilityLabel={
+                          recordingAudio
+                            ? "Release to attach voice note"
+                            : listening
+                              ? "Stop voice dictation"
+                              : "Tap for dictation, hold to record voice note"
+                        }
                         style={[
                           styles.attachBtn,
+                          recordingAudio && styles.recordingMicBtn,
                           (streaming || messageQuotaRemaining === 0) && styles.sendDisabled,
                         ]}
                       >
                         <Ionicons
-                          name={listening ? "mic-off" : "mic-outline"}
+                          name={
+                            recordingAudio ? "stop-circle" : listening ? "mic-off" : "mic-outline"
+                          }
                           size={20}
-                          color={listening ? colors.danger : colors.textSecondary}
+                          color={recordingAudio || listening ? colors.danger : colors.textSecondary}
                         />
                       </Pressable>
                     </View>
@@ -2540,6 +2794,13 @@ export function TutorScreen({
         onChangeEscalateReason={setEscalateReason}
         escalating={escalating}
         onSubmitEscalate={handleEscalate}
+      />
+      <AudioPreviewModal
+        visible={Boolean(previewAudio)}
+        uri={previewAudio?.uri ?? null}
+        filename={previewAudio?.filename || "Voice Note"}
+        contentType={previewAudio?.contentType}
+        onClose={() => setPreviewAudio(null)}
       />
       <Modal
         visible={Boolean(previewImage)}
@@ -3068,6 +3329,32 @@ const createStyles = (colors: ThemeColors) =>
     },
     attachBtnActive: {
       backgroundColor: colors.surfaceMuted,
+    },
+    recordingMicBtn: {
+      backgroundColor: colors.dangerSoft,
+    },
+    recordingBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 12,
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.danger,
+    },
+    recordingDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 5,
+      backgroundColor: colors.danger,
+    },
+    recordingText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.danger,
     },
     sendBtn: {
       backgroundColor: colors.primary,

@@ -426,3 +426,58 @@ export function replaceBareLatexSymbols(text: string): string {
 
   return converted.replace(/@@CSPAN_(\d+)@@/g, (_, idx: string) => codeSpans[Number(idx)] ?? "");
 }
+
+/**
+ * Convert AI Markdown/LaTeX output into clean, natural plain text for Text-to-Speech
+ * by dropping visual-only diagram/code blocks, converting math/chem to readable text,
+ * and stripping Markdown punctuation and URLs.
+ */
+export function formatTextForSpeech(markdown: string): string {
+  if (!markdown) return "";
+  const withoutVisualBlocks = markdown.replace(
+    /```(svg|diagram|mermaid|graph|function-plot|plot|maths:graph|geometry|maths:geometry|fbd|physics:fbd|circuit|physics:circuit|smiles|smi|molecule|chemistry:molecule|quiz|flashcards|html-preview|[\w:-]*)\n[\s\S]*?```/gi,
+    (_, lang: string) => {
+      const lower = (lang || "").toLowerCase();
+      if (
+        [
+          "svg",
+          "diagram",
+          "mermaid",
+          "graph",
+          "function-plot",
+          "plot",
+          "maths:graph",
+          "geometry",
+          "maths:geometry",
+          "fbd",
+          "physics:fbd",
+          "circuit",
+          "physics:circuit",
+          "smiles",
+          "smi",
+          "molecule",
+          "chemistry:molecule",
+          "html-preview",
+        ].includes(lower)
+      ) {
+        return " ";
+      }
+      if (lower === "quiz" || lower === "flashcards") return " ";
+      return " ";
+    },
+  );
+
+  return formatMathSymbols(
+    withoutVisualBlocks
+      .replace(/\[([^\]]+)\]\(https?:\/\/[^\s)]+\)/g, "$1")
+      .replace(/^\s*>\s*\[![A-Za-z_]+\]\s*/gm, "")
+      .replace(/\[![A-Za-z_]+\]\s*/g, "")
+      .replace(/\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, "$1")
+      .replace(/\\([*_~])/g, "$1"),
+  )
+    .replace(/[`*_#$>]/g, " ")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .trim();
+}

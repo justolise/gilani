@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMathSymbols, replaceBareLatexSymbols } from "./mathSymbols.ts";
+import { formatMathSymbols, formatTextForSpeech, replaceBareLatexSymbols } from "./mathSymbols.ts";
 
 test("formatMathSymbols converts comparison, relation, and short LaTeX commands", () => {
   assert.equal(formatMathSymbols("x \\le 5 \\text{and} y \\ge 10"), "x ≤ 5 and y ≥ 10");
@@ -39,4 +39,18 @@ test("formatMathSymbols converts set theory, logic, calculus, geometry, and Gree
 test("replaceBareLatexSymbols converts prose commands while preserving inline code", () => {
   const input = "Use x \\le 5 and y \\ge 0, but keep `x \\le 5` as code.";
   assert.equal(replaceBareLatexSymbols(input), "Use x ≤ 5 and y ≥ 0, but keep `x \\le 5` as code.");
+});
+
+test("formatTextForSpeech strips diagrams, URLs, and callouts while keeping readable math", () => {
+  const input = [
+    "> [!TIP] Check [Khan Academy](https://example.com) when $x \\le 5$.",
+    "```svg",
+    "<svg viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>",
+    "```",
+  ].join("\n");
+  const spoken = formatTextForSpeech(input);
+  assert.ok(!spoken.includes("https://"));
+  assert.ok(!spoken.includes("<svg"));
+  assert.ok(!spoken.includes("[!TIP]"));
+  assert.ok(spoken.includes("Check Khan Academy when x ≤ 5."));
 });

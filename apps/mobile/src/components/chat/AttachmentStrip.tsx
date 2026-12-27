@@ -19,6 +19,7 @@ function getFileMeta(item: PendingAttachmentItem): {
   bg: string;
   fg: string;
   isImage: boolean;
+  isAudio: boolean;
 } {
   const mime = (item.contentType || "").toLowerCase();
   const extMatch = /\.([a-zA-Z0-9]{1,6})$/.exec(item.filename || "");
@@ -31,6 +32,20 @@ function getFileMeta(item: PendingAttachmentItem): {
       bg: "rgba(16, 185, 129, 0.14)",
       fg: "#059669",
       isImage: true,
+      isAudio: false,
+    };
+  }
+  if (
+    mime.startsWith("audio/") ||
+    /\.(wav|mp3|m4a|mp4|webm|ogg|oga|flac|aac)$/i.test(item.filename)
+  ) {
+    return {
+      label: ext || "AUDIO",
+      kindName: "Voice note · Tap to play",
+      bg: "rgba(212, 117, 74, 0.16)",
+      fg: "#d4754a",
+      isImage: false,
+      isAudio: true,
     };
   }
   if (mime === "application/pdf" || ext === "PDF") {
@@ -40,6 +55,7 @@ function getFileMeta(item: PendingAttachmentItem): {
       bg: "rgba(239, 68, 68, 0.14)",
       fg: "#dc2626",
       isImage: false,
+      isAudio: false,
     };
   }
   if (mime.includes("wordprocessingml") || ext === "DOCX" || ext === "DOC") {
@@ -49,6 +65,7 @@ function getFileMeta(item: PendingAttachmentItem): {
       bg: "rgba(37, 99, 235, 0.14)",
       fg: "#2563eb",
       isImage: false,
+      isAudio: false,
     };
   }
   if (
@@ -67,6 +84,7 @@ function getFileMeta(item: PendingAttachmentItem): {
       bg: "rgba(22, 163, 74, 0.14)",
       fg: "#16a34a",
       isImage: false,
+      isAudio: false,
     };
   }
   if (mime.startsWith("text/") || ext === "TXT" || ext === "MD") {
@@ -76,6 +94,7 @@ function getFileMeta(item: PendingAttachmentItem): {
       bg: "rgba(16, 185, 129, 0.14)",
       fg: "#059669",
       isImage: false,
+      isAudio: false,
     };
   }
   return {
@@ -84,6 +103,7 @@ function getFileMeta(item: PendingAttachmentItem): {
     bg: "rgba(212, 117, 74, 0.14)",
     fg: "#d4754a",
     isImage: false,
+    isAudio: false,
   };
 }
 
@@ -92,6 +112,7 @@ interface AttachmentStripProps {
   onRemove: (id: string) => void;
   onRetry: (item: PendingAttachmentItem) => void;
   onPreviewImage: (uri: string, filename: string) => void;
+  onPreviewAudio?: (uri: string, filename: string, contentType?: string) => void;
 }
 
 export function AttachmentStrip({
@@ -99,6 +120,7 @@ export function AttachmentStrip({
   onRemove,
   onRetry,
   onPreviewImage,
+  onPreviewAudio,
 }: AttachmentStripProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -118,7 +140,8 @@ export function AttachmentStrip({
         {items.map((item) => {
           const meta = getFileMeta(item);
           const sizeText = formatFileSize(item.sizeBytes);
-          const previewUri = item.previewUrl || item.url;
+          const previewUri = item.previewUrl || item.localUri || item.url;
+          const canPreviewAudio = meta.isAudio && Boolean(previewUri) && Boolean(onPreviewAudio);
           const subtitle =
             item.status === "uploading"
               ? `Uploading${item.progress > 0 ? ` ${item.progress}%` : "…"}`
@@ -134,26 +157,36 @@ export function AttachmentStrip({
                   onRetry(item);
                 } else if (meta.isImage && previewUri) {
                   onPreviewImage(previewUri, item.filename);
+                } else if (canPreviewAudio && previewUri) {
+                  onPreviewAudio?.(previewUri, item.filename, item.contentType);
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
-              accessibilityRole={item.status === "error" || meta.isImage ? "button" : "text"}
+              accessibilityRole={
+                item.status === "error" || meta.isImage || canPreviewAudio ? "button" : "text"
+              }
               accessibilityLabel={`${item.filename}, ${subtitle}`}
               accessibilityHint={
                 item.status === "error"
                   ? "Double tap to retry the upload."
                   : meta.isImage
                     ? "Double tap to preview this image."
-                    : undefined
+                    : canPreviewAudio
+                      ? "Double tap to replay this audio."
+                      : undefined
               }
-              disabled={item.status !== "error" && !meta.isImage}
+              disabled={item.status !== "error" && !meta.isImage && !canPreviewAudio}
             >
               <View style={styles.thumbWrap}>
                 {meta.isImage && previewUri ? (
                   <Image source={{ uri: previewUri }} style={styles.thumb} resizeMode="cover" />
                 ) : (
                   <View style={[styles.docBadge, { backgroundColor: meta.bg }]}>
-                    <Feather name="file-text" size={16} color={meta.fg} />
+                    <Feather
+                      name={meta.isAudio ? "play-circle" : "file-text"}
+                      size={16}
+                      color={meta.fg}
+                    />
                     <Text style={[styles.docBadgeText, { color: meta.fg }]}>{meta.label}</Text>
                   </View>
                 )}
