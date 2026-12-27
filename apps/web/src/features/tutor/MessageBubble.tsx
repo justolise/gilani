@@ -394,7 +394,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 aria-pressed={message.feedback === "up"}
                 title="Helpful"
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40",
+                  "app-touch-target inline-flex size-11 items-center justify-center gap-1 rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-40",
                   message.feedback === "up"
                     ? "bg-success/15 text-success font-medium"
                     : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
@@ -426,7 +426,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             onClick={handleCopy}
             aria-label="Copy response"
             title="Copy response"
-            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
           >
             {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
           </button>
@@ -459,7 +459,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               disabled={disabledActions || disabledAiActions}
               aria-label="Retry response"
               title="Regenerate response"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+              className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
             >
               <RotateCcw className="size-3.5" />
             </button>
