@@ -730,6 +730,7 @@ async def test_retrieve_context_returns_citable_curriculum_resource_metadata(
     global_search_mock = AsyncMock(return_value=[(chunk, 0.91, source)])
     with (
         patch.object(service, "_embed", AsyncMock(return_value=[0.1] * 768)),
+        patch.object(service._repo, "list_notes", AsyncMock(return_value=([], 0))),
         patch.object(
             service._vector_repo,
             "search_user_note_chunks_with_sources",
