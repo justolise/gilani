@@ -1,6 +1,7 @@
 export const TUTOR_PICKER_MIME_TYPES = [
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.oasis.opendocument.text",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.oasis.opendocument.spreadsheet",
   "text/plain",
@@ -19,9 +20,14 @@ export const TUTOR_PICKER_MIME_TYPES = [
 export const NOTES_PICKER_MIME_TYPES = [
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.oasis.opendocument.text",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.oasis.opendocument.spreadsheet",
   "text/plain",
   "text/markdown",
   "text/x-markdown",
+  "text/csv",
+  "text/tab-separated-values",
   "image/jpeg",
   "image/png",
   "image/webp",
@@ -39,6 +45,7 @@ export const ADMIN_RESOURCE_PICKER_MIME_TYPES = [
 const EXT_TO_MIME: Record<string, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  odt: "application/vnd.oasis.opendocument.text",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ods: "application/vnd.oasis.opendocument.spreadsheet",
   txt: "text/plain",

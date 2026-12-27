@@ -14,6 +14,10 @@ logger = logging.getLogger(__name__)
 
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet"
+ODT_MIME = "application/vnd.oasis.opendocument.text"
+CSV_MIMES = {"text/csv", "text/tab-separated-values"}
 TEXT_MIMES = {"text/plain", "text/markdown"}
 IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 MAX_DOCX_ENTRIES = 1000
@@ -81,6 +85,37 @@ def extract_document_text(
             ocr_languages=ocr_languages,
             ocr_timeout_seconds=ocr_timeout_seconds,
         )[:max_chars]
+    if mime == ODT_MIME or suffix == ".odt":
+        return _extract_odt(
+            data,
+            max_chars=max_chars,
+            max_archive_bytes=max_archive_bytes,
+        )[:max_chars]
+    if mime == XLSX_MIME or suffix == ".xlsx":
+        from api.api.v1.chat import _extract_xlsx_text
+
+        text = _extract_xlsx_text(data)
+        if not text:
+            raise DocumentExtractionError(
+                "DOCUMENT_EXTRACTION_FAILED",
+                "The XLSX spreadsheet could not be read or has no cell values.",
+            )
+        return text[:max_chars]
+    if mime == ODS_MIME or suffix == ".ods":
+        from api.api.v1.chat import _extract_ods_text
+
+        text = _extract_ods_text(data)
+        if not text:
+            raise DocumentExtractionError(
+                "DOCUMENT_EXTRACTION_FAILED",
+                "The ODS spreadsheet could not be read or has no cell values.",
+            )
+        return text[:max_chars]
+    if mime in CSV_MIMES or suffix in {".csv", ".tsv"}:
+        from api.api.v1.chat import _extract_csv_text
+
+        delimiter = "\t" if (mime == "text/tab-separated-values" or suffix == ".tsv") else ","
+        return _extract_csv_text(data, delimiter=delimiter)[:max_chars]
     if mime in IMAGE_MIMES or suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
         image_mime = (
             mime
@@ -156,11 +191,25 @@ def _extract_pdf(
                             "Split the PDF into smaller files and retry.",
                         )
                     pixmap = _render_pdf_page(page, fitz, dpi=ocr_dpi)
-                    text = _ocr_image(
-                        pixmap.tobytes("png"),
-                        languages=ocr_languages,
-                        timeout_seconds=ocr_timeout_seconds,
-                    )
+                    png_bytes = pixmap.tobytes("png")
+                    if shutil.which("tesseract"):
+                        text = _ocr_image(
+                            png_bytes,
+                            languages=ocr_languages,
+                            timeout_seconds=ocr_timeout_seconds,
+                        )
+                    else:
+                        text = _recognize_image_with_gemini(
+                            png_bytes,
+                            mime_type="image/png",
+                            max_chars=remaining,
+                        )
+                        if not text:
+                            text = _ocr_image(
+                                png_bytes,
+                                languages=ocr_languages,
+                                timeout_seconds=ocr_timeout_seconds,
+                            )
                 if text:
                     section = f"[PDF page {index + 1}]\n{text}"[:remaining]
                     if section:
@@ -287,17 +336,19 @@ def _extract_docx(
                     if any(cells):
                         blocks.append(" | ".join(cells))
 
+            docx_image_mimes = {
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".tif": "image/tiff",
+                ".tiff": "image/tiff",
+                ".bmp": "image/bmp",
+            }
             image_count = 0
             for info in infos:
                 media_path = PurePosixPath(info.filename)
-                if not info.filename.startswith("word/media/") or media_path.suffix.lower() not in {
-                    ".png",
-                    ".jpg",
-                    ".jpeg",
-                    ".tif",
-                    ".tiff",
-                    ".bmp",
-                }:
+                suffix = media_path.suffix.lower()
+                if not info.filename.startswith("word/media/") or suffix not in docx_image_mimes:
                     continue
                 image_count += 1
                 if image_count > MAX_DOCX_IMAGE_COUNT:
@@ -306,11 +357,30 @@ def _extract_docx(
                 if info.file_size > MAX_DOCX_IMAGE_BYTES:
                     logger.warning("Skipping oversized embedded DOCX image")
                     continue
-                image_text = _ocr_image(
-                    archive.read(info),
-                    languages=ocr_languages,
-                    timeout_seconds=ocr_timeout_seconds,
-                )
+                image_bytes = archive.read(info)
+                image_text = ""
+                try:
+                    image_text = _ocr_image(
+                        image_bytes,
+                        languages=ocr_languages,
+                        timeout_seconds=ocr_timeout_seconds,
+                    )
+                except DocumentExtractionError as exc:
+                    if exc.code != "DOCUMENT_OCR_UNAVAILABLE":
+                        raise
+                    image_text = _recognize_image_with_gemini(
+                        image_bytes,
+                        mime_type=docx_image_mimes[suffix],
+                        max_chars=max_chars,
+                    )
+                    if not image_text:
+                        if blocks:
+                            logger.warning(
+                                "Skipping embedded DOCX image %s because OCR is unavailable",
+                                info.filename,
+                            )
+                            continue
+                        raise
                 if image_text:
                     blocks.append(f"[Embedded image {image_count}]\n{image_text}")
 
@@ -325,4 +395,42 @@ def _extract_docx(
         raise DocumentExtractionError(
             "DOCUMENT_EXTRACTION_UNAVAILABLE",
             "DOCX extraction is unavailable because python-docx is not installed.",
+        ) from exc
+
+
+def _extract_odt(
+    data: bytes,
+    *,
+    max_chars: int,
+    max_archive_bytes: int,
+) -> str:
+    """Extract paragraphs, headings, lists, and table rows from an .odt document."""
+    from xml.etree import ElementTree
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            infos = archive.infolist()
+            total_size = sum(info.file_size for info in infos)
+            if len(infos) > MAX_DOCX_ENTRIES or total_size > max_archive_bytes:
+                raise DocumentExtractionError(
+                    "DOCUMENT_EXTRACTION_FAILED",
+                    "The ODT archive exceeds the document processing limits.",
+                )
+            if "content.xml" not in archive.namelist():
+                raise DocumentExtractionError(
+                    "DOCUMENT_EXTRACTION_FAILED", "The ODT file is invalid or incomplete."
+                )
+            root = ElementTree.fromstring(archive.read("content.xml"))
+            blocks: list[str] = []
+            for element in root.iter():
+                if element.tag.endswith(("}p", "}h")):
+                    text = "".join(element.itertext()).strip()
+                    if text:
+                        blocks.append(text)
+            return "\n".join(blocks).strip()[:max_chars]
+    except DocumentExtractionError:
+        raise
+    except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, ValueError) as exc:
+        raise DocumentExtractionError(
+            "DOCUMENT_EXTRACTION_FAILED", "The ODT file is invalid or could not be opened."
         ) from exc

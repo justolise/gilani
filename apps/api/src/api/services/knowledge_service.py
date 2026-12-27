@@ -45,8 +45,13 @@ _ALLOWED_TYPES = frozenset(
     [
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
         "text/plain",
         "text/markdown",
+        "text/csv",
+        "text/tab-separated-values",
         "image/jpeg",
         "image/png",
         "image/webp",
@@ -522,8 +527,13 @@ class KnowledgeService:
         allowed_extensions = {
             "application/pdf": {"pdf"},
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {"docx"},
+            "application/vnd.oasis.opendocument.text": {"odt"},
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {"xlsx"},
+            "application/vnd.oasis.opendocument.spreadsheet": {"ods"},
             "text/plain": {"txt"},
             "text/markdown": {"md", "markdown"},
+            "text/csv": {"csv"},
+            "text/tab-separated-values": {"tsv"},
             "image/jpeg": {"jpg", "jpeg"},
             "image/png": {"png"},
             "image/webp": {"webp"},
@@ -542,13 +552,18 @@ class KnowledgeService:
         if content_type not in _ALLOWED_TYPES:
             raise UnprocessableEntityError(
                 f"Unsupported file type: {content_type!r}. "
-                "Allowed: PDF, DOCX, plain text, Markdown."
+                "Allowed: PDF, DOCX, ODT, XLSX, ODS, CSV, TSV, TXT, Markdown, or image."
             )
         signatures = {
             "application/pdf": data.startswith(b"%PDF-"),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (
                 data.startswith(b"PK\x03\x04")
             ),
+            "application/vnd.oasis.opendocument.text": data.startswith(b"PK\x03\x04"),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+                data.startswith(b"PK\x03\x04")
+            ),
+            "application/vnd.oasis.opendocument.spreadsheet": data.startswith(b"PK\x03\x04"),
             "image/jpeg": data.startswith(b"\xff\xd8\xff"),
             "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
             "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",

@@ -220,3 +220,87 @@ def test_scanned_pdf_ocr_page_count_is_bounded(monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(DocumentExtractionError) as exc_info:
         extract_document_text(b"%PDF-test", filename="long-scan.pdf")
     assert exc_info.value.code == "DOCUMENT_OCR_PAGE_LIMIT"
+
+
+def test_docx_skips_embedded_image_when_ocr_unavailable_and_text_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", "<w:document/>")
+        zf.writestr("word/media/image1.png", b"\x89PNG\r\n\x1a\n")
+
+    fake_doc = SimpleNamespace(
+        paragraphs=[SimpleNamespace(text="Chapter 1: Chemical Bonding")],
+        tables=[],
+    )
+    monkeypatch.setitem(sys.modules, "docx", SimpleNamespace(Document=lambda _bio: fake_doc))
+    monkeypatch.setattr("api.services.document_extraction_service.shutil.which", lambda _name: None)
+    monkeypatch.setattr(
+        "api.services.document_extraction_service._recognize_image_with_gemini",
+        lambda *_args, **_kwargs: "",
+    )
+
+    text = extract_document_text(buf.getvalue(), filename="notes.docx")
+    assert "Chapter 1: Chemical Bonding" in text
+
+
+def test_extracts_odt_ods_csv_md_and_txt_formats() -> None:
+    import io
+    import zipfile
+
+    odt_buf = io.BytesIO()
+    with zipfile.ZipFile(odt_buf, "w") as zf:
+        zf.writestr(
+            "content.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<office:document-content '
+                'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+                "<office:body><office:text>"
+                "<text:h>Biology Summary</text:h>"
+                "<text:p>Mitochondria generate ATP.</text:p>"
+                "</office:text></office:body></office:document-content>"
+            ),
+        )
+    assert "Biology Summary" in extract_document_text(odt_buf.getvalue(), filename="bio.odt")
+    assert "Mitochondria generate ATP." in extract_document_text(
+        odt_buf.getvalue(), filename="bio.odt"
+    )
+
+    ods_buf = io.BytesIO()
+    with zipfile.ZipFile(ods_buf, "w") as zf:
+        zf.writestr(
+            "content.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<office:document-content '
+                'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+                'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+                "<office:body><office:spreadsheet>"
+                '<table:table table:name="Scores">'
+                "<table:table-row>"
+                "<table:table-cell><text:p>Subject</text:p></table:table-cell>"
+                "<table:table-cell><text:p>Score</text:p></table:table-cell>"
+                "</table:table-row>"
+                "<table:table-row>"
+                "<table:table-cell><text:p>Math</text:p></table:table-cell>"
+                "<table:table-cell><text:p>95</text:p></table:table-cell>"
+                "</table:table-row>"
+                "</table:table>"
+                "</office:spreadsheet></office:body></office:document-content>"
+            ),
+        )
+    ods_text = extract_document_text(ods_buf.getvalue(), filename="scores.ods")
+    assert "Scores" in ods_text and "Math" in ods_text and "95" in ods_text
+
+    csv_text = extract_document_text(b"Element,Symbol\nHydrogen,H\n", filename="elements.csv")
+    assert "Element" in csv_text and "Hydrogen" in csv_text
+
+    assert "# Notes\nFormula" == extract_document_text(b"# Notes\nFormula", filename="study.md")
+    assert "Plain note" == extract_document_text(b"Plain note", filename="study.txt")

@@ -39,12 +39,46 @@ notes_router = APIRouter(prefix="/notes", tags=["notes"])
 _ALLOWED_CONTENT_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.oasis.opendocument.spreadsheet",
     "text/plain",
     "text/markdown",
+    "text/csv",
+    "text/tab-separated-values",
     "image/jpeg",
     "image/png",
     "image/webp",
 }
+
+_EXT_TO_NOTE_MIME = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "odt": "application/vnd.oasis.opendocument.text",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+    "txt": "text/plain",
+    "md": "text/markdown",
+    "markdown": "text/markdown",
+    "csv": "text/csv",
+    "tsv": "text/tab-separated-values",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+}
+
+
+def _normalize_note_content_type(raw_type: str | None, filename: str | None) -> str:
+    ct = (raw_type or "").split(";", maxsplit=1)[0].strip().lower()
+    if ct == "text/x-markdown":
+        return "text/markdown"
+    if ct in {"application/csv", "text/comma-separated-values"}:
+        return "text/csv"
+    if ct in {"", "application/octet-stream", "binary/octet-stream"} and filename:
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        return _EXT_TO_NOTE_MIME.get(ext, ct or "application/octet-stream")
+    return ct or "application/octet-stream"
 
 
 @notes_router.post(
@@ -64,11 +98,12 @@ async def upload_note(
     db: AsyncSession = Depends(get_db),
     redis: Redis | None = Depends(get_redis),
 ) -> NoteUploadResponse:
-    content_type = file.content_type or "application/octet-stream"
+    content_type = _normalize_note_content_type(file.content_type, file.filename)
 
     if content_type not in _ALLOWED_CONTENT_TYPES:
         raise UnprocessableEntityError(
-            f"Unsupported file type: {content_type!r}. Allowed: PDF, DOCX, plain text, Markdown."
+            f"Unsupported file type: {content_type!r}. "
+            "Allowed: PDF, DOCX, ODT, XLSX, ODS, CSV, TSV, TXT, Markdown, or image."
         )
 
     plan_key = await resolve_user_plan_key(db, principal.user_id)

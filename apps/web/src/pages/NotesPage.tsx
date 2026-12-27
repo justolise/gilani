@@ -413,7 +413,7 @@ export const NotesPage: React.FC = () => {
             onChange={handleFileUpload}
             disabled={uploading || notesQuotaReached}
             className="hidden"
-            accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
+            accept=".pdf,.docx,.odt,.xlsx,.ods,.csv,.tsv,.txt,.md,.markdown,.jpg,.jpeg,.png,.webp"
           />
           {uploading ? (
             <div className="mt-3 w-full max-w-xs space-y-1" role="status" aria-live="polite">
