@@ -68,6 +68,7 @@ export const ProfilePage: React.FC = () => {
 
   const isStudent = user?.role === "student";
   const isTeacher = user?.role === "teacher";
+  const roleLabel = isTeacher ? "Instructor" : isStudent ? "Student" : "Administrator";
 
   return (
     <div className="app-page app-page-reading space-y-6">
@@ -118,13 +119,16 @@ export const ProfilePage: React.FC = () => {
           <div className="flex items-center justify-between border-b border-border pb-4">
             <div className="flex items-center gap-2.5">
               <User className="size-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">
-                {isStudent ? "Learning Preferences" : "Account Information"}
-              </h2>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {isStudent ? "Learning Profile" : "Account Profile"}
+                </h2>
+                <p className="mt-1 text-xs text-foreground-muted">
+                  {isStudent ? "These details help tailor explanations and study guidance." : "Keep your display name up to date."}
+                </p>
+              </div>
             </div>
-            <Badge variant="neutral" className="capitalize">
-              {user?.role || "student"}
-            </Badge>
+            <Badge variant="neutral">{roleLabel}</Badge>
           </div>
 
           <form onSubmit={handleSave} className="space-y-4">
@@ -138,6 +142,7 @@ export const ProfilePage: React.FC = () => {
             )}
 
             <Input
+              id="profile-display-name"
               label="Display Name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
@@ -146,7 +151,12 @@ export const ProfilePage: React.FC = () => {
             />
 
             {isStudent && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-3 rounded-xl border border-border bg-surface-muted/30 p-4">
+                <div>
+                  <h3 className="text-xs font-semibold text-foreground">Study context</h3>
+                  <p className="mt-1 text-xs text-foreground-muted">Use the curriculum and level you are currently studying.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
                   id="profile-curriculum"
                   label="Curriculum, Exam Board, or Program"
@@ -164,6 +174,7 @@ export const ProfilePage: React.FC = () => {
                   placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
                   maxLength={120}
                 />
+                </div>
               </div>
             )}
 
