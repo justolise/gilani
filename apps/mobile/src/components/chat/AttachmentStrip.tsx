@@ -137,9 +137,9 @@ export function AttachmentStrip({
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
-              accessibilityRole="button"
+              accessibilityRole={item.status === "error" || meta.isImage ? "button" : "text"}
               accessibilityLabel={`${item.filename}, ${subtitle}`}
-              accessibilityHint={item.status === "error" ? "Double tap to retry the upload." : meta.isImage ? "Double tap to preview this image." : "Attachment status."}
+              accessibilityHint={item.status === "error" ? "Double tap to retry the upload." : meta.isImage ? "Double tap to preview this image." : undefined}
               disabled={item.status !== "error" && !meta.isImage}
             >
               <View style={styles.thumbWrap}>
