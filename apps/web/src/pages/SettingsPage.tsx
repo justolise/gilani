@@ -322,9 +322,11 @@ export const SettingsPage: React.FC = () => {
           {themeOptions.map((opt) => (
             <button
               key={opt.value}
+              type="button"
               onClick={() => setTheme(opt.value)}
+              aria-pressed={theme === opt.value}
               className={cn(
-                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition-all duration-150",
+                "flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-4 text-xs font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 theme === opt.value
                   ? "border-primary bg-primary/8 text-primary shadow-xs"
                   : "border-border text-foreground-muted hover:border-primary/40 hover:text-foreground",
@@ -351,6 +353,7 @@ export const SettingsPage: React.FC = () => {
             </p>
           </div>
           <input
+            id="revision-reminders"
             type="checkbox"
             aria-label="Enable revision reminders"
             checked={revisionRemindersEnabled}
