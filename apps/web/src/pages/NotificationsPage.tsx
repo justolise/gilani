@@ -15,6 +15,8 @@ export const NotificationsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const visibleItems = unreadOnly ? items.filter((item) => !item.read) : items;
 
   const loadNotifications = async () => {
     setError(null);
@@ -94,6 +96,7 @@ export const NotificationsPage: React.FC = () => {
   };
 
   const handleClearAll = async () => {
+    if (!window.confirm("Clear all notifications? This cannot be undone.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -140,6 +143,33 @@ export const NotificationsPage: React.FC = () => {
         )}
       </div>
 
+      {items.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Notification filters"
+        >
+          <Button
+            variant={!unreadOnly ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setUnreadOnly(false)}
+            aria-pressed={!unreadOnly}
+            className="h-11"
+          >
+            All ({items.length})
+          </Button>
+          <Button
+            variant={unreadOnly ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setUnreadOnly(true)}
+            aria-pressed={unreadOnly}
+            className="h-11"
+          >
+            Unread ({unreadCount})
+          </Button>
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -154,15 +184,19 @@ export const NotificationsPage: React.FC = () => {
         <Card className="py-12">
           <Loader text="Loading notifications..." />
         </Card>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <EmptyState
           icon={<Bell className="size-6" />}
           title="No notifications"
-          description="You are caught up. Updates about teacher reviews and study schedules will appear here."
+          description={
+            unreadOnly
+              ? "You have no unread notifications."
+              : "You are caught up. Updates about teacher reviews and study schedules will appear here."
+          }
         />
       ) : (
         <div className="space-y-2.5">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <Card
               key={item.id}
               className={`p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${
@@ -203,6 +237,7 @@ export const NotificationsPage: React.FC = () => {
                     size="sm"
                     onClick={() => handleMarkRead(item.id)}
                     disabled={busy}
+                    className="h-11"
                   >
                     Mark read
                   </Button>
@@ -211,7 +246,7 @@ export const NotificationsPage: React.FC = () => {
                   type="button"
                   onClick={() => handleDelete(item.id)}
                   aria-label={`Delete notification ${item.title}`}
-                  className="p-1.5 rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                  className="inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <Trash2 className="size-4" />
                 </button>
