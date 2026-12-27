@@ -945,9 +945,8 @@ export function MoreScreen({
                             key={tone}
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorTone === tone }}
-                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorTone(tone)}
-                            style={[styles.chip, tutorTone === tone && styles.chipActive]}
+                            style={[styles.chip, tutorTone === tone && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
                           >
                             <Text style={styles.chipText}>{tone}</Text>
                           </Pressable>
@@ -960,9 +959,8 @@ export function MoreScreen({
                             key={st}
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorStyle === st }}
-                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorStyle(st)}
-                            style={[styles.chip, tutorStyle === st && styles.chipActive]}
+                            style={[styles.chip, tutorStyle === st && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
                           >
                             <Text style={styles.chipText}>{st.replace(/_/g, " ")}</Text>
                           </Pressable>
@@ -975,9 +973,8 @@ export function MoreScreen({
                             key={dp}
                             accessibilityRole="button"
                             accessibilityState={{ selected: tutorDepth === dp }}
-                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorDepth(dp)}
-                            style={[styles.chip, tutorDepth === dp && styles.chipActive]}
+                            style={[styles.chip, tutorDepth === dp && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
                           >
                             <Text style={styles.chipText}>{dp}</Text>
                           </Pressable>
