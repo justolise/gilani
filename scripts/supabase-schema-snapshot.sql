@@ -115,11 +115,16 @@ WHERE table_schema NOT IN ('pg_catalog', 'information_schema');
 SELECT jsonb_pretty(jsonb_build_object(
   'section', 'schema_grants',
   'items', COALESCE(jsonb_agg(jsonb_build_object(
-    'grantor', grantor, 'grantee', grantee, 'schema', schema_name,
-    'privilege', privilege_type, 'grantable', is_grantable
-  ) ORDER BY schema_name, grantee, privilege_type), '[]'::jsonb)
+    'grantor', pg_get_userbyid(x.grantor),
+    'grantee', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
+    'schema', n.nspname, 'privilege', x.privilege_type,
+    'grantable', x.is_grantable
+  ) ORDER BY n.nspname, grantee, x.privilege_type), '[]'::jsonb)
 ))
-FROM information_schema.schema_privileges;
+FROM pg_namespace n
+CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) AS x
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND n.nspname NOT LIKE 'pg_toast%';
 
 SELECT jsonb_pretty(jsonb_build_object(
   'section', 'triggers',
