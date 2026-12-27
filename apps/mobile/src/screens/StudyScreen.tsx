@@ -1309,7 +1309,11 @@ export function StudyScreen({
                           onPress={() => setPlannerFilter(value)}
                           accessibilityRole="button"
                           accessibilityState={{ selected: plannerFilter === value }}
-                          style={[styles.chip, plannerFilter === value && styles.chipActive]}
+                          style={[
+                            styles.chip,
+                            { minHeight: 44, justifyContent: "center" },
+                            plannerFilter === value && styles.chipActive,
+                          ]}
                         >
                           <Text style={styles.chipText}>{label}</Text>
                         </Pressable>
@@ -1336,8 +1340,13 @@ export function StudyScreen({
                       <View style={{ flex: 1 }}>
                         <RichMessageText content={`**${p.goal}**`} contentKind="planner" />
                       </View>
-                      <Pressable onPress={() => void handleDeletePlan(p.id)}>
-                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                      <Pressable
+                        onPress={() => void handleDeletePlan(p.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete study plan ${p.goal}`}
+                        style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <Ionicons name="trash-outline" size={17} color={colors.danger} />
                       </Pressable>
                     </View>
                     <Text style={styles.cardSub}>
