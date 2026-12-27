@@ -41,6 +41,14 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Improved Android quiz progress visibility, result summaries, weak-topic feedback and accessible quiz deletion confirmation.
 - Kept generation, grading, attempt limits, answer-key protection, quotas, revision tracking and persistence on the existing backend APIs.
 
+## Dashboard and planner hierarchy in Phase 5
+
+- Added a daily study section to the web and Android dashboards using the current plan's scheduled sessions.
+- Added planner progress summaries for total sessions, completed sessions, sessions due today and overdue sessions.
+- Added All, Today, Upcoming, Overdue and Completed task filters to web and Android planners.
+- Added confirmation before deleting a study plan.
+- Kept task completion on the existing API and did not add unsupported task-rescheduling behaviour or alter generated schedules.
+
 ## Screen experience principles
 
 ### Tutor
@@ -94,8 +102,8 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 1. Design foundation and shared workspace framing — merged in PR #168.
 2. Tutor and attachment interaction polish — merged in PR #169.
 3. Notes library and document detail experience — merged in PR #170.
-4. Quiz creation, attempt and results experience — in progress in PR #171.
-5. Dashboard and planner hierarchy.
+4. Quiz creation, attempt and results experience — merged in PR #171.
+5. Dashboard and planner hierarchy — in progress in PR #172.
 6. Profile, settings and notification centre.
 7. Desktop/mobile visual QA, accessibility and regression testing.
 

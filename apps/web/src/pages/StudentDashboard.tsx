@@ -83,6 +83,10 @@ export const StudentDashboard: React.FC = () => {
 
   const completedTasks = activePlan?.items?.filter((item) => item.completed).length ?? 0;
   const totalTasks = activePlan?.items?.length ?? 0;
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayTasks = activePlan?.items?.filter((item) => item.scheduled_date === todayKey) ?? [];
+  const pendingTodayTasks = todayTasks.filter((item) => !item.completed);
 
   const tools = [
     { title: "My Notes", description: "Study from your own documents.", to: "/app/notes", icon: FileText },
@@ -154,6 +158,43 @@ export const StudentDashboard: React.FC = () => {
           })}
         </div>
       </section>
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Today's study</h2>
+            <p className="text-xs text-foreground-muted">
+              {pendingTodayTasks.length} of {todayTasks.length} scheduled sessions remaining
+            </p>
+          </div>
+          <Link to="/app/planner" className="text-xs font-semibold text-primary hover:underline">Open planner</Link>
+        </div>
+        {loading ? (
+          <div className="py-3"><Loader size="sm" text="Loading today's tasks..." /></div>
+        ) : todayTasks.length ? (
+          <div className="space-y-2">
+            {todayTasks.map((item) => (
+              <div key={item.id} className="flex items-start gap-3 rounded-xl bg-surface-muted px-3 py-3">
+                <span className={item.completed ? "mt-0.5 text-success" : "mt-0.5 text-primary"}>
+                  {item.completed ? "✓" : "○"}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={item.completed ? "text-xs text-foreground-muted line-through" : "text-xs font-semibold text-foreground"}>
+                    {item.subject}: {item.topic}
+                  </p>
+                  <p className="mt-1 text-[11px] text-foreground-muted">{item.duration_minutes} minutes</p>
+                </div>
+                <Badge variant={item.completed ? "success" : "info"}>{item.completed ? "Done" : "To do"}</Badge>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-3 text-center">
+            <p className="text-xs text-foreground-muted">No sessions scheduled for today in your current plan.</p>
+            <Link to="/app/planner" className="mt-2 inline-flex text-xs font-semibold text-primary hover:underline">Plan a study session</Link>
+          </div>
+        )}
+      </Card>
 
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
