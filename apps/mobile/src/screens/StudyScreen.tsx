@@ -1401,7 +1401,7 @@ export function StudyScreen({
                           />
                           <View style={{ flex: 1, opacity: item.completed ? 0.65 : 1 }}>
                             <RichMessageText
-                              content={`${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
+                              content={`**${item.subject}:** ${item.topic} _(${item.duration_minutes}m)_`}
                               contentKind="planner"
                             />
                           </View>
