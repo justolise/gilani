@@ -43,5 +43,5 @@
     "core-js@3.50.0": true,
     "esbuild@0.28.2": true
   },
-  "packageManager": "pnpm@12.21.0"
+  "packageManager": "pnpm@12.31.0"
 }
