@@ -786,7 +786,12 @@ export function MoreScreen({
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Delete notification ${n.title}`}
-                            style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                            style={{
+                              minWidth: 44,
+                              minHeight: 44,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
                             onPress={() => {
                               void mobileApi
                                 .deleteNotification(accessToken, n.id)
