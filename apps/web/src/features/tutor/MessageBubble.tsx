@@ -447,7 +447,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             }}
             aria-label="Share response"
             title="Share study note"
-            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
           >
             <Share2 className="size-3.5" />
           </button>
@@ -472,7 +472,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               disabled={disabledActions}
               aria-label="Escalate to teacher"
               title="Escalate to teacher"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+              className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
             >
               <GraduationCap className="size-3.5" />
             </button>
