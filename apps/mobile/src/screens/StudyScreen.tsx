@@ -664,6 +664,16 @@ export function StudyScreen({
                   </>
                 )}
               </Pressable>
+              {uploadingNote ? (
+                <View
+                  style={styles.progressTrack}
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Study note upload progress"
+                  accessibilityValue={{ min: 0, max: 100, now: noteUploadProgress }}
+                >
+                  <View style={[styles.progressFill, { width: `${noteUploadProgress}%` }]} />
+                </View>
+              ) : null}
               {rateLimits ? (
                 <Text style={styles.cardSub}>
                   Daily note uploads: {rateLimits.notes.used} / {rateLimits.notes.limit} used (
@@ -714,26 +724,28 @@ export function StudyScreen({
                 </Text>
               ) : (
                 filteredNotes.map((n) => (
-                  <Pressable
-                    key={n.id}
-                    onPress={() => {
-                      setSelectedNote(n);
-                      mobileApi
-                        .getNote(accessToken, n.id)
-                        .then((full) => setSelectedNote(full))
-                        .catch((err) => {
-                          setSelectedNote(null);
-                          Alert.alert("Could not open note", getFriendlyErrorMessage(err));
-                        });
-                    }}
-                    style={styles.card}
-                  >
-                    <View style={styles.cardTop}>
+                  <View key={n.id} style={styles.card}>
+                    <Pressable
+                      onPress={() => {
+                        setSelectedNote(n);
+                        mobileApi
+                          .getNote(accessToken, n.id)
+                          .then((full) => setSelectedNote(full))
+                          .catch((err) => {
+                            setSelectedNote(null);
+                            Alert.alert("Could not open note", getFriendlyErrorMessage(err));
+                          });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open study note ${n.title}`}
+                      accessibilityHint="Opens the indexed summary and note actions."
+                      style={styles.cardTop}
+                    >
                       <Text style={styles.cardTitle} numberOfLines={2}>
                         {n.title}
                       </Text>
                       <Text style={styles.badge}>{n.status}</Text>
-                    </View>
+                    </Pressable>
                     {n.summary ? (
                       <View style={{ maxHeight: 110, overflow: "hidden" }}>
                         <RichMessageText content={n.summary} contentKind="notes" />
@@ -744,6 +756,9 @@ export function StudyScreen({
                         onPress={() =>
                           onAskTutor(`Summarize and quiz me on my study note: "${n.title}"`)
                         }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ask Tutor about ${n.title}`}
+                        style={{ minHeight: 44, justifyContent: "center" }}
                       >
                         <Text style={styles.actionLink}>Ask Tutor</Text>
                       </Pressable>
@@ -759,21 +774,36 @@ export function StudyScreen({
                       )}
                       <Pressable
                         onPress={() =>
-                          mobileApi
-                            .deleteNote(accessToken, n.id)
-                            .then(async () => {
-                              await loadNotes();
-                              toast.success("Note deleted.");
-                            })
-                            .catch((err) =>
-                              Alert.alert("Delete failed", getFriendlyErrorMessage(err)),
-                            )
+                          Alert.alert(
+                            "Delete study note?",
+                            `"${n.title}" will be removed from your saved study library.`,
+                            [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Delete",
+                                style: "destructive",
+                                onPress: () =>
+                                  mobileApi
+                                    .deleteNote(accessToken, n.id)
+                                    .then(async () => {
+                                      await loadNotes();
+                                      toast.success("Note deleted.");
+                                    })
+                                    .catch((err) =>
+                                      Alert.alert("Delete failed", getFriendlyErrorMessage(err)),
+                                    ),
+                              },
+                            ],
+                          )
                         }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete study note ${n.title}`}
+                        style={{ minHeight: 44, justifyContent: "center" }}
                       >
                         <Text style={[styles.actionLink, { color: colors.danger }]}>Delete</Text>
                       </Pressable>
                     </View>
-                  </Pressable>
+                  </View>
                 ))
               )}
               {notes.length > 0 && notes.length < notesTotal ? (
@@ -1256,7 +1286,34 @@ export function StudyScreen({
         <View style={styles.overlay}>
           <View style={styles.dialog}>
             <Text style={styles.cardTitle}>{selectedNote?.title}</Text>
-            <Text style={styles.badge}>{selectedNote?.status}</Text>
+            <View style={styles.cardTop}>
+              <Text style={styles.badge}>{selectedNote?.status}</Text>
+              {selectedNote?.created_at ? (
+                <Text style={styles.cardSub}>
+                  Uploaded {new Date(selectedNote.created_at).toLocaleDateString()}
+                </Text>
+              ) : null}
+            </View>
+            {selectedNote?.status === "failed" ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorText}>
+                  This document could not be processed. Retry to queue it for indexing again.
+                </Text>
+                <Pressable
+                  onPress={() => void handleRetryNote(selectedNote.id)}
+                  disabled={retryingNoteId === selectedNote.id || rateLimits?.notes.remaining === 0}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Retry processing ${selectedNote.title}`}
+                  style={{ minHeight: 44, justifyContent: "center" }}
+                >
+                  <Text style={styles.actionLink}>
+                    {retryingNoteId === selectedNote.id ? "Retrying…" : "Retry processing"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : selectedNote?.status === "processing" || selectedNote?.status === "pending" ? (
+              <Text style={styles.cardSub}>Your document is being processed. This view will update when the summary is ready.</Text>
+            ) : null}
             <ScrollView style={{ maxHeight: 340 }}>
               <RichMessageText
                 content={selectedNote?.summary || "No summary generated yet."}
@@ -1264,7 +1321,11 @@ export function StudyScreen({
               />
             </ScrollView>
             <View style={styles.dialogActions}>
-              <Pressable onPress={() => setSelectedNote(null)}>
+              <Pressable
+                onPress={() => setSelectedNote(null)}
+                accessibilityRole="button"
+                style={{ minHeight: 44, justifyContent: "center" }}
+              >
                 <Text style={styles.actionLink}>Close</Text>
               </Pressable>
               <Pressable
@@ -1274,6 +1335,8 @@ export function StudyScreen({
                   onAskTutor(`Explain key concepts from my note: "${t}"`);
                 }}
                 style={styles.primaryBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`Ask AI Tutor about ${selectedNote?.title || "this note"}`}
               >
                 <Text style={styles.primaryBtnText}>Ask AI Tutor</Text>
               </Pressable>
