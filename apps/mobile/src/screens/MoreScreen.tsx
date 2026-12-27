@@ -178,9 +178,7 @@ export function MoreScreen({
   const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
   const visibleNotifications = useMemo(
     () =>
-      notificationFilter === "unread"
-        ? notifications.filter((item) => !item.read)
-        : notifications,
+      notificationFilter === "unread" ? notifications.filter((item) => !item.read) : notifications,
     [notificationFilter, notifications],
   );
 
@@ -679,9 +677,7 @@ export function MoreScreen({
                         }
                       }}
                     >
-                      <Text style={styles.linkText}>
-                        Mark all read ({notificationUnreadCount})
-                      </Text>
+                      <Text style={styles.linkText}>Mark all read ({notificationUnreadCount})</Text>
                     </Pressable>
                   ) : (
                     <Text style={styles.cardSub}>All caught up</Text>
