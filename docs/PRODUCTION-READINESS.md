@@ -141,6 +141,8 @@ The callback handler already supports source allowlisting and trusted-proxy pars
 
 Apply the allowlist at the reverse proxy/firewall as well as retaining application-level validation. Never trust arbitrary `X-Forwarded-For` values and never populate either variable with guessed CIDRs. The callback secret remains independently required in production.
 
+The step-by-step operator checklist is maintained in [Phase 1 — Database Reconciliation and Staging Preparation](phase-1/database-reconciliation.md).
+
 ## External gates still requiring owner/provider action
 
 1. **Live database snapshot:** grant read-only access to the production Supabase database long enough to export schemas, extensions, roles, grants, RLS policies, triggers, functions, views and scheduled jobs. Reconcile every difference against the local Alembic baseline, especially `message_feedback`.
