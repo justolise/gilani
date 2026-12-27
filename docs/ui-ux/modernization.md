@@ -114,7 +114,7 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 3. Notes library and document detail experience — merged in PR #170.
 4. Quiz creation, attempt and results experience — merged in PR #171.
 5. Dashboard and planner hierarchy — merged in PR #172.
-6. Profile, settings and notification centre — in progress in PR #173.
-7. Desktop/mobile visual QA, accessibility and regression testing.
+6. Profile, settings and notification centre — merged in PR #173.
+7. Desktop/mobile visual QA, accessibility and regression testing — in progress; see docs/ui-ux/qa-checklist.md.
 
 Each feature phase should be reviewed and tested before moving to the next. No phase should rewrite backend services merely to achieve visual changes.
