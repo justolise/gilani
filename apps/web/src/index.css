@@ -260,3 +260,135 @@ body {
     touch-action: manipulation;
   }
 }
+
+
+/* ─── GilaniAI product UI foundation ─────────────────────────────────────
+   Shared layout primitives for consistent page rhythm across the workspace.
+   Existing brand colours remain the source of truth for light and dark themes.
+*/
+:root {
+  --page-max-width: 80rem;
+  --reading-max-width: 48rem;
+  --page-gutter: clamp(1rem, 3vw, 2rem);
+  --tap-target-min: 2.75rem;
+  --elevation-1: 0 1px 2px rgb(24 18 12 / 0.05), 0 1px 1px rgb(24 18 12 / 0.03);
+  --elevation-2: 0 8px 24px rgb(24 18 12 / 0.08), 0 2px 6px rgb(24 18 12 / 0.04);
+}
+
+.dark {
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.22);
+  --elevation-2: 0 12px 28px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+/* A predictable page frame for feature screens. */
+.app-page {
+  width: min(100%, var(--page-max-width));
+  margin-inline: auto;
+  padding: clamp(0.25rem, 1vw, 0.75rem);
+}
+
+.app-page-reading {
+  width: min(100%, var(--reading-max-width));
+  margin-inline: auto;
+}
+
+.app-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+.app-page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.app-page-title {
+  margin-top: 0.35rem;
+  color: var(--color-foreground);
+  font-family: var(--font-serif);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.app-page-description {
+  max-width: 42rem;
+  margin-top: 0.5rem;
+  color: var(--color-foreground-muted);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.app-surface {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  box-shadow: var(--elevation-1);
+}
+
+.app-surface-interactive {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.app-surface-interactive:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  box-shadow: var(--elevation-2);
+}
+
+.app-touch-target {
+  min-width: var(--tap-target-min);
+  min-height: var(--tap-target-min);
+}
+
+:where(a, button, input, textarea, select, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: var(--color-primary-foreground);
+  background: var(--color-primary);
+}
+
+@media (max-width: 640px) {
+  .app-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .app-page {
+    padding-inline: 0;
+  }
+
+  .app-page-description {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
