@@ -495,7 +495,13 @@ const createStyles = (
       fontWeight: "800",
       lineHeight: 12,
     },
-    greeting: { fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.5, color: colors.text },
+    greeting: {
+      fontSize: 24,
+      lineHeight: 30,
+      fontWeight: "800",
+      letterSpacing: -0.5,
+      color: colors.text,
+    },
     meta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
     planBadge: {
       backgroundColor: colors.primarySoft,
