@@ -340,6 +340,33 @@ export function StudyScreen({
     };
   }, [isActive, subTab, notes, accessToken, debouncedNoteQuery, noteFilter]);
 
+  useEffect(() => {
+    if (
+      !isActive ||
+      subTab !== "notes" ||
+      !selectedNote ||
+      (selectedNote.status !== "processing" && selectedNote.status !== "pending")
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const refreshSelectedNote = async () => {
+      try {
+        const updated = await mobileApi.getNote(accessToken, selectedNote.id);
+        if (!cancelled) setSelectedNote(updated);
+      } catch {
+        // Keep the last known note state; the next refresh can recover.
+      }
+    };
+    const timer = setInterval(() => void refreshSelectedNote(), 5000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [accessToken, isActive, selectedNote, subTab]);
+
   const handleUploadNote = async () => {
     if (rateLimits?.notes.remaining === 0) {
       setSectionError("Daily note upload limit reached. Try again after midnight EAT.");
@@ -767,6 +794,9 @@ export function StudyScreen({
                         <Pressable
                           onPress={() => void handleRetryNote(n.id)}
                           disabled={retryingNoteId === n.id || rateLimits?.notes.remaining === 0}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Retry processing ${n.title}`}
+                          style={{ minHeight: 44, justifyContent: "center" }}
                         >
                           <Text style={styles.actionLink}>
                             {retryingNoteId === n.id ? "Retrying…" : "Retry"}
@@ -1302,7 +1332,9 @@ export function StudyScreen({
                 </Text>
                 <Pressable
                   onPress={() => void handleRetryNote(selectedNote.id)}
-                  disabled={retryingNoteId === selectedNote.id || rateLimits?.notes.remaining === 0}
+                  disabled={
+                    retryingNoteId === selectedNote.id || rateLimits?.notes.remaining === 0
+                  }
                   accessibilityRole="button"
                   accessibilityLabel={`Retry processing ${selectedNote.title}`}
                   style={{ minHeight: 44, justifyContent: "center" }}
@@ -1313,7 +1345,9 @@ export function StudyScreen({
                 </Pressable>
               </View>
             ) : selectedNote?.status === "processing" || selectedNote?.status === "pending" ? (
-              <Text style={styles.cardSub}>Your document is being processed. This view will update when the summary is ready.</Text>
+              <Text style={styles.cardSub}>
+                Your document is being processed. This view will update when the summary is ready.
+              </Text>
             ) : null}
             <ScrollView style={{ maxHeight: 340 }}>
               <RichMessageText
