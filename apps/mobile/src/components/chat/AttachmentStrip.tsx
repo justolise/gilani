@@ -137,9 +137,17 @@ export function AttachmentStrip({
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
-              accessibilityRole={item.status === "error" || meta.isImage ? "button" : "text"}
+              accessibilityRole={
+                item.status === "error" || meta.isImage ? "button" : "text"
+              }
               accessibilityLabel={`${item.filename}, ${subtitle}`}
-              accessibilityHint={item.status === "error" ? "Double tap to retry the upload." : meta.isImage ? "Double tap to preview this image." : undefined}
+              accessibilityHint={
+                item.status === "error"
+                  ? "Double tap to retry the upload."
+                  : meta.isImage
+                    ? "Double tap to preview this image."
+                    : undefined
+              }
               disabled={item.status !== "error" && !meta.isImage}
             >
               <View style={styles.thumbWrap}>
@@ -320,8 +328,8 @@ const createStyles = (colors: ThemeColors) =>
       position: "absolute",
       top: 6,
       right: 6,
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       borderRadius: 10,
       backgroundColor: colors.surfaceMuted,
       alignItems: "center",
