@@ -135,6 +135,7 @@ export function StudyScreen({
   const [planSubjects, setPlanSubjects] = useState("");
   const [examDate, setExamDate] = useState("");
   const [dailyHours, setDailyHours] = useState(2);
+  const [plannerFilter, setPlannerFilter] = useState<"all" | "today" | "upcoming" | "overdue" | "completed">("all");
   const [generatingPlan, setGeneratingPlan] = useState(false);
   const [updatingPlanItems, setUpdatingPlanItems] = useState<Record<string, boolean>>({});
   const updatingPlanItemsRef = useRef(new Set<string>());
@@ -572,13 +573,22 @@ export function StudyScreen({
   };
 
   const handleDeletePlan = async (planId: string) => {
-    try {
-      await mobileApi.deleteStudyPlan(accessToken, planId);
-      await loadPlanner();
-      toast.success("Study plan deleted.");
-    } catch (err) {
-      Alert.alert("Could not delete study plan", getFriendlyErrorMessage(err));
-    }
+    Alert.alert("Delete study plan?", "This will remove the plan and its tasks.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await mobileApi.deleteStudyPlan(accessToken, planId);
+            await loadPlanner();
+            toast.success("Study plan deleted.");
+          } catch (err) {
+            Alert.alert("Could not delete study plan", getFriendlyErrorMessage(err));
+          }
+        },
+      },
+    ]);
   };
 
   const handleDeleteQuiz = async (quizId: string) => {
@@ -1256,9 +1266,70 @@ export function StudyScreen({
                 </View>
               )}
 
+              {(() => {
+                const now = new Date();
+                const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                const allItems = plans.flatMap((plan) => plan.items);
+                const doneCount = allItems.filter((item) => item.completed).length;
+                const todayCount = allItems.filter((item) => item.scheduled_date === todayKey && !item.completed).length;
+                const overdueCount = allItems.filter((item) => item.scheduled_date < todayKey && !item.completed).length;
+                return (
+                  <>
+                    <View style={styles.card}>
+                      <Text style={styles.cardTitle}>Your study progress</Text>
+                      <View style={styles.row}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>{allItems.length}</Text>
+                          <Text style={styles.cardSub}>Sessions</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>{doneCount}</Text>
+                          <Text style={styles.cardSub}>Completed</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>{todayCount}</Text>
+                          <Text style={styles.cardSub}>Due today</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>{overdueCount}</Text>
+                          <Text style={styles.cardSub}>Overdue</Text>
+                        </View>
+                      </View>
+                    </View>
+                    <View style={styles.row}>
+                      {([
+                        ["all", "All"],
+                        ["today", "Today"],
+                        ["upcoming", "Upcoming"],
+                        ["overdue", "Overdue"],
+                        ["completed", "Done"],
+                      ] as const).map(([value, label]) => (
+                        <Pressable
+                          key={value}
+                          onPress={() => setPlannerFilter(value)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: plannerFilter === value }}
+                          style={[styles.chip, plannerFilter === value && styles.chipActive]}
+                        >
+                          <Text style={styles.chipText}>{label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </>
+                );
+              })()}
               {plans.map((p) => {
                 const done = p.items.filter((x) => x.completed).length;
                 const pct = p.items.length > 0 ? Math.round((done / p.items.length) * 100) : 0;
+                const now = new Date();
+                const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                const visibleItems = p.items.filter((item) => {
+                  if (plannerFilter === "today") return item.scheduled_date === todayKey && !item.completed;
+                  if (plannerFilter === "upcoming") return item.scheduled_date > todayKey && !item.completed;
+                  if (plannerFilter === "overdue") return item.scheduled_date < todayKey && !item.completed;
+                  if (plannerFilter === "completed") return item.completed;
+                  return true;
+                });
                 return (
                   <View key={p.id} style={styles.card}>
                     <View style={styles.cardTop}>
@@ -1281,7 +1352,7 @@ export function StudyScreen({
                         ]}
                       />
                     </View>
-                    {p.items.map((item) => (
+                    {visibleItems.length ? visibleItems.map((item) => (
                       <Pressable
                         key={item.id}
                         onPress={() => void handleTogglePlanItem(item.id, item.completed)}
@@ -1306,7 +1377,11 @@ export function StudyScreen({
                           />
                         </View>
                       </Pressable>
-                    ))}
+                    )) : (
+                      <Text style={styles.emptyText}>
+                        No {plannerFilter === "all" ? "" : plannerFilter + " "}sessions in this plan.
+                      </Text>
+                    )}
                   </View>
                 );
               })}
