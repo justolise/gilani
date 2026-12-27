@@ -5,12 +5,15 @@ BEGIN READ ONLY;
 SELECT jsonb_pretty(jsonb_build_object(
   'section', 'schemas',
   'items', COALESCE(jsonb_agg(jsonb_build_object(
-    'schema', schema_name, 'owner', schema_owner
-  ) ORDER BY schema_name), '[]'::jsonb)
+    'schema', n.nspname, 'owner', r.rolname
+  ) ORDER BY n.nspname), '[]'::jsonb)
 ))
-FROM information_schema.schemata
-WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
-  AND schema_name NOT LIKE 'pg_toast%';
+FROM pg_namespace n
+JOIN pg_roles r ON r.oid = n.nspowner
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND n.nspname NOT LIKE 'pg_toast%'
+  AND n.nspname NOT LIKE 'pg_temp_%'
+  AND n.nspname NOT LIKE 'pg_toast_temp_%';
 
 SELECT jsonb_pretty(jsonb_build_object(
   'section', 'extensions',

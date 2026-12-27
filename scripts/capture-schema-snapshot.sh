@@ -32,6 +32,10 @@ PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c default_transaction_read_only=on" \
   psql "$SCHEMA_SNAPSHOT_DATABASE_URL" \
     --no-psqlrc \
     --set ON_ERROR_STOP=1 \
+    --no-align \
+    --tuples-only \
+    --quiet \
+    --pset=pager=off \
     --file "$sql_file" > "$output_file"
 
 chmod 600 "$output_file"
