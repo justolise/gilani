@@ -708,8 +708,10 @@ export function MoreScreen({
                   </View>
                 ) : notificationsLoading && notifications.length === 0 ? (
                   <ActivityIndicator color={colors.primary} />
-                ) : notifications.length === 0 ? (
-                  <Text style={styles.emptyText}>No notifications yet.</Text>
+                ) : visibleNotifications.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    {notificationFilter === "unread" ? "You have no unread notifications." : "No notifications yet."}
+                  </Text>
                 ) : (
                   visibleNotifications.map((n) => (
                     <View
@@ -908,6 +910,8 @@ export function MoreScreen({
                   <TextInput
                     value={displayName}
                     onChangeText={setDisplayName}
+                    accessibilityLabel="Display name"
+                    maxLength={120}
                     placeholder="Display name"
                     placeholderTextColor={colors.textMuted}
                     style={styles.input}
@@ -918,6 +922,7 @@ export function MoreScreen({
                       <TextInput
                         value={curriculum}
                         onChangeText={setCurriculum}
+                        accessibilityLabel="Curriculum, exam board or programme"
                         placeholder="e.g. KCSE, CBC, IGCSE, BSc Computer Science..."
                         placeholderTextColor={colors.textMuted}
                         maxLength={120}
@@ -927,6 +932,7 @@ export function MoreScreen({
                       <TextInput
                         value={gradeLevel}
                         onChangeText={setGradeLevel}
+                        accessibilityLabel="Class, year, level or module"
                         placeholder="e.g. Form 4, Grade 8, Year 2, Module 3..."
                         placeholderTextColor={colors.textMuted}
                         maxLength={120}
@@ -937,6 +943,9 @@ export function MoreScreen({
                         {["encouraging", "concise", "socratic"].map((tone) => (
                           <Pressable
                             key={tone}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: tutorTone === tone }}
+                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorTone(tone)}
                             style={[styles.chip, tutorTone === tone && styles.chipActive]}
                           >
@@ -949,6 +958,9 @@ export function MoreScreen({
                         {["step_by_step", "exam_focused", "conceptual"].map((st) => (
                           <Pressable
                             key={st}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: tutorStyle === st }}
+                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorStyle(st)}
                             style={[styles.chip, tutorStyle === st && styles.chipActive]}
                           >
@@ -961,6 +973,9 @@ export function MoreScreen({
                         {["brief", "balanced", "deep"].map((dp) => (
                           <Pressable
                             key={dp}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: tutorDepth === dp }}
+                            style={{ minHeight: 44, justifyContent: "center" }}
                             onPress={() => setTutorDepth(dp)}
                             style={[styles.chip, tutorDepth === dp && styles.chipActive]}
                           >
