@@ -31,7 +31,9 @@ export const NotesPage: React.FC = () => {
   const [selectedNote, setSelectedNote] = useState<NoteResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "ready" | "processing" | "failed">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "ready" | "processing" | "failed"
+  >("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [notesTotal, setNotesTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -454,7 +456,11 @@ export const NotesPage: React.FC = () => {
                 onClick={() => setViewMode("grid")}
                 aria-label="Grid view"
                 aria-pressed={viewMode === "grid"}
-                className={`rounded-lg p-2 transition-colors ${viewMode === "grid" ? "bg-primary/10 text-primary" : "text-foreground-muted hover:text-foreground"}`}
+                className={`rounded-lg p-2 transition-colors ${
+                viewMode === "grid"
+                  ? "bg-primary/10 text-primary"
+                  : "text-foreground-muted hover:text-foreground"
+              }`}
               >
                 <LayoutGrid className="size-4" />
               </button>
@@ -463,7 +469,11 @@ export const NotesPage: React.FC = () => {
                 onClick={() => setViewMode("list")}
                 aria-label="List view"
                 aria-pressed={viewMode === "list"}
-                className={`rounded-lg p-2 transition-colors ${viewMode === "list" ? "bg-primary/10 text-primary" : "text-foreground-muted hover:text-foreground"}`}
+                className={`rounded-lg p-2 transition-colors ${
+                viewMode === "list"
+                  ? "bg-primary/10 text-primary"
+                  : "text-foreground-muted hover:text-foreground"
+              }`}
               >
                 <ListIcon className="size-4" />
               </button>
@@ -500,11 +510,21 @@ export const NotesPage: React.FC = () => {
             }
           />
         ) : (
-          <div className={viewMode === "grid" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 min-w-0" : "flex flex-col gap-2.5 min-w-0"}>
+          <div
+            className={
+              viewMode === "grid"
+                ? "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                : "flex min-w-0 flex-col gap-2.5"
+            }
+          >
             {filteredNotes.map((note) => (
               <Card
                 key={note.id}
-                className={viewMode === "grid" ? "flex min-w-0 flex-col gap-4 overflow-hidden p-4" : "flex min-w-0 flex-col justify-between gap-3 overflow-hidden p-4 sm:flex-row sm:items-center"}
+                className={
+                  viewMode === "grid"
+                    ? "flex min-w-0 flex-col gap-4 overflow-hidden p-4"
+                    : "flex min-w-0 flex-col justify-between gap-3 overflow-hidden p-4 sm:flex-row sm:items-center"
+                }
               >
                 <button
                   type="button"
@@ -518,22 +538,28 @@ export const NotesPage: React.FC = () => {
                     <h4 className="text-sm font-semibold text-foreground leading-tight wrap-break-word sm:truncate group-hover:text-primary transition-colors">
                       {note.title}
                     </h4>
+                    <p className="mt-1 text-[11px] text-foreground-muted">
+                      {note.title.split(".").pop()?.toUpperCase() || "FILE"} · Uploaded{" "}
+                      {new Date(note.created_at).toLocaleDateString()}
+                    </p>
                     {note.summary ? (
                       <StreamingMarkdown
                         content={note.summary}
                         contentKind="notes"
                         disableLinks
-                        className="mt-0.5 text-xs text-foreground-muted overflow-hidden [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:wrap-break-word"
+                        className="mt-2 overflow-hidden text-xs text-foreground-muted [&_p]:mb-0 [&_p]:line-clamp-2 [&_p]:wrap-break-word"
                       />
-                    ) : (
-                      <p className="text-xs text-foreground-muted mt-0.5 truncate">
-                        {note.title.split(".").pop()?.toUpperCase() || "FILE"} · Uploaded {new Date(note.created_at).toLocaleDateString()}
-                      </p>
-                    )}
+                    ) : null}
                   </div>
                 </button>
 
-                <div className={viewMode === "grid" ? "flex flex-wrap items-center gap-2" : "flex shrink-0 items-center gap-2 self-end sm:self-center"}>
+                <div
+                  className={
+                    viewMode === "grid"
+                      ? "flex flex-wrap items-center gap-2"
+                      : "flex shrink-0 items-center gap-2 self-end sm:self-center"
+                  }
+                >
                   {renderStatusBadge(note.status)}
                   {note.status === "failed" && (
                     <Button
