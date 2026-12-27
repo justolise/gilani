@@ -21,7 +21,7 @@ chmod 700 "$output_dir"
 umask 077
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-output_file="$output_dir/gilaniai-schema-snapshot-$timestamp.jsonl"
+output_file="$output_dir/gilaniai-schema-snapshot-$timestamp.txt"
 [[ ! -e "$output_file" ]] || {
   echo "Refusing to overwrite existing snapshot: $output_file" >&2
   exit 1
