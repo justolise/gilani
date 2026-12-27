@@ -134,6 +134,7 @@ export function MoreScreen({
   const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [notificationFilter, setNotificationFilter] = useState<"all" | "unread">("all");
   const [revisionRemindersEnabled, setRevisionRemindersEnabled] = useState(true);
   const [savingRevisionReminders, setSavingRevisionReminders] = useState(false);
   const [deviceReminderEnabled, setDeviceReminderEnabled] = useState(false);
@@ -175,6 +176,10 @@ export function MoreScreen({
   const [sendingSupport, setSendingSupport] = useState(false);
 
   const isTeacherOrAdmin = profile?.roles?.includes("teacher") || profile?.roles?.includes("admin");
+  const visibleNotifications = useMemo(
+    () => notificationFilter === "unread" ? notifications.filter((item) => !item.read) : notifications,
+    [notificationFilter, notifications],
+  );
 
   useEffect(() => {
     setSection(initialSection);
@@ -628,9 +633,27 @@ export function MoreScreen({
                     </View>
                   </>
                 )}
+                <View style={styles.row} accessibilityRole="toolbar" accessibilityLabel="Notification filters">
+                  {(["all", "unread"] as const).map((filter) => (
+                    <Pressable
+                      key={filter}
+                      onPress={() => setNotificationFilter(filter)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: notificationFilter === filter }}
+                      style={[styles.chip, notificationFilter === filter && styles.chipActive, { minHeight: 44, justifyContent: "center" }]}
+                    >
+                      <Text style={styles.chipText}>
+                        {filter === "all" ? `All (${notifications.length})` : `Unread (${notificationUnreadCount})`}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
                 <View style={styles.rowBetween}>
                   {notificationUnreadCount > 0 ? (
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mark all ${notificationUnreadCount} notifications as read`}
+                      style={{ minHeight: 44, justifyContent: "center" }}
                       onPress={async () => {
                         try {
                           await mobileApi.markNotificationsRead(accessToken);
@@ -649,6 +672,9 @@ export function MoreScreen({
                     <Text style={styles.cardSub}>All caught up</Text>
                   )}
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear all notifications"
+                    style={{ minHeight: 44, justifyContent: "center" }}
                     onPress={() => {
                       Alert.alert("Clear notifications?", "This removes all your notifications.", [
                         { text: "Cancel", style: "cancel" },
@@ -685,7 +711,7 @@ export function MoreScreen({
                 ) : notifications.length === 0 ? (
                   <Text style={styles.emptyText}>No notifications yet.</Text>
                 ) : (
-                  notifications.map((n) => (
+                  visibleNotifications.map((n) => (
                     <View
                       key={n.id}
                       style={[
@@ -719,11 +745,19 @@ export function MoreScreen({
                         </View>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                           {!n.read ? (
-                            <Pressable onPress={() => void markNotificationRead(n.id)}>
+                            <Pressable
+                              onPress={() => void markNotificationRead(n.id)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Mark ${n.title} as read`}
+                              style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                            >
                               <Text style={styles.linkText}>Mark read</Text>
                             </Pressable>
                           ) : null}
                           <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Delete notification ${n.title}`}
+                            style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
                             onPress={() => {
                               void mobileApi
                                 .deleteNotification(accessToken, n.id)
@@ -1361,11 +1395,13 @@ export function MoreScreen({
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <View style={styles.profileCard}>
+      <View style={styles.profileCard} accessibilityRole="summary">
+        <Text style={styles.subLabel}>YOUR ACCOUNT</Text>
         <Text style={styles.profileName}>
           {profile?.display_name || (isTeacherOrAdmin ? "GilaniAI Teacher" : "GilaniAI Learner")}
         </Text>
         <Text style={styles.profileEmail}>{profile?.email || ""}</Text>
+        <Text style={styles.subLabel}>{profile?.roles?.map((role) => role.replace(/_/g, " ")).join(" · ") || "Learner account"}</Text>
       </View>
 
       {[
@@ -1407,7 +1443,9 @@ export function MoreScreen({
         <Pressable
           key={item.key}
           onPress={() => setSection(item.key as MoreSection)}
-          style={styles.menuItem}
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          style={[styles.menuItem, { minHeight: 52 }]}
         >
           <Ionicons
             name={item.icon as keyof typeof Ionicons.glyphMap}
@@ -1430,7 +1468,9 @@ export function MoreScreen({
         <Pressable
           key={link.url}
           onPress={() => WebBrowser.openBrowserAsync(link.url)}
-          style={styles.menuItem}
+          accessibilityRole="link"
+          accessibilityLabel={link.label}
+          style={[styles.menuItem, { minHeight: 52 }]}
         >
           <Ionicons name="globe-outline" size={18} color={colors.textSecondary} />
           <Text style={styles.menuLabel}>{link.label}</Text>
