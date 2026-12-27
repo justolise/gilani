@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Copy,
   Share2,
   FileText,
@@ -23,6 +24,110 @@ function formatAttachmentSize(bytes?: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+const CollapsibleSourcesChip: React.FC<{
+  citations: CitationSource[];
+  citationAudit?: CitationAudit;
+  citationAuditText: string | null;
+}> = ({ citations, citationAudit, citationAuditText }) => {
+  const [open, setOpen] = useState(false);
+  const count = citations.length;
+  return (
+    <section aria-label="Sources and references" className="w-full">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted/60 px-3 py-1 text-xs font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground transition-colors cursor-pointer"
+      >
+        <FileText className="size-3.5 text-primary" />
+        <span>
+          {count > 0
+            ? `${count} ${count === 1 ? "source" : "sources"} · References`
+            : "Sources & references"}
+        </span>
+        <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div className="mt-2 w-full rounded-xl border border-border bg-surface-muted/40 p-3">
+          <ul className="space-y-2">
+            {citations.map((source, index) => {
+              const rawUrl = source.url ?? source.source_url;
+              const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+              const sourceType = source.sourceType ?? source.source_type;
+              const sourceId = source.id ?? source.citation_id ?? `S${index + 1}`;
+              const pages = source.pageNumbers ?? source.page_numbers ?? [];
+              const resourceType = source.resourceType ?? source.resource_type;
+              const sourceClass = source.sourceClass ?? source.source_class;
+              const academicYear = source.academicYear ?? source.academic_year;
+              const attribution = source.attribution ?? source.source_attribution;
+              const license = source.license ?? source.license_name;
+              return (
+                <li key={sourceId} className="text-xs text-foreground-muted">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+                      [{sourceId}]
+                    </span>
+                    {safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        {source.title}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-foreground">{source.title}</span>
+                    )}
+                    <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px]">
+                      {sourceType === "private_note"
+                        ? "Your note"
+                        : sourceClass || sourceType || "Reference"}
+                    </span>
+                  </div>
+                  <p className="mt-1 pl-1.5">
+                    {[
+                      source.curriculum,
+                      source.subject,
+                      source.level,
+                      resourceType,
+                      academicYear,
+                      source.jurisdiction,
+                      source.awardingBody,
+                      source.qualification,
+                      source.pathway,
+                      source.assessmentType,
+                      source.learningOutcome,
+                      source.syllabusEdition,
+                      source.effectiveDate,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {pages.length > 0 ? ` · p. ${pages.join(", ")}` : ""}
+                    {attribution ? ` · ${attribution}` : ""}
+                    {license ? ` · ${license}` : ""}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          {citationAuditText && (
+            <p
+              aria-live="polite"
+              className={cn(
+                "mt-2 border-t border-border pt-2 text-[11px]",
+                citationAudit?.has_unknown_ids ? "text-warning" : "text-foreground-muted",
+              )}
+            >
+              {citationAuditText}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+};
 
 export interface MessageAttachment {
   fileId?: string;
@@ -50,8 +155,12 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
 
   useEffect(() => {
     let active = true;
-    if (!attachment.fileId) return () => { active = false; };
-    void api.renewChatAttachmentUrl(attachment.fileId)
+    if (!attachment.fileId)
+      return () => {
+        active = false;
+      };
+    void api
+      .renewChatAttachmentUrl(attachment.fileId)
       .then((response) => {
         if (active) setUrl(response.url);
       })
@@ -63,7 +172,8 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
     };
   }, [api, attachment.fileId, attachment.url]);
 
-  const isImage = attachment.contentType?.startsWith("image/") ||
+  const isImage =
+    attachment.contentType?.startsWith("image/") ||
     /\.(png|jpe?g|gif|webp)$/i.test(attachment.filename);
 
   if (isImage) {
@@ -80,7 +190,9 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
           className="max-h-64 w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
         />
         <span className="block truncate bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/90">
-          {[attachment.filename, formatAttachmentSize(attachment.sizeBytes)].filter(Boolean).join(" · ")}
+          {[attachment.filename, formatAttachmentSize(attachment.sizeBytes)]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </a>
     );
@@ -99,7 +211,12 @@ const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({
       <div className="min-w-0">
         <p className="truncate font-semibold">{attachment.filename}</p>
         <p className="text-[10px] uppercase tracking-wider opacity-80">
-          {[attachment.filename.split(".").pop() || "Document", formatAttachmentSize(attachment.sizeBytes)].filter(Boolean).join(" · ")}
+          {[
+            attachment.filename.split(".").pop() || "Document",
+            formatAttachmentSize(attachment.sizeBytes),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
     </a>
@@ -232,12 +349,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         ) : (
           <>
             <div className="min-w-0 max-w-full overflow-hidden rounded-2xl rounded-tr-xs bg-primary text-primary-foreground px-3.5 sm:px-4 py-3 shadow-xs text-sm leading-relaxed whitespace-pre-wrap wrap-break-word space-y-2.5">
-              {(message.attachments ?? (message.attachment ? [message.attachment] : [])).map((attachment) => (
-                <MessageAttachmentPreview
-                  key={attachment.fileId || attachment.url}
-                  attachment={attachment}
-                />
-              ))}
+              {(message.attachments ?? (message.attachment ? [message.attachment] : [])).map(
+                (attachment) => (
+                  <MessageAttachmentPreview
+                    key={attachment.fileId || attachment.url}
+                    attachment={attachment}
+                  />
+                ),
+              )}
               {message.content && <div>{message.content}</div>}
             </div>
             <div className="flex items-center gap-1 px-1">
@@ -298,88 +417,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       </div>
 
       {hasCitationSection ? (
-        <section
-          aria-label="Sources and references"
-          className="w-full rounded-xl border border-border bg-surface-muted/40 p-3"
-        >
-          <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold text-foreground">
-            <FileText className="size-3.5" />
-            Sources &amp; references
-          </h4>
-          <ul className="space-y-2">
-            {(message.citations ?? []).map((source, index) => {
-              const rawUrl = source.url ?? source.source_url;
-              const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-              const sourceType = source.sourceType ?? source.source_type;
-              const sourceId = source.id ?? source.citation_id ?? `S${index + 1}`;
-              const pages = source.pageNumbers ?? source.page_numbers ?? [];
-              const resourceType = source.resourceType ?? source.resource_type;
-              const sourceClass = source.sourceClass ?? source.source_class;
-              const academicYear = source.academicYear ?? source.academic_year;
-              const attribution = source.attribution ?? source.source_attribution;
-              const license = source.license ?? source.license_name;
-              return (
-                <li key={sourceId} className="text-xs text-foreground-muted">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px]">
-                      [{sourceId}]
-                    </span>
-                    {safeUrl ? (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-primary underline-offset-2 hover:underline"
-                      >
-                        {source.title}
-                      </a>
-                    ) : (
-                      <span className="font-medium text-foreground">{source.title}</span>
-                    )}
-                    <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px]">
-                      {sourceType === "private_note"
-                        ? "Your note"
-                        : sourceClass || sourceType || "Reference"}
-                    </span>
-                  </div>
-                  <p className="mt-1 pl-1.5">
-                    {[
-                      source.curriculum,
-                      source.subject,
-                      source.level,
-                      resourceType,
-                      academicYear,
-                      source.jurisdiction,
-                      source.awardingBody,
-                      source.qualification,
-                      source.pathway,
-                      source.assessmentType,
-                      source.learningOutcome,
-                      source.syllabusEdition,
-                      source.effectiveDate,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {pages.length > 0 ? ` · p. ${pages.join(", ")}` : ""}
-                    {attribution ? ` · ${attribution}` : ""}
-                    {license ? ` · ${license}` : ""}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-          {citationAuditText && (
-            <p
-              aria-live="polite"
-              className={cn(
-                "mt-2 border-t border-border pt-2 text-[11px]",
-                citationAudit?.has_unknown_ids ? "text-warning" : "text-foreground-muted",
-              )}
-            >
-              {citationAuditText}
-            </p>
-          )}
-        </section>
+        <CollapsibleSourcesChip
+          citations={message.citations ?? []}
+          citationAudit={citationAudit}
+          citationAuditText={citationAuditText}
+        />
       ) : null}
 
       {showAssistantActions && (

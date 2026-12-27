@@ -263,6 +263,7 @@ export function TutorScreen({
   const [quotaStatusUnavailable, setQuotaStatusUnavailable] = useState(false);
   const [threadsModalOpen, setThreadsModalOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState("");
+  const [expandedSourcesMsgIds, setExpandedSourcesMsgIds] = useState<Record<string, boolean>>({});
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [renameSubject, setRenameSubject] = useState("");
@@ -2260,72 +2261,107 @@ export function TutorScreen({
 
                       {item.sources && item.sources.length > 0 ? (
                         <View style={styles.sourcesWrap}>
-                          <View style={styles.sourcesHeader}>
-                            <Ionicons name="document-text-outline" size={14} color={colors.text} />
-                            <Text style={styles.sourcesLabel}>Sources & references</Text>
-                          </View>
-                          {item.sources.map((s, idx) => {
-                            const rawUrl = s.url ?? s.source_url;
-                            const safeUrl =
-                              rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-                            const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
-                            const sourceType = s.sourceType ?? s.source_type;
-                            const pages = s.pageNumbers ?? s.page_numbers ?? [];
-                            const meta = [
-                              s.curriculum,
-                              s.subject,
-                              s.level,
-                              pages.length > 0 ? `p. ${pages.join(", ")}` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ");
+                          <Pressable
+                            onPress={() =>
+                              setExpandedSourcesMsgIds((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }))
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              expandedSourcesMsgIds[item.id]
+                                ? "Hide sources and references"
+                                : `Show ${item.sources.length} sources and references`
+                            }
+                            style={[
+                              styles.sourcesHeader,
+                              { justifyContent: "space-between", paddingVertical: 2 },
+                            ]}
+                          >
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                              <Ionicons
+                                name="document-text-outline"
+                                size={14}
+                                color={colors.primary}
+                              />
+                              <Text style={styles.sourcesLabel}>
+                                {item.sources.length}{" "}
+                                {item.sources.length === 1 ? "source" : "sources"} · References
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name={expandedSourcesMsgIds[item.id] ? "chevron-up" : "chevron-down"}
+                              size={14}
+                              color={colors.textMuted}
+                            />
+                          </Pressable>
+                          {expandedSourcesMsgIds[item.id] ? (
+                            <>
+                              {item.sources.map((s, idx) => {
+                                const rawUrl = s.url ?? s.source_url;
+                                const safeUrl =
+                                  rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                                const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                                const sourceType = s.sourceType ?? s.source_type;
+                                const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                                const meta = [
+                                  s.curriculum,
+                                  s.subject,
+                                  s.level,
+                                  pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ");
 
-                            return (
-                              <Pressable
-                                key={`${item.id}-src-${sourceId}-${idx}`}
-                                onPress={() => {
-                                  if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
-                                }}
-                                style={styles.sourceItem}
-                              >
-                                <View style={styles.sourceTopRow}>
-                                  <Text style={styles.sourceId}>[{sourceId}]</Text>
-                                  <Text
-                                    style={[
-                                      styles.sourceLink,
-                                      !safeUrl && {
-                                        color: colors.text,
-                                        textDecorationLine: "none",
-                                      },
-                                    ]}
-                                    numberOfLines={2}
+                                return (
+                                  <Pressable
+                                    key={`${item.id}-src-${sourceId}-${idx}`}
+                                    onPress={() => {
+                                      if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                                    }}
+                                    style={styles.sourceItem}
                                   >
-                                    {s.title || safeUrl || "Curriculum Source"}
-                                  </Text>
-                                  <Text style={styles.sourceBadge}>
-                                    {sourceType === "private_note"
-                                      ? "Your note"
-                                      : s.sourceClass ||
-                                        s.source_class ||
-                                        sourceType ||
-                                        "Reference"}
-                                  </Text>
-                                </View>
-                                {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
-                              </Pressable>
-                            );
-                          })}
-                          {citationAuditText ? (
-                            <Text
-                              style={[
-                                styles.auditText,
-                                item.citationAudit?.has_unknown_ids && {
-                                  color: colors.warning,
-                                },
-                              ]}
-                            >
-                              {citationAuditText}
-                            </Text>
+                                    <View style={styles.sourceTopRow}>
+                                      <Text style={styles.sourceId}>[{sourceId}]</Text>
+                                      <Text
+                                        style={[
+                                          styles.sourceLink,
+                                          !safeUrl && {
+                                            color: colors.text,
+                                            textDecorationLine: "none",
+                                          },
+                                        ]}
+                                        numberOfLines={2}
+                                      >
+                                        {s.title || safeUrl || "Curriculum Source"}
+                                      </Text>
+                                      <Text style={styles.sourceBadge}>
+                                        {sourceType === "private_note"
+                                          ? "Your note"
+                                          : s.sourceClass ||
+                                            s.source_class ||
+                                            sourceType ||
+                                            "Reference"}
+                                      </Text>
+                                    </View>
+                                    {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                                  </Pressable>
+                                );
+                              })}
+                              {citationAuditText ? (
+                                <Text
+                                  style={[
+                                    styles.auditText,
+                                    item.citationAudit?.has_unknown_ids && {
+                                      color: colors.warning,
+                                    },
+                                  ]}
+                                >
+                                  {citationAuditText}
+                                </Text>
+                              ) : null}
+                            </>
                           ) : null}
                         </View>
                       ) : null}
