@@ -117,6 +117,77 @@ def test_openai_pdf_extraction_returns_extracted_text(monkeypatch: pytest.Monkey
     assert "The water cycle" in _extract_pdf_text(b"%PDF-test")
 
 
+
+def test_openai_compatible_encoder_sends_scanned_pdf_pages_to_vision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unavailable(_raw_data: bytes) -> str:
+        raise AppError(
+            code="PDF_TEXT_NOT_AVAILABLE",
+            message="No OCR text was found.",
+            status_code=422,
+        )
+
+    monkeypatch.setattr("api.ai.providers._openai_compat._extract_pdf_text", unavailable)
+    monkeypatch.setattr(
+        "api.ai.providers._openai_compat._render_scanned_pdf_pages_for_vision",
+        lambda _data: ("", [(2, b"rendered-handwriting-page")]),
+    )
+    message = ChatMessage(
+        role="user",
+        content="Please read my handwritten solution.",
+        parts=[
+            {
+                "type": "inline_data",
+                "mime_type": "application/pdf",
+                "data": b"%PDF-test",
+            }
+        ],
+    )
+
+    encoded = _encode_messages([message], "")
+    content = encoded[0]["content"]
+
+    assert content[0]["type"] == "image_url"
+    assert content[0]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert "Scanned PDF page 2 is attached as an image" in content[-1]["text"]
+
+
+def test_openai_compatible_encoder_preserves_native_text_with_scanned_pdf_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "api.ai.providers._openai_compat._extract_pdf_text",
+        lambda _data: (_ for _ in ()).throw(
+            AppError(
+                code="DOCUMENT_OCR_UNAVAILABLE",
+                message="OCR is unavailable.",
+                status_code=422,
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "api.ai.providers._openai_compat._render_scanned_pdf_pages_for_vision",
+        lambda _data: ("[PDF page 1]\nNative heading", [(2, b"scanned-page")]),
+    )
+    message = ChatMessage(
+        role="user",
+        content="Summarise this handwritten PDF.",
+        parts=[
+            {
+                "type": "inline_data",
+                "mime_type": "application/pdf",
+                "data": b"%PDF-test",
+            }
+        ],
+    )
+
+    encoded = _encode_messages([message], "")
+
+    assert "[PDF page 1]\nNative heading" in encoded[0]["content"][-1]["text"]
+    assert encoded[0]["content"][0]["type"] == "image_url"
+
+
 def test_openai_compatible_encoder_maps_images_to_data_urls() -> None:
     message = ChatMessage(
         role="user",

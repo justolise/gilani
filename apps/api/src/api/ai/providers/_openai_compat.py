@@ -65,6 +65,94 @@ def _extract_pdf_text(raw_data: bytes) -> str:
     return pdf_text
 
 
+def _render_scanned_pdf_pages_for_vision(
+    raw_data: bytes,
+) -> tuple[str, list[tuple[int, bytes]]]:
+    """Extract native PDF text and render image-only pages for vision-capable models."""
+    from math import sqrt
+
+    from api.core.config import settings
+    from api.services.document_extraction_service import MAX_IMAGE_PIXELS, MAX_OCR_PAGES
+
+    try:
+        import fitz  # type: ignore[import-untyped]
+    except ImportError as exc:
+        raise AppError(
+            code="PDF_VISION_UNAVAILABLE",
+            message="Scanned PDF page recognition is unavailable on this server.",
+            status_code=503,
+        ) from exc
+
+    try:
+        document = fitz.open(stream=raw_data, filetype="pdf")
+    except Exception as exc:
+        raise AppError(
+            code="PDF_EXTRACTION_FAILED",
+            message="The PDF could not be opened. Try exporting it again.",
+            status_code=422,
+        ) from exc
+
+    native_sections: list[str] = []
+    rendered_pages: list[tuple[int, bytes]] = []
+    total_rendered_bytes = 0
+    try:
+        page_count = min(len(document), settings.document_max_pages)
+        scale_default = settings.document_ocr_dpi / 72.0
+        for index in range(page_count):
+            page = document[index]
+            page_text = page.get_text()
+            if isinstance(page_text, str) and page_text.strip():
+                native_sections.append(f"[PDF page {index + 1}]\n{page_text.strip()}")
+                continue
+
+            if len(rendered_pages) >= MAX_OCR_PAGES:
+                raise AppError(
+                    code="DOCUMENT_OCR_PAGE_LIMIT",
+                    message=(
+                        f"Scanned PDF recognition is limited to {MAX_OCR_PAGES} pages. "
+                        "Split the document into smaller files and retry."
+                    ),
+                    status_code=422,
+                )
+
+            rect = page.rect
+            width = float(rect.width)
+            height = float(rect.height)
+            if width <= 0 or height <= 0:
+                raise AppError(
+                    code="PDF_EXTRACTION_FAILED",
+                    message="The PDF contains a page with invalid dimensions.",
+                    status_code=422,
+                )
+            scale = min(scale_default, sqrt(MAX_IMAGE_PIXELS / (width * height)))
+            pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            page_bytes = pixmap.tobytes("png")
+            total_rendered_bytes += len(page_bytes)
+            if len(page_bytes) > 8 * 1024 * 1024 or total_rendered_bytes > 20 * 1024 * 1024:
+                raise AppError(
+                    code="PDF_VISION_SIZE_LIMIT",
+                    message=(
+                        "The scanned PDF pages are too large to process safely. "
+                        "Try a lower-resolution scan or split the document."
+                    ),
+                    status_code=413,
+                )
+            rendered_pages.append((index + 1, page_bytes))
+    except AppError:
+        raise
+    except Exception as exc:
+        logger.exception("Scanned PDF page rendering failed")
+        raise AppError(
+            code="PDF_EXTRACTION_FAILED",
+            message="The scanned PDF pages could not be prepared for recognition.",
+            status_code=422,
+        ) from exc
+    finally:
+        document.close()
+
+    return "\n\n".join(native_sections), rendered_pages
+
+
 def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[dict[str, Any]]:
     formatted: list[dict[str, Any]] = []
     if system_prompt:
@@ -93,8 +181,54 @@ def _encode_messages(messages: list[ChatMessage], system_prompt: str) -> list[di
                     }
                 )
             else:
-                pdf_text = _extract_pdf_text(bytes(raw_data))
-                extra_text_parts.append(f"<attached_pdf>\n{pdf_text}\n</attached_pdf>")
+                pdf_bytes = bytes(raw_data)
+                extraction_error: AppError | None = None
+                try:
+                    pdf_text = _extract_pdf_text(pdf_bytes)
+                except AppError as exc:
+                    if exc.code not in {
+                        "PDF_TEXT_NOT_AVAILABLE",
+                        "DOCUMENT_OCR_UNAVAILABLE",
+                        "DOCUMENT_OCR_TIMEOUT",
+                        "DOCUMENT_OCR_FAILED",
+                    }:
+                        raise
+                    extraction_error = exc
+                    pdf_text = ""
+
+                native_text, scanned_pages = _render_scanned_pdf_pages_for_vision(pdf_bytes)
+                if pdf_text:
+                    extra_text_parts.append(
+                        f"<attached_pdf>\\n{pdf_text}\\n</attached_pdf>"
+                    )
+                elif native_text:
+                    extra_text_parts.append(
+                        f"<attached_pdf>\\n{native_text}\\n</attached_pdf>"
+                    )
+
+                for page_number, page_bytes in scanned_pages:
+                    page_b64 = base64.b64encode(page_bytes).decode("ascii")
+                    image_parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/png;base64,{page_b64}",
+                            },
+                        }
+                    )
+                    extra_text_parts.append(
+                        f"[Scanned PDF page {page_number} is attached as an image. "
+                        "Read its handwriting, equations, labels, and layout directly.]"
+                    )
+
+                if not pdf_text and not native_text and not scanned_pages:
+                    if extraction_error is not None:
+                        raise extraction_error
+                    raise AppError(
+                        code="PDF_TEXT_NOT_AVAILABLE",
+                        message="No readable text or scanned pages were found in this PDF.",
+                        status_code=422,
+                    )
         combined_text = (
             f"{msg.content}\n\n" + "\n\n".join(extra_text_parts)
             if extra_text_parts
