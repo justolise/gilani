@@ -392,3 +392,16 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.app-tutor-workspace {
+  width: min(100%, 88rem);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+@media (max-width: 640px) {
+  .app-tutor-workspace {
+    gap: 0.75rem;
+  }
+}
