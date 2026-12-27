@@ -147,7 +147,7 @@ SELECT jsonb_pretty(jsonb_build_object(
     'grantee', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
     'schema', n.nspname, 'privilege', x.privilege_type,
     'grantable', x.is_grantable
-  ) ORDER BY n.nspname, grantee, x.privilege_type), '[]'::jsonb)
+  ) ORDER BY n.nspname, CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END, x.privilege_type), '[]'::jsonb)
 ))
 FROM pg_namespace n
 CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) AS x
