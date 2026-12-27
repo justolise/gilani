@@ -2835,15 +2835,15 @@ const createStyles = (colors: ThemeColors) =>
       paddingLeft: 4,
     },
     msgActionBtn: {
-      width: 32,
-      height: 32,
+      width: 44,
+      height: 44,
       borderRadius: 8,
       alignItems: "center",
       justifyContent: "center",
     },
     feedbackPill: {
-      width: 32,
-      height: 32,
+      width: 44,
+      height: 44,
       borderRadius: 999,
       alignItems: "center",
       justifyContent: "center",
@@ -3058,7 +3058,10 @@ const createStyles = (colors: ThemeColors) =>
       gap: 2,
     },
     attachBtn: {
-      padding: 8,
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
       borderRadius: 10,
     },
     attachBtnActive: {
@@ -3067,8 +3070,8 @@ const createStyles = (colors: ThemeColors) =>
     sendBtn: {
       backgroundColor: colors.primary,
       borderRadius: 12,
-      width: 36,
-      height: 36,
+      width: 44,
+      height: 44,
       justifyContent: "center",
       alignItems: "center",
     },
