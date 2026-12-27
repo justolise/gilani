@@ -54,7 +54,7 @@ SELECT jsonb_pretty(jsonb_build_object(
     'grantor', pg_get_userbyid(x.grantor),
     'privilege', x.privilege_type,
     'grantable', x.is_grantable
-  ) ORDER BY n.nspname, owner_role, d.defaclobjtype, grantee, x.privilege_type), '[]'::jsonb)
+  ) ORDER BY n.nspname, pg_get_userbyid(d.defaclrole), d.defaclobjtype, CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END, x.privilege_type), '[]'::jsonb)
 ))
 FROM pg_default_acl d
 LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
