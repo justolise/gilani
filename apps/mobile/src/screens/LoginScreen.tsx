@@ -102,6 +102,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
   const [step, setStep] = useState<"destination" | "otp">("destination");
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [exchangingAuth, setExchangingAuth] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const submittingOtpRef = useRef(false);
@@ -183,9 +184,11 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
       if (!res.refresh_token) {
         throw new Error("The authentication service did not return a refresh token.");
       }
+      setExchangingAuth(true);
       await onAuthenticated(res.access_token, res.refresh_token, res.is_new_user === true);
       console.warn("[AUTH_DIAG] OTP sign-in transition completed in", Date.now() - startedAt, "ms");
     } catch (err) {
+      setExchangingAuth(false);
       setError(getFriendlyErrorMessage(err, "Invalid or expired code."));
     } finally {
       console.warn("[AUTH_DIAG] OTP sign-in flow finished in", Date.now() - startedAt, "ms");
@@ -224,6 +227,7 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
         const code = extractAuthorizationCodeFromUrl(result.url);
         console.warn("[OAUTH_DIAG] Browser callback contains authorization code:", Boolean(code));
         if (code) {
+          setExchangingAuth(true);
           console.warn("[OAUTH_DIAG] Starting browser-result code exchange");
           const session = await mobileApi.exchangeGoogleOAuthCode(code, code_verifier);
           await clearStoredOAuthCodeVerifier();
@@ -238,11 +242,30 @@ export function LoginScreen({ onAuthenticated, initialError }: LoginScreenProps)
         // Android App Links may deliver the callback through the app's URL listener.
       }
     } catch (err) {
+      setExchangingAuth(false);
       setError(getFriendlyErrorMessage(err, "Could not start Google sign-in."));
     } finally {
       setOauthLoading(false);
     }
   };
+
+  if (exchangingAuth) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View
+          style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 }}
+        >
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>
+            Loading your workspace…
+          </Text>
+          <Text style={{ fontSize: 13, color: colors.textMuted, textAlign: "center" }}>
+            Preparing your study space
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe}>

@@ -231,6 +231,7 @@ function InnerApp() {
           return;
         }
         try {
+          setAuthenticating(true);
           console.warn("[OAUTH_DIAG] Starting Google OAuth code exchange");
           const session = await mobileApi.exchangeGoogleOAuthCode(code, verifier);
           await clearStoredOAuthCodeVerifier();
@@ -240,6 +241,7 @@ function InnerApp() {
             session.is_new_user,
           );
         } catch (error) {
+          setAuthenticating(false);
           setAuthCallbackError(
             getFriendlyErrorMessage(error, "Google sign-in could not be completed."),
           );
@@ -416,7 +418,10 @@ function InnerApp() {
       ) : authenticating ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.authenticatingText}>Signing you in securely…</Text>
+          <Text style={styles.authenticatingText}>Loading your workspace…</Text>
+          <Text style={{ fontSize: 13, color: colors.textMuted, marginTop: 4 }}>
+            Preparing your study space
+          </Text>
         </View>
       ) : !token ? (
         !hasSeenWelcome ? (

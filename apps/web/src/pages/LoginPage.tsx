@@ -42,7 +42,7 @@ function detectDestination(raw: string): DetectedDestination | null {
 }
 
 export const LoginPage: React.FC = () => {
-  const { loginWithOtp, verifyOtp, api, user, loading: authLoading } = useAuth();
+  const { loginWithOtp, verifyOtp, api, user, token, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [destination, setDestination] = useState("");
@@ -132,10 +132,12 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || user || token) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <p className="text-sm font-medium text-foreground">Loading your workspace…</p>
+        <p className="text-xs text-foreground-muted">Preparing your study tools and notes.</p>
       </div>
     );
   }
