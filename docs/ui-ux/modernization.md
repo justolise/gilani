@@ -22,6 +22,15 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Made Android attachment preview and retry affordances clearer to screen readers.
 - Preserved existing upload limits, retry flow, thread history, streaming, dictation and attachment persistence behaviour.
 
+## Notes library and document detail polish in Phase 3
+
+- Added server-side search in the web notes client using the existing API's title-and-summary search parameter.
+- Added processing-status filters and grid/list presentation controls to the web study library.
+- Made the web registry count reflect the server result total and kept processing-state refreshes aligned with the active search and status filter.
+- Improved Android note-card semantics by separating the open-note action from card-level actions, adding accessible names, and confirming destructive deletion.
+- Added an accessible upload progress indicator and clearer processing / failed states in the Android note detail view.
+- Kept existing upload, indexing, retry, delete, tutor handoff, quotas and personal RAG behaviour unchanged.
+
 ## Screen experience principles
 
 ### Tutor
@@ -72,9 +81,9 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 
 ## Implementation sequence
 
-1. Design foundation and shared workspace framing.
-2. Tutor and attachment interaction polish.
-3. Notes library and document detail experience.
+1. Design foundation and shared workspace framing — merged in PR #168.
+2. Tutor and attachment interaction polish — merged in PR #169.
+3. Notes library and document detail experience — in progress in PR #170.
 4. Quiz creation, attempt and results experience.
 5. Dashboard and planner hierarchy.
 6. Profile, settings and notification centre.
