@@ -164,6 +164,7 @@ class TestKnowledgeService:
         with (
             patch("api.services.knowledge_service.settings.embedding_api_key", ""),
             patch("api.services.knowledge_service.settings.gemini_api_key", ""),
+            patch.object(svc._repo, "list_notes", AsyncMock(return_value=([], 0))),
         ):
             ctx = await svc.retrieve_context(user_id=USER_ID, query="mechanics")
             assert ctx.chunks == []
@@ -191,6 +192,7 @@ class TestKnowledgeService:
 
         with (
             patch.object(svc, "_embed", AsyncMock(return_value=[0.1] * 768)),
+            patch.object(svc._repo, "list_notes", AsyncMock(return_value=([], 0))),
             patch.object(
                 svc._vector_repo,
                 "search_user_note_chunks_with_sources",
@@ -210,6 +212,38 @@ class TestKnowledgeService:
         assert "---" in ctx.formatted
         assert [item.citation_id for item in ctx.citations] == ["P1", "P2"]
         assert ctx.citations[0].title == "Physics notes"
+
+    @pytest.mark.asyncio
+    async def test_retrieve_context_includes_referenced_note_chunks_without_embedding(self):
+        from api.db.models.knowledge import Note, NoteChunk
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        note = MagicMock(spec=Note)
+        note.id = NOTE_ID
+        note.title = "Organic Chemistry Week 3"
+
+        chunk1 = MagicMock(spec=NoteChunk)
+        chunk1.id = uuid.uuid4()
+        chunk1.note_id = NOTE_ID
+        chunk1.content = "Alkanes have the general formula CnH2n+2."
+        chunk1.chunk_index = 0
+
+        with (
+            patch.object(svc, "_embed", AsyncMock(return_value=None)),
+            patch.object(svc._repo, "list_notes", AsyncMock(return_value=([note], 1))),
+            patch.object(svc._repo, "get_chunks_for_note", AsyncMock(return_value=[chunk1])),
+        ):
+            ctx = await svc.retrieve_context(
+                user_id=USER_ID,
+                query='Explain key concepts from my note: "Organic Chemistry Week 3"',
+            )
+
+        assert len(ctx.chunks) == 1
+        assert "CnH2n+2" in ctx.formatted
+        assert ctx.citations[0].title == "Organic Chemistry Week 3"
 
     @pytest.mark.asyncio
     async def test_upload_note_rejects_oversized_file(self):
@@ -459,6 +493,7 @@ async def test_enqueue_ingest_uses_durable_arq_job():
         )
 
     mock_pool.enqueue_job.assert_awaited_once()
+    # pyrefly: ignore[not-iterable]
     args, kwargs = mock_pool.enqueue_job.await_args
     assert args[0] == "ingest_document"
     assert args[1]["note_id"] == str(NOTE_ID)

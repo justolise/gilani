@@ -505,6 +505,11 @@ export function TutorScreen({
 
   useEffect(() => {
     if (prefillPrompt) {
+      setAttachMenuOpen(false);
+      setThreadsModalOpen(false);
+      setRenameOpen(false);
+      setEscalateOpen(false);
+      setEditingMessageId(null);
       setInput(prefillPrompt);
       const currentThreadId = activeThreadIdRef.current;
       pendingPrefillRef.current =
@@ -660,7 +665,7 @@ export function TutorScreen({
     let active = true;
     const attKey = `gilani_pending_att_${activeThreadId.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     SecureStore.getItemAsync(attKey)
-      .then((raw: string) => {
+      .then((raw: string | null) => {
         if (!active) return;
         if (!raw) {
           setAttachments([]);
@@ -841,8 +846,8 @@ export function TutorScreen({
         { uri, name, type },
         (pct) => {
           if (cancelledUploadsRef.current.has(itemId)) return;
-          setAttachments((prev: any[]) =>
-            prev.map((it: { id: string }) => (it.id === itemId ? { ...it, progress: pct } : it)),
+          setAttachments((prev) =>
+            prev.map((it) => (it.id === itemId ? { ...it, progress: pct } : it)),
           );
         },
       );
@@ -856,8 +861,8 @@ export function TutorScreen({
         previewUrl: resolvedType.startsWith("image/") ? uri : undefined,
         sizeBytes,
       };
-      setAttachments((prev: any[]) => {
-        const next = prev.map((it: { id: string }) =>
+      setAttachments((prev) => {
+        const next = prev.map((it) =>
           it.id === itemId
             ? {
                 ...it,
@@ -880,8 +885,8 @@ export function TutorScreen({
     } catch (err) {
       if (cancelledUploadsRef.current.has(itemId)) return;
       const msg = getFriendlyErrorMessage(err, "Upload failed.");
-      setAttachments((prev: any[]) =>
-        prev.map((it: { id: string }) =>
+      setAttachments((prev) =>
+        prev.map((it) =>
           it.id === itemId ? { ...it, status: "error" as const, progress: 0, error: msg } : it,
         ),
       );
@@ -977,8 +982,8 @@ export function TutorScreen({
 
   const handleRemoveAttachment = (id: string) => {
     cancelledUploadsRef.current.add(id);
-    setAttachments((prev: any[]) => {
-      const next = prev.filter((item: { id: string }) => item.id !== id);
+    setAttachments((prev) => {
+      const next = prev.filter((item) => item.id !== id);
       persistPendingAttachments(activeThreadId, next);
       return next;
     });
@@ -987,8 +992,8 @@ export function TutorScreen({
   const handleRetryAttachment = (item: PendingAttachmentItem) => {
     if (!item.localUri) return;
     cancelledUploadsRef.current.delete(item.id);
-    setAttachments((prev: any[]) =>
-      prev.map((it: { id: string }) =>
+    setAttachments((prev) =>
+      prev.map((it) =>
         it.id === item.id
           ? { ...it, status: "uploading" as const, progress: 0, error: undefined }
           : it,
@@ -1016,17 +1021,15 @@ export function TutorScreen({
     });
     if (res.canceled || !res.assets?.length) return;
     await enqueueFiles(
-      res.assets.map(
-        (asset: { name: string; uri: any; mimeType: string | null | undefined; size: any }) => {
-          const name = asset.name || `document-${Date.now()}`;
-          return {
-            uri: asset.uri,
-            name,
-            type: resolveUploadMimeType(name, asset.mimeType),
-            sizeBytes: asset.size,
-          };
-        },
-      ),
+      res.assets.map((asset) => {
+        const name = asset.name || `document-${Date.now()}`;
+        return {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType),
+          sizeBytes: asset.size,
+        };
+      }),
     );
   };
 
@@ -1053,22 +1056,15 @@ export function TutorScreen({
         });
     if (result.canceled || !result.assets?.length) return;
     await enqueueFiles(
-      result.assets.map(
-        (asset: {
-          fileName: string;
-          uri: any;
-          mimeType: string | null | undefined;
-          fileSize: any;
-        }) => {
-          const name = asset.fileName || `photo-${Date.now()}.jpg`;
-          return {
-            uri: asset.uri,
-            name,
-            type: resolveUploadMimeType(name, asset.mimeType, "image/jpeg"),
-            sizeBytes: asset.fileSize,
-          };
-        },
-      ),
+      result.assets.map((asset) => {
+        const name = asset.fileName || `photo-${Date.now()}.jpg`;
+        return {
+          uri: asset.uri,
+          name,
+          type: resolveUploadMimeType(name, asset.mimeType, "image/jpeg"),
+          sizeBytes: asset.fileSize ?? undefined,
+        };
+      }),
     );
   };
 
@@ -1239,10 +1235,8 @@ export function TutorScreen({
         const slice = pending.slice(0, takeCount);
         pendingQueueRef.current = pending.slice(takeCount);
 
-        setMessages((prev: any[]) =>
-          prev.map((m: { id: any; content: any }) =>
-            m.id === targetId ? { ...m, content: m.content + slice } : m,
-          ),
+        setMessages((prev) =>
+          prev.map((m) => (m.id === targetId ? { ...m, content: m.content + slice } : m)),
         );
         flatListRef.current?.scrollToEnd({ animated: false });
       } else if (streamDoneRef.current) {
@@ -1263,9 +1257,10 @@ export function TutorScreen({
     attachmentMeta?: MessageAttachment | MessageAttachment[] | null,
     isFirstTurn = false,
     userMessageId?: string,
+    threadIdOverride?: string,
   ) => {
-    if (!activeThreadId || streamingRef.current) return;
-    const threadId = activeThreadId;
+    const threadId = threadIdOverride || activeThreadId;
+    if (!threadId || streamingRef.current) return;
     const requestId = ++streamRequestIdRef.current;
     stopDripTimer();
     pendingQueueRef.current = "";
@@ -1276,8 +1271,8 @@ export function TutorScreen({
     streamingRef.current = true;
     setQuotaError(null);
     setStreaming(true);
-    setMessages((prev: any[]) =>
-      prev.map((message: { id: string }) =>
+    setMessages((prev) =>
+      prev.map((message) =>
         message.id === assistantId
           ? { ...message, status: "streaming", errorText: undefined }
           : message,
@@ -1341,17 +1336,17 @@ export function TutorScreen({
             label,
             status: "active",
           };
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; activitySteps: never[] }) => {
+          setMessages((prev) =>
+            prev.map((message) => {
               if (message.id !== targetId) return message;
               const steps = message.activitySteps || [];
-              const existingIndex = steps.findIndex((item: { id: string }) => item.id === step.id);
+              const existingIndex = steps.findIndex((item) => item.id === step.id);
               return {
                 ...message,
                 activitySteps:
                   existingIndex < 0
                     ? [...steps, step]
-                    : steps.map((item: any, index: any) => (index === existingIndex ? step : item)),
+                    : steps.map((item, index) => (index === existingIndex ? step : item)),
               };
             }),
           );
@@ -1363,12 +1358,12 @@ export function TutorScreen({
           ) {
             return;
           }
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; activitySteps: any }) =>
+          setMessages((prev) =>
+            prev.map((message) =>
               message.id === targetId
                 ? {
                     ...message,
-                    activitySteps: (message.activitySteps || []).map((step: { id: string }) =>
+                    activitySteps: (message.activitySteps || []).map((step) =>
                       step.id === `tool-${event.toolCallId}`
                         ? { ...step, status: event.ok === false ? "error" : "completed" }
                         : step,
@@ -1381,22 +1376,21 @@ export function TutorScreen({
           const toolName = event.toolName;
           const label = formatStreamToolLabel(toolName);
           if (!toolName || !label) return;
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; activitySteps: never[] }) => {
+          setMessages((prev) =>
+            prev.map((message) => {
               if (message.id !== targetId) return message;
               const existing = message.activitySteps || [];
               if (event.status === "unavailable") {
                 return {
                   ...message,
-                  activitySteps: existing.map((step: { toolName: string; status: string }) =>
+                  activitySteps: existing.map((step) =>
                     step.toolName === toolName && step.status === "active"
                       ? { ...step, status: "error" }
                       : step,
                   ),
                 };
               }
-              if (existing.some((step: { toolName: string }) => step.toolName === toolName))
-                return message;
+              if (existing.some((step) => step.toolName === toolName)) return message;
               return {
                 ...message,
                 activitySteps: [
@@ -1421,15 +1415,15 @@ export function TutorScreen({
             label: activity.label,
             status: activity.status,
           };
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; activitySteps: never[] }) => {
+          setMessages((prev) =>
+            prev.map((message) => {
               if (message.id !== targetId) return message;
               const existing = message.activitySteps || [];
-              const index = existing.findIndex((item: { id: string }) => item.id === id);
+              const index = existing.findIndex((item) => item.id === id);
               if (index >= 0) {
                 return {
                   ...message,
-                  activitySteps: existing.map((item: { id: string }) =>
+                  activitySteps: existing.map((item) =>
                     item.id === id ? { ...item, ...step } : item,
                   ),
                 };
@@ -1443,24 +1437,24 @@ export function TutorScreen({
           const pendingUser = pendingUserMessagesRef.current.get(threadId);
           const localUserId = userMessageId || pendingUser?.message.id;
           if (event.userMessageId && localUserId) {
-            setMessages((prev: any[]) =>
-              prev.map((message: { id: any }) =>
+            setMessages((prev) =>
+              prev.map((message) =>
                 message.id === localUserId ? { ...message, id: event.userMessageId! } : message,
               ),
             );
             pendingUserMessagesRef.current.delete(threadId);
           }
           if (event.threadTitle) {
-            setThreads((prev: any[]) =>
-              prev.map((thread: { id: any }) =>
+            setThreads((prev) =>
+              prev.map((thread) =>
                 thread.id === threadId ? { ...thread, title: event.threadTitle } : thread,
               ),
             );
           }
           const nextId = event.messageId || targetId;
           if (event.messageId) streamTargetIdRef.current = event.messageId;
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; sources: any; citationAudit: any }) =>
+          setMessages((prev) =>
+            prev.map((message) =>
               message.id === targetId
                 ? {
                     ...message,
@@ -1485,8 +1479,8 @@ export function TutorScreen({
             setQuotaError(friendlyError);
             setMessageQuotaRemaining(0);
           }
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; content: any }) =>
+          setMessages((prev) =>
+            prev.map((message) =>
               message.id === targetId
                 ? {
                     ...message,
@@ -1502,13 +1496,13 @@ export function TutorScreen({
           void refreshMessageQuota();
           streamDoneRef.current = true;
           if (!streamErrorRef.current) refreshMessageTotal(threadId);
-          setMessages((prev: any[]) =>
-            prev.map((message: { id: any; status: any; activitySteps: any }) =>
+          setMessages((prev) =>
+            prev.map((message) =>
               message.id === targetId
                 ? {
                     ...message,
                     status: streamErrorRef.current ? message.status || "interrupted" : "complete",
-                    activitySteps: (message.activitySteps || []).map((step: { status: string }) =>
+                    activitySteps: (message.activitySteps || []).map((step) =>
                       step.status === "active"
                         ? { ...step, status: streamErrorRef.current ? "error" : "completed" }
                         : step,
@@ -1549,14 +1543,9 @@ export function TutorScreen({
     (item: { status: string; url: any }) => item.status === "ready" && Boolean(item.url),
   );
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const text = input.trim();
-    if (
-      (!text && !hasReadyAttachments) ||
-      !activeThreadId ||
-      streamingRef.current ||
-      isUploadingAny
-    ) {
+    if ((!text && !hasReadyAttachments) || streamingRef.current || isUploadingAny) {
       return;
     }
     if (messageQuotaRemaining === 0) {
@@ -1565,31 +1554,37 @@ export function TutorScreen({
       toast.error(message);
       return;
     }
-    if (pendingUserMessagesRef.current.has(activeThreadId)) {
+    let threadId = activeThreadId || activeThreadIdRef.current || threads[0]?.id || null;
+    if (!threadId) {
+      try {
+        const created = await mobileApi.createThread(accessToken, {
+          title: "New Study Session",
+        });
+        threadId = created.id;
+        setThreads((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+        setThreadsTotal((prev) => Math.max(prev, 1));
+        setActiveThreadId(created.id);
+        activeThreadIdRef.current = created.id;
+      } catch (err) {
+        toast.error(getFriendlyErrorMessage(err, "Could not start a study session."));
+        return;
+      }
+    }
+    if (pendingUserMessagesRef.current.has(threadId)) {
       toast.error("Retry your previous message before sending another.");
       return;
     }
-    const threadId = activeThreadId;
     const readyAttachments: MessageAttachment[] = attachments
-      .filter((item: { status: string; url: any }) => item.status === "ready" && Boolean(item.url))
+      .filter((item) => item.status === "ready" && Boolean(item.url))
       .slice(0, MAX_ATTACHMENTS)
-      .map(
-        (item: {
-          fileId: any;
-          filename: any;
-          url: any;
-          contentType: any;
-          previewUrl: any;
-          sizeBytes: any;
-        }) => ({
-          fileId: item.fileId,
-          filename: item.filename,
-          url: item.url,
-          contentType: item.contentType,
-          previewUrl: item.previewUrl,
-          sizeBytes: item.sizeBytes,
-        }),
-      );
+      .map((item) => ({
+        fileId: item.fileId,
+        filename: item.filename,
+        url: item.url,
+        contentType: item.contentType,
+        previewUrl: item.previewUrl,
+        sizeBytes: item.sizeBytes,
+      }));
     const isFirstTurn = messages.length === 0;
     const previousLastUserId =
       [...messages].reverse().find((message: { role: string }) => message.role === "user")?.id ??
@@ -1640,7 +1635,15 @@ export function TutorScreen({
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 60);
 
-    streamConversation(nextHistory, assistantId, false, readyAttachments, isFirstTurn, userMsg.id);
+    streamConversation(
+      nextHistory,
+      assistantId,
+      false,
+      readyAttachments,
+      isFirstTurn,
+      userMsg.id,
+      threadId,
+    );
   };
 
   const handleRegenerate = (assistantMsgId: string) => {
@@ -1704,8 +1707,8 @@ export function TutorScreen({
     const remaining = pendingQueueRef.current;
     pendingQueueRef.current = "";
     if (targetId) {
-      setMessages((prev: any[]) =>
-        prev.map((message: { id: any; content: any }) =>
+      setMessages((prev) =>
+        prev.map((message) =>
           message.id === targetId
             ? {
                 ...message,
@@ -1730,9 +1733,7 @@ export function TutorScreen({
     if (!activeThreadId) return;
     try {
       await mobileApi.sendFeedback(accessToken, activeThreadId, msgId, rating);
-      setMessages((prev: any[]) =>
-        prev.map((m: { id: string }) => (m.id === msgId ? { ...m, feedback: rating } : m)),
-      );
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: rating } : m)));
       toast.success("Feedback saved.");
     } catch (err) {
       Alert.alert("Feedback not saved", getFriendlyErrorMessage(err));
@@ -1839,8 +1840,8 @@ export function TutorScreen({
     }
   };
 
-  const activeThread = threads.find((t: { id: any }) => t.id === activeThreadId);
-  const filteredThreads = threads.filter((t: { title: any }) =>
+  const activeThread = threads.find((t) => t.id === activeThreadId);
+  const filteredThreads = threads.filter((t) =>
     (t.title || "New Study Session").toLowerCase().includes(threadSearch.trim().toLowerCase()),
   );
 
@@ -2200,54 +2201,48 @@ export function TutorScreen({
 
                       {item.role === "assistant" && steps.length > 0 ? (
                         <View style={styles.stepsContainer}>
-                          {steps.map(
-                            (st: { id: any; status: string; label: string; detail: string }) => {
-                              const isExpanded = expandedStepId === st.id;
-                              return (
-                                <Pressable
-                                  key={st.id}
-                                  onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
-                                  style={styles.stepPill}
-                                >
-                                  <View style={styles.stepRow}>
-                                    {st.status === "active" || st.status === "waiting" ? (
-                                      <ActivityIndicator size="small" color={colors.primary} />
-                                    ) : (
-                                      <Ionicons
-                                        name={
-                                          st.status === "error"
-                                            ? "alert-circle"
-                                            : "checkmark-circle"
-                                        }
-                                        size={15}
-                                        color={
-                                          st.status === "error" ? colors.danger : colors.success
-                                        }
-                                      />
-                                    )}
-                                    {st.status === "active" || st.status === "waiting" ? (
-                                      <ThinkingShimmer label={st.label} colors={colors} />
-                                    ) : (
-                                      <Text style={styles.stepLabel} numberOfLines={1}>
-                                        {st.label}
-                                      </Text>
-                                    )}
+                          {steps.map((st) => {
+                            const isExpanded = expandedStepId === st.id;
+                            return (
+                              <Pressable
+                                key={st.id}
+                                onPress={() => setExpandedStepId(isExpanded ? null : st.id)}
+                                style={styles.stepPill}
+                              >
+                                <View style={styles.stepRow}>
+                                  {st.status === "active" || st.status === "waiting" ? (
+                                    <ActivityIndicator size="small" color={colors.primary} />
+                                  ) : (
                                     <Ionicons
-                                      name={isExpanded ? "chevron-up" : "chevron-down"}
-                                      size={14}
-                                      color={colors.textMuted}
+                                      name={
+                                        st.status === "error" ? "alert-circle" : "checkmark-circle"
+                                      }
+                                      size={15}
+                                      color={st.status === "error" ? colors.danger : colors.success}
                                     />
+                                  )}
+                                  {st.status === "active" || st.status === "waiting" ? (
+                                    <ThinkingShimmer label={st.label} colors={colors} />
+                                  ) : (
+                                    <Text style={styles.stepLabel} numberOfLines={1}>
+                                      {st.label}
+                                    </Text>
+                                  )}
+                                  <Ionicons
+                                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                                    size={14}
+                                    color={colors.textMuted}
+                                  />
+                                </View>
+                                {isExpanded ? (
+                                  <View style={styles.stepDetailBox}>
+                                    <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
+                                    {st.detail ? <RichMessageText content={st.detail} /> : null}
                                   </View>
-                                  {isExpanded ? (
-                                    <View style={styles.stepDetailBox}>
-                                      <Text style={styles.stepDetailTool}>Status: {st.status}</Text>
-                                      {st.detail ? <RichMessageText content={st.detail} /> : null}
-                                    </View>
-                                  ) : null}
-                                </Pressable>
-                              );
-                            },
-                          )}
+                                ) : null}
+                              </Pressable>
+                            );
+                          })}
                         </View>
                       ) : null}
 
@@ -2278,77 +2273,57 @@ export function TutorScreen({
                             <Ionicons name="document-text-outline" size={14} color={colors.text} />
                             <Text style={styles.sourcesLabel}>Sources & references</Text>
                           </View>
-                          {item.sources.map(
-                            (
-                              s: {
-                                url: any;
-                                source_url: any;
-                                id: any;
-                                citation_id: any;
-                                sourceType: any;
-                                source_type: any;
-                                pageNumbers: any;
-                                page_numbers: any;
-                                curriculum: any;
-                                subject: any;
-                                level: any;
-                                title: any;
-                                sourceClass: any;
-                                source_class: any;
-                              },
-                              idx: number,
-                            ) => {
-                              const rawUrl = s.url ?? s.source_url;
-                              const safeUrl =
-                                rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-                              const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
-                              const sourceType = s.sourceType ?? s.source_type;
-                              const pages = s.pageNumbers ?? s.page_numbers ?? [];
-                              const meta = [
-                                s.curriculum,
-                                s.subject,
-                                s.level,
-                                pages.length > 0 ? `p. ${pages.join(", ")}` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ");
+                          {item.sources.map((s, idx) => {
+                            const rawUrl = s.url ?? s.source_url;
+                            const safeUrl =
+                              rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+                            const sourceId = s.id ?? s.citation_id ?? `S${idx + 1}`;
+                            const sourceType = s.sourceType ?? s.source_type;
+                            const pages = s.pageNumbers ?? s.page_numbers ?? [];
+                            const meta = [
+                              s.curriculum,
+                              s.subject,
+                              s.level,
+                              pages.length > 0 ? `p. ${pages.join(", ")}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ");
 
-                              return (
-                                <Pressable
-                                  key={`${item.id}-src-${sourceId}-${idx}`}
-                                  onPress={() => {
-                                    if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
-                                  }}
-                                  style={styles.sourceItem}
-                                >
-                                  <View style={styles.sourceTopRow}>
-                                    <Text style={styles.sourceId}>[{sourceId}]</Text>
-                                    <Text
-                                      style={[
-                                        styles.sourceLink,
-                                        !safeUrl && {
-                                          color: colors.text,
-                                          textDecorationLine: "none",
-                                        },
-                                      ]}
-                                      numberOfLines={2}
-                                    >
-                                      {s.title || safeUrl || "Curriculum Source"}
-                                    </Text>
-                                    <Text style={styles.sourceBadge}>
-                                      {sourceType === "private_note"
-                                        ? "Your note"
-                                        : s.sourceClass ||
-                                          s.source_class ||
-                                          sourceType ||
-                                          "Reference"}
-                                    </Text>
-                                  </View>
-                                  {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
-                                </Pressable>
-                              );
-                            },
-                          )}
+                            return (
+                              <Pressable
+                                key={`${item.id}-src-${sourceId}-${idx}`}
+                                onPress={() => {
+                                  if (safeUrl) WebBrowser.openBrowserAsync(safeUrl);
+                                }}
+                                style={styles.sourceItem}
+                              >
+                                <View style={styles.sourceTopRow}>
+                                  <Text style={styles.sourceId}>[{sourceId}]</Text>
+                                  <Text
+                                    style={[
+                                      styles.sourceLink,
+                                      !safeUrl && {
+                                        color: colors.text,
+                                        textDecorationLine: "none",
+                                      },
+                                    ]}
+                                    numberOfLines={2}
+                                  >
+                                    {s.title || safeUrl || "Curriculum Source"}
+                                  </Text>
+                                  <Text style={styles.sourceBadge}>
+                                    {sourceType === "private_note"
+                                      ? "Your note"
+                                      : s.sourceClass ||
+                                        s.source_class ||
+                                        sourceType ||
+                                        "Reference"}
+                                  </Text>
+                                </View>
+                                {meta ? <Text style={styles.sourceMeta}>{meta}</Text> : null}
+                              </Pressable>
+                            );
+                          })}
                           {citationAuditText ? (
                             <Text
                               style={[

@@ -132,6 +132,22 @@ class KnowledgeRepository:
         )
         return [(row.NoteChunk, float(row.score)) for row in result]
 
+    async def get_chunks_for_note(
+        self,
+        *,
+        note_id: uuid.UUID,
+        user_id: uuid.UUID,
+        limit: int = 12,
+    ) -> list[NoteChunk]:
+        """Return ordered chunks belonging to a specific user note."""
+        result = await self._session.execute(
+            select(NoteChunk)
+            .where(NoteChunk.note_id == note_id, NoteChunk.user_id == user_id)
+            .order_by(NoteChunk.chunk_index.asc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
     async def delete_note_chunks(self, *, note_id: uuid.UUID) -> None:
         """Remove all chunks for a note (e.g., before re-ingestion)."""
         from sqlalchemy import delete

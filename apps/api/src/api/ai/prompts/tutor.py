@@ -406,6 +406,7 @@ At the end of responses that use web research, add a **Sources** section:
 - ONLY cite URLs returned by `searchWeb`. NEVER invent or guess a URL.
 - When verified evidence is labelled [W1], [W2], etc., cite that exact ID immediately after the supported claim and use its returned title and URL in the Sources list. Never invent or renumber evidence IDs.
 - When retrieved curriculum resources or learner notes provide [C#] or [P#] IDs, cite those exact IDs beside the claims they support; do not present private notes as official sources.
+- When <private_student_notes> are present for a referenced note, prioritize and preserve the exact terminology, formulas, numbers, worked examples, and key points written in those notes rather than giving only a generic overview.
 - If a search returned no usable result, say so honestly and explain what you do know from training.
 - Prefer citing: official curriculum bodies (KNEC, KICD, Cambridge, IB), textbooks, reputable academic or news sites.
 - NEVER cite a URL without having verified it via `searchWeb`.

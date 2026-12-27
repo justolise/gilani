@@ -1486,7 +1486,7 @@ export function StudyScreen({
 
       {/* Note Details Modal */}
       <Modal
-        visible={Boolean(selectedNote)}
+        visible={Boolean(selectedNote) && isActive}
         transparent
         animationType="fade"
         onRequestClose={() => setSelectedNote(null)}
@@ -1542,7 +1542,9 @@ export function StudyScreen({
                 onPress={() => {
                   const t = selectedNote?.title || "";
                   setSelectedNote(null);
-                  onAskTutor(`Explain key concepts from my note: "${t}"`);
+                  setTimeout(() => {
+                    onAskTutor(`Explain key concepts from my note: "${t}"`);
+                  }, 120);
                 }}
                 style={styles.primaryBtn}
                 accessibilityRole="button"

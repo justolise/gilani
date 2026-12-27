@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.ai.prompts.tutor import education_level_filters
 from api.core.config import settings
 from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
-from api.db.models.knowledge import Note
+from api.db.models.knowledge import Note, NoteChunk
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
 from api.schemas.knowledge import (
@@ -237,6 +237,47 @@ class KnowledgeService:
         except Exception:
             return False
 
+    async def _find_referenced_notes(
+        self,
+        *,
+        user_id: uuid.UUID,
+        query: str,
+    ) -> list[Note]:
+        """Match notes explicitly named or quoted in the learner's query."""
+        normalized_query = " ".join(query.strip().lower().split())
+        if not normalized_query:
+            return []
+
+        notes, _ = await self._repo.list_notes(
+            user_id=user_id,
+            limit=50,
+            offset=0,
+            status="ready",
+        )
+        if not notes:
+            return []
+
+        quoted_terms = [
+            " ".join((m[0] or m[1]).strip().lower().split())
+            for m in re.findall(r'"([^"]{2,160})"|\'([^\']{2,160})\'', query)
+            if (m[0] or m[1]).strip()
+        ]
+
+        scored: list[tuple[int, Note]] = []
+        for note in notes:
+            title_norm = " ".join((note.title or "").strip().lower().split())
+            if not title_norm:
+                continue
+            if any(title_norm == term for term in quoted_terms):
+                scored.append((3, note))
+            elif any(term in title_norm or title_norm in term for term in quoted_terms if len(term) >= 3):
+                scored.append((2, note))
+            elif len(title_norm) >= 4 and title_norm in normalized_query:
+                scored.append((1, note))
+
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [note for _score, note in scored[:2]]
+
     async def retrieve_context(
         self,
         *,
@@ -251,15 +292,34 @@ class KnowledgeService:
         Retrieve private learner notes and, when scope is known, published public
         curriculum resources. The two corpora remain separately labelled.
         """
-        embedding = await self._embed(query)
-        if embedding is None:
-            return RAGContext.empty()
+        referenced_notes = await self._find_referenced_notes(user_id=user_id, query=query)
+        personal_pairs: list[tuple[NoteChunk, float, str]] = []
+        seen_chunk_ids: set[uuid.UUID] = set()
 
-        personal_pairs = await self._vector_repo.search_user_note_chunks_with_sources(
-            user_id=user_id,
-            embedding=embedding,
-            limit=limit,
-        )
+        for note in referenced_notes:
+            note_chunks = await self._repo.get_chunks_for_note(
+                note_id=note.id,
+                user_id=user_id,
+                limit=max(limit, 12),
+            )
+            for chunk in note_chunks:
+                if chunk.id not in seen_chunk_ids:
+                    seen_chunk_ids.add(chunk.id)
+                    personal_pairs.append((chunk, 1.0, note.title))
+
+        embedding = await self._embed(query)
+        if embedding is not None:
+            semantic_pairs = await self._vector_repo.search_user_note_chunks_with_sources(
+                user_id=user_id,
+                embedding=embedding,
+                limit=limit,
+            )
+            for chunk, score, title in semantic_pairs:
+                if chunk.id not in seen_chunk_ids:
+                    seen_chunk_ids.add(chunk.id)
+                    personal_pairs.append((chunk, score, title))
+        elif not personal_pairs:
+            return RAGContext.empty()
         chunks = [
             NoteChunkResponse(
                 chunk_id=chunk.id,
@@ -297,7 +357,7 @@ class KnowledgeService:
                 + "\n</private_student_notes>"
             )
 
-        if curriculum and subject:
+        if curriculum and subject and embedding is not None:
             global_pairs = await self._vector_repo.search_global_note_chunks_with_sources(
                 curriculum=curriculum,
                 subject=subject,
