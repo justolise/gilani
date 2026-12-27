@@ -1569,7 +1569,9 @@ export function StudyScreen({
             ) : null}
 
             <RichMessageText
-              content={selectedNote?.summary || "No summary generated yet."}
+              content={
+                selectedNote?.content || selectedNote?.summary || "No summary generated yet."
+              }
               contentKind="notes"
             />
           </ScrollView>

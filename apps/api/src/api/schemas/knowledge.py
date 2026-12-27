@@ -19,6 +19,7 @@ class NoteResponse(BaseModel):
     title: str
     status: str  # processing | ready | failed
     summary: str | None
+    content: str | None = None
     created_at: datetime
     updated_at: datetime
 

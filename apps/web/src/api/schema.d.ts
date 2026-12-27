@@ -616,6 +616,8 @@ export interface components {
       status: string;
       /** Summary */
       summary: string | null;
+      /** Content */
+      content?: string | null;
       /**
        * Created At
        * Format: date-time

@@ -246,6 +246,48 @@ class TestKnowledgeService:
         assert ctx.citations[0].title == "Organic Chemistry Week 3"
 
     @pytest.mark.asyncio
+    async def test_get_note_stitches_full_chunk_content(self):
+        from datetime import UTC, datetime
+
+        from api.db.models.knowledge import Note, NoteChunk
+        from api.services.knowledge_service import KnowledgeService
+
+        mock_session = MagicMock(spec=AsyncSession)
+        svc = KnowledgeService(mock_session)
+
+        now = datetime.now(UTC)
+        note = Note(
+            id=NOTE_ID,
+            user_id=USER_ID,
+            title="Full Chemistry Note",
+            storage_key="notes/test.pdf",
+            status="ready",
+            summary="Part 1 intro…",
+            created_at=now,
+            updated_at=now,
+        )
+        chunk1 = MagicMock(spec=NoteChunk)
+        chunk1.content = "Part 1 intro with complete definitions of acids and bases."
+        chunk2 = MagicMock(spec=NoteChunk)
+        chunk2.content = "definitions of acids and bases.\n\nPart 2 covers pH calculations."
+
+        with (
+            patch.object(svc._repo, "get_note", AsyncMock(return_value=note)),
+            patch.object(
+                svc._repo,
+                "get_chunks_for_note",
+                AsyncMock(return_value=[chunk1, chunk2]),
+            ),
+        ):
+            res = await svc.get_note(note_id=NOTE_ID, user_id=USER_ID)
+
+        assert res.summary == "Part 1 intro…"
+        assert res.content is not None
+        assert "Part 1 intro with complete definitions of acids and bases." in res.content
+        assert "Part 2 covers pH calculations." in res.content
+        assert res.content.count("definitions of acids and bases.") == 1
+
+    @pytest.mark.asyncio
     async def test_upload_note_rejects_oversized_file(self):
         from api.core.errors import AppError
         from api.services.knowledge_service import KnowledgeService

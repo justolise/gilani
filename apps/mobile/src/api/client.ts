@@ -105,6 +105,7 @@ export interface NoteItem {
   title: string;
   status: string;
   summary?: string | null;
+  content?: string | null;
   created_at: string;
 }
 

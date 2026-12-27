@@ -84,6 +84,32 @@ def _is_embedding_quota_error(exc: Exception) -> bool:
     )
 
 
+def _stitch_note_chunks(parts: list[str], *, max_chars: int = 80_000) -> str:
+    """Reassemble ordered note chunks while trimming overlap between adjacent chunks."""
+    stitched = ""
+    for raw_part in parts:
+        part = (raw_part or "").strip()
+        if not part:
+            continue
+        if not stitched:
+            stitched = part
+        else:
+            max_overlap = min(300, len(stitched), len(part))
+            overlap = 0
+            for candidate in range(max_overlap, 24, -1):
+                if stitched.endswith(part[:candidate]):
+                    overlap = candidate
+                    break
+            remainder = part[overlap:].lstrip() if overlap else part
+            if remainder:
+                stitched = (
+                    f"{stitched}\n\n{remainder}" if not overlap else f"{stitched}{part[overlap:]}"
+                )
+        if len(stitched) >= max_chars:
+            return stitched[:max_chars].rstrip()
+    return stitched
+
+
 class KnowledgeService:
     """
     Business logic for the knowledge domain.
@@ -202,7 +228,17 @@ class KnowledgeService:
         note: Note | None = await self._repo.get_note(note_id=note_id, user_id=user_id)
         if note is None:
             raise NotFoundError("Note not found.")
-        return NoteResponse.model_validate(note)
+        response = NoteResponse.model_validate(note)
+        chunks = await self._repo.get_chunks_for_note(
+            note_id=note_id,
+            user_id=user_id,
+            limit=200,
+        )
+        if chunks:
+            response.content = _stitch_note_chunks([chunk.content for chunk in chunks])
+        elif note.summary:
+            response.content = note.summary
+        return response
 
     async def delete_note(self, *, note_id: uuid.UUID, user_id: uuid.UUID) -> None:
         deleted = await self._repo.delete_note(note_id=note_id, user_id=user_id)

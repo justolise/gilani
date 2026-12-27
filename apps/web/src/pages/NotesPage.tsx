@@ -336,12 +336,15 @@ export const NotesPage: React.FC = () => {
               Processing failed for this document. Click "Retry Processing" to re-queue it for
               indexing.
             </div>
-          ) : selectedNote.summary ? (
+          ) : selectedNote.content || selectedNote.summary ? (
             <div className="space-y-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                Indexed Summary
+                Full Note Content
               </h2>
-              <StreamingMarkdown content={selectedNote.summary} contentKind="notes" />
+              <StreamingMarkdown
+                content={selectedNote.content || selectedNote.summary || ""}
+                contentKind="notes"
+              />
             </div>
           ) : (
             <p className="text-xs text-foreground-muted">
