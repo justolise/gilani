@@ -1409,7 +1409,7 @@ export function StudyScreen({
                       ))
                     ) : (
                       <Text style={styles.emptyText}>
-                        No{" "}
+                        No
                         {plannerFilter === "all" ? "" : plannerFilter + " "}
                         sessions in this plan.
                       </Text>
