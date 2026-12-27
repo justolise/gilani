@@ -1117,7 +1117,7 @@ export function StudyScreen({
                     <View style={styles.card}>
                       <Text style={styles.cardTitle}>Your Quiz Performance</Text>
                       <Text style={styles.cardSub}>
-                        Attempts: {quizProgress.attempts_count} · Average:{" "}
+                        Attempts: {quizProgress.attempts_count} · Average:
                         {quizProgress.average_score != null
                           ? `${Math.round(quizProgress.average_score)}%`
                           : "—"}
