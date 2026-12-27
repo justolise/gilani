@@ -1,9 +1,4 @@
 services:
-  - type: keyvalue
-    name: gilani-redis
-    plan: free
-    ipAllowList: [] # Internal-only access from Render services in this project
-
   - type: web
     name: gilani-api
     runtime: python
@@ -28,15 +23,9 @@ services:
       - key: ALLOWED_ORIGINS
         value: '["https://gilaniai.site","https://www.gilaniai.site","https://app.gilaniai.site"]'
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: gilani-redis
-          property: connectionString
+        sync: false
       - key: ARQ_REDIS_URL
-        fromService:
-          type: keyvalue
-          name: gilani-redis
-          property: connectionString
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_MIGRATION_URL

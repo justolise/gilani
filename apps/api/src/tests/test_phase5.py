@@ -544,7 +544,6 @@ def test_render_runs_api_and_arq_worker_on_starter_web_service():
     render_config = Path(__file__).resolve().parents[4] / "render.yaml"
     content = render_config.read_text()
 
-    assert "type: keyvalue" in content
     assert "type: web" in content
     assert "plan: starter" in content
     assert "api.run_services" in content
