@@ -1332,9 +1332,7 @@ export function StudyScreen({
                 </Text>
                 <Pressable
                   onPress={() => void handleRetryNote(selectedNote.id)}
-                  disabled={
-                    retryingNoteId === selectedNote.id || rateLimits?.notes.remaining === 0
-                  }
+                  disabled={retryingNoteId === selectedNote.id || rateLimits?.notes.remaining === 0}
                   accessibilityRole="button"
                   accessibilityLabel={`Retry processing ${selectedNote.title}`}
                   style={{ minHeight: 44, justifyContent: "center" }}
