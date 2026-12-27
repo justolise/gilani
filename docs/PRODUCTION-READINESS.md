@@ -1,15 +1,15 @@
 # GilaniAI Production Readiness
 
-**Last reconciled:** 18 December 2026  
+**Last reconciled:** 27 December 2026  
 **Repository:** `justolise/gilani`  
-**Baseline main commit:** `2f03871bb49dfaf909d6a248aece6d28f15923a1`  
-**Working branch for this readiness work:** `chore/complete-migration-readiness`
+**Baseline main commit:** `1340824b757c5d00e567294eea85a81671cd3a86`  
+**Current readiness work:** `chore/database-schema-reconciliation`
 
 This document is the authoritative list of work still required before a production cutover. It distinguishes source-code implementation from staging verification and external production acceptance. A feature is not production-ready merely because its unit tests pass.
 
 ## Verified baseline
 
-The latest main CI run before this branch was [run 50308673868](https://github.com/justolise/gilani/actions/runs/50308673868), completed successfully on 18 December 2026:
+The current main commit (`1340824b757c5d00e567294eea85a81671cd3a86`) has successful push-triggered CI runs [52095355546](https://github.com/justolise/gilani/actions/runs/52095355546) and [52095355580](https://github.com/justolise/gilani/actions/runs/52095355580), completed on 27 December 2026:
 
 - JavaScript quality and builds: passed (TypeScript, ESLint, rendering tests, Astro build, sitemap validation and Vite build).
 - Python API: 361 passed, 3 skipped; Ruff and Pyright passed.
@@ -28,14 +28,34 @@ The workflow log still reports upstream Node.js 20 deprecation warnings from old
 | PROD-SEC-01 — Daraja callback IP controls | API callback supports `MPESA_ALLOWED_IPS` and `MPESA_TRUSTED_PROXY_IPS`; no CIDR values should be guessed | Code support present; proxy/provider configuration blocked |
 | PROD-SOAK — 1,000-user SSE load test | Staging-only Locust harness is added in this branch | Harness added; execution pending staging and synthetic accounts |
 | PROD-BACKUP — scheduled backups | Encrypted PostgreSQL backup and guarded restore-drill scripts are added in this branch | Scripts added; scheduler, bucket lifecycle and successful restore drill pending |
-| PROD-DB-SNAPSHOT — live Supabase schema reconciliation | Local Alembic baseline and RLS checks exist; live `pg_catalog` snapshot is not in repository | Blocked on read-only production DB access |
+| PROD-DB-SNAPSHOT — live Supabase schema reconciliation | Local Alembic baseline and RLS checks exist; this PR adds a read-only catalog snapshot runner and SQL inventory | Blocked on owner-run snapshot and reconciliation against live production DB |
 | PROD-DARAJA — live Safaricom certification | Sandbox/mock tests exist; no live certification evidence is available | Blocked on Safaricom approval and production credentials |
 | PROD-STAGING — full end-to-end validation | Automated CI is green; no signed-off staging acceptance record is present | Not verified |
 | PROD-ANDROID — Android regression | Capacitor configuration and frontend checklist exist | Manual device regression pending |
 | PROD-ROLLBACK — rollback rehearsal | Rollback procedure is documented; no rehearsal evidence is present | Not started |
 | PROD-CUT — DNS and production cutover | Deployment/domain assignment and data reconciliation gates remain | Blocked by the prerequisites below |
 
-## Repository-side additions in this branch
+## Repository-side preparation on main and in the current readiness PR
+
+### 0. Read-only production schema snapshot
+
+This PR adds:
+
+- `scripts/capture-schema-snapshot.sh`
+- `scripts/supabase-schema-snapshot.sql`
+
+The runner uses `SCHEMA_SNAPSHOT_DATABASE_URL`, enforces PostgreSQL read-only mode, and writes a private local report (directory mode `0700`, file mode `0600`). The SQL reads catalog metadata only: schemas, extensions, role attributes and memberships, table owners and RLS flags, columns, constraints, indexes, enum types, policies, table/schema/default grants, triggers, functions/procedures, views, materialized views and (when pg_cron is installed) scheduled jobs. It does not select application table rows or role password hashes.
+
+Run it from the repository root after arranging a read-only connection string locally:
+
+```bash
+export SCHEMA_SNAPSHOT_DATABASE_URL='postgresql://<read-only-user>:<password>@<host>:5432/<database>?sslmode=require'
+scripts/capture-schema-snapshot.sh
+```
+
+Do not paste the connection string into chat, commit it, or put it in a shell history entry on a shared machine. Prefer a protected environment file or secret manager. Review function and view definitions before sharing the resulting report; legacy routines can contain hard-coded literals. Store the unredacted report only in an approved private location. The snapshot is an inventory, not an automated proof of parity.
+
+Compare the report with `apps/api/alembic/versions/` and `apps/api/src/api/db/models/`. Record each difference as one of: expected provider-specific object, missing migration, incompatible definition, permission/RLS mismatch, or unresolved. Pay particular attention to `learning.message_feedback`, RLS force/enabled state, ownership and grants, extensions/schema placement, trigger functions, and scheduled jobs. Do not generate or run a production migration from the snapshot.
 
 ### 1. Staging SSE load harness
 
@@ -120,6 +140,8 @@ The callback handler already supports source allowlisting and trusted-proxy pars
 - `MPESA_TRUSTED_PROXY_IPS`: comma-separated immediate proxy peer IPs/CIDRs.
 
 Apply the allowlist at the reverse proxy/firewall as well as retaining application-level validation. Never trust arbitrary `X-Forwarded-For` values and never populate either variable with guessed CIDRs. The callback secret remains independently required in production.
+
+The step-by-step operator checklist is maintained in [Phase 1 — Database Reconciliation and Staging Preparation](phase-1/database-reconciliation.md).
 
 ## External gates still requiring owner/provider action
 
