@@ -13,8 +13,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.requests import Request
-from starlette.responses import Response
 
 from api.api.v1.payments import get_payment_service
 from api.auth.dependencies import get_current_principal
@@ -268,18 +266,31 @@ async def test_mpesa_callback_secret_is_removed_from_asgi_query_before_route():
         "root_path": "",
         "app": app,
     }
-    request = Request(scope)
+    received_state = {}
+    received_query = b""
 
-    async def call_next(received_request):
-        assert received_request.state.mpesa_callback_token == "callback-secret"
-        assert received_request.scope["query_string"] == b"source=daraja"
-        assert b"callback-secret" not in received_request.scope["query_string"]
-        return Response(status_code=204)
+    async def inner_app(inner_scope, receive, send):
+        nonlocal received_state, received_query
+        received_state = dict(inner_scope.get("state", {}))
+        received_query = inner_scope.get("query_string", b"")
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
 
-    middleware = SensitiveQueryRedactionMiddleware(app)
-    response = await middleware.dispatch(request, call_next)
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
 
-    assert response.status_code == 204
+    sent_messages = []
+
+    async def send(message):
+        sent_messages.append(message)
+
+    middleware = SensitiveQueryRedactionMiddleware(inner_app)
+    await middleware(scope, receive, send)
+
+    assert received_state.get("mpesa_callback_token") == "callback-secret"
+    assert received_query == b"source=daraja"
+    assert b"callback-secret" not in received_query
+    assert sent_messages[0]["status"] == 204
 
 
 def test_mpesa_callback_webhook():

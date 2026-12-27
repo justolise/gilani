@@ -1474,9 +1474,7 @@ async def _stream_chat(
         user_id=principal.user_id,
         knowledge_svc=knowledge_svc,
         has_notes=has_notes,
-        curriculum=sanitize_curriculum(
-            thread.curriculum or getattr(profile, "curriculum", None)
-        ),
+        curriculum=sanitize_curriculum(thread.curriculum or getattr(profile, "curriculum", None)),
         subject=getattr(thread, "subject", None),
         level=profile.grade_level if profile else None,
     )
