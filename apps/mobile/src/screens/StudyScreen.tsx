@@ -607,9 +607,7 @@ export function StudyScreen({
         : 0;
   const quizWeakTopics =
     quizResult && Array.isArray(quizResult.answers.weak_topics)
-      ? quizResult.answers.weak_topics.filter(
-          (topic): topic is string => typeof topic === "string",
-        )
+      ? quizResult.answers.weak_topics.filter((topic): topic is string => typeof topic === "string")
       : [];
 
   const retryCurrentSection = () => {
@@ -1157,7 +1155,12 @@ export function StudyScreen({
                           accessibilityRole="button"
                           accessibilityLabel={`Delete quiz ${q.topic}`}
                           hitSlop={10}
-                          style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                          style={{
+                            minWidth: 44,
+                            minHeight: 44,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
                         >
                           <Ionicons name="trash-outline" size={17} color={colors.danger} />
                         </Pressable>
