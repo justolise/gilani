@@ -137,9 +137,7 @@ export function AttachmentStrip({
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
-              accessibilityRole={
-                item.status === "error" || meta.isImage ? "button" : "text"
-              }
+              accessibilityRole={item.status === "error" || meta.isImage ? "button" : "text"}
               accessibilityLabel={`${item.filename}, ${subtitle}`}
               accessibilityHint={
                 item.status === "error"
