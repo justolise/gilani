@@ -385,7 +385,8 @@ export function StudyScreen({
     }
     setRetryingNoteId(noteId);
     try {
-      await mobileApi.retryNote(accessToken, noteId);
+      const updated = await mobileApi.retryNote(accessToken, noteId);
+      if (selectedNote?.id === noteId) setSelectedNote(updated);
       await Promise.all([loadNotes(), refreshRateLimits()]);
       toast.success("Note re-queued for processing.");
     } catch (err) {
