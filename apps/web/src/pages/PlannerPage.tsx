@@ -22,6 +22,13 @@ export const PlannerPage: React.FC = () => {
   const [examDate, setExamDate] = useState("");
   const [subjectsInput, setSubjectsInput] = useState("Mathematics, Chemistry, Biology");
   const [dailyHours, setDailyHours] = useState("2");
+  const [taskFilter, setTaskFilter] = useState<"all" | "today" | "upcoming" | "overdue" | "completed">("all");
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const allItems = plans.flatMap((plan) => plan.items || []);
+  const completedCount = allItems.filter((item) => item.completed).length;
+  const todayCount = allItems.filter((item) => item.scheduled_date === todayKey && !item.completed).length;
+  const overdueCount = allItems.filter((item) => item.scheduled_date < todayKey && !item.completed).length;
 
   const loadPlans = async () => {
     try {
@@ -125,6 +132,7 @@ export const PlannerPage: React.FC = () => {
   };
 
   const handleDeletePlan = async (planId: string) => {
+    if (!window.confirm("Delete this study plan and its tasks? This cannot be undone.")) return;
     const actionKey = `plan:${planId}`;
     if (pendingActionsRef.current.has(actionKey)) return;
     pendingActionsRef.current.add(actionKey);
@@ -181,6 +189,20 @@ export const PlannerPage: React.FC = () => {
           midnight EAT.
         </div>
       )}
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Total sessions", value: allItems.length },
+          { label: "Completed", value: completedCount },
+          { label: "Due today", value: todayCount },
+          { label: "Overdue", value: overdueCount },
+        ].map((stat) => (
+          <Card key={stat.label} className="p-3 sm:p-4">
+            <p className="text-xs text-foreground-muted">{stat.label}</p>
+            <p className="mt-1 text-xl font-bold text-foreground tabular-nums">{stat.value}</p>
+          </Card>
+        ))}
+      </section>
 
       {/* Plan Generator Form */}
       <Card>
@@ -241,9 +263,39 @@ export const PlannerPage: React.FC = () => {
         />
       ) : (
         <div className="space-y-4">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter study tasks">
+            {([
+              ["all", "All tasks"],
+              ["today", "Today"],
+              ["upcoming", "Upcoming"],
+              ["overdue", "Overdue"],
+              ["completed", "Completed"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTaskFilter(value)}
+                aria-pressed={taskFilter === value}
+                className={`min-h-11 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                  taskFilter === value
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-surface text-foreground-muted hover:border-primary/40"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {plans.map((p) => {
             const doneCount = (p.items || []).filter((i) => i.completed).length;
             const totalCount = (p.items || []).length;
+            const visibleItems = (p.items || []).filter((item) => {
+              if (taskFilter === "today") return item.scheduled_date === todayKey && !item.completed;
+              if (taskFilter === "upcoming") return item.scheduled_date > todayKey && !item.completed;
+              if (taskFilter === "overdue") return item.scheduled_date < todayKey && !item.completed;
+              if (taskFilter === "completed") return item.completed;
+              return true;
+            });
 
             return (
               <Card key={p.id} className="p-5 sm:p-6 space-y-4">
@@ -274,7 +326,7 @@ export const PlannerPage: React.FC = () => {
                 </div>
 
                 <div className="grid gap-2">
-                  {(p.items || []).map((it) => (
+                  {visibleItems.length ? visibleItems.map((it) => (
                     <button
                       key={it.id}
                       type="button"
@@ -311,7 +363,11 @@ export const PlannerPage: React.FC = () => {
                         </div>
                       </div>
                     </button>
-                  ))}
+                  )) : (
+                    <p className="rounded-xl bg-surface-muted px-4 py-5 text-center text-xs text-foreground-muted">
+                      No {taskFilter === "all" ? "" : taskFilter + " "}tasks in this plan.
+                    </p>
+                  )}
                 </div>
               </Card>
             );
