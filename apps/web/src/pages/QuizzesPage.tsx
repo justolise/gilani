@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { CheckSquare, Plus, ArrowRight, Trash2, AlertCircle } from "lucide-react";
+import { CheckSquare, Plus, ArrowRight, Trash2, AlertCircle, Search } from "lucide-react";
 import { Card, Badge, Button, Input, EmptyState, Loader } from "../components/ui";
 import { QuizTakeView } from "../features/quizzes/QuizTakeView";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { QuizFormOptionsResponse, QuizResponse } from "../api/client";
+import type { QuizFormOptionsResponse, QuizProgressResponse, QuizResponse } from "../api/client";
 
 export const QuizzesPage: React.FC = () => {
   const { quizId } = useParams<{ quizId?: string }>();
@@ -18,11 +18,14 @@ export const QuizzesPage: React.FC = () => {
   const [quizzes, setQuizzes] = useState<QuizResponse[]>([]);
   const [activeQuiz, setActiveQuiz] = useState<QuizResponse | null>(null);
   const [options, setOptions] = useState<QuizFormOptionsResponse | null>(null);
+  const [progress, setProgress] = useState<QuizProgressResponse | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
 
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState("mixed");
   const [questionCount, setQuestionCount] = useState(5);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(true);
 
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -39,9 +42,10 @@ export const QuizzesPage: React.FC = () => {
           if (!ignore) setActiveQuiz(single);
         } else {
           setActiveQuiz(null);
-          const [listRes, optsRes] = await Promise.allSettled([
+          const [listRes, optsRes, progressRes] = await Promise.allSettled([
             api.listQuizzes(50, 0),
             api.getQuizOptions(),
+            api.getQuizProgress(),
           ]);
           if (ignore) return;
           if (listRes.status === "fulfilled" && listRes.value?.quizzes) {
@@ -50,7 +54,10 @@ export const QuizzesPage: React.FC = () => {
           if (optsRes.status === "fulfilled" && optsRes.value) {
             setOptions(optsRes.value);
           }
-          const failed = [listRes, optsRes].find((result) => result.status === "rejected");
+          if (progressRes.status === "fulfilled" && progressRes.value) {
+            setProgress(progressRes.value);
+          }
+          const failed = [listRes, optsRes, progressRes].find((result) => result.status === "rejected");
           if (failed?.status === "rejected") {
             const msg = getFriendlyErrorMessage(
               failed.reason,
@@ -79,6 +86,10 @@ export const QuizzesPage: React.FC = () => {
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!topic.trim() || quizQuotaReached) return;
+    if (questionCount < 3) {
+      setError("Choose at least 3 questions for a practice quiz.");
+      return;
+    }
 
     setGenerating(true);
     setError(null);
@@ -102,6 +113,7 @@ export const QuizzesPage: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!window.confirm("Delete this quiz? Its saved quiz set will be removed.")) return;
     setError(null);
     try {
       await api.deleteQuiz(id);
@@ -113,6 +125,13 @@ export const QuizzesPage: React.FC = () => {
       toast.error(msg);
     }
   };
+
+  const filteredQuizzes = quizzes.filter((quiz) => {
+    const matchesQuery = quiz.topic.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    const matchesDifficulty =
+      difficultyFilter === "all" || quiz.difficulty.toLowerCase() === difficultyFilter;
+    return matchesQuery && matchesDifficulty;
+  });
 
   if (quizId) {
     if (loading) {
@@ -246,14 +265,14 @@ export const QuizzesPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min={1}
+                  min={3}
                   max={options?.max_questions ?? 15}
                   value={questionCount}
                   onChange={(e) =>
                     setQuestionCount(
                       Math.min(
                         options?.max_questions ?? 15,
-                        Math.max(1, Number(e.target.value) || 5),
+                        Math.max(3, Number(e.target.value) || 5),
                       ),
                     )
                   }
@@ -266,24 +285,96 @@ export const QuizzesPage: React.FC = () => {
         </form>
       </Card>
 
+      {progress && progress.attempts_count > 0 && (
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Your learning progress</h2>
+            <p className="text-xs text-foreground-muted mt-1">
+              A summary of your saved quiz attempts.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-surface-muted p-3">
+              <p className="text-xs text-foreground-muted">Attempts</p>
+              <p className="text-xl font-semibold text-foreground">{progress.attempts_count}</p>
+            </div>
+            <div className="rounded-xl bg-surface-muted p-3">
+              <p className="text-xs text-foreground-muted">Average score</p>
+              <p className="text-xl font-semibold text-foreground">
+                {progress.average_score == null ? "—" : `${Math.round(progress.average_score)}%`}
+              </p>
+            </div>
+            <div className="rounded-xl bg-surface-muted p-3">
+              <p className="text-xs text-foreground-muted">Questions answered</p>
+              <p className="text-xl font-semibold text-foreground">{progress.questions_answered}</p>
+            </div>
+            <div className="rounded-xl bg-surface-muted p-3">
+              <p className="text-xs text-foreground-muted">Correct answers</p>
+              <p className="text-xl font-semibold text-foreground">{progress.correct_answers}</p>
+            </div>
+          </div>
+          {progress.topic_performance.some((item) => item.needs_review) && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-foreground">Topics to revisit</h3>
+              <div className="flex flex-wrap gap-2">
+                {progress.topic_performance.filter((item) => item.needs_review).slice(0, 6).map((item) => (
+                  <Badge key={item.topic} variant="warning">
+                    {item.topic} · {Math.round(item.accuracy)}%
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
       {/* Quizzes Grid */}
       <div className="space-y-3">
-        <h3 className="text-xs font-bold text-foreground-muted tracking-wide uppercase">
-          Your Practice Quizzes ({quizzes.length})
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="text-xs font-bold text-foreground-muted tracking-wide uppercase">
+            Your Practice Quizzes ({filteredQuizzes.length} of {quizzes.length})
+          </h3>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-foreground-muted" />
+              <Input
+                type="search"
+                aria-label="Search practice quizzes"
+                placeholder="Search by topic"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
+            </div>
+            <select
+              aria-label="Filter quizzes by difficulty"
+              value={difficultyFilter}
+              onChange={(event) => setDifficultyFilter(event.target.value)}
+              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground"
+            >
+              <option value="all">All difficulties</option>
+              {(options?.difficulties || ["easy", "medium", "hard", "mixed"]).map((difficulty) => (
+                <option key={difficulty} value={difficulty}>{difficulty}</option>
+              ))}
+            </select>
+          </div>
+        </div>
         {loading ? (
           <Card className="py-12">
             <Loader text="Loading practice quizzes..." />
           </Card>
-        ) : quizzes.length === 0 ? (
+        ) : filteredQuizzes.length === 0 ? (
           <EmptyState
             icon={<CheckSquare className="size-6" />}
-            title="No quiz sets created yet"
-            description="Enter a curriculum topic above to generate a custom multiple-choice practice quiz."
+            title={quizzes.length === 0 ? "No quiz sets created yet" : "No matching quizzes"}
+            description={
+              quizzes.length === 0
+                ? "Enter a topic above to generate a custom multiple-choice practice quiz."
+                : "Try another topic search or difficulty filter."
+            }
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {quizzes.map((q) => (
+            {filteredQuizzes.map((q) => (
               <Card key={q.id} className="flex flex-col justify-between p-5 space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">

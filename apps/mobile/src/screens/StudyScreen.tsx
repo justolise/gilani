@@ -123,6 +123,7 @@ export function StudyScreen({
   const [quizResult, setQuizResult] = useState<{
     score: number;
     total: number;
+    answers: Record<string, unknown>;
     attempt_number: number;
     max_attempts: number;
   } | null>(null);
@@ -590,7 +591,24 @@ export function StudyScreen({
     }
   };
 
+  const confirmDeleteQuiz = (quizId: string) => {
+    Alert.alert("Delete quiz?", "This saved quiz set will be removed.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void handleDeleteQuiz(quizId) },
+    ]);
+  };
+
   const filteredNotes = notes;
+  const quizCorrectCount =
+    quizResult && typeof quizResult.answers.correct_count === "number"
+      ? quizResult.answers.correct_count
+      : quizResult
+        ? Math.round((quizResult.score / 100) * quizResult.total)
+        : 0;
+  const quizWeakTopics =
+    quizResult && Array.isArray(quizResult.answers.weak_topics)
+      ? quizResult.answers.weak_topics.filter((topic): topic is string => typeof topic === "string")
+      : [];
 
   const retryCurrentSection = () => {
     if (subTab === "notes") void loadNotes();
@@ -867,11 +885,48 @@ export function StudyScreen({
                       <Text style={styles.actionLink}>All Quizzes</Text>
                     </Pressable>
                   </View>
+                  <View
+                    style={{ gap: 8, marginVertical: 12 }}
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Quiz question progress"
+                    accessibilityValue={{
+                      min: 0,
+                      max: activeQuiz.questions.length,
+                      now: Object.keys(feedback).length,
+                    }}
+                  >
+                    <View style={styles.cardTop}>
+                      <Text style={styles.cardSub}>Question progress</Text>
+                      <Text style={styles.cardSub}>
+                        {Object.keys(feedback).length} of {activeQuiz.questions.length} answered
+                      </Text>
+                    </View>
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          {
+                            width: `${(Object.keys(feedback).length / Math.max(1, activeQuiz.questions.length)) * 100}%`,
+                            backgroundColor: colors.primary,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
                   {quizResult ? (
                     <View style={styles.resultBanner}>
                       <Text style={styles.resultText}>
                         Score: {formatQuizScore(quizResult.score, quizResult.total)}
                       </Text>
+                      <Text style={styles.cardSub}>
+                        {quizCorrectCount} correct · {quizResult.total - quizCorrectCount} to review
+                      </Text>
+                      {quizWeakTopics.length > 0 ? (
+                        <View style={{ gap: 6, marginTop: 8 }}>
+                          <Text style={styles.feedbackLabel}>Topics to revisit</Text>
+                          <Text style={styles.cardSub}>{quizWeakTopics.join(" · ")}</Text>
+                        </View>
+                      ) : null}
                       <Text style={styles.cardSub}>
                         Attempt {quizResult.attempt_number} of {quizResult.max_attempts}
                       </Text>
@@ -899,6 +954,10 @@ export function StudyScreen({
                     const fb = feedback[q.id];
                     return (
                       <View key={q.id} style={styles.questionBox}>
+                        <Text style={styles.feedbackLabel}>
+                          Question {idx + 1} of {activeQuiz.questions.length}
+                          {q.topic ? ` · ${q.topic}` : ""}
+                        </Text>
                         <RichMessageText
                           content={`**${idx + 1}.** ${q.question}`}
                           contentKind="quiz"
@@ -1091,8 +1150,19 @@ export function StudyScreen({
                         <Text style={styles.cardSub}>
                           {q.questions.length} questions · Tap to practice
                         </Text>
-                        <Pressable onPress={() => void handleDeleteQuiz(q.id)}>
-                          <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                        <Pressable
+                          onPress={() => confirmDeleteQuiz(q.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete quiz ${q.topic}`}
+                          hitSlop={10}
+                          style={{
+                            minWidth: 44,
+                            minHeight: 44,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Ionicons name="trash-outline" size={17} color={colors.danger} />
                         </Pressable>
                       </View>
                     </Pressable>
