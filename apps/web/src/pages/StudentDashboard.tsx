@@ -91,13 +91,14 @@ export const StudentDashboard: React.FC = () => {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 sm:space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="app-page space-y-6 sm:space-y-8">
+      <div className="app-page-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          <p className="app-page-eyebrow">Your learning space</p>
+          <h1 className="app-page-title font-serif text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             Welcome back{user?.display_name ? `, ${user.display_name}` : ""}
           </h1>
-          <p className="mt-1 text-sm text-foreground-muted">What would you like to work on today?</p>
+          <p className="app-page-description mt-1 text-sm text-foreground-muted">What would you like to work on today?</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {user?.curriculum && <Badge variant="info">{user.curriculum}</Badge>}

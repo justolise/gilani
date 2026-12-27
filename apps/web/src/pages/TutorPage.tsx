@@ -1188,7 +1188,7 @@ export const TutorPage: React.FC = () => {
   );
 
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] md:h-[calc(100dvh-5.5rem)] max-w-7xl mx-auto gap-4">
+    <div className="app-tutor-workspace flex h-[calc(100dvh-8.5rem)] md:h-[calc(100dvh-5.5rem)] max-w-7xl mx-auto gap-4">
       {/* Left: Desktop Thread Navigation */}
       {showLeftPanel && (
         <aside className="hidden lg:flex w-64 shrink-0 flex-col rounded-2xl border border-border bg-surface p-3.5">

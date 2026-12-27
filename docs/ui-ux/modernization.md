@@ -1,0 +1,74 @@
+# GilaniAI UI/UX Modernisation
+
+## Direction
+
+Modernise the existing web and Android experiences without replacing the GilaniAI visual identity or changing backend contracts. Retain the established warm parchment / terracotta light theme and charcoal / terracotta dark theme. Share design principles and tokens while allowing web and native mobile to use platform-appropriate layouts.
+
+## Foundation delivered in this phase
+
+- Added reusable web page-frame, page-header, eyebrow, description and surface primitives.
+- Added consistent focus-visible treatment, minimum touch-target utility, reduced-motion handling and responsive page-header behaviour.
+- Aligned browser theme-color metadata with the actual light and dark application surfaces.
+- Applied the shared page framing to the student dashboard, notes, quizzes, planner, profile, settings and notifications pages.
+- Applied a constrained responsive workspace frame to the tutor without changing its conversation behaviour.
+- Refined the native Android dashboard's type scale, card hierarchy, spacing and touch target sizing while retaining its existing API-backed data.
+
+## Screen experience principles
+
+### Tutor
+- Keep the conversation as the primary focus.
+- Preserve thread history, streaming, dictation, attachment previews and all existing message actions.
+- Desktop may use contextual side panels; mobile must keep the composer accessible above the keyboard.
+- Do not show background audio transcription UI or silently add chat attachments/transcripts to personal RAG.
+
+### Quizzes
+- Separate quiz creation, taking and results.
+- Make question progress, answer selection, submission and explanations clear.
+- Preserve autosave/attempt semantics and weak-topic feedback where implemented.
+
+### Notes
+- Present personal documents as a study library with searchable content and clear processing states.
+- Preserve upload progress, retry, delete, document preview and tutor handoff.
+- Keep ordinary chat attachments separate from the learner's saved notes/RAG library.
+
+### Dashboard
+- Prioritise today's work, learning progress, revision due, recent activity and quick actions.
+- Only show statistics backed by real API data.
+- Keep mobile cards readable and actions easy to reach.
+
+### Planner
+- Make dated tasks, completion, rescheduling and exam context easy to scan.
+- Preserve generated plan data and existing task completion behaviour.
+
+### Profile and settings
+- Keep learner identity and learning preferences in Profile.
+- Keep application behaviour, privacy, appearance and security controls in Settings.
+- Avoid collecting unnecessary personal data.
+
+### Notifications
+- Make unread state, category, date, mark-read and destination clear.
+- Keep sensitive message/document content out of notification previews.
+- Preserve security/payment notification rules independently of optional marketing preferences.
+
+## Cross-platform acceptance criteria
+
+- Existing routes, API contracts, authentication and user data remain unchanged.
+- Desktop and narrow mobile layouts do not overflow horizontally.
+- Focus is visible for keyboard users; controls have accessible names.
+- Reduced-motion preferences are respected.
+- Loading, empty, error, offline and retry states remain understandable.
+- Mobile content remains usable with larger text and the software keyboard open.
+- Existing chat attachments remain limited and retain their current upload/ready/failed states.
+- Web and Android retain equivalent feature capability with native-appropriate navigation.
+
+## Implementation sequence
+
+1. Design foundation and shared workspace framing.
+2. Tutor and attachment interaction polish.
+3. Notes library and document detail experience.
+4. Quiz creation, attempt and results experience.
+5. Dashboard and planner hierarchy.
+6. Profile, settings and notification centre.
+7. Desktop/mobile visual QA, accessibility and regression testing.
+
+Each feature phase should be reviewed and tested before moving to the next. No phase should rewrite backend services merely to achieve visual changes.

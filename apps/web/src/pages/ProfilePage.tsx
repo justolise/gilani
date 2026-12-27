@@ -70,9 +70,11 @@ export const ProfilePage: React.FC = () => {
   const isTeacher = user?.role === "teacher";
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="border-b border-border pb-5">
-        <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
+    <div className="app-page app-page-reading space-y-6">
+      <div className="app-page-header border-b border-border pb-5">
+        <div>
+          <p className="app-page-eyebrow">Account identity</p>
+          <h1 className="app-page-title text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground">
           {isTeacher
             ? "Instructor Profile"
             : isStudent
@@ -85,7 +87,8 @@ export const ProfilePage: React.FC = () => {
             : isStudent
               ? "Personal details and learning preferences used by the AI Tutor."
               : "Manage your administrator account identity and contact details."}
-        </p>
+          </p>
+        </div>
       </div>
 
       {status && (

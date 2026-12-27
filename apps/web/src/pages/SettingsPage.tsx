@@ -160,14 +160,17 @@ export const SettingsPage: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <div className="border-b border-border pb-6">
-        <h1 className="text-2xl font-bold font-serif text-foreground tracking-tight">
+    <div className="app-page app-page-reading space-y-8">
+      <div className="app-page-header border-b border-border pb-6">
+        <div>
+          <p className="app-page-eyebrow">Personalise GilaniAI</p>
+          <h1 className="app-page-title text-2xl font-bold font-serif text-foreground tracking-tight">
           Settings & Preferences
         </h1>
-        <p className="text-xs text-foreground-muted mt-1">
-          Manage your account, appearance, and security settings.
-        </p>
+        <p className="app-page-description text-xs text-foreground-muted mt-1">
+            Manage your account, appearance, and security settings.
+          </p>
+        </div>
       </div>
 
       {/* Status feedback */}
