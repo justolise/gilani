@@ -112,14 +112,15 @@ export const NotificationsPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
+    <div className="app-page space-y-6 sm:space-y-8">
+      <div className="app-page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground flex items-center gap-2">
+          <p className="app-page-eyebrow">Your updates</p>
+          <h1 className="app-page-title text-xl sm:text-2xl font-bold font-serif tracking-tight text-foreground flex items-center gap-2">
             <span>Notifications</span>
             {unreadCount > 0 && <Badge variant="warning">{unreadCount} unread</Badge>}
           </h1>
-          <p className="text-xs text-foreground-muted mt-1">
+          <p className="app-page-description text-xs text-foreground-muted mt-1">
             Updates on teacher responses, study reminders, and account activity.
           </p>
         </div>
