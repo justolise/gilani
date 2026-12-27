@@ -125,14 +125,15 @@ class WorkerSettings:
         ),
         cron(
             dispatch_outbox_task,
-            minute=set(range(60)),
+            minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
             unique=True,
         ),
     ]
     on_startup = on_startup
     on_shutdown = on_shutdown
 
-    poll_delay = 5.0  # default 0.5s; saves Upstash commands
+    poll_delay = 20.0  # default 0.5s; reduces idle Upstash Redis commands
+    health_check_interval = 3600
     job_timeout = 600
     max_tries = 3
 

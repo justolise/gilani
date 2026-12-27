@@ -1,9 +1,14 @@
 services:
+  - type: keyvalue
+    name: gilani-redis
+    plan: free
+    ipAllowList: [] # Internal-only access from Render services in this project
+
   - type: web
     name: gilani-api
     runtime: python
     rootDir: apps/api
-    plan: free
+    plan: starter
     buildCommand: pip install uv && uv sync --frozen --no-dev && uv pip install --python .venv/bin/python pymupdf==1.26.7
     startCommand: .venv/bin/python -m api.run_services
     healthCheckPath: /readyz
@@ -23,9 +28,15 @@ services:
       - key: ALLOWED_ORIGINS
         value: '["https://gilaniai.site","https://www.gilaniai.site","https://app.gilaniai.site"]'
       - key: REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: gilani-redis
+          property: connectionString
       - key: ARQ_REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: gilani-redis
+          property: connectionString
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_MIGRATION_URL
@@ -78,12 +89,6 @@ services:
         sync: false
       - key: MPESA_CALLBACK_SECRET
         sync: false
-      - key: VAPID_PUBLIC_KEY
-        sync: false
-      - key: VAPID_PRIVATE_KEY
-        sync: false
-      - key: VAPID_SUBJECT
-        value: mailto:noreply@gilaniai.site
       - key: MPESA_ALLOWED_IPS
         sync: false
       - key: MPESA_TRUSTED_PROXY_IPS

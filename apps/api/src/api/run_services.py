@@ -38,13 +38,53 @@ async def _stop_process(process: asyncio.subprocess.Process) -> None:
         await process.wait()
 
 
+async def _supervise_worker(shutdown_requested: asyncio.Event) -> None:
+    """Run the Arq worker and restart it with backoff without killing the API."""
+    backoff_seconds = 10
+    while not shutdown_requested.is_set():
+        worker = await asyncio.create_subprocess_exec(
+            _worker_executable(),
+            "api.jobs.worker.WorkerSettings",
+        )
+        worker_wait = asyncio.create_task(worker.wait())
+        shutdown_wait = asyncio.create_task(shutdown_requested.wait())
+        try:
+            done, _ = await asyncio.wait(
+                {worker_wait, shutdown_wait},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if shutdown_wait in done:
+                await _stop_process(worker)
+                return
+
+            exit_code = worker.returncode
+            logger.error(
+                "Arq worker exited with code %s; retrying in %ss (API stays up)",
+                exit_code,
+                backoff_seconds,
+            )
+        finally:
+            for task in (worker_wait, shutdown_wait):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(worker_wait, shutdown_wait, return_exceptions=True)
+
+        try:
+            await asyncio.wait_for(shutdown_requested.wait(), timeout=backoff_seconds)
+            return
+        except TimeoutError:
+            backoff_seconds = min(backoff_seconds * 2, 300)
+
+
 async def run_services() -> int:
     """Run the API and Arq worker together and supervise their lifecycles."""
     port = os.environ.get("PORT", "8000")
-    worker = await asyncio.create_subprocess_exec(
-        _worker_executable(),
-        "api.jobs.worker.WorkerSettings",
-    )
+    loop = asyncio.get_running_loop()
+    shutdown_requested = asyncio.Event()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(signum, shutdown_requested.set)
+
+    worker_supervisor = asyncio.create_task(_supervise_worker(shutdown_requested))
     try:
         api = await asyncio.create_subprocess_exec(
             sys.executable,
@@ -57,21 +97,16 @@ async def run_services() -> int:
             port,
         )
     except BaseException:
-        await _stop_process(worker)
+        shutdown_requested.set()
+        await worker_supervisor
         raise
 
-    loop = asyncio.get_running_loop()
-    shutdown_requested = asyncio.Event()
-    for signum in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(signum, shutdown_requested.set)
-
-    worker_wait = asyncio.create_task(worker.wait())
     api_wait = asyncio.create_task(api.wait())
     shutdown_wait = asyncio.create_task(shutdown_requested.wait())
 
     try:
         done, _ = await asyncio.wait(
-            {worker_wait, api_wait, shutdown_wait},
+            {api_wait, shutdown_wait},
             return_when=asyncio.FIRST_COMPLETED,
         )
 
@@ -79,19 +114,18 @@ async def run_services() -> int:
             logger.info("Shutdown requested; stopping API and worker")
             return_code = 0
         else:
-            exited = worker if worker_wait in done else api
-            return_code = exited.returncode or 1
-            if exited.returncode == 0:
-                logger.error("A supervised service exited unexpectedly")
+            return_code = api.returncode or 1
+            if api.returncode == 0:
+                logger.error("API server exited unexpectedly")
 
-        await asyncio.gather(_stop_process(worker), _stop_process(api))
+        shutdown_requested.set()
+        await asyncio.gather(_stop_process(api), worker_supervisor)
         return return_code
     finally:
-        for task in (worker_wait, api_wait, shutdown_wait):
+        for task in (api_wait, shutdown_wait):
             if not task.done():
                 task.cancel()
         await asyncio.gather(
-            worker_wait,
             api_wait,
             shutdown_wait,
             return_exceptions=True,

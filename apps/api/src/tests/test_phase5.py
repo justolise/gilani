@@ -538,14 +538,15 @@ def test_arq_worker_registers_durable_background_tasks():
     assert WorkerSettings.cron_jobs
 
 
-def test_render_runs_api_and_arq_worker_on_one_free_web_service():
+def test_render_runs_api_and_arq_worker_on_starter_web_service():
     from pathlib import Path
 
     render_config = Path(__file__).resolve().parents[4] / "render.yaml"
     content = render_config.read_text()
 
+    assert "type: keyvalue" in content
     assert "type: web" in content
-    assert "plan: free" in content
+    assert "plan: starter" in content
     assert "api.run_services" in content
     assert "type: worker" not in content
     assert "0.5c-512mb" not in content
