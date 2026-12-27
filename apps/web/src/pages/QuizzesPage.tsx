@@ -37,14 +37,7 @@ export const QuizzesPage: React.FC = () => {
       setLoading(true);
       setError(null);
       try {
-        const filteredQuizzes = quizzes.filter((quiz) => {
-    const matchesQuery = quiz.topic.toLowerCase().includes(searchQuery.trim().toLowerCase());
-    const matchesDifficulty =
-      difficultyFilter === "all" || quiz.difficulty.toLowerCase() === difficultyFilter;
-    return matchesQuery && matchesDifficulty;
-  });
-
-  if (quizId) {
+        if (quizId) {
           const single = await api.getQuiz(quizId);
           if (!ignore) setActiveQuiz(single);
         } else {
@@ -132,6 +125,13 @@ export const QuizzesPage: React.FC = () => {
       toast.error(msg);
     }
   };
+
+  const filteredQuizzes = quizzes.filter((quiz) => {
+    const matchesQuery = quiz.topic.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    const matchesDifficulty =
+      difficultyFilter === "all" || quiz.difficulty.toLowerCase() === difficultyFilter;
+    return matchesQuery && matchesDifficulty;
+  });
 
   if (quizId) {
     if (loading) {
