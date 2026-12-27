@@ -31,6 +31,16 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Added an accessible upload progress indicator and clearer processing / failed states in the Android note detail view.
 - Kept existing upload, indexing, retry, delete, tutor handoff, quotas and personal RAG behaviour unchanged.
 
+## Quiz creation, attempts and results in Phase 4
+
+- Exposed the existing difficulty and question-count controls by default in the web quiz generator and aligned the minimum selection with the existing 3–15 question practice presets.
+- Added API-backed learning progress summaries, including attempts, average score, answered questions, correct answers and topics flagged for review.
+- Added topic search and difficulty filters to the saved quiz library, with a distinct no-match state.
+- Added previous-question navigation to the web attempt flow while retaining server-checked answers and the existing one-answer-per-question rule.
+- Added a post-submission answer review using the explanations already returned during answer checking, plus the server's safe weak-topic summary.
+- Improved Android quiz progress visibility, result summaries, weak-topic feedback and accessible quiz deletion confirmation.
+- Kept generation, grading, attempt limits, answer-key protection, quotas, revision tracking and persistence on the existing backend APIs.
+
 ## Screen experience principles
 
 ### Tutor
@@ -83,8 +93,8 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 
 1. Design foundation and shared workspace framing — merged in PR #168.
 2. Tutor and attachment interaction polish — merged in PR #169.
-3. Notes library and document detail experience — in progress in PR #170.
-4. Quiz creation, attempt and results experience.
+3. Notes library and document detail experience — merged in PR #170.
+4. Quiz creation, attempt and results experience — in progress in PR #171.
 5. Dashboard and planner hierarchy.
 6. Profile, settings and notification centre.
 7. Desktop/mobile visual QA, accessibility and regression testing.
