@@ -30,6 +30,9 @@ def build_tutor_tools(
     user_id: uuid.UUID,
     knowledge_svc: KnowledgeService,
     has_notes: bool = True,
+    curriculum: str | None = None,
+    subject: str | None = None,
+    level: str | None = None,
 ) -> dict[str, ToolDefinition]:
     """Build the per-request callable tool map bound to the authenticated student."""
     tools: dict[str, ToolDefinition] = {}
@@ -46,6 +49,9 @@ def build_tutor_tools(
                     user_id=user_id,
                     query=query[:500],
                     limit=max(1, min(limit, 10)),
+                    curriculum=curriculum,
+                    subject=subject,
+                    level=level,
                 )
             return {
                 "found": bool(rag.chunks),

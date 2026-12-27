@@ -2,10 +2,11 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl, urlencode
 
 import redis.asyncio as redis
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.api.router import api_v1_router, health_router
 from api.core.config import settings
@@ -41,27 +42,54 @@ app = FastAPI(
 )
 
 
-class SensitiveQueryRedactionMiddleware(BaseHTTPMiddleware):
+class SensitiveQueryRedactionMiddleware:
     """Remove M-Pesa callback secrets from the ASGI scope before access logging."""
 
-    async def dispatch(self, request: Request, call_next):
-        if request.url.path.endswith("/v1/payments/mpesa/callback"):
-            raw_query = request.scope.get("query_string", b"").decode("latin-1")
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("path", "").endswith(
+            "/v1/payments/mpesa/callback"
+        ):
+            raw_query = scope.get("query_string", b"").decode("latin-1")
             pairs = parse_qsl(raw_query, keep_blank_values=True)
             tokens = [value for key, value in pairs if key == "token"]
-            request.state.mpesa_callback_token = tokens[0] if tokens else None
+            scope.setdefault("state", {})["mpesa_callback_token"] = tokens[0] if tokens else None
             safe_pairs = [(key, value) for key, value in pairs if key != "token"]
-            request.scope["query_string"] = urlencode(safe_pairs).encode("ascii")
-        return await call_next(request)
+            scope["query_string"] = urlencode(safe_pairs).encode("ascii")
+        await self.app(scope, receive, send)
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        return response
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware adding baseline security headers without buffering streams."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                headers.setdefault(
+                    "Permissions-Policy",
+                    "camera=(), microphone=(), geolocation=()",
+                )
+                if settings.environment == "production":
+                    headers.setdefault(
+                        "Strict-Transport-Security",
+                        "max-age=31536000; includeSubDomains",
+                    )
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
 
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -72,8 +100,8 @@ if settings.allowed_origins:
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
     )
 
 register_exception_handlers(app)

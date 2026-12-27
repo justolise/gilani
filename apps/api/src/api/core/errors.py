@@ -6,28 +6,45 @@ from contextvars import ContextVar
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.responses import Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="")
 logger = logging.getLogger(__name__)
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")
 
 
-class RequestIDMiddleware(BaseHTTPMiddleware):
-    """Attach a correlation request_id to every request and response."""
+class RequestIDMiddleware:
+    """Pure ASGI middleware attaching a correlation request_id to every request and response."""
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         # Accept only short, printable identifiers. This prevents log/header
         # injection while allowing trusted gateways to propagate a UUID.
-        supplied_id = request.headers.get("X-Request-ID", "").strip()
+        supplied_id = ""
+        for raw_key, raw_val in scope.get("headers", []):
+            if raw_key.lower() == b"x-request-id":
+                supplied_id = raw_val.decode("latin-1").strip()
+                break
+
         req_id = supplied_id if _REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid.uuid4())
         token = request_id_ctx.set(req_id)
-        request.state.request_id = req_id
+        scope.setdefault("state", {})["request_id"] = req_id
+
+        async def send_with_request_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = req_id
+            await send(message)
+
         try:
-            response = await call_next(request)
-            response.headers["X-Request-ID"] = req_id
-            return response
+            await self.app(scope, receive, send_with_request_id)
         finally:
             request_id_ctx.reset(token)
 

@@ -677,6 +677,7 @@ export function StudyScreen({
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           automaticallyAdjustKeyboardInsets
           refreshControl={
             <RefreshControl
@@ -1462,7 +1463,9 @@ export function StudyScreen({
                     onPress={async () => {
                       try {
                         const dl = await mobileApi.getResourceDownloadUrl(accessToken, r.id);
-                        if (dl.download_url) await WebBrowser.openBrowserAsync(dl.download_url);
+                        if (dl.download_url && /^https?:\/\//i.test(dl.download_url)) {
+                          await WebBrowser.openBrowserAsync(dl.download_url);
+                        }
                       } catch (err) {
                         Alert.alert(
                           "Unavailable",

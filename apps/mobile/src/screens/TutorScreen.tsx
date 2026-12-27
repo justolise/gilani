@@ -518,6 +518,9 @@ export function TutorScreen({
         draftLoadedThreadRef.current = currentThreadId;
       }
       onConsumedPrefill?.();
+      setTimeout(() => {
+        composerInputRef.current?.focus();
+      }, 140);
     }
   }, [prefillPrompt, onConsumedPrefill]);
 
@@ -1845,18 +1848,6 @@ export function TutorScreen({
     (t.title || "New Study Session").toLowerCase().includes(threadSearch.trim().toLowerCase()),
   );
 
-  function setUploadProgress(arg0: number) {
-    throw new Error("Function not implemented.");
-  }
-
-  function setUploading(arg0: boolean) {
-    throw new Error("Function not implemented.");
-  }
-
-  function persistPendingAttachment(activeThreadId: string | null, arg1: null) {
-    throw new Error("Function not implemented.");
-  }
-
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -2106,7 +2097,7 @@ export function TutorScreen({
                                       filename: att.filename,
                                       contentType: att.contentType,
                                     });
-                                  } else if (att.url) {
+                                  } else if (att.url && /^https?:\/\//i.test(att.url)) {
                                     void WebBrowser.openBrowserAsync(att.url);
                                   }
                                 }}
