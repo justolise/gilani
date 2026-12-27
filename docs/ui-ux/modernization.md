@@ -49,6 +49,16 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Added confirmation before deleting a study plan.
 - Kept task completion on the existing API and did not add unsupported task-rescheduling behaviour or alter generated schedules.
 
+## Profile, settings and notifications in Phase 6
+
+- Clarified the web profile as account identity plus a focused learner study context, using only profile fields already supported by the API.
+- Improved settings appearance controls with explicit selected-state semantics and keyboard-visible focus treatment.
+- Added an All / Unread filter to the web and Android notification centres.
+- Added a confirmation before clearing all web notifications and made notification deletion/read actions easier to reach and identify with assistive technology.
+- Grouped the Android More screen identity details more clearly and improved accessible labels and touch targets for profile and notification actions.
+- Kept optional revision reminders separate from security and account notifications; no new notification preference can suppress required account/security messages.
+- Preserved existing profile, settings, notification, push-permission, account export and account-deletion APIs.
+
 ## Screen experience principles
 
 ### Tutor
@@ -103,8 +113,8 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 2. Tutor and attachment interaction polish — merged in PR #169.
 3. Notes library and document detail experience — merged in PR #170.
 4. Quiz creation, attempt and results experience — merged in PR #171.
-5. Dashboard and planner hierarchy — in progress in PR #172.
-6. Profile, settings and notification centre.
+5. Dashboard and planner hierarchy — merged in PR #172.
+6. Profile, settings and notification centre — in progress in PR #173.
 7. Desktop/mobile visual QA, accessibility and regression testing.
 
 Each feature phase should be reviewed and tested before moving to the next. No phase should rewrite backend services merely to achieve visual changes.
