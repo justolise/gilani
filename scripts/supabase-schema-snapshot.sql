@@ -32,11 +32,39 @@ SELECT jsonb_pretty(jsonb_build_object(
 ))
 FROM pg_roles;
 
+
+SELECT jsonb_pretty(jsonb_build_object(
+  'section', 'role_memberships',
+  'items', COALESCE(jsonb_agg(jsonb_build_object(
+    'role', parent.rolname, 'member', member.rolname,
+    'grantor', pg_get_userbyid(m.grantor), 'admin_option', m.admin_option
+  ) ORDER BY parent.rolname, member.rolname), '[]'::jsonb)
+))
+FROM pg_auth_members m
+JOIN pg_roles parent ON parent.oid = m.roleid
+JOIN pg_roles member ON member.oid = m.member;
+
+SELECT jsonb_pretty(jsonb_build_object(
+  'section', 'default_privileges',
+  'items', COALESCE(jsonb_agg(jsonb_build_object(
+    'owner_role', pg_get_userbyid(d.defaclrole),
+    'schema', n.nspname,
+    'object_type', d.defaclobjtype,
+    'grantee', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
+    'grantor', pg_get_userbyid(x.grantor),
+    'privilege', x.privilege_type,
+    'grantable', x.is_grantable
+  ) ORDER BY n.nspname, owner_role, d.defaclobjtype, grantee, x.privilege_type), '[]'::jsonb)
+))
+FROM pg_default_acl d
+LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+CROSS JOIN LATERAL aclexplode(d.defaclacl) AS x;
+
 SELECT jsonb_pretty(jsonb_build_object(
   'section', 'tables_and_rls',
   'items', COALESCE(jsonb_agg(jsonb_build_object(
     'schema', n.nspname, 'table', c.relname, 'kind', c.relkind,
-    'row_level_security', c.relrowsecurity, 'force_row_level_security', c.relforcerowsecurity
+    'owner', pg_get_userbyid(c.relowner), 'row_level_security', c.relrowsecurity, 'force_row_level_security', c.relforcerowsecurity
   ) ORDER BY n.nspname, c.relname), '[]'::jsonb)
 ))
 FROM pg_class c
