@@ -13,6 +13,15 @@ Modernise the existing web and Android experiences without replacing the GilaniA
 - Applied a constrained responsive workspace frame to the tutor without changing its conversation behaviour.
 - Refined the native Android dashboard's type scale, card hierarchy, spacing and touch target sizing while retaining its existing API-backed data.
 
+## Tutor and attachment interaction polish delivered in Phase 2
+
+- Increased web and Android message-action, composer and attachment-removal touch targets to approximately 44px.
+- Added programmatic progress values and accessible labels to attachment upload progress indicators.
+- Exposed the selected helpful / not-helpful response state to assistive technology.
+- Added an accessible name and keyboard shortcut guidance to the web tutor composer.
+- Made Android attachment preview and retry affordances clearer to screen readers.
+- Preserved existing upload limits, retry flow, thread history, streaming, dictation and attachment persistence behaviour.
+
 ## Screen experience principles
 
 ### Tutor

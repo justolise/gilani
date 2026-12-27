@@ -137,6 +137,16 @@ export function AttachmentStrip({
                 }
               }}
               style={[styles.card, item.status === "error" && styles.cardError]}
+              accessibilityRole={item.status === "error" || meta.isImage ? "button" : "text"}
+              accessibilityLabel={`${item.filename}, ${subtitle}`}
+              accessibilityHint={
+                item.status === "error"
+                  ? "Double tap to retry the upload."
+                  : meta.isImage
+                    ? "Double tap to preview this image."
+                    : undefined
+              }
+              disabled={item.status !== "error" && !meta.isImage}
             >
               <View style={styles.thumbWrap}>
                 {meta.isImage && previewUri ? (
@@ -171,6 +181,9 @@ export function AttachmentStrip({
                 {item.status === "uploading" ? (
                   <View style={styles.progressTrack}>
                     <View
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`Upload progress for ${item.filename}`}
+                      accessibilityValue={{ min: 0, max: 100, now: item.progress }}
                       style={[
                         styles.progressFill,
                         { width: `${Math.max(8, Math.min(100, item.progress))}%` },
@@ -313,8 +326,8 @@ const createStyles = (colors: ThemeColors) =>
       position: "absolute",
       top: 6,
       right: 6,
-      width: 20,
-      height: 20,
+      width: 44,
+      height: 44,
       borderRadius: 10,
       backgroundColor: colors.surfaceMuted,
       alignItems: "center",

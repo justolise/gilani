@@ -214,7 +214,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                className="app-touch-target inline-flex size-11 items-center justify-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
               >
                 <X className="size-3.5" />
                 <span>Cancel</span>
@@ -246,7 +246,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 onClick={handleCopy}
                 aria-label="Copy message"
                 title="Copy message"
-                className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
               >
                 {copied ? (
                   <Check className="size-3.5 text-success" />
@@ -261,7 +261,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   disabled={disabledActions || disabledAiActions}
                   aria-label="Edit message"
                   title="Edit message"
-                  className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+                  className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <Pencil className="size-3.5" />
                 </button>
@@ -391,9 +391,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 onClick={() => onFeedback(message.id, "up")}
                 disabled={disabledActions}
                 aria-label="Helpful response"
+                aria-pressed={message.feedback === "up"}
                 title="Helpful"
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40",
+                  "app-touch-target inline-flex size-11 items-center justify-center gap-1 rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-40",
                   message.feedback === "up"
                     ? "bg-success/15 text-success font-medium"
                     : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
@@ -406,6 +407,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 onClick={() => onFeedback(message.id, "down")}
                 disabled={disabledActions}
                 aria-label="Not helpful response"
+                aria-pressed={message.feedback === "down"}
                 title="Needs improvement"
                 className={cn(
                   "inline-flex items-center gap-1 rounded-lg p-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40",
@@ -424,7 +426,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             onClick={handleCopy}
             aria-label="Copy response"
             title="Copy response"
-            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
           >
             {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
           </button>
@@ -445,7 +447,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             }}
             aria-label="Share response"
             title="Share study note"
-            className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+            className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
           >
             <Share2 className="size-3.5" />
           </button>
@@ -457,7 +459,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               disabled={disabledActions || disabledAiActions}
               aria-label="Retry response"
               title="Regenerate response"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+              className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
             >
               <RotateCcw className="size-3.5" />
             </button>
@@ -470,7 +472,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               disabled={disabledActions}
               aria-label="Escalate to teacher"
               title="Escalate to teacher"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
+              className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
             >
               <GraduationCap className="size-3.5" />
             </button>

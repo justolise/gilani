@@ -1435,7 +1435,14 @@ export const TutorPage: React.FC = () => {
                       {[getAttachmentKind(item.filename), formatAttachmentSize(item.sizeBytes)].filter(Boolean).join(" · ")}
                     </p>
                     {item.status === "uploading" && (
-                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted" aria-label={`Uploading ${item.filename}: ${item.progress}%`}>
+                      <div
+                        className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted"
+                        role="progressbar"
+                        aria-label={`Uploading ${item.filename}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={item.progress}
+                      >
                         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${item.progress}%` }} />
                       </div>
                     )}
@@ -1445,9 +1452,9 @@ export const TutorPage: React.FC = () => {
                   {item.status === "uploading" ? (
                     <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-label="Uploading" />
                   ) : item.status === "error" ? (
-                    <button type="button" onClick={() => handleRetryAttachment(item)} aria-label={`Retry upload of ${item.filename}`} className="rounded-lg p-1.5 text-primary hover:bg-primary/10 cursor-pointer"><RotateCcw className="size-3.5" /></button>
+                    <button type="button" onClick={() => handleRetryAttachment(item)} aria-label={`Retry upload of ${item.filename}`} className="app-touch-target inline-flex size-10 items-center justify-center rounded-lg text-primary hover:bg-primary/10 cursor-pointer"><RotateCcw className="size-3.5" /></button>
                   ) : null}
-                  <button type="button" onClick={() => handleRemoveAttachment(item.id)} aria-label={`Remove ${item.filename}`} className="rounded-lg p-1.5 text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"><X className="size-3.5" /></button>
+                  <button type="button" onClick={() => handleRemoveAttachment(item.id)} aria-label={`Remove ${item.filename}`} className="app-touch-target inline-flex size-10 items-center justify-center rounded-lg text-foreground-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"><X className="size-3.5" /></button>
                 </div>
               ))}
             </div>
@@ -1493,6 +1500,8 @@ export const TutorPage: React.FC = () => {
             <textarea
               ref={textInputRef}
               rows={1}
+              aria-label="Message for AI Tutor"
+              aria-keyshortcuts="Enter Shift+Enter"
               placeholder={
                 messages.length === 0 ? "How can I help you study today?" : "Reply to Gilani..."
               }
@@ -1570,7 +1579,7 @@ export const TutorPage: React.FC = () => {
                     aria-label="Attach document, photo, or camera"
                     aria-expanded={attachMenuOpen}
                     title="Attach document, photo, or camera"
-                    className="inline-flex items-center justify-center rounded-lg p-2 text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
+                    className="app-touch-target inline-flex size-11 items-center justify-center rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {uploadingAttachment ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
                   </button>
@@ -1583,7 +1592,7 @@ export const TutorPage: React.FC = () => {
                     aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
                     title={listening ? "Stop voice dictation" : "Voice dictation"}
                     className={cn(
-                      "inline-flex items-center justify-center rounded-lg p-2 transition-colors cursor-pointer disabled:opacity-50",
+                      "app-touch-target inline-flex size-11 items-center justify-center rounded-lg transition-colors cursor-pointer disabled:opacity-50",
                       listening
                         ? "bg-danger/15 text-danger animate-pulse"
                         : "text-foreground-muted hover:text-foreground hover:bg-surface-muted",
