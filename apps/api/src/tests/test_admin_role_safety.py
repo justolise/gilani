@@ -177,3 +177,56 @@ async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
         )
 
     db.commit.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_suspended_admin_role_does_not_count_as_an_active_admin():
+    actor_id = uuid.uuid4()
+    target_id = uuid.uuid4()
+    target_user = SimpleNamespace(id=target_id)
+    target_admin_role = SimpleNamespace(
+        user_id=target_id,
+        role_key="admin",
+        revoked_at=None,
+    )
+    active_actor_role = SimpleNamespace(
+        user_id=actor_id,
+        role_key="admin",
+        revoked_at=None,
+    )
+
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            MagicMock(),
+            _result(value=SimpleNamespace(id=actor_id)),
+            _result(value=target_user),
+            _result(rows=[target_admin_role]),
+            _result(rows=[active_actor_role]),
+            MagicMock(),
+            MagicMock(),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    actor = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with patch("api.api.v1.admin.invalidate_principal_cache"):
+        response = await update_user_role(
+            target_id,
+            UpdateUserRoleRequest(
+                role="student",
+                reason="Remove suspended administrator access.",
+            ),
+            principal=actor,
+            db=db,
+        )
+
+    assert response.new_role == "student"
+    db.commit.assert_awaited_once()
+
