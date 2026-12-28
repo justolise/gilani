@@ -209,9 +209,7 @@ async def list_ai_model_prices(
     db: AsyncSession = Depends(get_db),
 ) -> list[AIModelPriceVersion]:
     await _admin_context(db, principal)
-    model_result = await db.execute(
-        select(AIModelCatalog.id).where(AIModelCatalog.id == model_id)
-    )
+    model_result = await db.execute(select(AIModelCatalog.id).where(AIModelCatalog.id == model_id))
     if model_result.scalar_one_or_none() is None:
         raise NotFoundError("AI model not found.")
     result = await db.execute(
@@ -323,17 +321,13 @@ async def update_ai_plan_entitlement(
     db: AsyncSession = Depends(get_db),
 ) -> PlanEntitlement:
     await _admin_context(db, principal)
-    if payload.billing_enabled and (
-        not payload.enabled or payload.max_operation_credits <= 0
-    ):
+    if payload.billing_enabled and (not payload.enabled or payload.max_operation_credits <= 0):
         raise BadRequestError(
             "Billing requires an enabled plan and a positive maximum operation credit cap."
         )
 
     result = await db.execute(
-        select(PlanEntitlement)
-        .where(PlanEntitlement.plan_key == plan_key)
-        .with_for_update()
+        select(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key).with_for_update()
     )
     entitlement = result.scalar_one_or_none()
     if entitlement is None:
