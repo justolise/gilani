@@ -190,3 +190,6 @@ class AITaskRoutingPolicyResponse(BaseModel):
 class AITaskRoutingPolicyListResponse(BaseModel):
     items: list[AITaskRoutingPolicyResponse]
     total: int
+
+
+AIModelResponse.model_rebuild()
