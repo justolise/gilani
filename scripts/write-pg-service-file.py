@@ -133,6 +133,9 @@ def main() -> int:
         expected_host = os.environ.get("GILANI_PG_SERVICE_EXPECTED_HOST")
         if expected_host and values["host"].lower() != expected_host.lower():
             raise ValueError("PostgreSQL host does not match the approved restore target.")
+        expected_database = os.environ.get("GILANI_PG_SERVICE_EXPECTED_DATABASE")
+        if expected_database and values["dbname"] != expected_database:
+            raise ValueError("PostgreSQL database does not match the approved restore target.")
         write_service_file(Path(sys.argv[1]), values)
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
