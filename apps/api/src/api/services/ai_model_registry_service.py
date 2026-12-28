@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.core.config import settings
 from api.core.errors import BadRequestError, ConflictError, NotFoundError
 from api.core.errors import request_id_ctx
 from api.db.models.ai_billing import AIModelCatalog, AIModelPriceVersion, AITaskRoutingPolicy
@@ -290,7 +291,9 @@ class AIModelRegistryService:
         model_ids = [payload.primary_model_id, *payload.fallback_model_ids]
         models = (
             await self._db.execute(
-                select(AIModelCatalog).where(AIModelCatalog.id.in_(model_ids))
+                select(AIModelCatalog)
+                .where(AIModelCatalog.id.in_(model_ids))
+                .with_for_update()
             )
         ).scalars().all()
         model_map = {model.id: model for model in models}
@@ -321,6 +324,10 @@ class AIModelRegistryService:
             ):
                 raise BadRequestError(
                     f"Output budget exceeds the configured maximum for {model.model_key}."
+                )
+            if payload.enabled and not self._provider_configured(model.provider_key):
+                raise BadRequestError(
+                    f"Provider credentials for {model.provider_key} are not configured."
                 )
             active_price = await self._active_price(model_id, now)
             if active_price is None:
@@ -430,6 +437,17 @@ class AIModelRegistryService:
         if len(tasks) != len(set(tasks)):
             raise BadRequestError("Supported tasks must be unique.")
         return tasks
+
+
+    @staticmethod
+    def _provider_configured(provider_key: str) -> bool:
+        credentials = {
+            "gemini": settings.gemini_api_key,
+            "openai": settings.openai_api_key,
+            "anthropic": settings.anthropic_api_key,
+            "groq": settings.groq_api_key,
+        }
+        return bool(credentials.get(provider_key))
 
     def _add_audit(
         self,
