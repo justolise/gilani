@@ -321,12 +321,12 @@ class AIModelRegistryService:
         now = datetime.now(UTC)
         for model_id in model_ids:
             model = model_map[model_id]
+            if not payload.enabled:
+                continue
             if payload.task_type not in (model.supported_tasks or []):
                 raise BadRequestError(
                     f"Model {model.model_key} does not support task {payload.task_type}."
                 )
-            if not payload.enabled:
-                continue
             if not model.enabled:
                 raise BadRequestError(f"Model {model.model_key} is disabled.")
             if (
