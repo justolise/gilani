@@ -54,6 +54,7 @@ async def test_school_roster_isolated_by_verified_membership():
     assigned_escalation_id = uuid.uuid4()
     unassigned_escalation_id = uuid.uuid4()
     teacher_assignment_id = uuid.uuid4()
+    revoked_assignment_id = uuid.uuid4()
     database_ready = False
 
     try:
@@ -216,15 +217,26 @@ async def test_school_roster_isolated_by_verified_membership():
                 ]
             )
             await setup.flush()
-            setup.add(
-                TeacherStudentAssignment(
-                    id=teacher_assignment_id,
-                    teacher_id=teacher_id,
-                    student_id=active_student_id,
-                    school_id=school_a_id,
-                    requested_by=teacher_id,
-                    status="pending",
-                )
+            setup.add_all(
+                [
+                    TeacherStudentAssignment(
+                        id=teacher_assignment_id,
+                        teacher_id=teacher_id,
+                        student_id=active_student_id,
+                        school_id=school_a_id,
+                        requested_by=teacher_id,
+                        status="pending",
+                    ),
+                    TeacherStudentAssignment(
+                        id=revoked_assignment_id,
+                        teacher_id=teacher_id,
+                        student_id=active_student_id,
+                        school_id=school_a_id,
+                        requested_by=teacher_id,
+                        status="revoked",
+                        ended_at=datetime.now(UTC),
+                    ),
+                ]
             )
             await setup.flush()
             setup.add_all(
@@ -420,6 +432,17 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             assert visible_messages == [assigned_conversation_id]
 
+            visible_student_profiles = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT user_id FROM identity.user_profiles "
+                        "WHERE user_id = :student_id"
+                    ),
+                    {"student_id": active_student_id},
+                )
+            ).scalars().all()
+            assert visible_student_profiles == [active_student_id]
+
             teacher_session.add(
                 Notification(
                     id=uuid.uuid4(),
@@ -595,11 +618,16 @@ async def test_school_roster_isolated_by_verified_membership():
             assert admin_unassigned == unassigned_escalation_id
             await admin_session.execute(
                 text(
-                    "UPDATE identity.teacher_student_assignments "
-                    "SET status = 'revoked', ended_at = now() "
-                    "WHERE id = :assignment_id"
+                    "UPDATE identity.school_memberships "
+                    "SET status = 'revoked', reviewed_by = :admin_id, reviewed_at = now() "
+                    "WHERE school_id = :school_id AND user_id = :student_id "
+                    "AND member_role = 'student'"
                 ),
-                {"assignment_id": teacher_assignment_id},
+                {
+                    "admin_id": admin_id,
+                    "school_id": school_a_id,
+                    "student_id": active_student_id,
+                },
             )
             admin_session.add_all(
                 [
@@ -636,6 +664,38 @@ async def test_school_roster_isolated_by_verified_membership():
                 ]
             )
             await admin_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as teacher_after_revocation:
+            await teacher_after_revocation.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(teacher_after_revocation, teacher_id)
+            revoked_student_profiles = (
+                await teacher_after_revocation.execute(
+                    text(
+                        "SELECT user_id FROM identity.user_profiles "
+                        "WHERE user_id = :student_id"
+                    ),
+                    {"student_id": active_student_id},
+                )
+            ).scalars().all()
+            assert revoked_student_profiles == []
+            revoked_escalations = (
+                await teacher_after_revocation.execute(
+                    text(
+                        "SELECT id FROM learning.escalations WHERE id = :escalation_id"
+                    ),
+                    {"escalation_id": assigned_escalation_id},
+                )
+            ).scalars().all()
+            assert revoked_escalations == []
+            revoked_progress = (
+                await teacher_after_revocation.execute(
+                    text(
+                        "SELECT identity.teacher_student_progress_summary(:student_id)"
+                    ),
+                    {"student_id": active_student_id},
+                )
+            ).scalar_one()
+            assert revoked_progress is None
 
         async with AsyncSession(engine, expire_on_commit=False) as independent_session:
             await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
@@ -751,10 +811,13 @@ async def test_school_roster_isolated_by_verified_membership():
                         text(
                             """
                             DELETE FROM identity.teacher_student_assignments
-                            WHERE id = :assignment_id
+                            WHERE id IN (:assignment_id, :revoked_assignment_id)
                             """
                         ),
-                        {"assignment_id": teacher_assignment_id},
+                        {
+                            "assignment_id": teacher_assignment_id,
+                            "revoked_assignment_id": revoked_assignment_id,
+                        },
                     )
                     await cleanup.execute(
                         text(
