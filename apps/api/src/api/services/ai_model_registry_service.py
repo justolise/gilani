@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -12,8 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import BadRequestError, ConflictError, NotFoundError
-from api.core.errors import request_id_ctx
+from api.core.errors import (
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    request_id_ctx,
+)
 from api.db.models.ai_billing import (
     AIModelCatalog,
     AIModelPriceVersion,
@@ -49,7 +52,9 @@ class AIModelRegistryService:
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
 
-    async def list_models(self) -> tuple[list[tuple[AIModelCatalog, AIModelPriceVersion | None]], int]:
+    async def list_models(
+        self,
+    ) -> tuple[list[tuple[AIModelCatalog, AIModelPriceVersion | None]], int]:
         now = datetime.now(UTC)
         total = int(
             (await self._db.execute(select(func.count(AIModelCatalog.id)))).scalar_one()
@@ -175,7 +180,12 @@ class AIModelRegistryService:
         if (
             any(
                 field in changes
-                for field in ("enabled", "supported_tasks", "context_window_tokens", "max_output_tokens")
+                for field in (
+                    "enabled",
+                    "supported_tasks",
+                    "context_window_tokens",
+                    "max_output_tokens",
+                )
             )
             and await self._model_has_enabled_policy(model_id)
         ):
@@ -274,7 +284,9 @@ class AIModelRegistryService:
             await self._db.commit()
         except IntegrityError as exc:
             await self._db.rollback()
-            raise ConflictError("The model price version conflicts with an existing version.") from exc
+            raise ConflictError(
+                "The model price version conflicts with an existing version."
+            ) from exc
         await self._db.refresh(price)
         return price
 
@@ -300,7 +312,9 @@ class AIModelRegistryService:
                 )
             )
             if plan_is_enabled is not True:
-                raise BadRequestError("The routing policy plan key is not an enabled plan entitlement.")
+                raise BadRequestError(
+                    "The routing policy plan key is not an enabled plan entitlement."
+                )
         if payload.primary_model_id in payload.fallback_model_ids:
             raise BadRequestError("The primary model cannot also be a fallback model.")
         if payload.fallback_model_ids and not payload.allow_fallback:
