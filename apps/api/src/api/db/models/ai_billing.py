@@ -69,6 +69,26 @@ class AIModelPriceVersion(Base):
         CheckConstraint("reasoning_usd_per_million >= 0", name="reasoning_price_nonnegative"),
         CheckConstraint("cache_write_usd_per_million >= 0", name="cache_write_price_nonnegative"),
         CheckConstraint(
+            "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
+            name="input_credits_nonnegative",
+        ),
+        CheckConstraint(
+            "output_credits_per_million IS NULL OR output_credits_per_million >= 0",
+            name="output_credits_nonnegative",
+        ),
+        CheckConstraint(
+            "cached_input_credits_per_million IS NULL OR cached_input_credits_per_million >= 0",
+            name="cached_credits_nonnegative",
+        ),
+        CheckConstraint(
+            "reasoning_credits_per_million IS NULL OR reasoning_credits_per_million >= 0",
+            name="reasoning_credits_nonnegative",
+        ),
+        CheckConstraint(
+            "cache_write_credits_per_million IS NULL OR cache_write_credits_per_million >= 0",
+            name="cache_write_credits_nonnegative",
+        ),
+        CheckConstraint(
             "effective_to IS NULL OR effective_to > effective_from",
             name="valid_effective_range"
         ),
@@ -160,6 +180,14 @@ class AIUsageEvent(Base):
         CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
         CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
         CheckConstraint("customer_charge_credits >= 0", name="customer_charge_nonnegative"),
+        CheckConstraint(
+            "status IN ('completed', 'interrupted', 'failed', 'partial')",
+            name="valid_status",
+        ),
+        CheckConstraint(
+            "usage_source IN ('provider', 'provider_total_only', 'estimated', 'unknown')",
+            name="valid_usage_source",
+        ),
         Index("ix_ai_usage_user_created", "user_id", "created_at"),
         Index("ix_ai_usage_provider_model_created", "provider_key", "model_key", "created_at"),
         {"schema": "commerce"},
@@ -215,6 +243,10 @@ class AICreditReservation(Base):
         CheckConstraint("settled_credits >= 0", name="settled_credits_nonnegative"),
         CheckConstraint("included_credits >= 0", name="included_credits_nonnegative"),
         CheckConstraint("purchased_credits >= 0", name="purchased_credits_nonnegative"),
+        CheckConstraint(
+            "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
+            name="valid_status",
+        ),
         {"schema": "commerce"},
     )
 
