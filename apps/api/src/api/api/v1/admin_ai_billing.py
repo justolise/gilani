@@ -311,7 +311,28 @@ async def list_ai_reservations_for_review(
         .order_by(AICreditReservation.created_at)
         .limit(limit)
     )
-    return list(result.scalars().all())
+    reservations = list(result.scalars().all())
+    if not reservations:
+        return []
+    usage_result = await db.execute(
+        select(AIUsageEvent.operation_id, func.count(AIUsageEvent.id))
+        .where(
+            AIUsageEvent.operation_id.in_(
+                [reservation.operation_id for reservation in reservations]
+            ),
+            AIUsageEvent.billing_scope == "user",
+        )
+        .group_by(AIUsageEvent.operation_id)
+    )
+    usage_counts = {
+        operation_id: int(count) for operation_id, count in usage_result.all()
+    }
+    return [
+        AIReservationReviewItem.model_validate(reservation).model_copy(
+            update={"usage_event_count": usage_counts.get(reservation.operation_id, 0)}
+        )
+        for reservation in reservations
+    ]
 
 
 @router.post(
