@@ -147,11 +147,9 @@ class AICreditBillingService:
         )
         entitlement = entitlement_result.scalar_one_or_none()
         if entitlement is None or not entitlement.enabled:
-            raise AppError(
-                "AI_PLAN_UNAVAILABLE",
-                "AI usage is not enabled for the current plan.",
-                403,
-            )
+            # No entitlement row means billing has not been configured for this plan.
+            # Keep the metering-only rollout safe rather than inventing a price.
+            return None
         if not entitlement.billing_enabled:
             return None
         if entitlement.max_operation_credits <= 0:
