@@ -43,6 +43,12 @@ def upgrade() -> None:
         schema="commerce",
     )
     op.create_check_constraint(
+        "ck_ai_credit_reservations_valid_status",
+        "ai_credit_reservations",
+        "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
+        schema="commerce",
+    )
+    op.create_check_constraint(
         "ck_ai_credit_reservations_unpaid_credits_nonnegative",
         "ai_credit_reservations",
         "unpaid_credits >= 0",
@@ -86,6 +92,12 @@ def downgrade() -> None:
     op.drop_column("wallet_ledger_entries", "ai_credit_reservation_id", schema="commerce")
     op.drop_constraint(
         "ck_ai_credit_reservations_unpaid_credits_nonnegative",
+        "ai_credit_reservations",
+        schema="commerce",
+        type_="check",
+    )
+    op.drop_constraint(
+        "ck_ai_credit_reservations_valid_status",
         "ai_credit_reservations",
         schema="commerce",
         type_="check",
