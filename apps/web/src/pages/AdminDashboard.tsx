@@ -18,6 +18,7 @@ import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type {
+  AdminNotificationHealthResponse,
   AdminPlatformStats,
   AdminUserProfile,
   DependencyHealthResponse,
@@ -35,6 +36,8 @@ export const AdminDashboard: React.FC = () => {
   const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
+  const [notificationHealth, setNotificationHealth] =
+    useState<AdminNotificationHealthResponse | null>(null);
   const [telemetry, setTelemetry] = useState<Awaited<
     ReturnType<typeof api.getAdminTelemetry>
   > | null>(null);
@@ -47,12 +50,14 @@ export const AdminDashboard: React.FC = () => {
     let ignore = false;
     async function loadStats() {
       try {
-        const [usersRes, statsRes, healthRes, telemetryRes] = await Promise.allSettled([
-          api.listAdminUsers({ limit: 50, offset: 0 }),
-          api.getAdminStats(),
-          api.getHealthDependencies(),
-          api.getAdminTelemetry(50),
-        ]);
+        const [usersRes, statsRes, healthRes, telemetryRes, notificationHealthRes] =
+          await Promise.allSettled([
+            api.listAdminUsers({ limit: 50, offset: 0 }),
+            api.getAdminStats(),
+            api.getHealthDependencies(),
+            api.getAdminTelemetry(50),
+            api.getAdminNotificationHealth(),
+          ]);
 
         if (!ignore) {
           if (usersRes.status === "fulfilled") {
@@ -72,6 +77,9 @@ export const AdminDashboard: React.FC = () => {
           }
           if (telemetryRes.status === "fulfilled") {
             setTelemetry(telemetryRes.value);
+          }
+          if (notificationHealthRes.status === "fulfilled") {
+            setNotificationHealth(notificationHealthRes.value);
           }
           if (usersRes.status === "rejected" && statsRes.status === "rejected") {
             setError("Unable to load platform administration metrics.");
@@ -313,6 +321,65 @@ export const AdminDashboard: React.FC = () => {
                 {dep}: {depStatus}
               </Badge>
             ))}
+          </div>
+        )}
+
+        {notificationHealth && (
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase text-foreground-muted">
+                Notification delivery health
+              </h3>
+              <Badge
+                variant={
+                  notificationHealth.failed_outbox_events > 0 ||
+                  notificationHealth.failed_email_deliveries_24h > 0
+                    ? "danger"
+                    : notificationHealth.pending_outbox_events > 0
+                      ? "warning"
+                      : "success"
+                }
+              >
+                {notificationHealth.failed_outbox_events > 0 ||
+                notificationHealth.failed_email_deliveries_24h > 0
+                  ? "Delivery failures"
+                  : notificationHealth.pending_outbox_events > 0
+                    ? "Pending queue"
+                    : "Healthy"}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Pending</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.pending_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Due to retry</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.due_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Failed outbox</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.failed_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Failed email (24h)</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.failed_email_deliveries_24h}
+                </p>
+              </div>
+            </div>
+            <p className="text-[10px] text-foreground-muted">
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24 hours.
+              {notificationHealth.oldest_pending_at
+                ? ` Oldest pending event: ${new Date(notificationHealth.oldest_pending_at).toLocaleString()}.`
+                : ""}
+            </p>
           </div>
         )}
 
