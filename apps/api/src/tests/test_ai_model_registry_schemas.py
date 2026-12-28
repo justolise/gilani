@@ -1,0 +1,71 @@
+from datetime import datetime
+from decimal import Decimal
+import uuid
+
+import pytest
+from pydantic import ValidationError
+
+from api.schemas.ai_billing import (
+    AIModelCreateRequest,
+    AIModelPriceCreateRequest,
+    AITaskRoutingPolicyUpsertRequest,
+)
+
+
+def test_model_catalog_schema_accepts_allowlisted_provider_and_task() -> None:
+    payload = AIModelCreateRequest(
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat", "quiz_generation"],
+    )
+    assert payload.provider_key == "gemini"
+    assert payload.enabled is False
+    assert payload.routing_priority == 100
+
+
+def test_model_catalog_rejects_arbitrary_provider_and_endpoint() -> None:
+    with pytest.raises(ValidationError):
+        AIModelCreateRequest(
+            provider_key="custom",
+            model_key="https://provider.invalid/model",
+            display_name="Untrusted model",
+            supported_tasks=["chat"],
+        )
+
+
+def test_price_schema_requires_timezone_aware_effective_date() -> None:
+    with pytest.raises(ValidationError, match="effective_from must include a timezone"):
+        AIModelPriceCreateRequest(
+            input_usd_per_million=Decimal("1"),
+            output_usd_per_million=Decimal("2"),
+            effective_from=datetime(2026, 12, 28),
+            source_reference="https://provider.example/pricing",
+        )
+
+
+def test_price_schema_rejects_negative_rates() -> None:
+    with pytest.raises(ValidationError):
+        AIModelPriceCreateRequest(
+            input_usd_per_million=Decimal("-1"),
+            output_usd_per_million=Decimal("2"),
+            source_reference="https://provider.example/pricing",
+        )
+
+
+def test_routing_policy_rejects_duplicate_fallback_models() -> None:
+    model_id = uuid.uuid4()
+    with pytest.raises(ValidationError, match="Fallback model IDs must be unique"):
+        AITaskRoutingPolicyUpsertRequest(
+            task_type="chat",
+            primary_model_id=uuid.uuid4(),
+            fallback_model_ids=[model_id, model_id],
+        )
+
+
+def test_routing_policy_rejects_unknown_task() -> None:
+    with pytest.raises(ValidationError):
+        AITaskRoutingPolicyUpsertRequest(
+            task_type="arbitrary_task",
+            primary_model_id=uuid.uuid4(),
+        )
