@@ -141,7 +141,7 @@ class TeacherOnboardingService:
         preferences = dict(profile.preferences or {})
         if preferences.get("age_group") != "18_plus":
             raise BadRequestError(
-                "Teacher applications are available only to verified adult accounts."
+                "You must confirm that you are 18 or older before applying to teach."
             )
 
         existing_result = await self._db.execute(
