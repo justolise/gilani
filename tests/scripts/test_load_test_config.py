@@ -96,6 +96,15 @@ class LoadTestConfigurationTests(unittest.TestCase):
                 "https://gilaniai.site",
             )
 
+    def test_rejects_production_host_with_trailing_dns_dot(self) -> None:
+        with self.assertRaisesRegex(
+            load_config.LoadTestConfigurationError, "against production"
+        ):
+            load_config.validate_staging_origin(
+                "https://gilaniai.site.",
+                "https://gilaniai.site.",
+            )
+
     def test_rejects_http_origin_and_origin_with_path(self) -> None:
         with self.assertRaises(load_config.LoadTestConfigurationError):
             load_config.validate_staging_origin(
