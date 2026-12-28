@@ -206,7 +206,6 @@ async def test_independent_teacher_cannot_read_school_roster():
     db.execute.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_teacher_roster_keeps_total_when_requested_page_is_out_of_range():
     teacher = _principal("teacher")
