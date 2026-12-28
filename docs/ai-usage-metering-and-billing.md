@@ -131,6 +131,22 @@ the wallet endpoint, and their own provider usage and quoted charges through
 `GET /v1/payments/ai-usage`. Provider cost and other learners' usage are not
 exposed in the learner history.
 
+## Expired reservation reconciliation
+
+The background worker scans expired `reserved` operations every five minutes.
+If immutable provider usage events exist, it settles from those recorded quotes.
+Unknown or unpriced usage remains in `needs_review` and places the wallet on a
+billing hold.
+
+An expired reservation with no usage event is also moved to `needs_review`;
+it is never automatically refunded because a provider call may have completed
+immediately before a worker crashed. An administrator can release it only
+after review, only when no user-scoped usage event exists and no unpaid
+shortfall remains. The release restores purchased credits and any included
+credits whose original allowance period is still active, writes idempotent
+ledger entries, and records the administrator's reason. Existing shortfall
+write-offs remain separately audited.
+
 ## Remaining work before customer billing activation
 
 1. Replace the full operation-cap reservation with a bounded preflight estimator
