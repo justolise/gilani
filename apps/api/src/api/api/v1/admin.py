@@ -19,7 +19,7 @@ from api.core.errors import (
     request_id_ctx,
 )
 from api.db.models.audit import AuditLog
-from api.db.models.commerce import Payment, Subscription
+from api.db.models.commerce import OutboxEvent, Payment, Subscription
 from api.db.models.communications import (
     ContactMessage,
     NewsletterSubscriber,
@@ -49,6 +49,7 @@ from api.schemas.admin import (
     AdminEscalationItem,
     AdminFeedbackItem,
     AdminNewsletterSubscriberItem,
+    AdminNotificationHealthResponse,
     AdminPaymentItem,
     AdminPlatformStats,
     AdminRateLimitItem,
@@ -191,6 +192,92 @@ async def list_admin_users(
         )
 
     return AdminUserListResponse(users=users_list, total=total_users)
+
+
+@router.get(
+    "/notification-health",
+    response_model=AdminNotificationHealthResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Inspect transactional notification delivery health",
+)
+async def get_admin_notification_health(
+    db: AsyncSession = Depends(get_db),
+) -> AdminNotificationHealthResponse:
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(hours=24)
+
+    pending = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(OutboxEvent)
+            .where(OutboxEvent.status == "pending")
+        )
+        or 0
+    )
+    due = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(OutboxEvent)
+            .where(
+                OutboxEvent.status == "pending",
+                or_(
+                    OutboxEvent.next_attempt_at.is_(None),
+                    OutboxEvent.next_attempt_at <= now,
+                ),
+            )
+        )
+        or 0
+    )
+    failed = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(OutboxEvent)
+            .where(OutboxEvent.status == "failed")
+        )
+        or 0
+    )
+    oldest_pending = await db.scalar(
+        select(func.min(OutboxEvent.created_at)).where(OutboxEvent.status == "pending")
+    )
+    processed_24h = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(OutboxEvent)
+            .where(
+                OutboxEvent.status == "processed",
+                OutboxEvent.processed_at >= cutoff,
+            )
+        )
+        or 0
+    )
+    failed_email_24h = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(NotificationLog)
+            .where(
+                NotificationLog.channel == "email",
+                NotificationLog.status == "failed",
+                NotificationLog.created_at >= cutoff,
+            )
+        )
+        or 0
+    )
+    last_email_failure = await db.scalar(
+        select(func.max(NotificationLog.created_at)).where(
+            NotificationLog.channel == "email",
+            NotificationLog.status == "failed",
+        )
+    )
+
+    return AdminNotificationHealthResponse(
+        pending_outbox_events=pending,
+        due_outbox_events=due,
+        failed_outbox_events=failed,
+        oldest_pending_at=oldest_pending,
+        processed_outbox_events_24h=processed_24h,
+        failed_email_deliveries_24h=failed_email_24h,
+        last_email_failure_at=last_email_failure,
+    )
 
 
 @router.get(
