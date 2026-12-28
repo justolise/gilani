@@ -86,6 +86,9 @@ const AdminPaymentsPage = lazy(() =>
 const AdminCommunicationsPage = lazy(() =>
   import("./pages/AdminCommunicationsPage").then((m) => ({ default: m.AdminCommunicationsPage })),
 );
+const AdminAIBillingPage = lazy(() =>
+  import("./pages/AdminAIBillingPage").then((m) => ({ default: m.AdminAIBillingPage })),
+);
 const AdminResourcesPage = lazy(() =>
   import("./pages/AdminResourcesPage").then((m) => ({ default: m.AdminResourcesPage })),
 );
@@ -196,6 +199,7 @@ export const App: React.FC = () => {
                     <Route path="teachers" element={<AdminTeachersPage />} />
                     <Route path="escalations" element={<AdminEscalationsPage />} />
                     <Route path="payments" element={<AdminPaymentsPage />} />
+                    <Route path="ai-billing" element={<AdminAIBillingPage />} />
                     <Route path="communications" element={<AdminCommunicationsPage />} />
                     <Route path="resources" element={<AdminResourcesPage />} />
                     <Route path="settings" element={<SettingsPage />} />
