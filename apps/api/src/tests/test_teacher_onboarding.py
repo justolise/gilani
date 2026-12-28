@@ -111,7 +111,7 @@ async def test_minor_cannot_submit_teacher_application():
     db.add = MagicMock()
     db.commit = AsyncMock()
 
-    with pytest.raises(BadRequestError, match="verified adult"):
+    with pytest.raises(BadRequestError, match="18 or older"):
         await TeacherOnboardingService(db).submit_application(principal, _independent_payload())
 
     db.add.assert_not_called()
