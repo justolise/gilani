@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from api.api.v1.admin import router as admin_router
+from api.api.v1.admin_ai import router as admin_ai_router
 from api.api.v1.admin_teachers import router as admin_teachers_router
 from api.api.v1.auth import router as auth_router
 from api.api.v1.chat import router as chat_router
@@ -52,6 +53,7 @@ api_v1_router.include_router(teacher_onboarding_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(rate_limits_router)
 api_v1_router.include_router(admin_router)
+api_v1_router.include_router(admin_ai_router)
 api_v1_router.include_router(admin_teachers_router)
 api_v1_router.include_router(communications_router)
 api_v1_router.include_router(search_router)
