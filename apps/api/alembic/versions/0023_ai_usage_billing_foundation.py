@@ -357,7 +357,12 @@ def upgrade() -> None:
         sa.Column("status", sa.String(24), nullable=False, server_default="reserved"),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),  # noqa: E501
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.CheckConstraint(
             "reserved_credits >= 0",
             name="ck_ai_credit_reservations_reserved_credits_nonnegative",
