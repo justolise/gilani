@@ -370,7 +370,8 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     after_revoke_scope = (
                         await admin_session.execute(
                             text(
-                                "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                                "SELECT identity.teacher_can_review_student("
+                                ":teacher_id, :student_id)"
                             ),
                             {"teacher_id": teacher_id, "student_id": student_id},
                         )
