@@ -26,6 +26,7 @@ AIRoutingTaskType = Literal[
     "study_plan_generation",
     "thread_title",
     "rag_query_embedding",
+    "quiz_rag_embedding",
     "note_embedding",
     "audio_transcription",
 ]
@@ -184,7 +185,11 @@ class AITaskRoutingPolicyUpsertRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_budgets_when_enabled(self) -> AITaskRoutingPolicyUpsertRequest:
-        embedding_task = self.task_type in {"rag_query_embedding", "note_embedding"}
+        embedding_task = self.task_type in {
+            "rag_query_embedding",
+            "quiz_rag_embedding",
+            "note_embedding",
+        }
         if self.enabled and (
             self.max_input_tokens is None
             or (not embedding_task and self.max_output_tokens is None)
