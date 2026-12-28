@@ -690,7 +690,7 @@ class SettingsService:
         html_content = (
             f"<div style='font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px;'>"
             f"<h2>Account Deletion Confirmation</h2>"
-            f"<p>You requested to permanently delete your GilaniAI account.</p>"
+            f"<p>You requested to deactivate your GilaniAI account and erase your personal learning data.</p>"
             f"<p>Use the following 6-digit verification code to confirm deletion:</p>"
             f"<div style='font-size: 28px; font-weight: bold; letter-spacing: 4px; "
             f"background: #fee2e2; color: #b91c1c; padding: 12px 24px; text-align: center; "
@@ -700,7 +700,7 @@ class SettingsService:
             f"</div>"
         )
         plain_text = (
-            f"GilaniAI Account Deletion\n\n"
+            f"GilaniAI Account Deactivation and Data Deletion\n\n"
             f"Your verification code is: {otp}\n\n"
             f"This code expires in 10 minutes. If you did not make this request, ignore this email."
         )
