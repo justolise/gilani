@@ -92,7 +92,8 @@ def upgrade() -> None:
 
             IF NOT actor_is_admin THEN
                 IF actor_id IS DISTINCT FROM OLD.user_id THEN
-                    RAISE EXCEPTION 'Only the member or an administrator can update a school membership'
+                    RAISE EXCEPTION
+                        'Only the member or an administrator can update a school membership'
                         USING ERRCODE = '42501';
                 END IF;
 
@@ -164,7 +165,8 @@ def upgrade() -> None:
 
             IF NOT actor_is_admin THEN
                 IF actor_id IS DISTINCT FROM OLD.user_id THEN
-                    RAISE EXCEPTION 'Only the applicant or an administrator can update a teacher application'
+                    RAISE EXCEPTION
+                        'Only the applicant or an administrator can update a teacher application'
                         USING ERRCODE = '42501';
                 END IF;
 
