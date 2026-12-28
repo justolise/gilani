@@ -154,10 +154,13 @@ class AIUsageCostGroup(BaseModel):
     cached_input_tokens: int
     reasoning_tokens: int
     provider_cost_usd: Decimal | None
-    quoted_customer_credits: int | None
+    quoted_customer_credits: Decimal | None
 
 
 class AIUsageCostReportResponse(BaseModel):
     start_at: datetime
     end_at: datetime
     groups: list[AIUsageCostGroup]
+    settled_customer_credits: int
+    operations_needing_review: int
+    unpriced_provider_calls: int
