@@ -210,19 +210,25 @@ async def update_user_role(
     if "admin" in active_role_keys and payload.role != "admin":
         if principal.user_id == user_id:
             raise BadRequestError("Cannot remove your own admin role.")
-        admin_count = int(
+        # Lock every active administrator role row in a stable order before
+        # checking the count. Without this shared lock, two concurrent role
+        # changes could both observe two admins and remove each other's access.
+        active_admin_roles = (
             (
                 await db.execute(
-                    select(func.count())
-                    .select_from(UserRole)
+                    select(UserRole)
                     .where(
                         UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
                     )
+                    .order_by(UserRole.user_id)
+                    .with_for_update()
                 )
-            ).scalar_one()
+            )
+            .scalars()
+            .all()
         )
-        if admin_count <= 1:
+        if len(active_admin_roles) <= 1:
             raise BadRequestError("Cannot remove the final active administrator.")
 
     if payload.role == "teacher":
