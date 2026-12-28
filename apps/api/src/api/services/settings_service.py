@@ -36,7 +36,7 @@ from api.db.models.commerce import (
     WalletAccount,
     WalletLedgerEntry,
 )
-from api.db.models.communications import Notification, NotificationLog
+from api.db.models.communications import Notification, NotificationLog, NewsletterSubscriber
 from api.db.models.identity import (
     GuardianConsent,
     SchoolMembership,
@@ -818,6 +818,7 @@ class SettingsService:
         # Keep the identity row as a tombstone because payment/subscription and
         # wallet ledgers intentionally RESTRICT physical user deletion. This
         # also ensures old provider subjects cannot provision a fresh account.
+        account_email = user.email
         user.status = "deleted"
         user.email = None
         user.email_verified_at = None
@@ -870,6 +871,24 @@ class SettingsService:
         await self._s.execute(
             update(Payment).where(Payment.user_id == principal.user_id).values(phone_number=None)
         )
+        if account_email:
+            await self._s.execute(
+                update(NewsletterSubscriber)
+                .where(NewsletterSubscriber.email == account_email)
+                .values(
+                    email=f"deleted-{uuid.uuid4().hex}@invalid.example",
+                    subscribed=False,
+                )
+            )
+            await self._s.execute(
+                update(OutboxEvent)
+                .where(
+                    OutboxEvent.status == "pending",
+                    OutboxEvent.payload["email"].astext == account_email,
+                )
+                .values(status="cancelled", payload={"cancelled_reason": "account_deleted"})
+            )
+
         await self._s.execute(
             update(OutboxEvent)
             .where(
