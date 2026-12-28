@@ -237,6 +237,7 @@ async def test_settlement_refunds_unused_reservation_to_original_credit_buckets(
         monkeypatch,
         [
             _scalar_result(reservation),
+            _scalar_result(_entitlement()),
             MagicMock(),
             _scalar_result(wallet),
         ],
