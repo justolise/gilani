@@ -5,19 +5,18 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal, require_admin
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import BadRequestError, ConflictError, NotFoundError
-from api.core.errors import request_id_ctx
+from api.core.errors import BadRequestError, ConflictError, NotFoundError, request_id_ctx
 from api.db.models.ai_billing import (
+    AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
-    AICreditReservation,
     AIUsageEvent,
     PlanEntitlement,
 )
