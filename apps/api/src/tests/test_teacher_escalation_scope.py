@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import NotFoundError
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import EscalationRequest
