@@ -10,7 +10,7 @@ from sqlalchemy.dialects import postgresql
 
 from api.api.v1.admin import update_user_role
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import BadRequestError
+from api.core.errors import BadRequestError, ForbiddenError
 from api.db.models.audit import AuditLog
 from api.db.models.identity import UserRoleHistory
 from api.schemas.admin import UpdateUserRoleRequest
@@ -135,3 +135,40 @@ def test_role_change_request_rejects_missing_or_blank_reason():
 
     with pytest.raises(ValidationError, match="reason is required"):
         UpdateUserRoleRequest(role="teacher", reason="   ")
+
+@pytest.mark.asyncio
+async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
+    actor_id = uuid.uuid4()
+    target_id = uuid.uuid4()
+    target_user = SimpleNamespace(id=target_id)
+
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(value=target_user),
+            MagicMock(),
+            _result(value=None),
+        ]
+    )
+    db.commit = AsyncMock()
+
+    actor = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with pytest.raises(ForbiddenError, match="Administrator access is no longer active"):
+        await update_user_role(
+            target_id,
+            UpdateUserRoleRequest(
+                role="student",
+                reason="Administrator access is no longer required.",
+            ),
+            principal=actor,
+            db=db,
+        )
+
+    db.commit.assert_not_awaited()
+
