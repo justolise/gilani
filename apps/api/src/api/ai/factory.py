@@ -10,6 +10,8 @@ To add a new provider:
 
 from __future__ import annotations
 
+import uuid
+
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -160,7 +162,7 @@ async def get_task_llm_provider(
     db: AsyncSession,
     *,
     task_type: str,
-    user_id,
+    user_id: uuid.UUID,
     redis_client: Redis | None = None,
     preferred_model: str | None = None,
 ) -> LLMProvider:
@@ -221,4 +223,4 @@ async def get_task_llm_provider(
 
     from api.ai.providers.fallback import FallbackChainProvider
 
-    return FallbackChainProvider(providers)
+    return FallbackChainProvider(providers, allow_unlisted_model=False)
