@@ -57,6 +57,10 @@ class AIModelPriceCreateRequest(BaseModel):
     cached_input_usd_per_million: Decimal | None = Field(default=None, ge=0)
     reasoning_usd_per_million: Decimal | None = Field(default=None, ge=0)
     cache_write_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    audio_input_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    audio_input_credits_per_million: Decimal | None = Field(default=None, ge=0)
+    audio_usd_per_minute: Decimal | None = Field(default=None, ge=0)
+    audio_credits_per_minute: Decimal | None = Field(default=None, ge=0)
     input_credits_per_million: Decimal = Field(ge=0)
     output_credits_per_million: Decimal = Field(ge=0)
     cached_input_credits_per_million: Decimal | None = Field(default=None, ge=0)
@@ -76,6 +80,10 @@ class AIModelPriceResponse(BaseModel):
     cached_input_usd_per_million: Decimal | None
     reasoning_usd_per_million: Decimal | None
     cache_write_usd_per_million: Decimal | None
+    audio_input_usd_per_million: Decimal | None
+    audio_input_credits_per_million: Decimal | None
+    audio_usd_per_minute: Decimal | None
+    audio_credits_per_minute: Decimal | None
     input_credits_per_million: Decimal | None
     output_credits_per_million: Decimal | None
     cached_input_credits_per_million: Decimal | None
