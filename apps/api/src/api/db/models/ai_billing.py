@@ -323,6 +323,11 @@ class PlanEntitlement(TimestampMixin, Base):
             "monthly_credit_spend_cap IS NULL OR monthly_credit_spend_cap >= 0",
             name=conv("ck_plan_entitlements_monthly_credit_spend_cap_nonnegative"),
         ),
+        CheckConstraint(
+            "monthly_credit_spend_cap IS NULL "
+            "OR monthly_credit_spend_cap >= monthly_included_credits",
+            name=conv("ck_plan_entitlements_monthly_cap_covers_allowance"),
+        ),
         {"schema": "commerce"},
     )
 
