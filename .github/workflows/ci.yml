@@ -4,8 +4,8 @@ run-name: Verify CI fixes and curriculum RAG ${{ github.ref_name }} @ ${{ github
 on:
   push:
     branches: [main, migration/monorepo-foundation]
+  # Run the full CI suite for regular and stacked pull requests.
   pull_request:
-    branches: [main, 'feature/**']
   workflow_dispatch:
 
 concurrency:
