@@ -407,16 +407,6 @@ def upgrade() -> None:
             schema="commerce",
         )
 
-    op.execute("""
-        CREATE POLICY ai_usage_events_platform_insert
-        ON commerce.ai_usage_events
-        FOR INSERT
-        WITH CHECK (
-            billing_scope = 'platform'
-            AND user_id IS NULL
-            AND current_setting('app.service_context', true) = 'curriculum_ingestion'
-        )
-    """)
     for table in ("ai_usage_events", "ai_credit_reservations"):
         op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"""
@@ -567,23 +557,19 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS commerce.protect_ai_model_price_history()")
     op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
     op.execute(
-        "DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerc"
-        "e.wallet_ledger_entries"
+        "DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable "
+        "ON commerce.wallet_ledger_entries"
     )
     op.execute("DROP FUNCTION IF EXISTS commerce.reject_financial_record_mutation()")
-    for table in (
-        "ai_usage_events",
-        "ai_credit_reservations",
-        "ai_model_catalog",
-        "ai_model_price_versions",
-        "plan_entitlements",
-    ):
+    for table in ("ai_usage_events", "ai_credit_reservations"):
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_read ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_insert ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_update ON commerce.{table}")
+        op.execute(f"ALTER TABLE commerce.{table} DISABLE ROW LEVEL SECURITY")
     op.execute(
         "DROP POLICY IF EXISTS ai_usage_events_platform_ingestion ON commerce.ai_usage_events"
     )
+    for table in ("ai_model_catalog", "ai_model_price_versions", "plan_entitlements"):
         op.execute(f"DROP POLICY IF EXISTS {table}_public_read ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_admin_write ON commerce.{table}")
         op.execute(f"ALTER TABLE commerce.{table} DISABLE ROW LEVEL SECURITY")
