@@ -303,6 +303,8 @@ class TeacherAdminService:
                         set_={"revoked_at": None, "updated_at": now},
                     )
                 )
+
+            if active_roles != ["teacher"]:
                 self._db.add(
                     UserRoleHistory(
                         id=uuid.uuid4(),
