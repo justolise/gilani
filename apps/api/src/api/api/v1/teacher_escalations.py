@@ -15,10 +15,6 @@ from api.core.errors import ConflictError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
-from api.services.teacher_scope import (
-    ensure_teacher_student_scope,
-    get_authorized_teacher_student_ids,
-)
 from api.db.models.learning import Message
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
@@ -29,6 +25,10 @@ from api.schemas.learning import (
     ReviewEscalationRequest,
     TeacherEscalationItemResponse,
     TeacherLookupResponse,
+)
+from api.services.teacher_scope import (
+    ensure_teacher_student_scope,
+    get_authorized_teacher_student_ids,
 )
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
