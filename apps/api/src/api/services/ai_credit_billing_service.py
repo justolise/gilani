@@ -799,10 +799,7 @@ class AICreditBillingService:
         included_period_active = (
             reservation.included_period_end is not None
             and reservation.included_period_end == wallet.included_period_end
-            and (
-                reservation.included_period_start is None
-                or reservation.included_period_start == wallet.included_period_start
-            )
+            and reservation.included_period_start == wallet.included_period_start
             and reservation.included_period_end > now.date()
         )
         included_refund = reservation.included_credits if included_period_active else 0
