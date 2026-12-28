@@ -119,6 +119,34 @@ def normalize_provider_usage(
             input_tokens + output_tokens
         )
 
+    # Preserve non-token modality details for later unit-based pricing.
+    token_fields = {
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "prompt_tokens_details",
+        "completion_tokens_details",
+        "prompt_token_count",
+        "candidates_token_count",
+        "total_token_count",
+        "cached_content_token_count",
+        "thoughts_token_count",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_input_tokens",
+        "cache_creation_input_tokens",
+        "reasoning_tokens",
+    }
+    modality.update(
+        {
+            key: value
+            for key, value in raw_usage.items()
+            if key not in token_fields and value is not None
+        }
+    )
+    has_token_usage = any(
+        (input_tokens, output_tokens, cached_tokens, reasoning_tokens, total_tokens)
+    )
     # Some provider usage formats omit total_tokens but report input/output.
     total_tokens = total_tokens or input_tokens + output_tokens
     return NormalizedUsage(
@@ -133,7 +161,7 @@ def normalize_provider_usage(
         ),
         reasoning_tokens=min(reasoning_tokens, output_tokens),
         total_tokens=max(total_tokens, input_tokens + output_tokens),
-        usage_source="provider",
+        usage_source="provider" if has_token_usage else "unknown",
         provider_usage=dict(raw_usage),
         modality_usage=modality,
     )
@@ -146,7 +174,7 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     Cached/reasoning rates fall back to their normal token rate when omitted or zero,
     preventing accidentally free usage from an incomplete price configuration.
     """
-    if price is None:
+    if price is None or usage.usage_source == "unknown" or usage.total_tokens <= 0:
         return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
 
     regular_input = max(
