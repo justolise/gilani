@@ -158,7 +158,7 @@ def test_unpriced_model_does_not_invent_provider_cost_or_customer_charge() -> No
     assert cost.customer_charge_credits is None
 
 
-def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
+def test_zero_cached_rate_is_respected_as_free() -> None:
     usage = NormalizedUsage(
         input_tokens=100,
         cached_input_tokens=40,
@@ -171,6 +171,30 @@ def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
         cached_input_usd_per_million=Decimal("0"),
         reasoning_usd_per_million=Decimal("0"),
         cache_write_usd_per_million=Decimal("0"),
+        input_credits_per_million=Decimal("10000"),
+        output_credits_per_million=Decimal("20000"),
+        cached_input_credits_per_million=None,
+        reasoning_credits_per_million=None,
+        cache_write_credits_per_million=None,
+    )
+    cost = calculate_usage_cost(usage, price)
+    assert cost.provider_cost_usd == Decimal("0.0001200000")
+    assert cost.customer_charge_credits == 1
+
+
+def test_null_cached_rate_falls_back_to_regular_input_rate() -> None:
+    usage = NormalizedUsage(
+        input_tokens=100,
+        cached_input_tokens=40,
+        total_tokens=100,
+        usage_source="provider",
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("2"),
+        output_usd_per_million=Decimal("4"),
+        cached_input_usd_per_million=None,
+        reasoning_usd_per_million=None,
+        cache_write_usd_per_million=None,
         input_credits_per_million=Decimal("10000"),
         output_credits_per_million=Decimal("20000"),
         cached_input_credits_per_million=None,
