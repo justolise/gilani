@@ -348,8 +348,8 @@ async def test_missing_usage_events_put_expired_reservation_on_review_hold(
     db = _db(
         monkeypatch,
         [
-            _scalar_result(reservation),
             _scalars_result([]),
+            _scalar_result(reservation),
             MagicMock(),
             _scalar_result(wallet),
         ],
