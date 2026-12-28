@@ -293,7 +293,7 @@ export const TeacherApplicationPage: React.FC = () => {
             {isEditing ? "Update your application" : isApproved ? "Request an affiliation change" : "Application details"}
           </h2>
           <p className="mt-1 text-xs text-foreground-muted">
-            Applications are available to adult accounts. Your age declaration and onboarding status are checked by the API.
+            Applications are available to accounts that have confirmed they are 18 or older. The API checks your age declaration and onboarding status.
           </p>
         </div>
 
