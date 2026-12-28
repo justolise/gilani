@@ -137,12 +137,12 @@ Files:
 - `scripts/backup-postgres.sh`
 - `scripts/restore-postgres-drill.sh`
 
-The backup script uses `pg_dump` custom format, encrypts the dump with GPG AES-256 before persistent storage, writes a SHA-256 checksum, uploads the encrypted artifacts to a private S3 URI with server-side encryption, and prunes local backups by retention age.
+The backup script converts `DATABASE_MIGRATION_URL` into the same private libpq service-file format used by the schema snapshot runner, so the database password is not placed in the `pg_dump` process arguments. TLS is required. It uses `pg_dump` custom format, encrypts the dump with GPG AES-256 before persistent storage, writes a SHA-256 checksum, uploads the encrypted artifacts to a private S3 URI with server-side encryption, and prunes local backups by retention age. The encryption-key file must be a regular file owned by the backup identity with no group/other permissions; the local backup directory is forced to mode `0700` and cannot be a symlink.
 
 Required environment:
 
 - `DATABASE_MIGRATION_URL`
-- `BACKUP_ENCRYPTION_KEY_FILE` — secret-managed, readable only by the backup identity
+- `BACKUP_ENCRYPTION_KEY_FILE` — secret-managed regular file, owned by the backup identity and mode `0400` or `0600`
 - `BACKUP_S3_URI` — private S3 bucket/prefix
 - Optional: `BACKUP_LOCAL_DIR` (default `/var/backups/gilaniai`)
 - Optional: `BACKUP_RETENTION_DAYS` (default `14`)
@@ -155,17 +155,19 @@ Example scheduler command (run only after provisioning the host, secret file and
 
 Configure an S3 lifecycle policy separately to expire old remote backup objects. Use an IAM role or workload identity for S3 access; do not place cloud credentials in the script or repository.
 
-For a restore drill, download both the encrypted dump and its `.sha256` file, provision an empty disposable PostgreSQL database with the required extensions, then run:
+For a restore drill, download both the encrypted dump and its `.sha256` file, provision an empty disposable PostgreSQL database with the required extensions, and record its exact hostname and database name. The restore runner uses the private libpq service-file helper, verifies the configured host and database allowlists, and does not pass the database password in `psql` or `pg_restore` arguments. It permits `sslmode=disable` only for an explicitly configured loopback target; remote targets must use TLS. Then run:
 
 ```bash
 BACKUP_FILE=/secure/path/gilani-postgres-<timestamp>.dump.gpg \
 BACKUP_ENCRYPTION_KEY_FILE=/secure/path/backup-passphrase \
-RESTORE_DATABASE_URL='postgresql://<restore-user>:<password>@<restore-host>/<empty-db>' \
+RESTORE_DATABASE_URL='postgresql://<restore-user>:<password>@<restore-host>/<empty-db>?sslmode=require' \
+RESTORE_TARGET_ALLOWED_HOST='<exact-restore-host>' \
+RESTORE_TARGET_ALLOWED_DATABASE='<exact-empty-database-name>' \
 RESTORE_TARGET_CONFIRM=EMPTY_DISPOSABLE_DATABASE \
   scripts/restore-postgres-drill.sh
 ```
 
-The restore script refuses to run without explicit confirmation, a matching checksum and an empty target database. It does not restore cluster-wide roles or passwords; provision least-privilege roles and grants through the approved infrastructure process. Record restore duration, recovery point, table counts, extensions, RLS checks and application smoke-test results. Do not mark backup readiness complete until both scheduled backup and restore rehearsal succeed.
+The restore script refuses to run without explicit confirmation, a matching checksum, an exact host/database allowlist and an empty target database. For a local disposable database only, use `localhost` or a loopback IP, set the exact host/database allowlists, and specify `?sslmode=disable`; the helper rejects plaintext connections to remote hosts. The script does not restore cluster-wide roles or passwords; provision least-privilege roles and grants through the approved infrastructure process. Record restore duration, recovery point, table counts, extensions, RLS checks and application smoke-test results. Do not mark backup readiness complete until both scheduled backup and restore rehearsal succeed.
 
 ### 4. Daraja callback IP configuration
 
