@@ -263,6 +263,9 @@ class TeacherAdminService:
                         )
                     )
 
+            # Use the same transaction-level lock as the admin role endpoint so
+            # teacher approval cannot race with another privileged role transition.
+            await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
             active_roles_result = await self._db.execute(
                 select(UserRole)
                 .where(
@@ -274,8 +277,10 @@ class TeacherAdminService:
             active_role_rows = active_roles_result.scalars().all()
             active_roles = sorted(role.role_key for role in active_role_rows)
             teacher_role_active = "teacher" in active_roles
+            # Teacher approval replaces the default student role, but it must
+            # never revoke a separate administrator grant.
             for role in active_role_rows:
-                if role.role_key != "teacher":
+                if role.role_key == "student":
                     role.revoked_at = now
                     role.updated_at = now
 
@@ -304,14 +309,15 @@ class TeacherAdminService:
                     )
                 )
 
-            if active_roles != ["teacher"]:
+            new_roles = sorted((set(active_roles) - {"student"}) | {"teacher"})
+            if new_roles != active_roles:
                 self._db.add(
                     UserRoleHistory(
                         id=uuid.uuid4(),
                         user_id=application.user_id,
                         actor_id=principal.user_id,
                         previous_role=",".join(active_roles) or None,
-                        new_role="teacher",
+                        new_role=",".join(new_roles),
                         reason=payload.review_note
                         or "Teacher application approved by an administrator.",
                         created_at=now,
