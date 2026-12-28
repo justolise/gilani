@@ -442,10 +442,18 @@ def upgrade() -> None:
             CREATE POLICY {table}_owner_read ON commerce.{table}
             FOR SELECT USING (user_id = app.current_user_id() OR {_ADMIN_CHECK})
         """)
-        op.execute(f"""
-            CREATE POLICY {table}_owner_insert ON commerce.{table}
-            FOR INSERT WITH CHECK (user_id = app.current_user_id() OR {_ADMIN_CHECK})
-        """)
+        if table == "ai_usage_events":
+            op.execute("""
+                CREATE POLICY ai_usage_events_owner_insert ON commerce.ai_usage_events
+                FOR INSERT WITH CHECK (
+                    billing_scope = 'user' AND user_id = app.current_user_id()
+                )
+            """)
+        else:
+            op.execute(f"""
+                CREATE POLICY {table}_owner_insert ON commerce.{table}
+                FOR INSERT WITH CHECK (user_id = app.current_user_id() OR {_ADMIN_CHECK})
+            """)
         if table == "ai_credit_reservations":
             op.execute(f"""
                 CREATE POLICY {table}_owner_update ON commerce.{table}
