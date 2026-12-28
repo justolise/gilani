@@ -116,7 +116,14 @@ async def test_admin_cost_report_rounds_exact_credits_after_aggregation() -> Non
         2,
     )
     db = MagicMock()
-    db.execute = AsyncMock(return_value=SimpleNamespace(all=lambda: [row]))
+    db.execute = AsyncMock(
+        side_effect=[
+            SimpleNamespace(all=lambda: [row]),
+            SimpleNamespace(scalar_one=lambda: 20),
+            SimpleNamespace(scalar_one=lambda: 1),
+            SimpleNamespace(scalar_one=lambda: 2),
+        ]
+    )
 
     report = await get_ai_usage_cost_report(
         start_at=start_at,
@@ -126,4 +133,7 @@ async def test_admin_cost_report_rounds_exact_credits_after_aggregation() -> Non
 
     assert len(report.groups) == 1
     assert report.groups[0].billing_scope == "user"
-    assert report.groups[0].quoted_customer_credits == 1
+    assert report.groups[0].quoted_customer_credits == Decimal("0.8")
+    assert report.settled_customer_credits == 20
+    assert report.operations_needing_review == 1
+    assert report.unpriced_provider_calls == 2
