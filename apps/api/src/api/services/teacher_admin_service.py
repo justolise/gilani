@@ -131,9 +131,10 @@ class TeacherAdminService:
         application_id: uuid.UUID,
         payload: AdminTeacherApplicationReviewRequest,
     ) -> AdminTeacherApplicationItem:
-        if payload.status in {"rejected", "needs_information"} and not (
-            payload.review_note or ""
-        ).strip():
+        if (
+            payload.status in {"rejected", "needs_information"}
+            and not (payload.review_note or "").strip()
+        ):
             raise BadRequestError(
                 "A review note is required when rejecting an application or requesting information."
             )
@@ -391,9 +392,7 @@ class TeacherAdminService:
         school_id: uuid.UUID,
         payload: AdminSchoolReviewRequest,
     ) -> AdminSchoolItem:
-        if payload.status in {"rejected", "suspended"} and not (
-            payload.review_note or ""
-        ).strip():
+        if payload.status in {"rejected", "suspended"} and not (payload.review_note or "").strip():
             raise BadRequestError(
                 "A review note is required when rejecting or suspending a school."
             )
