@@ -68,6 +68,9 @@ const TeacherAssignmentsPage = lazy(() =>
 const StudentTeachersPage = lazy(() =>
   import("./pages/StudentTeachersPage").then((m) => ({ default: m.StudentTeachersPage })),
 );
+const StudentSchoolPage = lazy(() =>
+  import("./pages/StudentSchoolPage").then((m) => ({ default: m.StudentSchoolPage })),
+);
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
 );
@@ -147,6 +150,7 @@ export const App: React.FC = () => {
                     <Route path="planner" element={<PlannerPage />} />
                     <Route path="escalations" element={<StudentEscalationsPage />} />
                     <Route path="teachers" element={<StudentTeachersPage />} />
+                    <Route path="school" element={<StudentSchoolPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="billing" element={<BillingPage />} />
                     <Route path="profile" element={<ProfilePage />} />
