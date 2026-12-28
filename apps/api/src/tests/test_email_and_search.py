@@ -161,7 +161,11 @@ async def test_email_service_sends_and_logs():
 
 
 @pytest.mark.asyncio
-async def test_outbox_worker_processes_pending_events():
+async def test_outbox_worker_processes_pending_events(monkeypatch):
+    monkeypatch.setattr(
+        "api.jobs.tasks.outbox_worker.EmailService.send_email",
+        AsyncMock(return_value=True),
+    )
     mock_session = MagicMock(spec=AsyncSession)
     mock_session.commit = AsyncMock()
     mock_session.flush = AsyncMock()
