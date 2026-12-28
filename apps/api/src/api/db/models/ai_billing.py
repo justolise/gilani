@@ -106,7 +106,7 @@ class AIModelPriceVersion(Base):
         ),
         CheckConstraint(
             "audio_input_credits_per_million IS NULL OR audio_input_credits_per_million >= 0",
-            name=conv("ck_ai_model_price_versions_audio_input_credits_nonnegative"),
+            name=conv("ck_ai_model_price_versions_audio_input_minute_credits_nonnegative"),
         ),
         CheckConstraint(
             "audio_usd_per_minute IS NULL OR audio_usd_per_minute >= 0",
@@ -118,19 +118,19 @@ class AIModelPriceVersion(Base):
         ),
         CheckConstraint(
             "audio_input_usd_per_minute IS NULL OR audio_input_usd_per_minute >= 0",
-            name=conv("ck_ai_model_price_versions_audio_input_price_nonnegative"),
+            name=conv("ck_ai_model_price_versions_audio_input_minute_price_nonnegative"),
         ),
         CheckConstraint(
             "audio_output_usd_per_minute IS NULL OR audio_output_usd_per_minute >= 0",
-            name=conv("ck_ai_model_price_versions_audio_output_price_nonnegative"),
+            name=conv("ck_ai_model_price_versions_audio_output_minute_price_nonnegative"),
         ),
         CheckConstraint(
             "audio_input_credits_per_minute IS NULL OR audio_input_credits_per_minute >= 0",
-            name=conv("ck_ai_model_price_versions_audio_input_credits_nonnegative"),
+            name=conv("ck_ai_model_price_versions_audio_input_minute_credits_nonnegative"),
         ),
         CheckConstraint(
             "audio_output_credits_per_minute IS NULL OR audio_output_credits_per_minute >= 0",
-            name=conv("ck_ai_model_price_versions_audio_output_credits_nonnegative"),
+            name=conv("ck_ai_model_price_versions_audio_output_minute_credits_nonnegative"),
         ),
         CheckConstraint(
             "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
