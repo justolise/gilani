@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -61,12 +62,19 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
         included_period_end=None,
         billing_hold=False,
     )
+    model = SimpleNamespace(id=uuid.uuid4())
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("10"),
+        output_credits_per_million=Decimal("20"),
+    )
     db = _db(
         monkeypatch,
         [
             _scalar_result(None),  # no existing operation reservation
             _scalar_result(None),  # no active subscription: free plan
             _scalar_result(_entitlement()),
+            _scalars_result([model]),  # enabled model for the task
+            _scalar_result(price),  # active customer price
             MagicMock(),  # wallet upsert
             _scalar_result(wallet),  # locked wallet
             _scalar_result(None),  # idempotency recheck after wallet lock
@@ -76,6 +84,7 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
     reservation = await AICreditBillingService(db).reserve(
         user_id=user_id,
         operation_id=operation_id,
+        task_type="chat",
     )
 
     assert reservation is not None
@@ -143,6 +152,13 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
             _scalar_result(None),
             _scalar_result(None),
             _scalar_result(_entitlement()),
+            _scalars_result([SimpleNamespace(id=uuid.uuid4())]),
+            _scalar_result(
+                SimpleNamespace(
+                    input_credits_per_million=Decimal("10"),
+                    output_credits_per_million=Decimal("20"),
+                )
+            ),
             MagicMock(),
             _scalar_result(wallet),
             _scalar_result(None),
@@ -153,6 +169,7 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
         await AICreditBillingService(db).reserve(
             user_id=user_id,
             operation_id=uuid.uuid4(),
+            task_type="chat",
         )
 
     db.rollback.assert_awaited_once()
