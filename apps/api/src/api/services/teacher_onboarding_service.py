@@ -191,6 +191,9 @@ class TeacherOnboardingService:
                     )
                     self._db.add(school)
 
+            if not school:
+                raise NotFoundError("The selected school could not be found.")
+
             membership_result = await self._db.execute(
                 select(SchoolMembership).where(
                     SchoolMembership.school_id == school.id,

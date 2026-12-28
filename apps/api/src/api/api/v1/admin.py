@@ -145,7 +145,7 @@ async def list_admin_users(
                 email=user.email,
                 curriculum=profile.curriculum if profile else None,
                 grade_level=profile.grade_level if profile else None,
-                role=roles_map.get(user.id, "student"),
+                role=", ".join(sorted(roles_map.get(user.id, ["student"]))),
                 plan_key=plans_map.get(user.id, "free"),
                 conversation_count=convo_counts.get(user.id, 0),
                 created_at=user.created_at,
