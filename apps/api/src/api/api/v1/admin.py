@@ -173,6 +173,9 @@ async def update_user_role(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> UpdateUserRoleResponse:
+    if principal.user_id == user_id and payload.role != "admin":
+        raise BadRequestError("Cannot remove your own admin role.")
+
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if not user:
         raise NotFoundError("User not found.")
