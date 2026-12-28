@@ -113,6 +113,11 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
         except Exception as exc:
             logger.exception("ingest_document failed note_id=%s", job.note_id)
             try:
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                logger.exception("Could not commit embedding usage for failed note_id=%s", job.note_id)
+            try:
                 async with session.begin():
                     await set_rls_user_context(session, job.user_id)
                     repo = KnowledgeRepository(session)
