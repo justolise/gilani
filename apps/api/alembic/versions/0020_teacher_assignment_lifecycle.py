@@ -224,21 +224,21 @@ def upgrade() -> None:
                     NEW.accepted_at := OLD.accepted_at;
                     NEW.ended_at := now();
                 ELSE
-                    RAISE EXCEPTION 'Students can accept or decline pending requests and end active relationships'
+                    RAISE EXCEPTION 'Invalid student assignment state transition'
                         USING ERRCODE = '42501';
                 END IF;
             ELSIF actor_id = OLD.teacher_id THEN
                 IF OLD.status NOT IN ('pending', 'active')
                     OR NEW.status <> 'revoked'
                 THEN
-                    RAISE EXCEPTION 'Teachers can only revoke pending or active relationships'
+                    RAISE EXCEPTION 'Invalid teacher assignment state transition'
                         USING ERRCODE = '42501';
                 END IF;
 
                 NEW.accepted_at := OLD.accepted_at;
                 NEW.ended_at := now();
             ELSE
-                RAISE EXCEPTION 'Only an assignment participant or administrator can change relationship status'
+                RAISE EXCEPTION 'Only assignment participants or admins can change relationship status'
                     USING ERRCODE = '42501';
             END IF;
 
