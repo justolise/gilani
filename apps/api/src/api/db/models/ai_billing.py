@@ -319,6 +319,15 @@ class PlanEntitlement(TimestampMixin, Base):
             "max_operation_credits >= 0",
             name="ck_plan_entitlements_operation_cap_nonnegative",
         ),
+        CheckConstraint(
+            "monthly_credit_spend_cap IS NULL OR monthly_credit_spend_cap >= 0",
+            name=conv("ck_plan_entitlements_monthly_credit_spend_cap_nonnegative"),
+        ),
+        CheckConstraint(
+            "monthly_credit_spend_cap IS NULL "
+            "OR monthly_credit_spend_cap >= monthly_included_credits",
+            name=conv("ck_plan_entitlements_monthly_cap_covers_allowance"),
+        ),
         {"schema": "commerce"},
     )
 
@@ -329,6 +338,7 @@ class PlanEntitlement(TimestampMixin, Base):
     max_operation_credits: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    monthly_credit_spend_cap: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
@@ -456,6 +466,11 @@ class AICreditReservation(Base):
             "status",
             "expires_at",
         ),
+        Index(
+            "ix_ai_credit_reservations_user_created",
+            "user_id",
+            "created_at",
+        ),
         CheckConstraint(
             "reserved_credits >= 0",
             name=conv("ck_ai_credit_reservations_reserved_credits_nonnegative"),
@@ -483,6 +498,10 @@ class AICreditReservation(Base):
         CheckConstraint(
             "max_operation_credits IS NULL OR max_operation_credits >= 0",
             name=conv("ck_ai_credit_reservations_max_operation_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "monthly_credit_spend_cap IS NULL OR monthly_credit_spend_cap >= 0",
+            name=conv("ck_ai_credit_reservations_monthly_credit_spend_cap_nonnegative"),
         ),
         CheckConstraint(
             "max_input_tokens IS NULL OR max_input_tokens > 0",
@@ -519,6 +538,7 @@ class AICreditReservation(Base):
     routing_policy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    monthly_credit_spend_cap: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
