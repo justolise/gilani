@@ -415,10 +415,6 @@ async def test_platform_ai_usage_is_insertable_only_by_curriculum_worker_and_adm
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
             await cleanup_session.execute(
-                text("DELETE FROM commerce.ai_usage_events WHERE id = :event_id"),
-                {"event_id": event_id},
-            )
-            await cleanup_session.execute(
                 text("DELETE FROM identity.user_roles WHERE user_id = :admin_id"),
                 {"admin_id": admin_id},
             )
