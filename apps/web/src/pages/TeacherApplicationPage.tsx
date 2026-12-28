@@ -24,7 +24,7 @@ function statusVariant(status: string): "success" | "warning" | "danger" | "info
 }
 
 export const TeacherApplicationPage: React.FC = () => {
-  const { api, user } = useAuth();
+  const { api } = useAuth();
   const toast = useToast();
   const [application, setApplication] = useState<TeacherApplication | null>(null);
   const [teacherProfile, setTeacherProfile] = useState<{
