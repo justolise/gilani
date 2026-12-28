@@ -1481,6 +1481,8 @@ async def _stream_chat(
     full_text = ""
     total_tokens = 0
     usage_metrics: dict[str, int] = {}
+    operation_id = uuid.uuid4()
+    provider_call_usage: list[dict[str, Any]] = []
     active_step: int | None = None
     final_finish_reason = "stop"
     continuation_count = 0
@@ -1500,6 +1502,36 @@ async def _stream_chat(
     provider = None
     llm_started_at = time.perf_counter()
     first_token_logged = False
+
+    async def persist_provider_usage(*, status: str, error_code: str | None = None) -> None:
+        if provider is None:
+            return
+        from api.services.ai_usage_service import AIUsageService
+
+        provider_key = getattr(provider, "provider_name", None)
+        if not isinstance(provider_key, str):
+            provider_key = settings.llm_provider
+        resolved_model = getattr(provider, "resolved_model", None)
+        if not isinstance(resolved_model, str) or not resolved_model:
+            resolved_model = model
+        calls = provider_call_usage or [{"usage": {}, "total_tokens": 0, "latency_ms": None}]
+        usage_service = AIUsageService(db)
+        for call_index, call_usage in enumerate(calls):
+            await usage_service.record_provider_call(
+                operation_id=operation_id,
+                provider_call_index=call_index,
+                user_id=principal.user_id,
+                assistant_message_id=assistant_msg.id,
+                request_id=request_id_ctx.get() or None,
+                task_type="chat",
+                provider_key=provider_key,
+                model_key=resolved_model,
+                usage=call_usage["usage"],
+                fallback_total_tokens=call_usage["total_tokens"],
+                status=status,
+                latency_ms=call_usage["latency_ms"],
+                error_code=error_code,
+            )
 
     try:
         yield _sse_message_id(str(assistant_msg.id))
@@ -1630,6 +1662,13 @@ async def _stream_chat(
                     active_step = None
                 if chunk.is_final:
                     total_tokens = chunk.total_tokens
+                    provider_call_usage.append(
+                        {
+                            "usage": dict(chunk.usage),
+                            "total_tokens": chunk.total_tokens,
+                            "latency_ms": int((time.perf_counter() - llm_started_at) * 1000),
+                        }
+                    )
                     for metric, value in chunk.usage.items():
                         usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                     final_finish_reason = chunk.finish_reason or "stop"
@@ -1684,6 +1723,13 @@ async def _stream_chat(
                         yield _sse_text_delta(cont_chunk.text)
                     if cont_chunk.is_final:
                         total_tokens += cont_chunk.total_tokens
+                        provider_call_usage.append(
+                            {
+                                "usage": dict(cont_chunk.usage),
+                                "total_tokens": cont_chunk.total_tokens,
+                                "latency_ms": int((time.perf_counter() - llm_started_at) * 1000),
+                            }
+                        )
                         for metric, value in cont_chunk.usage.items():
                             usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                         final_finish_reason = cont_chunk.finish_reason or "stop"
