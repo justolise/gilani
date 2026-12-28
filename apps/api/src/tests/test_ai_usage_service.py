@@ -159,7 +159,12 @@ def test_unpriced_model_does_not_invent_provider_cost_or_customer_charge() -> No
 
 
 def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
-    usage = NormalizedUsage(input_tokens=100, cached_input_tokens=40, total_tokens=100)
+    usage = NormalizedUsage(
+        input_tokens=100,
+        cached_input_tokens=40,
+        total_tokens=100,
+        usage_source="provider",
+    )
     price = SimpleNamespace(
         input_usd_per_million=Decimal("2"),
         output_usd_per_million=Decimal("4"),
