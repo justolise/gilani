@@ -285,7 +285,7 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
 
         # Check in-memory OTP was stored
         assert student_principal.user_id in _IN_MEMORY_DELETION_OTPS
-        _otp_hash, _ = _IN_MEMORY_DELETION_OTPS[student_principal.user_id]
+        _otp_hash, _, _attempts = _IN_MEMORY_DELETION_OTPS[student_principal.user_id]
 
         # 2. Reject incorrect OTP
         bad_resp = await client.post(
@@ -300,6 +300,7 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         _IN_MEMORY_DELETION_OTPS[student_principal.user_id] = (
             hashlib.sha256(valid_otp.encode()).hexdigest(),
             datetime.now(UTC).timestamp() + 600,
+            0,
         )
 
         confirm_resp = await client.post(
@@ -310,6 +311,10 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         data = confirm_resp.json()
         assert data["deleted"] is True
         assert str(student_principal.user_id) == data["user_id"]
+        assert mock_user.status == "deleted"
+        assert mock_user.email is None
+        assert mock_user.tokens_valid_after is not None
+        assert mock_db.commit.await_count >= 1
 
 
 @pytest.mark.asyncio
