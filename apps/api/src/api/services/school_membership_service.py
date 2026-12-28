@@ -469,6 +469,24 @@ class SchoolMembershipService:
             },
         )
         rows = result.mappings().all()
+        total = int(rows[0]["total_count"]) if rows else 0
+        if not rows and offset > 0:
+            # COUNT(*) OVER() cannot return a total when OFFSET removes every row.
+            # Probe the first row only so an out-of-range page still reports the
+            # correct total and the client can navigate back to a valid page.
+            count_probe = await self._db.execute(
+                text(
+                    "SELECT * FROM identity.list_school_student_roster("
+                    ":school_id, :search, 1, 0)"
+                ),
+                {
+                    "school_id": school.id,
+                    "search": search.strip() if search and search.strip() else None,
+                },
+            )
+            probe_rows = count_probe.mappings().all()
+            total = int(probe_rows[0]["total_count"]) if probe_rows else 0
+
         return TeacherSchoolRosterResponse(
             school_id=school.id,
             school_name=school.name,
@@ -481,5 +499,5 @@ class SchoolMembershipService:
                 )
                 for row in rows
             ],
-            total=int(rows[0]["total_count"]) if rows else 0,
+            total=total,
         )
