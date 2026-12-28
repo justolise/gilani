@@ -412,7 +412,13 @@ async def stream_openai_compatible(
             cumulative_tokens += step_tokens
             for metric, value in step_usage.items():
                 if isinstance(value, dict):
-                    cumulative_usage[metric] = value
+                    previous = cumulative_usage.get(metric, {})
+                    cumulative_usage[metric] = {
+                        key: previous.get(key, 0) + item
+                        if isinstance(item, (int, float))
+                        else item
+                        for key, item in value.items()
+                    }
                 else:
                     cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
 
