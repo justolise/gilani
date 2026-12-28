@@ -525,6 +525,7 @@ export interface AdminUserProfile {
   curriculum?: string | null;
   grade_level?: string | null;
   role: "student" | "teacher" | "admin";
+  status: "active" | "suspended";
   plan_key?: string;
   conversation_count: number;
   created_at: string;
@@ -532,6 +533,35 @@ export interface AdminUserProfile {
 
 export interface AdminUserListResponse {
   users: AdminUserProfile[];
+  total: number;
+}
+
+export interface UpdateUserStatusRequest {
+  status: "active" | "suspended";
+  reason: string;
+}
+
+export interface UpdateUserStatusResponse {
+  user_id: string;
+  previous_status: string;
+  new_status: string;
+  revoked_assignments: number;
+  revoked_memberships: number;
+  updated_at: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actor_id?: string | null;
+  action: string;
+  subject_id?: string | null;
+  request_id?: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  items: AdminAuditLogItem[];
   total: number;
 }
 
@@ -1942,6 +1972,40 @@ export class GilaniApiClient {
     return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
       method: "GET",
     });
+  }
+
+  updateAdminUserStatus(
+    userId: string,
+    payload: UpdateUserStatusRequest,
+  ): Promise<UpdateUserStatusResponse> {
+    return this.request<UpdateUserStatusResponse>(API_ENDPOINTS.admin.updateStatus(userId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminAuditLogs(params?: {
+    action?: string;
+    actor_id?: string;
+    subject_id?: string;
+    start_at?: string;
+    end_at?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminAuditLogListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.actor_id) qs.set("actor_id", params.actor_id);
+    if (params?.subject_id) qs.set("subject_id", params.subject_id);
+    if (params?.start_at) qs.set("start_at", params.start_at);
+    if (params?.end_at) qs.set("end_at", params.end_at);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminAuditLogListResponse>(
+      `${API_ENDPOINTS.admin.auditLogs}${suffix}`,
+      { method: "GET" },
+    );
   }
 
   updateAdminUserRole(
