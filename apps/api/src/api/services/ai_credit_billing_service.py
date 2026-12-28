@@ -292,7 +292,10 @@ class AICreditBillingService:
                     price.input_credits_per_million is not None
                     and price.output_credits_per_million is not None
                 )
-                has_provider_price = True
+                has_provider_price = (
+                    price.input_usd_per_million is not None
+                    and price.output_usd_per_million is not None
+                )
             if price is None or not has_customer_price or not has_provider_price:
                 raise AppError(
                     "AI_BILLING_NOT_CONFIGURED",
