@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from api.api.v1.teacher_escalations import _require_verified_teacher_or_admin
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import ForbiddenError
-from api.api.api.v1.teacher_escalations import _require_verified_teacher_or_admin
 from api.db.repositories.learning_repository import LearningRepository
 
 
