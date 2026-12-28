@@ -413,6 +413,68 @@ export const AdminAIBillingPage: React.FC = () => {
     }
   };
 
+  const importProviderInvoice = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const lines = invoiceLinesText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const parsedLines: AIProviderInvoiceImportPayload["lines"] = [];
+    for (const [index, line] of lines.entries()) {
+      const parts = line.split(",").map((part) => part.trim());
+      if (
+        parts.length < 2 ||
+        parts.length > 3 ||
+        !/^[A-Za-z0-9._:/-]+$/.test(parts[0]) ||
+        !/^(?:0|[1-9]\d*)(?:\.\d{1,10})?$/.test(parts[1])
+      ) {
+        toast.error(`Invalid invoice line ${index + 1}. Use model_key,reported_cost_usd[,line_reference].`);
+        return;
+      }
+      parsedLines.push({
+        model_key: parts[0],
+        reported_cost_usd: parts[1],
+        line_reference: parts[2] || null,
+      });
+    }
+    if (parsedLines.length === 0) {
+      toast.error("Add at least one model cost line.");
+      return;
+    }
+    const payload: AIProviderInvoiceImportPayload = {
+      provider_key: invoiceProviderKey,
+      invoice_reference: invoiceReference.trim(),
+      period_start: invoicePeriodStart,
+      period_end: invoicePeriodEnd,
+      source_reference: invoiceSourceReference.trim() || null,
+      lines: parsedLines,
+    };
+    setSaving(true);
+    try {
+      await api.importAIProviderInvoice(payload);
+      toast.success("Provider invoice imported and locked for reconciliation.");
+      setInvoiceLinesText("");
+      setInvoiceReconciliation(null);
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to import provider invoice."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reconcileProviderInvoice = async (invoiceId: string) => {
+    setSaving(true);
+    try {
+      const report = await api.reconcileAIProviderInvoice(invoiceId);
+      setInvoiceReconciliation(report);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to reconcile provider invoice."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const eligibleRoutingModels = models.filter(
     (model) =>
