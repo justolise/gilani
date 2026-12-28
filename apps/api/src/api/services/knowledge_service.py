@@ -853,6 +853,8 @@ class KnowledgeService:
         quota_exhausted = False
 
         for start in range(0, len(texts), _EMBED_BATCH_SIZE):
+            if quota_exhausted:
+                break
             batch = texts[start : start + _EMBED_BATCH_SIZE]
             batch_succeeded = False
             batch_quota_failures = 0
