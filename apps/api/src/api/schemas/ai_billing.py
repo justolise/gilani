@@ -97,6 +97,14 @@ class AIModelPriceCreateRequest(BaseModel):
     effective_from: datetime | None = None
     source_reference: str = Field(min_length=1, max_length=500)
 
+    @field_validator("source_reference")
+    @classmethod
+    def require_https_source_reference(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized.startswith("https://"):
+            raise ValueError("source_reference must be an HTTPS provider pricing reference.")
+        return normalized
+
     @field_validator("effective_from")
     @classmethod
     def validate_effective_from_timezone(cls, value: datetime | None) -> datetime | None:
