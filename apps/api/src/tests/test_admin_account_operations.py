@@ -97,6 +97,7 @@ async def test_admin_cannot_suspend_themselves():
     admin = _admin()
     db = MagicMock()
     db.execute = AsyncMock()
+    db.commit = AsyncMock()
 
     response = await _request_with_admin_overrides(
         "PATCH",
@@ -124,6 +125,7 @@ async def test_admin_cannot_suspend_the_final_administrator():
             _result(scalar=1),
         ]
     )
+    db.commit = AsyncMock()
 
     response = await _request_with_admin_overrides(
         "PATCH",
