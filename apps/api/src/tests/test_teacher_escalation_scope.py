@@ -176,8 +176,6 @@ async def test_admin_can_review_without_teacher_assignment_scope():
 
     assert authorized is None
 
-
-
 @pytest.mark.asyncio
 async def test_student_cannot_create_escalation_for_teacher_outside_scope():
     student_id = uuid.uuid4()
