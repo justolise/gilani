@@ -43,7 +43,6 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
     role_case_id = uuid.uuid4()
     membership_conversation_id = uuid.uuid4()
     role_conversation_id = uuid.uuid4()
-    user_ids = [membership_teacher_id, role_teacher_id, student_id, admin_id]
     membership_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
     escalation_ids = [membership_case_id, role_case_id]
     conversation_ids = [membership_conversation_id, role_conversation_id]
@@ -322,7 +321,8 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                     await retained_session.execute(
                         text(
                             "SELECT id FROM learning.messages "
-                            "WHERE conversation_id IN (:membership_conversation, :role_conversation)"
+                            "WHERE conversation_id IN "
+                            "(:membership_conversation, :role_conversation)"
                         ),
                         {
                             "membership_conversation": membership_conversation_id,
@@ -400,7 +400,10 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                     "admin": admin_id,
                 },
             )
-            await cleanup.execute(text("DELETE FROM identity.schools WHERE id = :id"), {"id": school_id})
+            await cleanup.execute(
+                text("DELETE FROM identity.schools WHERE id = :id"),
+                {"id": school_id},
+            )
             await cleanup.execute(
                 text(
                     "DELETE FROM identity.users "
