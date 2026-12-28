@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
@@ -69,7 +70,12 @@ async def test_school_roster_isolated_by_verified_membership():
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add_all(
                 [
-                    User(id=teacher_id, email=f"{teacher_id}@school-test.local", status="active"),
+                    User(
+                        id=teacher_id,
+                        email=f"{teacher_id}@school-test.local",
+                        status="active",
+                        email_verified_at=datetime.now(UTC),
+                    ),
                     User(
                         id=independent_teacher_id,
                         email=f"{independent_teacher_id}@school-test.local",
@@ -237,6 +243,25 @@ async def test_school_roster_isolated_by_verified_membership():
             assert roster_rows[0]["display_name"] == "Active School Student"
             assert roster_rows[0]["grade_level"] == "Form 2"
 
+            same_school_scope = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                    ),
+                    {"teacher_id": teacher_id, "student_id": active_student_id},
+                )
+            ).scalar_one()
+            other_school_scope = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                    ),
+                    {"teacher_id": teacher_id, "student_id": other_school_student_id},
+                )
+            ).scalar_one()
+            assert same_school_scope is True
+            assert other_school_scope is False
+
             other_school_rows = (
                 await teacher_session.execute(
                     text(
@@ -251,6 +276,19 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).all()
             assert other_school_rows == []
+
+        async with AsyncSession(engine, expire_on_commit=False) as student_session:
+            await student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(student_session, active_student_id)
+            student_side_scope = (
+                await student_session.execute(
+                    text(
+                        "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                    ),
+                    {"teacher_id": teacher_id, "student_id": active_student_id},
+                )
+            ).scalar_one()
+            assert student_side_scope is True
 
         async with AsyncSession(engine, expire_on_commit=False) as independent_session:
             await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
