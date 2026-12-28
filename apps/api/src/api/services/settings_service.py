@@ -46,6 +46,7 @@ from api.db.models.identity import (
     UserIdentity,
     UserProfile,
     UserRole,
+    UserRoleHistory,
     UserSettings,
 )
 from api.db.models.knowledge import Note, NoteChunk
@@ -331,6 +332,29 @@ class SettingsService:
         payments = await rows_for(Payment)
         subscriptions = await rows_for(Subscription)
         wallet_entries = await rows_for(WalletLedgerEntry)
+        teacher_applications = await rows_for(TeacherApplication)
+        teacher_profiles = await rows_for(TeacherProfile)
+        school_memberships = await rows_for(SchoolMembership)
+        notification_logs = await rows_for(NotificationLog)
+        wallet_accounts = await rows_for(WalletAccount)
+        role_history = await rows_for(UserRoleHistory)
+        assignment_result = await self._s.execute(
+            select(TeacherStudentAssignment)
+            .where(
+                or_(
+                    TeacherStudentAssignment.teacher_id == principal.user_id,
+                    TeacherStudentAssignment.student_id == principal.user_id,
+                )
+            )
+            .order_by(TeacherStudentAssignment.created_at.asc())
+        )
+        teacher_assignments = list(assignment_result.scalars().all())
+        consent_result = await self._s.execute(
+            select(GuardianConsent)
+            .where(GuardianConsent.child_user_id == principal.user_id)
+            .order_by(GuardianConsent.created_at.asc())
+        )
+        guardian_consents = list(consent_result.scalars().all())
 
         def timestamp(value: Any) -> str | None:
             return value.isoformat() if value is not None else None
@@ -496,6 +520,94 @@ class SettingsService:
                     "created_at": timestamp(item.created_at),
                 }
                 for item in wallet_entries
+            ],
+            "wallet_accounts": [
+                {"balance_tokens": item.balance_tokens, "created_at": timestamp(item.created_at)}
+                for item in wallet_accounts
+            ],
+            "teacher_applications": [
+                {
+                    "id": str(item.id),
+                    "application_type": item.application_type,
+                    "school_id": str(item.school_id) if item.school_id else None,
+                    "school_name": item.school_name,
+                    "subjects": item.subjects,
+                    "qualifications": item.qualifications,
+                    "years_experience": item.years_experience,
+                    "professional_bio": item.professional_bio,
+                    "status": item.status,
+                    "submitted_at": timestamp(item.submitted_at),
+                    "reviewed_at": timestamp(item.reviewed_at),
+                    "review_note": item.review_note,
+                }
+                for item in teacher_applications
+            ],
+            "teacher_profiles": [
+                {
+                    "application_type": item.application_type,
+                    "school_id": str(item.school_id) if item.school_id else None,
+                    "subjects": item.subjects,
+                    "qualifications": item.qualifications,
+                    "years_experience": item.years_experience,
+                    "professional_bio": item.professional_bio,
+                    "verification_status": item.verification_status,
+                    "approved_at": timestamp(item.approved_at),
+                }
+                for item in teacher_profiles
+            ],
+            "school_memberships": [
+                {
+                    "id": str(item.id),
+                    "school_id": str(item.school_id),
+                    "member_role": item.member_role,
+                    "status": item.status,
+                    "reviewed_at": timestamp(item.reviewed_at),
+                    "review_note": item.review_note,
+                }
+                for item in school_memberships
+            ],
+            "teacher_student_assignments": [
+                {
+                    "id": str(item.id),
+                    "teacher_id": str(item.teacher_id),
+                    "student_id": str(item.student_id),
+                    "school_id": str(item.school_id) if item.school_id else None,
+                    "status": item.status,
+                    "accepted_at": timestamp(item.accepted_at),
+                    "ended_at": timestamp(item.ended_at),
+                }
+                for item in teacher_assignments
+            ],
+            "guardian_consents": [
+                {
+                    "id": str(item.id),
+                    "guardian_email": item.guardian_email,
+                    "guardian_name": item.guardian_name,
+                    "relationship": item.relationship,
+                    "status": item.status,
+                    "policy_version": item.policy_version,
+                    "verified_at": timestamp(item.verified_at),
+                    "expires_at": timestamp(item.expires_at),
+                }
+                for item in guardian_consents
+            ],
+            "notification_logs": [
+                {
+                    "channel": item.channel,
+                    "status": item.status,
+                    "error_category": item.error_category,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in notification_logs
+            ],
+            "role_history": [
+                {
+                    "previous_role": item.previous_role,
+                    "new_role": item.new_role,
+                    "reason": item.reason,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in role_history
             ],
         }
 
