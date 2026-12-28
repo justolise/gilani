@@ -103,6 +103,41 @@ async def test_outbox_worker_processes_escalation_created():
     assert "Amina" in call_kwargs["subject"]
 
 
+@pytest.mark.asyncio
+async def test_outbox_worker_suppresses_escalation_email_after_relationship_revocation():
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="learning.escalation_created",
+        payload={
+            "email": "former-teacher@example.com",
+            "teacher_id": str(TEACHER_ID),
+            "student_id": str(STUDENT_ID),
+            "recipient_name": "Former Teacher",
+            "student_name": "Amina",
+            "conversation_title": "Private study session",
+            "reason": "Private learner question",
+        },
+        status="pending",
+    )
+    result_mock = MagicMock()
+    result_mock.scalars.return_value.all.return_value = [event]
+
+    session = AsyncMock(spec=AsyncSession)
+    session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=False)
+    session.commit = AsyncMock()
+
+    with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
+        mock_email_instance = mock_email_cls.return_value
+        mock_email_instance.send_email = AsyncMock(return_value=True)
+
+        processed = await process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    mock_email_instance.send_email.assert_not_awaited()
+
+
 def test_contact_and_newsletter_schedule_background_outbox_dispatch():
     added_objects: list[object] = []
 
