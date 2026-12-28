@@ -1,0 +1,464 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
+import { Badge, Button, Card, Loader } from "../components/ui";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import type {
+  AIModelItem,
+  AIModelPriceItem,
+  AIPlanEntitlement,
+  AIReservationReviewItem,
+  AIUsageReportRow,
+} from "../api/client";
+
+const TASK_OPTIONS = [
+  "chat",
+  "quiz_generation",
+  "study_plan_generation",
+  "thread_title",
+  "audio_transcription",
+  "embedding",
+  "document_extraction",
+  "image_analysis",
+  "marking",
+  "tutor_feedback",
+];
+
+const fieldClass =
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
+const labelClass = "mb-1 block text-xs font-semibold text-foreground-muted";
+
+export const AdminAIBillingPage: React.FC = () => {
+  const { api } = useAuth();
+  const toast = useToast();
+  const [models, setModels] = useState<AIModelItem[]>([]);
+  const [prices, setPrices] = useState<AIModelPriceItem[]>([]);
+  const [plans, setPlans] = useState<AIPlanEntitlement[]>([]);
+  const [usage, setUsage] = useState<AIUsageReportRow[]>([]);
+  const [reservations, setReservations] = useState<AIReservationReviewItem[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [selectedPlanKey, setSelectedPlanKey] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [providerKey, setProviderKey] = useState("gemini");
+  const [modelKey, setModelKey] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [supportedTasks, setSupportedTasks] = useState<string[]>(["chat"]);
+  const [inputUsd, setInputUsd] = useState("");
+  const [outputUsd, setOutputUsd] = useState("");
+  const [inputCredits, setInputCredits] = useState("");
+  const [outputCredits, setOutputCredits] = useState("");
+  const [cachedUsd, setCachedUsd] = useState("");
+  const [reasoningUsd, setReasoningUsd] = useState("");
+  const [cacheWriteUsd, setCacheWriteUsd] = useState("");
+  const [cachedCredits, setCachedCredits] = useState("");
+  const [reasoningCredits, setReasoningCredits] = useState("");
+  const [cacheWriteCredits, setCacheWriteCredits] = useState("");
+  const [monthlyCredits, setMonthlyCredits] = useState("0");
+  const [operationCap, setOperationCap] = useState("0");
+  const [planEnabled, setPlanEnabled] = useState(true);
+  const [billingEnabled, setBillingEnabled] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setError(null);
+    try {
+      const [modelRows, planRows, usageRows, reviewRows] = await Promise.all([
+        api.listAIModels(),
+        api.listAIPlanEntitlements(),
+        api.getAIUsageReport(),
+        api.listAIReservationsForReview(),
+      ]);
+      setModels(modelRows);
+      setPlans(planRows);
+      setUsage(usageRows);
+      setReservations(reviewRows);
+      setSelectedModelId((current) =>
+        current && modelRows.some((item) => item.id === current)
+          ? current
+          : modelRows[0]?.id ?? "",
+      );
+      setSelectedPlanKey((current) =>
+        current && planRows.some((item) => item.plan_key === current)
+          ? current
+          : planRows[0]?.plan_key ?? "",
+      );
+    } catch (err: unknown) {
+      setError(getFriendlyErrorMessage(err, "Unable to load AI billing administration."));
+    } finally {
+      setLoading(false);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!selectedModelId) {
+      setPrices([]);
+      return;
+    }
+    let active = true;
+    api
+      .listAIModelPrices(selectedModelId)
+      .then((rows) => {
+        if (active) setPrices(rows);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(getFriendlyErrorMessage(err, "Unable to load model price versions."));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, selectedModelId]);
+
+  useEffect(() => {
+    const selected = plans.find((plan) => plan.plan_key === selectedPlanKey);
+    if (!selected) return;
+    setMonthlyCredits(String(selected.monthly_included_credits));
+    setOperationCap(String(selected.max_operation_credits));
+    setPlanEnabled(selected.enabled);
+    setBillingEnabled(selected.billing_enabled);
+  }, [plans, selectedPlanKey]);
+
+  const createModel = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const created = await api.createAIModel({
+        provider_key: providerKey.trim().toLowerCase(),
+        model_key: modelKey.trim(),
+        display_name: displayName.trim(),
+        supported_tasks: supportedTasks,
+        capabilities: {},
+        context_window_tokens: null,
+        max_output_tokens: null,
+        enabled: false,
+        routing_priority: 100,
+        metadata: {},
+      });
+      setSelectedModelId(created.id);
+      setModelKey("");
+      setDisplayName("");
+      toast.success("Model added. Add its current price before enabling it.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to add AI model."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createPrice = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedModelId) return;
+    setSaving(true);
+    try {
+      await api.createAIModelPrice(selectedModelId, {
+        currency: "USD",
+        input_usd_per_million: inputUsd,
+        output_usd_per_million: outputUsd,
+        cached_input_usd_per_million: cachedUsd || null,
+        reasoning_usd_per_million: reasoningUsd || null,
+        cache_write_usd_per_million: cacheWriteUsd || null,
+        input_credits_per_million: inputCredits,
+        output_credits_per_million: outputCredits,
+        cached_input_credits_per_million: cachedCredits || null,
+        reasoning_credits_per_million: reasoningCredits || null,
+        cache_write_credits_per_million: cacheWriteCredits || null,
+        effective_from: new Date().toISOString(),
+        source_reference: "Admin-entered provider price schedule",
+      });
+      setInputUsd("");
+      setOutputUsd("");
+      setInputCredits("");
+      setOutputCredits("");
+      setCachedUsd("");
+      setReasoningUsd("");
+      setCacheWriteUsd("");
+      setCachedCredits("");
+      setReasoningCredits("");
+      setCacheWriteCredits("");
+      toast.success("A new immutable price version was published.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to publish model price."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleModel = async (model: AIModelItem) => {
+    setSaving(true);
+    try {
+      await api.updateAIModel(model.id, { enabled: !model.enabled });
+      toast.success(model.enabled ? "Model disabled." : "Model enabled.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to update model availability."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePlan = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedPlanKey) return;
+    setSaving(true);
+    try {
+      await api.updateAIPlanEntitlement(selectedPlanKey, {
+        monthly_included_credits: Number(monthlyCredits),
+        max_operation_credits: Number(operationCap),
+        enabled: planEnabled,
+        billing_enabled: billingEnabled,
+      });
+      toast.success("Plan credit entitlement saved.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to save plan entitlement."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const writeOff = async (reservation: AIReservationReviewItem) => {
+    const reason = window.prompt(
+      "Explain why this unpaid AI credit shortfall should be written off (at least 10 characters).",
+    );
+    if (!reason || reason.trim().length < 10) return;
+    setSaving(true);
+    try {
+      await api.writeOffAIReservation(reservation.id, { reason: reason.trim() });
+      toast.success("Shortfall written off and audited.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to write off reservation shortfall."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectedModel = models.find((model) => model.id === selectedModelId);
+
+  if (loading) {
+    return (
+      <Card className="py-12">
+        <Loader text="Loading AI billing controls..." />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">AI Billing &amp; Model Costs</h1>
+          <p className="mt-1 text-sm text-foreground-muted">
+            Configure effective model prices, credit limits, and usage oversight.
+          </p>
+        </div>
+        <Button variant="secondary" onClick={() => void loadAll()} disabled={saving}>
+          <RefreshCw className="mr-2 size-4" /> Refresh
+        </Button>
+      </header>
+
+      <div className="flex gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-foreground">
+        <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
+        <div>
+          <p className="font-semibold">Customer billing is disabled by default.</p>
+          <p className="mt-1 text-foreground-muted">
+            Add and verify model prices first. Enabling a plan activates reservations and
+            settlement for that plan. Audio billing remains blocked until audio tariffs exist.
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger">
+          <AlertCircle className="size-4" /> {error}
+        </div>
+      )}
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Model catalogue</h2>
+            <p className="text-xs text-foreground-muted">Models are created disabled and require an active price before activation.</p>
+          </div>
+          <div className="space-y-2">
+            {models.map((model) => (
+              <div
+                key={model.id}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 ${selectedModelId === model.id ? "border-primary bg-primary/5" : "border-border"}`}
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 text-left"
+                  onClick={() => setSelectedModelId(model.id)}
+                >
+                  <span className="block truncate text-sm font-semibold">{model.display_name}</span>
+                  <span className="block truncate text-xs text-foreground-muted">
+                    {model.provider_key} / {model.model_key} · {model.supported_tasks.join(", ")}
+                  </span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <Badge color={model.enabled ? "success" : "secondary"}>
+                    {model.enabled ? "Enabled" : "Disabled"}
+                  </Badge>
+                  <Button size="sm" variant="secondary" disabled={saving} onClick={() => void toggleModel(model)}>
+                    {model.enabled ? "Disable" : "Enable"}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            {models.length === 0 && <p className="text-sm text-foreground-muted">No model records yet.</p>}
+          </div>
+          <form onSubmit={createModel} className="space-y-3 border-t border-border pt-4">
+            <h3 className="font-semibold">Add a model</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label><span className={labelClass}>Provider</span><input className={fieldClass} value={providerKey} onChange={(e) => setProviderKey(e.target.value)} required /></label>
+              <label><span className={labelClass}>Model key</span><input className={fieldClass} value={modelKey} onChange={(e) => setModelKey(e.target.value)} required /></label>
+            </div>
+            <label><span className={labelClass}>Display name</span><input className={fieldClass} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required /></label>
+            <div>
+              <span className={labelClass}>Supported tasks</span>
+              <div className="flex flex-wrap gap-2">
+                {TASK_OPTIONS.map((task) => (
+                  <label key={task} className="flex items-center gap-1 text-xs text-foreground-muted">
+                    <input
+                      type="checkbox"
+                      checked={supportedTasks.includes(task)}
+                      onChange={(e) => setSupportedTasks((current) =>
+                        e.target.checked ? [...current, task] : current.filter((item) => item !== task),
+                      )}
+                    />
+                    {task}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Button type="submit" disabled={saving || !supportedTasks.length}>Add disabled model</Button>
+          </form>
+        </Card>
+
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Effective-dated price version</h2>
+            <p className="text-xs text-foreground-muted">
+              {selectedModel ? `Selected: ${selectedModel.provider_key}/${selectedModel.model_key}` : "Select or create a model first."}
+            </p>
+          </div>
+          {prices.length > 0 && (
+            <div className="rounded-lg border border-border p-3 text-xs">
+              <p className="font-semibold">Latest version: v{prices[0].version}</p>
+              <p className="text-foreground-muted">Effective {new Date(prices[0].effective_from).toLocaleString()}</p>
+              <p className="text-foreground-muted">
+                Input {prices[0].input_usd_per_million} USD/M · Output {prices[0].output_usd_per_million} USD/M
+              </p>
+            </div>
+          )}
+          <form onSubmit={createPrice} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label><span className={labelClass}>Input USD / 1M tokens</span><input className={fieldClass} type="number" min="0" step="any" value={inputUsd} onChange={(e) => setInputUsd(e.target.value)} required /></label>
+              <label><span className={labelClass}>Output USD / 1M tokens</span><input className={fieldClass} type="number" min="0" step="any" value={outputUsd} onChange={(e) => setOutputUsd(e.target.value)} required /></label>
+              <label><span className={labelClass}>Input credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={inputCredits} onChange={(e) => setInputCredits(e.target.value)} required /></label>
+              <label><span className={labelClass}>Output credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={outputCredits} onChange={(e) => setOutputCredits(e.target.value)} required /></label>
+            </div>
+            <details className="rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-sm font-medium">Specialized rates (optional)</summary>
+              <p className="my-2 text-xs text-foreground-muted">Leave blank to inherit the standard input/output rate. Enter 0 only when the provider rate is explicitly free.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label><span className={labelClass}>Cached input USD / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cachedUsd} onChange={(e) => setCachedUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Reasoning USD / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={reasoningUsd} onChange={(e) => setReasoningUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Cache write USD / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cacheWriteUsd} onChange={(e) => setCacheWriteUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Cached input credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cachedCredits} onChange={(e) => setCachedCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Reasoning credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={reasoningCredits} onChange={(e) => setReasoningCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Cache write credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cacheWriteCredits} onChange={(e) => setCacheWriteCredits(e.target.value)} /></label>
+              </div>
+            </details>
+            <Button type="submit" disabled={saving || !selectedModelId}>Publish new price version</Button>
+          </form>
+        </Card>
+      </section>
+
+      <section>
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Plan credit entitlements</h2>
+            <p className="text-xs text-foreground-muted">Monthly included credits and per-operation reserve ceiling.</p>
+          </div>
+          <form onSubmit={savePlan} className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_auto_auto_auto] md:items-end">
+            <label>
+              <span className={labelClass}>Plan</span>
+              <select className={fieldClass} value={selectedPlanKey} onChange={(e) => setSelectedPlanKey(e.target.value)}>
+                {plans.map((plan) => <option key={plan.plan_key} value={plan.plan_key}>{plan.plan_key}</option>)}
+              </select>
+            </label>
+            <label><span className={labelClass}>Monthly included credits</span><input className={fieldClass} type="number" min="0" value={monthlyCredits} onChange={(e) => setMonthlyCredits(e.target.value)} /></label>
+            <label><span className={labelClass}>Max credits per operation</span><input className={fieldClass} type="number" min="0" value={operationCap} onChange={(e) => setOperationCap(e.target.value)} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={planEnabled} onChange={(e) => setPlanEnabled(e.target.checked)} /> Plan enabled</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={billingEnabled} onChange={(e) => setBillingEnabled(e.target.checked)} /> Billing enabled</label>
+            <Button type="submit" disabled={saving || !selectedPlanKey}>Save plan</Button>
+          </form>
+          <p className="text-xs text-foreground-muted">
+            Billing can only be enabled after at least one enabled model has an active customer credit price.
+          </p>
+        </Card>
+      </section>
+
+      <section>
+        <Card className="space-y-3">
+          <h2 className="text-lg font-semibold">Provider usage and cost report</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead><tr className="border-b border-border text-foreground-muted">
+                <th className="p-2">Provider / model</th><th className="p-2">Task</th><th className="p-2">Calls</th><th className="p-2">Input</th><th className="p-2">Output</th><th className="p-2">Total</th><th className="p-2">Provider USD</th><th className="p-2">Customer credits</th>
+              </tr></thead>
+              <tbody>
+                {usage.map((row) => (
+                  <tr key={`${row.provider_key}:${row.model_key}:${row.task_type}`} className="border-b border-border/60">
+                    <td className="p-2"><span className="font-medium">{row.provider_key}</span><br /><span className="text-foreground-muted">{row.model_key}</span></td>
+                    <td className="p-2">{row.task_type}</td><td className="p-2">{row.call_count}</td><td className="p-2">{row.input_tokens.toLocaleString()}</td><td className="p-2">{row.output_tokens.toLocaleString()}</td><td className="p-2">{row.total_tokens.toLocaleString()}</td><td className="p-2">{row.provider_cost_usd ?? "Unknown"}</td><td className="p-2">{row.customer_charge_credits ?? "Unknown"}</td>
+                  </tr>
+                ))}
+                {usage.length === 0 && <tr><td colSpan={8} className="p-4 text-center text-foreground-muted">No usage events yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </section>
+
+      <section>
+        <Card className="space-y-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 text-warning" />
+            <h2 className="text-lg font-semibold">Reservations requiring review</h2>
+          </div>
+          {reservations.map((reservation) => (
+            <div key={reservation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div className="text-xs">
+                <p className="font-semibold">{reservation.plan_key} · {reservation.status}</p>
+                <p className="text-foreground-muted">User {reservation.user_id} · Reserved {reservation.reserved_credits} · Settled {reservation.settled_credits} · Unpaid {reservation.unpaid_credits}</p>
+              </div>
+              {reservation.unpaid_credits > 0 && (
+                <Button size="sm" variant="secondary" disabled={saving} onClick={() => void writeOff(reservation)}>
+                  Write off shortfall
+                </Button>
+              )}
+            </div>
+          ))}
+          {reservations.length === 0 && (
+            <div className="flex items-center gap-2 text-sm text-foreground-muted">
+              <CheckCircle2 className="size-4 text-success" /> No reservations currently require review.
+            </div>
+          )}
+        </Card>
+      </section>
+    </div>
+  );
+};
