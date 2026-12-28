@@ -189,9 +189,11 @@ async def update_ai_model(
         metadata={
             "enabled": model.enabled,
             "routing_priority": model.routing_priority,
-            "supported_tasks": model.supported_tasks,
+            "supported_tasks": ",".join(model.supported_tasks),
             "display_name": model.display_name,
-            "capabilities": model.capabilities,
+            "capabilities": ";".join(
+                f"{key}={value}" for key, value in sorted(model.capabilities.items())
+            ),
         },
     )
     await db.commit()
