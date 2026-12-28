@@ -29,6 +29,7 @@ from api.db.models.communications import (
 from api.db.models.identity import (
     Role,
     SchoolMembership,
+    TeacherApplication,
     TeacherProfile,
     TeacherStudentAssignment,
     User,
@@ -38,12 +39,20 @@ from api.db.models.identity import (
     UserSettings,
 )
 from api.db.models.knowledge import Note
-from api.db.models.learning import Conversation, Escalation, Message, MessageFeedback
+from api.db.models.learning import (
+    Conversation,
+    Escalation,
+    Message,
+    MessageFeedback,
+    QuizAttempt,
+    StudyPlanItem,
+)
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.admin import (
     AdminAuditLogItem,
     AdminAuditLogListResponse,
     AdminBroadcastRequest,
+    AdminDailyActivityItem,
     AdminBroadcastResponse,
     AdminContactMessageItem,
     AdminEscalationItem,
@@ -51,6 +60,7 @@ from api.schemas.admin import (
     AdminNewsletterSubscriberItem,
     AdminNotificationHealthResponse,
     AdminPaymentItem,
+    AdminPlatformReportResponse,
     AdminPlatformStats,
     AdminRateLimitItem,
     AdminUserListResponse,
@@ -987,6 +997,96 @@ async def reset_user_rate_limits(
     await db.commit()
 
     return {"message": f"Rate limits reset for user {user_id}", "user_id": str(user_id)}
+
+
+@router.get(
+    "/reports/activity",
+    response_model=AdminPlatformReportResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get a date-bounded daily platform activity report",
+)
+async def get_admin_activity_report(
+    days: int = Query(default=30, ge=7, le=90),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPlatformReportResponse:
+    today = datetime.now(UTC).date()
+    start_date = today - timedelta(days=days - 1)
+    start_at = datetime.combine(start_date, datetime.min.time(), tzinfo=UTC)
+
+    daily: dict[str, AdminDailyActivityItem] = {
+        (start_date + timedelta(days=offset)).isoformat(): AdminDailyActivityItem(
+            date=(start_date + timedelta(days=offset)).isoformat()
+        )
+        for offset in range(days)
+    }
+
+    metric_queries = (
+        ("new_users", User, User.created_at),
+        ("conversations", Conversation, Conversation.created_at),
+        ("messages", Message, Message.created_at),
+        ("quiz_attempts", QuizAttempt, QuizAttempt.created_at),
+    )
+    for metric, model, timestamp_column in metric_queries:
+        rows = (
+            await db.execute(
+                select(func.date(timestamp_column), func.count())
+                .where(timestamp_column >= start_at)
+                .group_by(func.date(timestamp_column))
+            )
+        ).all()
+        for day, count in rows:
+            key = day.isoformat() if hasattr(day, "isoformat") else str(day)
+            if key in daily:
+                setattr(daily[key], metric, int(count))
+
+    completed_rows = (
+        await db.execute(
+            select(func.date(StudyPlanItem.updated_at), func.count())
+            .where(
+                StudyPlanItem.completed.is_(True),
+                StudyPlanItem.updated_at >= start_at,
+            )
+            .group_by(func.date(StudyPlanItem.updated_at))
+        )
+    ).all()
+    for day, count in completed_rows:
+        key = day.isoformat() if hasattr(day, "isoformat") else str(day)
+        if key in daily:
+            daily[key].completed_study_items = int(count)
+
+    pending_applications = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(TeacherApplication)
+            .where(TeacherApplication.status.in_(("pending", "needs_information")))
+        )
+        or 0
+    )
+    pending_memberships = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(SchoolMembership)
+            .where(SchoolMembership.status == "pending")
+        )
+        or 0
+    )
+
+    daily_items = list(daily.values())
+    totals = AdminDailyActivityItem(
+        date="total",
+        new_users=sum(item.new_users for item in daily_items),
+        conversations=sum(item.conversations for item in daily_items),
+        messages=sum(item.messages for item in daily_items),
+        quiz_attempts=sum(item.quiz_attempts for item in daily_items),
+        completed_study_items=sum(item.completed_study_items for item in daily_items),
+    )
+    return AdminPlatformReportResponse(
+        period_days=days,
+        totals=totals,
+        daily=daily_items,
+        pending_teacher_applications=pending_applications,
+        pending_school_memberships=pending_memberships,
+    )
 
 
 @router.get(
