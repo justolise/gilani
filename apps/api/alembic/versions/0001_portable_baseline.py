@@ -78,6 +78,11 @@ def upgrade() -> None:
         "teacher_profiles",
         "school_memberships",
         "teacher_student_assignments",
+        "ai_model_catalog",
+        "ai_model_price_versions",
+        "plan_entitlements",
+        "ai_usage_events",
+        "ai_credit_reservations",
     }
     baseline_tables = [
         table for table in Base.metadata.sorted_tables if table.name not in later_migration_tables
