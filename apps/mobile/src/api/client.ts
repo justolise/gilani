@@ -1592,7 +1592,10 @@ export const mobileApi = {
   listTeacherSchoolRoster(token: string, search?: string, limit = 100, offset = 0) {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (search?.trim()) qs.set("search", search.trim());
-    return requestJson<TeacherSchoolRosterResponse>("/v1/teacher/school/roster?" + qs.toString(), token);
+    return requestJson<TeacherSchoolRosterResponse>(
+      "/v1/teacher/school/roster?" + qs.toString(),
+      token,
+    );
   },
 
   revokeTeacherAssignment(token: string, assignmentId: string) {
@@ -1638,7 +1641,10 @@ export const mobileApi = {
   },
 
   listStudentSchoolMemberships(token: string) {
-    return requestJson<{ items: StudentSchoolMembership[] }>("/v1/student/school-memberships", token);
+    return requestJson<{ items: StudentSchoolMembership[] }>(
+      "/v1/student/school-memberships",
+      token,
+    );
   },
 
   requestStudentSchoolMembership(token: string, schoolId: string) {
