@@ -310,6 +310,7 @@ class AICreditBillingService:
             unpaid_credits=0,
             included_credits=included_reserved,
             purchased_credits=purchased_reserved,
+            included_period_start=period_start if included_reserved else None,
             included_period_end=period_end if included_reserved else None,
             status="reserved",
             expires_at=datetime.now(UTC) + ttl,
@@ -361,6 +362,20 @@ class AICreditBillingService:
         if reservation.status != "reserved":
             raise ConflictError("AI credit reservation is not settleable.")
 
+        # A provider fallback or unexpected output must never bypass the
+        # operation cap configured for the plan captured by this reservation.
+        entitlement_result = await self._db.execute(
+            select(PlanEntitlement).where(PlanEntitlement.plan_key == reservation.plan_key)
+        )
+        entitlement = entitlement_result.scalar_one_or_none()
+        if entitlement is None or actual_credits > entitlement.max_operation_credits:
+            wallet = await self._wallet_for_update(user_id)
+            reservation.status = "needs_review"
+            reservation.settled_at = datetime.now(UTC)
+            wallet.billing_hold = True
+            await self._db.commit()
+            return reservation
+
         wallet = await self._wallet_for_update(user_id)
         included_reserved = reservation.included_credits
         purchased_reserved = reservation.purchased_credits
@@ -378,7 +393,10 @@ class AICreditBillingService:
         included_refund = included_reserved - included_consumed
         purchased_refund = purchased_reserved - purchased_consumed
         included_period_active = (
-            reservation.included_period_end is not None
+            reservation.included_period_start is not None
+            and reservation.included_period_end is not None
+            and reservation.included_period_start == wallet.included_period_start
+            and reservation.included_period_end == wallet.included_period_end
             and reservation.included_period_end > datetime.now(UTC).date()
         )
         if included_period_active and included_refund:
@@ -531,7 +549,10 @@ class AICreditBillingService:
 
         wallet = await self._wallet_for_update(user_id)
         included_period_active = (
-            reservation.included_period_end is not None
+            reservation.included_period_start is not None
+            and reservation.included_period_end is not None
+            and reservation.included_period_start == wallet.included_period_start
+            and reservation.included_period_end == wallet.included_period_end
             and reservation.included_period_end > datetime.now(UTC).date()
         )
         if reservation.included_credits and included_period_active:
