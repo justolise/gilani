@@ -39,7 +39,7 @@ The current API records usage for:
 - Quiz and study-plan generation.
 - Background thread-title generation.
 - RAG query embeddings and learner note embeddings.
-- Global curriculum resource embeddings, recorded as platform costs.
+- Global curriculum resource embeddings, recorded as platform-scoped usage events.
 - Audio transcription, including provider-native usage where returned and safe
   modality metadata such as audio byte count and MIME type.
 
