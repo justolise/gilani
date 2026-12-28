@@ -251,9 +251,7 @@ async def test_school_roster_isolated_by_verified_membership():
             ).scalar_one()
             other_school_scope = (
                 await teacher_session.execute(
-                    text(
-                        "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
-                    ),
+                    text("SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"),
                     {"teacher_id": teacher_id, "student_id": other_school_student_id},
                 )
             ).scalar_one()
