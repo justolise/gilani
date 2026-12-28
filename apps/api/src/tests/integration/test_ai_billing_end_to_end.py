@@ -142,11 +142,15 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 provider_key="openai",
                 model_key=model_key,
                 provider_models=[("openai", model_key)],
+                requested_credits=200,
             )
             if reservation is None:
                 pytest.fail("The billing-enabled learner plan did not create a reservation.")
             assert reservation.status == "reserved"
-            assert reservation.reserved_credits == 500
+            assert reservation.reserved_credits == 200
+            assert reservation.reserved_credits < reservation.max_operation_credits
+            assert reservation.included_credits == 200
+            assert reservation.purchased_credits == 0
 
             # Reservation commits its own transaction; restore transaction-local RLS context.
             await set_rls_user_context(learner_session, learner_id)
