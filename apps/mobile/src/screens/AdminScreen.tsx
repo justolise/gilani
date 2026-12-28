@@ -131,7 +131,10 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   ) => {
     const note = escalationNotes[escalationId]?.trim() ?? "";
     if (status === "resolved" && !note) {
-      Alert.alert("Resolution note required", "Add a resolution note before resolving this escalation.");
+      Alert.alert(
+        "Resolution note required",
+        "Add a resolution note before resolving this escalation.",
+      );
       return;
     }
     try {
@@ -301,8 +304,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Role change audit reason</Text>
               <Text style={styles.cardSub}>
-                Required when changing an account role. This is saved in the
-                administrator audit history.
+                Required when changing an account role. This is saved in the administrator audit history.
               </Text>
               <TextInput
                 value={roleChangeReason}
@@ -629,8 +631,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           </>
         )}
 
-        {section === "escalations" && (
-          escalations.length === 0 ? (
+        {section === "escalations" &&
+          (escalations.length === 0 ? (
             <Text style={styles.cardSub}>There are no platform escalations to review.</Text>
           ) : (
             escalations.map((esc) => (
@@ -679,9 +681,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 ) : null}
               </View>
             ))
-          )
-        )}
-
+          ))}
+        
         {section === "payments" && (
           <>
             <Pressable
