@@ -72,6 +72,7 @@ def upgrade() -> None:
         BEGIN
             IF NEW.school_id IS DISTINCT FROM OLD.school_id
                 OR NEW.user_id IS DISTINCT FROM OLD.user_id
+                OR NEW.created_at IS DISTINCT FROM OLD.created_at
             THEN
                 RAISE EXCEPTION 'School membership identity is immutable'
                     USING ERRCODE = '42501';
@@ -150,6 +151,11 @@ def upgrade() -> None:
             IF NEW.user_id IS DISTINCT FROM OLD.user_id
                 OR NEW.application_type IS DISTINCT FROM OLD.application_type
                 OR NEW.school_id IS DISTINCT FROM OLD.school_id
+                OR NEW.school_name IS DISTINCT FROM OLD.school_name
+                OR NEW.school_contact_email IS DISTINCT FROM OLD.school_contact_email
+                OR NEW.school_website IS DISTINCT FROM OLD.school_website
+                OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+                OR NEW.created_at IS DISTINCT FROM OLD.created_at
             THEN
                 RAISE EXCEPTION 'Teacher application identity is immutable'
                     USING ERRCODE = '42501';
