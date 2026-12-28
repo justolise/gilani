@@ -176,14 +176,7 @@ async def update_user_role(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> UpdateUserRoleResponse:
-    if principal.user_id == user_id and payload.role != "admin":
-        raise BadRequestError("Cannot remove your own admin role.")
-
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not user:
-        raise NotFoundError("User not found.")
-
-    # Serialize role transitions before taking per-user/admin row locks.
+    # Serialize role transitions before reading or locking target-account rows.
     # Otherwise two concurrent demotions can each lock their own admin row,
     # then wait on the other row while acquiring the global admin lock set.
     await db.execute(select(func.pg_advisory_xact_lock(731204001)))
@@ -202,6 +195,13 @@ async def update_user_role(
     )
     if actor_admin_role.scalar_one_or_none() is None:
         raise ForbiddenError("Administrator access is no longer active.")
+
+    if principal.user_id == user_id and payload.role != "admin":
+        raise BadRequestError("Cannot remove your own admin role.")
+
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise NotFoundError("User not found.")
 
     current_roles = (
         (
