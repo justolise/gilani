@@ -358,6 +358,7 @@ jobs:
           REDIS_URL: redis://localhost:6380/0
           RUN_AI_MODEL_REGISTRY_INTEGRATION: "1"
           RUN_AI_PROVIDER_INVOICE_INTEGRATION: "1"
+          RUN_AI_BILLING_E2E_INTEGRATION: "1"
 
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
