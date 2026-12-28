@@ -370,7 +370,7 @@ const createStyles = (colors: ThemeColors) =>
     root: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 16, gap: 12, paddingBottom: 36 },
     center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.bg },
-    card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10 },
+    card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10 },
     subCard: { backgroundColor: colors.bg, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 9 },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
     rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
