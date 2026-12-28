@@ -35,6 +35,8 @@ const ROUTING_TASK_OPTIONS: AIRoutingTaskType[] = [
   "quiz_generation",
   "study_plan_generation",
   "thread_title",
+  "rag_query_embedding",
+  "note_embedding",
   "audio_transcription",
 ];
 
@@ -71,6 +73,8 @@ export const AdminAIBillingPage: React.FC = () => {
   const [modelKey, setModelKey] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [supportedTasks, setSupportedTasks] = useState<string[]>(["chat"]);
+  const [modelContextWindowTokens, setModelContextWindowTokens] = useState("");
+  const [embeddingDimensions, setEmbeddingDimensions] = useState("768");
   const [inputUsd, setInputUsd] = useState("");
   const [outputUsd, setOutputUsd] = useState("");
   const [inputCredits, setInputCredits] = useState("");
@@ -225,8 +229,14 @@ export const AdminAIBillingPage: React.FC = () => {
         model_key: modelKey.trim(),
         display_name: displayName.trim(),
         supported_tasks: supportedTasks,
-        capabilities: {},
-        context_window_tokens: null,
+        capabilities: supportedTasks.some((task) =>
+          ["rag_query_embedding", "note_embedding"].includes(task),
+        )
+          ? { embedding_dimensions: Number(embeddingDimensions) }
+          : {},
+        context_window_tokens: modelContextWindowTokens.trim()
+          ? Number(modelContextWindowTokens)
+          : null,
         max_output_tokens: null,
         enabled: false,
         routing_priority: 100,
@@ -235,6 +245,8 @@ export const AdminAIBillingPage: React.FC = () => {
       setSelectedModelId(created.id);
       setModelKey("");
       setDisplayName("");
+      setModelContextWindowTokens("");
+      setEmbeddingDimensions("768");
       toast.success("Model added. Add its current price before enabling it.");
       await loadAll();
     } catch (err: unknown) {
@@ -359,6 +371,7 @@ export const AdminAIBillingPage: React.FC = () => {
       toast.error("Choose an enabled, priced primary model for this task.");
       return;
     }
+    const embeddingRoutingTask = ["rag_query_embedding", "note_embedding"].includes(policyTaskType);
     const payload: AIRoutingPolicyPayload = {
       task_type: policyTaskType,
       plan_key: policyPlanKey.trim() || "*",
@@ -370,9 +383,11 @@ export const AdminAIBillingPage: React.FC = () => {
       max_input_tokens: policyMaxInputTokens.trim()
         ? Number(policyMaxInputTokens)
         : null,
-      max_output_tokens: policyMaxOutputTokens.trim()
-        ? Number(policyMaxOutputTokens)
-        : null,
+      max_output_tokens: embeddingRoutingTask
+        ? null
+        : policyMaxOutputTokens.trim()
+          ? Number(policyMaxOutputTokens)
+          : null,
       max_operation_cost_usd: policyMaxCostUsd.trim() || null,
       max_operation_credits: policyMaxCredits.trim()
         ? Number(policyMaxCredits)
@@ -489,11 +504,14 @@ export const AdminAIBillingPage: React.FC = () => {
   };
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
+  const embeddingRoutingTask = ["rag_query_embedding", "note_embedding"].includes(policyTaskType);
   const eligibleRoutingModels = models.filter(
     (model) =>
       model.enabled &&
       model.supported_tasks.includes(policyTaskType) &&
-      Boolean(model.active_price_version),
+      Boolean(model.active_price_version) &&
+      (!embeddingRoutingTask ||
+        (model.provider_key === "gemini" && model.capabilities?.embedding_dimensions === 768)),
   );
 
   if (loading) {
@@ -577,6 +595,10 @@ export const AdminAIBillingPage: React.FC = () => {
               <label><span className={labelClass}>Model key</span><input className={fieldClass} value={modelKey} onChange={(e) => setModelKey(e.target.value)} required /></label>
             </div>
             <label><span className={labelClass}>Display name</span><input className={fieldClass} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required /></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label><span className={labelClass}>Context window / max input tokens</span><input className={fieldClass} type="number" min="1" value={modelContextWindowTokens} onChange={(e) => setModelContextWindowTokens(e.target.value)} placeholder="Required for routing" /></label>
+              <label><span className={labelClass}>Embedding dimensions (embedding models)</span><input className={fieldClass} type="number" min="1" value={embeddingDimensions} onChange={(e) => setEmbeddingDimensions(e.target.value)} /></label>
+            </div>
             <div>
               <span className={labelClass}>Supported tasks</span>
               <div className="flex flex-wrap gap-2">
@@ -846,7 +868,7 @@ export const AdminAIBillingPage: React.FC = () => {
             </div>
             <div className="grid gap-3 md:grid-cols-4">
               <label><span className={labelClass}>Max input tokens</span><input className={fieldClass} type="number" min="1" value={policyMaxInputTokens} onChange={(event) => setPolicyMaxInputTokens(event.target.value)} /></label>
-              <label><span className={labelClass}>Max output tokens</span><input className={fieldClass} type="number" min="1" value={policyMaxOutputTokens} onChange={(event) => setPolicyMaxOutputTokens(event.target.value)} /></label>
+              {!embeddingRoutingTask && <label><span className={labelClass}>Max output tokens</span><input className={fieldClass} type="number" min="1" value={policyMaxOutputTokens} onChange={(event) => setPolicyMaxOutputTokens(event.target.value)} /></label>}
               <label><span className={labelClass}>Max provider cost (USD)</span><input className={fieldClass} type="number" min="0" step="any" value={policyMaxCostUsd} onChange={(event) => setPolicyMaxCostUsd(event.target.value)} /></label>
               <label><span className={labelClass}>Max customer credits</span><input className={fieldClass} type="number" min="0" value={policyMaxCredits} placeholder="Use plan cap" onChange={(event) => setPolicyMaxCredits(event.target.value)} /></label>
             </div>
