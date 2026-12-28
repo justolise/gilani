@@ -365,7 +365,11 @@ async def update_user_status(
                     Notification(
                         id=uuid.uuid4(),
                         user_id=other_user_id,
-                        title="Teacher relationship ended",
+                        title=(
+                            "Teacher access suspended"
+                            if assignment.teacher_id == user_id
+                            else "Student account suspended"
+                        ),
                         body="A participant's account was suspended by an administrator.",
                         type="teacher_assignment",
                         link="/teacher/learners",
