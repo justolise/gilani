@@ -208,9 +208,7 @@ async def get_admin_notification_health(
 
     pending = int(
         await db.scalar(
-            select(func.count())
-            .select_from(OutboxEvent)
-            .where(OutboxEvent.status == "pending")
+            select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "pending")
         )
         or 0
     )
@@ -230,9 +228,7 @@ async def get_admin_notification_health(
     )
     failed = int(
         await db.scalar(
-            select(func.count())
-            .select_from(OutboxEvent)
-            .where(OutboxEvent.status == "failed")
+            select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "failed")
         )
         or 0
     )
