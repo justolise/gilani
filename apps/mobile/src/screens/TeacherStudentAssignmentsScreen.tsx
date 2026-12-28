@@ -11,7 +11,7 @@ import {
 } from "react-native";
 
 import { mobileApi, type TeacherAssignmentItem } from "../api/client";
-import { useTheme } from "../theme/useTheme";
+import { useTheme } from "../theme/ThemeContext";
 import type { ThemeColors } from "../theme/colors";
 
 type AssignmentMode = "teacher" | "student";
@@ -331,7 +331,7 @@ function statusStyle(
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
+    screen: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 18, paddingBottom: 36, gap: 14 },
     backButton: { alignSelf: "flex-start", paddingVertical: 6 },
     backText: { color: colors.primary, fontSize: 14, fontWeight: "700" },
@@ -353,7 +353,7 @@ function createStyles(colors: ThemeColors) {
       borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.border,
-      backgroundColor: colors.background,
+      backgroundColor: colors.bg,
       color: colors.text,
       paddingHorizontal: 12,
       fontSize: 14,
