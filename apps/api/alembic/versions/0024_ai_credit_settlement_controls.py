@@ -23,18 +23,8 @@ def upgrade() -> None:
     )
     op.execute(
         """
-        DO $
-        BEGIN
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'commerce'
-                  AND table_name = 'wallet_accounts'
-                  AND column_name = 'billing_hold'
-            ) THEN
-                ALTER TABLE commerce.wallet_accounts
-                ADD COLUMN billing_hold boolean NOT NULL DEFAULT false;
-            END IF;
-        END $;
+        ALTER TABLE commerce.wallet_accounts
+        ADD COLUMN IF NOT EXISTS billing_hold boolean NOT NULL DEFAULT false;
         """
     )
     op.add_column(
@@ -66,31 +56,19 @@ def upgrade() -> None:
     )
     op.execute(
         """
-        DO $
-        BEGIN
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'commerce'
-                  AND table_name = 'wallet_ledger_entries'
-                  AND column_name = 'ai_credit_reservation_id'
-            ) THEN
-                ALTER TABLE commerce.wallet_ledger_entries
-                ADD COLUMN ai_credit_reservation_id uuid;
-            END IF;
-            IF NOT EXISTS (
-                SELECT 1 FROM pg_constraint
-                WHERE conname =
-                    'fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations'
-            ) THEN
-                ALTER TABLE commerce.wallet_ledger_entries
-                ADD CONSTRAINT
-                    fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations
-                FOREIGN KEY (ai_credit_reservation_id)
-                REFERENCES commerce.ai_credit_reservations(id)
-                ON DELETE RESTRICT;
-            END IF;
-        END $;
+        ALTER TABLE commerce.wallet_ledger_entries
+        ADD COLUMN IF NOT EXISTS ai_credit_reservation_id uuid;
         """
+    )
+    op.create_foreign_key(
+        "fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations",
+        "wallet_ledger_entries",
+        "ai_credit_reservations",
+        ["ai_credit_reservation_id"],
+        ["id"],
+        source_schema="commerce",
+        referent_schema="commerce",
+        ondelete="RESTRICT",
     )
     op.execute(
         """
@@ -101,15 +79,19 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_wallet_ledger_entries_ai_credit_reservation_id",
+        table_name="wallet_ledger_entries",
+        schema="commerce",
+    )
+    op.drop_constraint(
+        "fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations",
+        "wallet_ledger_entries",
+        schema="commerce",
+        type_="foreignkey",
+    )
     op.execute(
-        """
-        DROP INDEX IF EXISTS commerce.ix_wallet_ledger_entries_ai_credit_reservation_id;
-        ALTER TABLE commerce.wallet_ledger_entries
-        DROP CONSTRAINT IF EXISTS
-            fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations;
-        ALTER TABLE commerce.wallet_ledger_entries
-        DROP COLUMN IF EXISTS ai_credit_reservation_id;
-        """
+        "ALTER TABLE commerce.wallet_ledger_entries DROP COLUMN IF EXISTS ai_credit_reservation_id;"
     )
     op.drop_constraint(
         "ck_ai_credit_reservations_unpaid_credits_nonnegative",
