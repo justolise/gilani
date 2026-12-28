@@ -131,6 +131,15 @@ the wallet endpoint, and their own provider usage and quoted charges through
 `GET /v1/payments/ai-usage`. Provider cost and other learners' usage are not
 exposed in the learner history.
 
+Administrators can optionally set a monthly AI credit spend cap for each plan.
+The cap applies per learner across all AI tasks and counts both settled charges
+and outstanding reservations in the UTC calendar month. Wallet locking makes
+the check safe under concurrent requests. Each reservation snapshots the cap;
+if measured usage would exceed it, settlement moves the reservation to
+`needs_review` and places the wallet on hold instead of charging past the limit.
+A blank cap means no additional monthly limit; the existing wallet balance and
+per-operation limits still apply.
+
 ## Audio transcription billing
 
 Audio transcription uses separately configured per-minute provider and customer
@@ -177,7 +186,8 @@ write-offs remain separately audited.
 2. Ensure learner RAG and note embeddings are covered by their own reservations
    or explicitly designated as platform overhead; do not leave unreserved
    user-scoped costs.
-3. Add pricing drift alerts, spending caps and margin reporting.
+3. Add proactive pricing drift alerts and margin reporting with an auditable
+   historical credit-to-currency valuation policy.
 4. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
