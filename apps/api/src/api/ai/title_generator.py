@@ -117,6 +117,7 @@ async def generate_thread_title(
             credit_reservation = await AICreditBillingService(db).reserve(
                 user_id=user_id,
                 operation_id=operation_id,
+                task_type="thread_title",
             )
         messages = [
             ChatMessage(
