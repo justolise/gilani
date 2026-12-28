@@ -17,6 +17,7 @@ class NormalizedUsage:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_input_tokens: int = 0
+    cache_write_input_tokens: int = 0
     reasoning_tokens: int = 0
     total_tokens: int = 0
     usage_source: str = "unknown"
@@ -99,6 +100,7 @@ def normalize_provider_usage(
         output_tokens = _nonnegative_int(raw_usage.get("output_tokens"))
         cached_tokens = _nonnegative_int(raw_usage.get("cache_read_input_tokens"))
         cache_write_tokens = _nonnegative_int(raw_usage.get("cache_creation_input_tokens"))
+        input_tokens += cached_tokens + cache_write_tokens
         reasoning_tokens = _nonnegative_int(raw_usage.get("reasoning_tokens"))
         total_tokens = _nonnegative_int(raw_usage.get("total_tokens")) or (
             input_tokens + output_tokens
@@ -122,6 +124,12 @@ def normalize_provider_usage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cached_input_tokens=min(cached_tokens, input_tokens),
+        cache_write_input_tokens=min(
+            _nonnegative_int(raw_usage.get("cache_creation_input_tokens"))
+            if provider == "anthropic"
+            else 0,
+            input_tokens,
+        ),
         reasoning_tokens=min(reasoning_tokens, output_tokens),
         total_tokens=max(total_tokens, input_tokens + output_tokens),
         usage_source="provider",
@@ -140,17 +148,22 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     if price is None:
         return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
 
-    regular_input = max(usage.input_tokens - usage.cached_input_tokens, 0)
+    regular_input = max(
+        usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
+        0,
+    )
     regular_output = max(usage.output_tokens - usage.reasoning_tokens, 0)
 
     input_rate = Decimal(price.input_usd_per_million)
     output_rate = Decimal(price.output_usd_per_million)
     cached_rate = Decimal(price.cached_input_usd_per_million or 0) or input_rate
     reasoning_rate = Decimal(price.reasoning_usd_per_million or 0) or output_rate
+    cache_write_rate = Decimal(price.cache_write_usd_per_million or 0) or input_rate
 
     provider_cost = (
         Decimal(regular_input) * input_rate
         + Decimal(usage.cached_input_tokens) * cached_rate
+        + Decimal(usage.cache_write_input_tokens) * cache_write_rate
         + Decimal(regular_output) * output_rate
         + Decimal(usage.reasoning_tokens) * reasoning_rate
     ) / MILLION
@@ -174,9 +187,15 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
             if price.reasoning_credits_per_million is not None
             else output_credit_rate
         )
+        cache_write_credit_rate = (
+            Decimal(price.cache_write_credits_per_million)
+            if price.cache_write_credits_per_million is not None
+            else input_credit_rate
+        )
         credit_cost = (
             Decimal(regular_input) * input_credit_rate
             + Decimal(usage.cached_input_tokens) * cached_credit_rate
+            + Decimal(usage.cache_write_input_tokens) * cache_write_credit_rate
             + Decimal(regular_output) * output_credit_rate
             + Decimal(usage.reasoning_tokens) * reasoning_credit_rate
         ) / MILLION
