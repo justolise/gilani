@@ -129,6 +129,9 @@ class AIUsageService:
             "quoted_customer_charge_credits": (
                 cost.customer_charge_credits if billing_scope == "user" else None
             ),
+            "quoted_customer_charge_exact": (
+                cost.customer_charge_exact if billing_scope == "user" else None
+            ),
             "price_version_id": price.id if price else None,
             "routing_policy_version": routing_policy_version,
             "latency_ms": max(latency_ms, 0) if latency_ms is not None else None,
