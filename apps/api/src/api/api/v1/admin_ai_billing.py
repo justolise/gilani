@@ -437,12 +437,14 @@ async def get_ai_usage_cost_report(
                 reasoning_tokens=int(reasoning_tokens or 0),
                 provider_cost_usd=(
                     Decimal(provider_cost)
-                    if int(priced_provider_count or 0) == int(count or 0)
+                    if provider_cost is not None
+                    and int(priced_provider_count or 0) == int(count or 0)
                     else None
                 ),
                 quoted_customer_credits=(
                     Decimal(exact_customer_credits)
-                    if int(priced_customer_count or 0) == int(count or 0)
+                    if exact_customer_credits is not None
+                    and int(priced_customer_count or 0) == int(count or 0)
                     else None
                 ),
             )
