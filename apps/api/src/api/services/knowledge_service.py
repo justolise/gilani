@@ -854,6 +854,7 @@ class KnowledgeService:
                 operation_id=usage_operation_id,
                 task_type=billing_task_type,
                 provider_models=targets,
+                prompt_text="\n".join(texts),
             )
         call_index = 0
         quota_exhausted = False
