@@ -222,6 +222,7 @@ class AITaskRoutingPolicyListResponse(BaseModel):
 class PlanEntitlementUpdateRequest(BaseModel):
     monthly_included_credits: int = Field(ge=0, le=10_000_000_000)
     max_operation_credits: int = Field(ge=0, le=10_000_000_000)
+    monthly_credit_spend_cap: int | None = Field(default=None, ge=0, le=10_000_000_000)
     enabled: bool = True
     billing_enabled: bool = False
 
@@ -230,6 +231,7 @@ class PlanEntitlementResponse(BaseModel):
     plan_key: str
     monthly_included_credits: int
     max_operation_credits: int
+    monthly_credit_spend_cap: int | None
     enabled: bool
     billing_enabled: bool
 
