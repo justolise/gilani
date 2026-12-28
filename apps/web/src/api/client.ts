@@ -525,7 +525,7 @@ export interface AdminUserProfile {
   curriculum?: string | null;
   grade_level?: string | null;
   role: "student" | "teacher" | "admin";
-  status: "active" | "suspended";
+  status: string;
   plan_key?: string;
   conversation_count: number;
   created_at: string;
