@@ -200,6 +200,7 @@ async def get_ai_usage_history(
             reasoning_tokens=event.reasoning_tokens,
             total_tokens=event.total_tokens,
             quoted_customer_charge_credits=event.quoted_customer_charge_credits,
+            quoted_customer_charge_exact=event.quoted_customer_charge_exact,
         )
         for event in result.scalars().all()
     ]
