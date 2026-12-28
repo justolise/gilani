@@ -472,6 +472,22 @@ class AICreditReservation(Base):
             name=conv("ck_ai_credit_reservations_unpaid_credits_nonnegative"),
         ),
         CheckConstraint(
+            "max_operation_cost_usd IS NULL OR max_operation_cost_usd >= 0",
+            name=conv("ck_ai_credit_reservations_max_operation_cost_nonnegative"),
+        ),
+        CheckConstraint(
+            "max_operation_credits IS NULL OR max_operation_credits >= 0",
+            name=conv("ck_ai_credit_reservations_max_operation_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "max_input_tokens IS NULL OR max_input_tokens > 0",
+            name=conv("ck_ai_credit_reservations_max_input_tokens_positive"),
+        ),
+        CheckConstraint(
+            "max_output_tokens IS NULL OR max_output_tokens > 0",
+            name=conv("ck_ai_credit_reservations_max_output_tokens_positive"),
+        ),
+        CheckConstraint(
             "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
             name=conv("ck_ai_credit_reservations_valid_status"),
         ),
@@ -494,6 +510,12 @@ class AICreditReservation(Base):
     purchased_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     included_period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
     included_period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    task_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    routing_policy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
+    max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
