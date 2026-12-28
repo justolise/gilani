@@ -11,7 +11,7 @@ fail() {
 : "${GILANI_STAGING_ALLOWED_ORIGIN:?Set the exact approved staging API origin}"
 : "${GILANI_STAGING_TEACHER_TOKEN:?Set a synthetic verified independent-teacher JWT}"
 : "${GILANI_STAGING_STUDENT_TOKEN:?Set a synthetic verified student JWT}"
-: "${GILANI_STAGING_STUDENT_EMAIL:?Set the synthetic student's verified account email}"
+: "${GILANI_STAGING_STUDENT_EMAIL:?Set the synthetic student account email}"
 
 [[ "$GILANI_STAGING_CONFIRM" == "STAGING" ]] || fail "Explicit STAGING confirmation is required."
 
