@@ -200,12 +200,12 @@ async def test_independent_teacher_cannot_read_school_roster():
         verification_status="verified",
     )
     db = MagicMock()
-    db.execute = AsyncMock(return_value=_result(teacher_profile))
+    db.execute = AsyncMock(side_effect=[_result(True), _result(teacher_profile)])
 
     with pytest.raises(ForbiddenError, match="verified school affiliation"):
         await SchoolMembershipService(db).list_teacher_school_roster(teacher)
 
-    db.execute.assert_awaited_once()
+    assert db.execute.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -235,6 +235,7 @@ async def test_teacher_roster_keeps_total_when_requested_page_is_out_of_range():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(True),
             _result(teacher_profile),
             _result(school),
             empty_page,
@@ -250,4 +251,4 @@ async def test_teacher_roster_keeps_total_when_requested_page_is_out_of_range():
 
     assert response.students == []
     assert response.total == 37
-    assert db.execute.await_count == 4
+    assert db.execute.await_count == 5
