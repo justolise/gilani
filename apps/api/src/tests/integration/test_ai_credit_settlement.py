@@ -1,4 +1,5 @@
 """PostgreSQL integration coverage for atomic AI credit reservations."""
+
 from __future__ import annotations
 
 import os
@@ -123,15 +124,17 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
             await session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(session, user_id)
             wallet = (
-                await session.execute(
-                    select(WalletAccount).where(WalletAccount.user_id == user_id)
-                )
+                await session.execute(select(WalletAccount).where(WalletAccount.user_id == user_id))
             ).scalar_one()
             ledger = (
-                await session.execute(
-                    select(WalletLedgerEntry).where(WalletLedgerEntry.user_id == user_id)
+                (
+                    await session.execute(
+                        select(WalletLedgerEntry).where(WalletLedgerEntry.user_id == user_id)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert wallet.balance_tokens == 500
             assert wallet.included_credits_remaining == 25
             assert sum(entry.delta_tokens for entry in ledger) == 0
@@ -159,9 +162,7 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
                 operation_id=release_operation_id,
             )
             assert released.status == "released"
-            repeated = await service.release(
-                user_id=user_id, operation_id=release_operation_id
-            )
+            repeated = await service.release(user_id=user_id, operation_id=release_operation_id)
             assert repeated.id == released.id
             await session.commit()
 
@@ -175,8 +176,7 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
             )
             await cleanup.execute(
                 text(
-                    "ALTER TABLE commerce.ai_usage_events "
-                    "DISABLE TRIGGER ai_usage_events_immutable"
+                    "ALTER TABLE commerce.ai_usage_events DISABLE TRIGGER ai_usage_events_immutable"
                 )
             )
             await cleanup.execute(
@@ -209,8 +209,7 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
             )
             await cleanup.execute(
                 text(
-                    "ALTER TABLE commerce.ai_usage_events "
-                    "ENABLE TRIGGER ai_usage_events_immutable"
+                    "ALTER TABLE commerce.ai_usage_events ENABLE TRIGGER ai_usage_events_immutable"
                 )
             )
             await cleanup.execute(
