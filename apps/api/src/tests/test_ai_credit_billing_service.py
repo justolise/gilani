@@ -1,0 +1,308 @@
+"""Unit tests for AI credit reservation and settlement invariants."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from api.db.models.ai_billing import AICreditReservation, AIUsageEvent, PlanEntitlement
+from api.services.ai_credit_billing_service import AICreditBillingService
+
+
+def _scalar_result(value):
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = value
+    return result
+
+
+def _scalars_result(values):
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = values
+    return result
+
+
+def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
+    session = AsyncMock()
+    session.execute = AsyncMock(side_effect=results)
+    session.add = MagicMock()
+    session.flush = AsyncMock()
+    session.commit = AsyncMock()
+    session.rollback = AsyncMock()
+    monkeypatch.setattr("api.db.session.set_rls_user_context", AsyncMock())
+    return session
+
+
+def _entitlement(*, billing_enabled: bool = True) -> PlanEntitlement:
+    return PlanEntitlement(
+        plan_key="free",
+        monthly_included_credits=50,
+        max_operation_credits=100,
+        enabled=True,
+        billing_enabled=billing_enabled,
+    )
+
+
+@pytest.mark.asyncio
+async def test_reservation_allocates_included_credits_before_purchased_credits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=120,
+        included_credits_remaining=0,
+        included_period_start=None,
+        included_period_end=None,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),  # no existing operation reservation
+            _scalar_result(None),  # no active subscription: free plan
+            _scalar_result(_entitlement()),
+            MagicMock(),  # wallet upsert
+            _scalar_result(wallet),  # locked wallet
+            _scalar_result(None),  # idempotency recheck after wallet lock
+        ],
+    )
+
+    reservation = await AICreditBillingService(db).reserve(
+        user_id=user_id,
+        operation_id=operation_id,
+    )
+
+    assert reservation is not None
+    assert reservation.reserved_credits == 100
+    assert reservation.included_credits == 50
+    assert reservation.purchased_credits == 50
+    assert reservation.plan_key == "free"
+    assert wallet.included_credits_remaining == 0
+    assert wallet.balance_tokens == 70
+    assert db.commit.await_count == 1
+
+    entries = [
+        call.args[0]
+        for call in db.add.call_args_list
+        if hasattr(call.args[0], "entry_type")
+    ]
+    assert {entry.entry_type for entry in entries} == {
+        "monthly_allowance",
+        "ai_reserve_included",
+        "ai_reserve_purchased",
+    }
+    assert sum(entry.delta_tokens for entry in entries) == -50
+
+
+@pytest.mark.asyncio
+async def test_billing_disabled_plan_keeps_metering_only_without_wallet_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(None),
+            _scalar_result(_entitlement(billing_enabled=False)),
+        ],
+    )
+
+    reservation = await AICreditBillingService(db).reserve(
+        user_id=user_id,
+        operation_id=uuid.uuid4(),
+    )
+
+    assert reservation is None
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_insufficient_purchased_credits_rolls_back_reservation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=10,
+        included_credits_remaining=0,
+        included_period_start=None,
+        included_period_end=None,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(None),
+            _scalar_result(_entitlement()),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(None),
+        ],
+    )
+
+    with pytest.raises(Exception, match="not enough AI credits"):
+        await AICreditBillingService(db).reserve(
+            user_id=user_id,
+            operation_id=uuid.uuid4(),
+        )
+
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_settlement_refunds_unused_reservation_to_original_credit_buckets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=100,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=50,
+        purchased_credits=50,
+        included_period_end=date.today() + timedelta(days=10),
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=0,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(reservation),
+            MagicMock(),
+            _scalar_result(wallet),
+        ],
+    )
+
+    settled = await AICreditBillingService(db).settle(
+        user_id=user_id,
+        operation_id=operation_id,
+        actual_credits=30,
+    )
+
+    assert settled.status == "settled"
+    assert settled.settled_credits == 30
+    assert settled.unpaid_credits == 0
+    assert wallet.included_credits_remaining == 20
+    assert wallet.balance_tokens == 50
+    assert wallet.billing_hold is False
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_settlement_shortfall_places_wallet_on_billing_hold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=100,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=50,
+        purchased_credits=50,
+        included_period_end=date.today() + timedelta(days=10),
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=5,
+        included_credits_remaining=0,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(reservation),
+            MagicMock(),
+            _scalar_result(wallet),
+        ],
+    )
+
+    settled = await AICreditBillingService(db).settle(
+        user_id=user_id,
+        operation_id=operation_id,
+        actual_credits=120,
+    )
+
+    assert settled.status == "needs_review"
+    assert settled.settled_credits == 120
+    assert settled.unpaid_credits == 15
+    assert wallet.balance_tokens == 0
+    assert wallet.billing_hold is True
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_quote_holds_reservation_instead_of_treating_it_as_free(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=100,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=50,
+        purchased_credits=50,
+        included_period_end=date.today() + timedelta(days=10),
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=0,
+        billing_hold=False,
+    )
+    unknown_event = SimpleNamespace(quoted_customer_charge_credits=None)
+    db = _db(
+        monkeypatch,
+        [
+            _scalars_result([unknown_event]),
+            _scalar_result(reservation),
+            MagicMock(),
+            _scalar_result(wallet),
+        ],
+    )
+
+    result = await AICreditBillingService(db).settle_from_usage(
+        user_id=user_id,
+        operation_id=operation_id,
+    )
+
+    assert result.status == "needs_review"
+    assert wallet.billing_hold is True
+    db.commit.assert_awaited_once()
