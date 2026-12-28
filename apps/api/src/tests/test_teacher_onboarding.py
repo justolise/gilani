@@ -18,6 +18,7 @@ from api.db.models.identity import (
     TeacherApplication,
     TeacherProfile,
     TeacherStudentAssignment,
+    UserRole,
     UserRoleHistory,
 )
 from api.main import app
