@@ -33,12 +33,10 @@ done
 
 tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/gilani-staging-journey.XXXXXX")"
 chmod 700 "$tmp_dir"
-trap 'cleanup; rm -rf "$tmp_dir"' EXIT
-
 assignment_id=""
 
 cleanup() {
-  if [[ -z "$assignment_id" || -z "${GILANI_STAGING_TEACHER_TOKEN:-}" || ! -d "${tmp_dir:-}" ]]; then
+  if [[ -z "${assignment_id:-}" || -z "${api_origin:-}" || -z "${GILANI_STAGING_TEACHER_TOKEN:-}" || ! -d "${tmp_dir:-}" ]]; then
     return
   fi
   local header_file="$tmp_dir/cleanup.header"
@@ -53,6 +51,8 @@ cleanup() {
     --output /dev/null \
     "$api_origin/v1/teacher/assignments/$assignment_id/revoke" || true
 }
+
+trap 'cleanup; rm -rf "$tmp_dir"' EXIT
 
 request() {
   local method="$1"
