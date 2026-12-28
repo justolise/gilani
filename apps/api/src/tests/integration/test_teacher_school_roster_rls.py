@@ -679,19 +679,19 @@ async def test_school_roster_isolated_by_verified_membership():
             ).scalars().all()
             assert revoked_student_profiles == []
             revoked_escalations = (
-                await teacher_after_revocation.execute(
-                    text(
-                        "SELECT id FROM learning.escalations WHERE id = :escalation_id"
-                    ),
-                    {"escalation_id": assigned_escalation_id},
+                (
+                    await teacher_after_revocation.execute(
+                        text("SELECT id FROM learning.escalations WHERE id = :escalation_id"),
+                        {"escalation_id": assigned_escalation_id},
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert revoked_escalations == []
             revoked_progress = (
                 await teacher_after_revocation.execute(
-                    text(
-                        "SELECT identity.teacher_student_progress_summary(:student_id)"
-                    ),
+                    text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                     {"student_id": active_student_id},
                 )
             ).scalar_one()
