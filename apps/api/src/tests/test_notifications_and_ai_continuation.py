@@ -111,7 +111,7 @@ def test_contact_and_newsletter_schedule_background_outbox_dispatch():
 
     mock_db = AsyncMock(spec=AsyncSession)
     mock_db.add = MagicMock(side_effect=lambda obj: added_objects.append(obj))
-    mock_db.execute = AsyncMock(side_effect=[admin_result, nl_result])
+    mock_db.execute = AsyncMock(side_effect=[admin_result, MagicMock(), nl_result])
     mock_db.commit = AsyncMock()
 
     async def override_db():
