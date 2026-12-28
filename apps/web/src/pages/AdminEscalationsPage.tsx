@@ -255,7 +255,7 @@ export const AdminEscalationsPage: React.FC = () => {
             rows={4}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional resolution guidance to post into the student's tutor thread..."
+            placeholder="Required resolution guidance to post into the student's tutor thread..."
             className="w-full rounded-xl border border-border bg-surface p-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
           <div className="flex justify-end gap-2">
