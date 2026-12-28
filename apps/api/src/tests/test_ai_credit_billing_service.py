@@ -35,6 +35,7 @@ def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     session.commit = AsyncMock()
     session.rollback = AsyncMock()
     monkeypatch.setattr("api.db.session.set_rls_user_context", AsyncMock())
+    monkeypatch.setattr("api.core.config.settings.ai_billing_enabled", True)
     return session
 
 
