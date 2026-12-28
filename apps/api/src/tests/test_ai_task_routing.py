@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from api.ai.base import ChatMessage, LLMProvider
+from api.ai.base import ChatMessage, LLMProvider, StreamChunk
 from api.ai.factory import get_task_llm_provider
 from api.ai.providers.fallback import FallbackChainProvider
 from api.core.errors import AppError
@@ -181,7 +181,7 @@ async def test_fallback_chain_passes_policy_output_limit_to_provider() -> None:
 
     async def fake_stream(_messages: object, **kwargs: object):
         captured.update(kwargs)
-        yield "bounded response"
+        yield StreamChunk(text="bounded response", is_final=True)
 
     provider = cast(LLMProvider, SimpleNamespace(resolved_model="gpt-5", stream=fake_stream))
     chain = FallbackChainProvider(
@@ -199,5 +199,5 @@ async def test_fallback_chain_passes_policy_output_limit_to_provider() -> None:
         )
     ]
 
-    assert chunks == ["bounded response"]
+    assert [chunk.text for chunk in chunks] == ["bounded response"]
     assert captured["max_output_tokens"] == 128
