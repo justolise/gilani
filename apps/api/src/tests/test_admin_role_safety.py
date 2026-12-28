@@ -5,11 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+from api.api.services.teacher_admin_service import TeacherAdminService
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from api.api.v1.admin import update_user_role
-from api.api.services.teacher_admin_service import TeacherAdminService
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import BadRequestError, ForbiddenError
 from api.db.models.audit import AuditLog
