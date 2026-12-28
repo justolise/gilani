@@ -256,6 +256,7 @@ class AIReservationReviewItem(BaseModel):
     reserved_credits: int
     settled_credits: int
     unpaid_credits: int
+    usage_event_count: int = 0
     status: str
     expires_at: datetime
     created_at: datetime
