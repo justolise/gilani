@@ -431,8 +431,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(
                     text(
-                        "DELETE FROM communications.notifications "
-                        "WHERE id IN (:n1, :n2, :n3, :n4)"
+                        "DELETE FROM communications.notifications WHERE id IN (:n1, :n2, :n3, :n4)"
                     ),
                     {
                         "n1": notification_ids[0],
