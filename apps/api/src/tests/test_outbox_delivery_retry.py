@@ -176,3 +176,81 @@ async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeyp
     assert event.next_attempt_at is not None
     assert event.processed_at is None
     email_service.send_email.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_outbox_removes_owned_files_and_auth_identity(monkeypatch):
+    user_id = uuid.uuid4()
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="identity.delete_auth_user",
+        payload={
+            "user_id": str(user_id),
+            "identities": [
+                {"issuer": "https://auth.example.test/", "subject": "provider-user-123"}
+            ],
+            "storage_keys": ["private-notes/user-123/note-1.pdf"],
+        },
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    storage = MagicMock()
+    storage.delete_object = AsyncMock()
+    auth_client = MagicMock()
+    auth_client.delete_user = AsyncMock()
+
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+    monkeypatch.setattr(outbox_worker.settings, "auth_issuer", "https://auth.example.test")
+    monkeypatch.setattr(outbox_worker, "get_storage_adapter", lambda: storage)
+    monkeypatch.setattr(outbox_worker, "SupabaseAuthClient", lambda: auth_client)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    storage.delete_object.assert_awaited_once_with(
+        key="private-notes/user-123/note-1.pdf"
+    )
+    auth_client.delete_user.assert_awaited_once_with("provider-user-123")
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_outbox_retries_when_auth_issuer_does_not_match(monkeypatch):
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="identity.delete_auth_user",
+        payload={
+            "identities": [
+                {"issuer": "https://unexpected.example.test", "subject": "provider-user-123"}
+            ],
+            "storage_keys": [],
+        },
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    auth_client = MagicMock()
+    auth_client.delete_user = AsyncMock()
+
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+    monkeypatch.setattr(outbox_worker.settings, "auth_issuer", "https://auth.example.test")
+    monkeypatch.setattr(outbox_worker, "SupabaseAuthClient", lambda: auth_client)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 0
+    assert event.status == "pending"
+    assert event.next_attempt_at is not None
+    auth_client.delete_user.assert_not_awaited()
+    session.commit.assert_awaited_once()
