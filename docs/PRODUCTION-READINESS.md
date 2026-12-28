@@ -99,7 +99,7 @@ Use at least 1,000 distinct synthetic student accounts/JWTs for a 1,000-user run
 
 File:
 
-- `bash scripts/staging-smoke.sh`
+- `scripts/staging-smoke.sh`
 
 The smoke runner performs read-only checks against the isolated staging API. It verifies liveness/readiness, PostgreSQL and Redis availability, student workspace endpoints, teacher assignment endpoints, admin operations, role resolution, and cross-role 403 boundaries. It does not create accounts, mutate records, trigger payments, or send notifications.
 
@@ -124,7 +124,7 @@ export GILANI_STAGING_STUDENT_TOKEN='<synthetic-student-jwt>'
 export GILANI_STAGING_TEACHER_TOKEN='<verified-synthetic-teacher-jwt>'
 export GILANI_STAGING_ADMIN_TOKEN='<synthetic-admin-jwt>'
 
-scripts/staging-smoke.sh
+bash scripts/staging-smoke.sh
 ```
 
 CI validates shell syntax and tests the production-domain and origin-allowlist refusal paths. A successful CI guard test is not evidence that a live staging environment has passed. Retain the smoke output with the staging release evidence and separately complete the device, payment sandbox, load, backup/restore and rollback gates below.
