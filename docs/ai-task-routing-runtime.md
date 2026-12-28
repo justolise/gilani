@@ -32,6 +32,28 @@ Each provider attempt records the policy version. Settlement checks the captured
 
 The output-token limit is passed to the provider adapter. Input-token and provider-cost limits are checked against measured provider usage at settlement; they are not estimates derived from character counts.
 
+## Learner embedding tasks
+
+Private note ingestion and RAG query embeddings resolve the same plan/task policy when
+routing is enabled. The current pgvector schema is fixed at 768 dimensions, so only
+Gemini models explicitly declaring `capabilities.embedding_dimensions=768` can be
+selected. Gemini model fallbacks are attempted in configured order. Other embedding
+providers remain unavailable until their adapters and dimensionality contracts are
+implemented.
+
+Each embedding batch records its actual provider token usage and routing-policy
+version. A learner note-ingestion job reserves once for its operation before its first
+provider call and settles against all recorded batches. RAG query embedding is metered
+as its own user operation. Missing usage or price data, failed provider attempts, or
+measured usage above the captured budget leaves the reservation in review and places
+the wallet on billing hold. The global curriculum ingestion path remains platform
+billing and is not switched to learner routing.
+
+Enabled embedding policies require an input-token budget and provider-cost cap; they
+do not require an output-token budget. The model context window must cover the
+configured input budget. Provider and customer price schedules must still be explicitly
+configured before billing can reserve learner credits.
+
 ## Audio transcription
 
 Audio transcription resolves its own task policy and model because speech-to-text uses provider-specific transcription APIs. Audio charges use provider-reported duration and separate per-minute tariffs. Missing duration or missing provider/customer audio rates remains unpriced and is sent to billing review; audio bytes are never converted into guessed duration or text-token charges.
