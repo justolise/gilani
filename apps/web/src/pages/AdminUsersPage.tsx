@@ -35,6 +35,7 @@ export const AdminUsersPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | AdminUserProfile["role"]>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,13 +59,19 @@ export const AdminUsersPage: React.FC = () => {
   const [loadingQuota, setLoadingQuota] = useState(false);
   const [resettingQuota, setResettingQuota] = useState(false);
 
-  const loadUsers = async (targetPage = page) => {
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [query]);
+
+  const loadUsers = async (targetPage = page, search = debouncedQuery) => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.listAdminUsers({
         limit: PAGE_SIZE,
         offset: (targetPage - 1) * PAGE_SIZE,
+        search,
       });
       setUsers(res.users || []);
       setTotal(res.total || 0);
@@ -85,6 +92,7 @@ export const AdminUsersPage: React.FC = () => {
         const res = await api.listAdminUsers({
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
+          search: debouncedQuery,
         });
         if (!ignore) {
           setUsers(res.users || []);
@@ -104,7 +112,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast, page]);
+  }, [api, toast, page, debouncedQuery]);
 
   const openRoleModal = (profile: AdminUserProfile) => {
     setRoleTarget(profile);
@@ -258,7 +266,10 @@ export const AdminUsersPage: React.FC = () => {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name, email, or user ID..."
             className="w-full rounded-xl border border-border bg-surface pl-9 pr-3.5 py-2 text-xs text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
