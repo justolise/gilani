@@ -81,7 +81,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
       setStudentEmail("");
       setFilter("all");
       Alert.alert("Request sent", "The student must accept before you can access their learning profile.");
-      await refresh();
+      const result = await mobileApi.listTeacherAssignments(accessToken, "all", 100);
+      setAssignments(result.items);
     } catch (error) {
       Alert.alert(
         "Request not sent",
