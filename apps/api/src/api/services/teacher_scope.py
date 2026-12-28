@@ -107,10 +107,7 @@ async def ensure_teacher_student_scope(
 ) -> None:
     """Validate a teacher/student pair through the RLS-safe database function."""
     result = await db.execute(
-        text(
-            "SELECT identity.teacher_can_review_student("
-            ":teacher_id, :student_id)"
-        ),
+        text("SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"),
         {"teacher_id": teacher_id, "student_id": student_id},
     )
     if not result.scalar_one():
