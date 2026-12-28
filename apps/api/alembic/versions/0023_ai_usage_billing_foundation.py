@@ -219,8 +219,9 @@ def upgrade() -> None:
             "user_id",
             postgresql.UUID(as_uuid=True),
             sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
-            nullable=False,
+            nullable=True,
         ),
+        sa.Column("billing_scope", sa.String(16), nullable=False, server_default="user"),
         sa.Column("assistant_message_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("request_id", sa.String(128), nullable=True),
         sa.Column("task_type", sa.String(64), nullable=False),
@@ -398,6 +399,16 @@ def upgrade() -> None:
             schema="commerce",
         )
 
+    op.execute("""
+        CREATE POLICY ai_usage_events_platform_insert
+        ON commerce.ai_usage_events
+        FOR INSERT
+        WITH CHECK (
+            billing_scope = 'platform'
+            AND user_id IS NULL
+            AND current_setting('app.service_context', true) = 'curriculum_ingestion'
+        )
+    """)
     for table in ("ai_usage_events", "ai_credit_reservations"):
         op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"""
