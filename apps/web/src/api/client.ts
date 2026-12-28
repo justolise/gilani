@@ -1623,7 +1623,7 @@ export class GilaniApiClient {
 
   getAIUsageHistory(limit = 50, offset = 0): Promise<AIUsageHistoryItem[]> {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
-    return this.request<AIUsageHistoryItem>(`${API_ENDPOINTS.payments.aiUsage}?${params}`, {
+    return this.request<AIUsageHistoryItem[]>(`${API_ENDPOINTS.payments.aiUsage}?${params}`, {
       method: "GET",
     });
   }
