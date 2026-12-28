@@ -179,7 +179,9 @@ async def update_ai_model(
             or price.input_credits_per_million is None
             or price.output_credits_per_million is None
         ):
-            raise BadRequestError("A current customer credit price is required before enabling a model.")
+            raise BadRequestError(
+                "A current customer credit price is required before enabling a model."
+            )
     if changes.get("enabled") is False:
         model.enabled = False
     for field, value in changes.items():
@@ -347,7 +349,8 @@ async def update_ai_plan_entitlement(
                 or price.output_credits_per_million is None
             ):
                 raise BadRequestError(
-                    f"Enabled model {model.provider_key}/{model.model_key} has no active customer price."
+                    "Enabled model "
+                    f"{model.provider_key}/{model.model_key} has no active customer price."
                 )
 
     entitlement.monthly_included_credits = payload.monthly_included_credits
