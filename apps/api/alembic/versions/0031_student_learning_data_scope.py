@@ -42,7 +42,7 @@ def upgrade() -> None:
             user_id = app.current_user_id()
             AND role = 'user'
             AND status = 'complete'
-            AND usage IS NULL
+            AND (usage IS NULL OR usage = 'null'::jsonb)
             AND EXISTS (
                 SELECT 1
                 FROM learning.conversations AS conversation
@@ -94,7 +94,7 @@ def upgrade() -> None:
                   AND conversation.user_id = app.current_user_id()
             )
             AND (
-                (role = 'user' AND status = 'complete' AND usage IS NULL)
+                (role = 'user' AND status = 'complete' AND (usage IS NULL OR usage = 'null'::jsonb))
                 OR (
                     role = 'assistant'
                     AND current_setting('app.service_context', true) = 'chat_completion'
