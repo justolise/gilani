@@ -148,6 +148,14 @@ class AIModelRegistryService:
             if field not in fields:
                 continue
             value = getattr(payload, field)
+            if field in {
+                "display_name",
+                "supported_tasks",
+                "capabilities",
+                "enabled",
+                "routing_priority",
+            } and value is None:
+                raise BadRequestError(f"{field} cannot be null.")
             if field == "supported_tasks" and value is not None:
                 value = self._validate_tasks(value)
             if field == "metadata":
@@ -186,17 +194,22 @@ class AIModelRegistryService:
         if effective_from.tzinfo is None:
             raise BadRequestError("Price effective_from must include a timezone.")
 
-        current = (
+        latest = (
             await self._db.execute(
                 select(AIModelPriceVersion)
-                .where(
-                    AIModelPriceVersion.model_id == model_id,
-                    AIModelPriceVersion.effective_to.is_(None),
-                )
+                .where(AIModelPriceVersion.model_id == model_id)
                 .order_by(AIModelPriceVersion.version.desc())
+                .limit(1)
                 .with_for_update()
             )
-        ).scalars().first()
+        ).scalar_one_or_none()
+        current = latest if latest is not None and latest.effective_to is None else None
+        if (
+            latest is not None
+            and latest.effective_to is not None
+            and effective_from < latest.effective_to
+        ):
+            raise BadRequestError("The new price version would overlap an existing version.")
         max_version = await self._db.scalar(
             select(func.max(AIModelPriceVersion.version)).where(
                 AIModelPriceVersion.model_id == model_id
