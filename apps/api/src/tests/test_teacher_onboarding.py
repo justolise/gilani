@@ -7,8 +7,8 @@ from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pydantic import ValidationError
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from api.auth.guards import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
