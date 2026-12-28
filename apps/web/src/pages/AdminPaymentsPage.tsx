@@ -211,7 +211,7 @@ export const AdminPaymentsPage: React.FC = () => {
             <h2 className="font-semibold text-foreground">Pro subscription price</h2>
             <p className="text-xs text-foreground-muted">
               Active version: {findCurrentPrice(paymentPrices, "pro")?.version ?? "Not configured"}
-              {" · "}KES {paymentPrices.find((price) => price.plan_key === "pro" && price.effective_to === null)?.amount_kes ?? "—"}
+              {" · "}KES {findCurrentPrice(paymentPrices, "pro")?.amount_kes ?? "—"}
             </p>
           </div>
           <form onSubmit={handleSaveProPrice} className="space-y-3">
@@ -237,8 +237,8 @@ export const AdminPaymentsPage: React.FC = () => {
             <h2 className="font-semibold text-foreground">Wallet top-up conversion</h2>
             <p className="text-xs text-foreground-muted">
               Active version: {findCurrentPrice(paymentPrices, "topup")?.version ?? "Not configured"}
-              {" · "}{paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
-              {" · "}minimum KES {paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.minimum_amount_kes ?? "—"}
+              {" · "}{findCurrentPrice(paymentPrices, "topup")?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
+              {" · "}minimum KES {findCurrentPrice(paymentPrices, "topup")?.minimum_amount_kes ?? "—"}
             </p>
           </div>
           <form onSubmit={handleSaveTopupPrice} className="space-y-3">
