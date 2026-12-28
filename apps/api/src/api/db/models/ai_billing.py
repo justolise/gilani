@@ -253,14 +253,16 @@ class AITaskRoutingPolicy(TimestampMixin, Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     task_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    plan_key: Mapped[str] = mapped_column(String(64), nullable=False, default="*")
+    plan_key: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="*", server_default="*"
+    )
     primary_model_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("commerce.ai_model_catalog.id", ondelete="RESTRICT"),
         nullable=False,
     )
     fallback_model_ids: Mapped[list[str]] = mapped_column(
-        JSONB, nullable=False, default=list, server_default="[]"
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     allow_fallback: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
