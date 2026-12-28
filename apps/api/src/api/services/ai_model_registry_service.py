@@ -382,7 +382,8 @@ class AIModelRegistryService:
                 > model.context_window_tokens
             ):
                 raise BadRequestError(
-                    f"Combined input/output budget exceeds the context window for {model.model_key}."
+                    f"Combined input/output budget exceeds the context window "
+                    f"for {model.model_key}."
                 )
             if (
                 payload.max_output_tokens is not None
