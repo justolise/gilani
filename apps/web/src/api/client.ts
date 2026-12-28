@@ -268,6 +268,7 @@ export interface AIModelItem {
   enabled: boolean;
   routing_priority: number;
   metadata: Record<string, unknown>;
+  active_price_version?: AIModelPriceItem | null;
 }
 
 export interface AIModelPriceItem {
@@ -284,14 +285,57 @@ export interface AIModelPriceItem {
   audio_input_credits_per_million: string | null;
   audio_usd_per_minute: string | null;
   audio_credits_per_minute: string | null;
-  input_credits_per_million: string;
-  output_credits_per_million: string;
+  audio_input_usd_per_minute: string | null;
+  audio_output_usd_per_minute: string | null;
+  audio_input_credits_per_minute: string | null;
+  audio_output_credits_per_minute: string | null;
+  input_credits_per_million: string | null;
+  output_credits_per_million: string | null;
   cached_input_credits_per_million: string | null;
   reasoning_credits_per_million: string | null;
   cache_write_credits_per_million: string | null;
   effective_from: string;
   effective_to: string | null;
   source_reference: string | null;
+}
+
+export type AIRoutingTaskType =
+  | "chat"
+  | "quiz_generation"
+  | "study_plan_generation"
+  | "thread_title"
+  | "audio_transcription";
+
+export interface AIRoutingPolicyItem {
+  id: string;
+  task_type: AIRoutingTaskType;
+  plan_key: string;
+  primary_model_id: string;
+  fallback_model_ids: string[];
+  allow_fallback: boolean;
+  max_input_tokens: number | null;
+  max_output_tokens: number | null;
+  max_operation_cost_usd: string | null;
+  max_operation_credits: number | null;
+  version: number;
+  enabled: boolean;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIRoutingPolicyPayload {
+  task_type: AIRoutingTaskType;
+  plan_key: string;
+  primary_model_id: string;
+  fallback_model_ids: string[];
+  allow_fallback: boolean;
+  max_input_tokens: number | null;
+  max_output_tokens: number | null;
+  max_operation_cost_usd: string | null;
+  max_operation_credits: number | null;
+  enabled: boolean;
 }
 
 export interface AIPlanEntitlement {
@@ -2122,6 +2166,21 @@ export class GilaniApiClient {
   ): Promise<AIModelPriceItem> {
     return this.request<AIModelPriceItem>(API_ENDPOINTS.admin.aiBilling.modelPrices(modelId), {
       method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listAIRoutingPolicies(): Promise<AIRoutingPolicyItem[]> {
+    const response = await this.request<{ items: AIRoutingPolicyItem[]; total: number }>(
+      API_ENDPOINTS.admin.aiBilling.routingPolicies,
+      { method: "GET" },
+    );
+    return response.items;
+  }
+
+  upsertAIRoutingPolicy(payload: AIRoutingPolicyPayload): Promise<AIRoutingPolicyItem> {
+    return this.request<AIRoutingPolicyItem>(API_ENDPOINTS.admin.aiBilling.routingPolicies, {
+      method: "PUT",
       body: JSON.stringify(payload),
     });
   }
