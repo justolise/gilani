@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from decimal import Decimal
 from datetime import UTC, date, datetime
 
 import pytest
@@ -103,6 +104,27 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
                     output_tokens=50,
                     total_tokens=150,
                     quoted_customer_charge_credits=75,
+                    quoted_customer_charge_credits_exact=Decimal("74.4"),
+                    created_at=datetime.now(UTC),
+                )
+            )
+            session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=operation_id,
+                    provider_call_index=1,
+                    user_id=user_id,
+                    billing_scope="user",
+                    task_type="chat",
+                    provider_key="openai",
+                    model_key="test-model",
+                    status="completed",
+                    usage_source="provider",
+                    input_tokens=1,
+                    output_tokens=0,
+                    total_tokens=1,
+                    quoted_customer_charge_credits=1,
+                    quoted_customer_charge_credits_exact=Decimal("0.4"),
                     created_at=datetime.now(UTC),
                 )
             )
