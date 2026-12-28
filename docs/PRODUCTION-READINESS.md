@@ -161,7 +161,6 @@ For a restore drill, download both the encrypted dump and its `.sha256` file, pr
 BACKUP_FILE=/secure/path/gilani-postgres-<timestamp>.dump.gpg \
 BACKUP_ENCRYPTION_KEY_FILE=/secure/path/backup-passphrase \
 RESTORE_DATABASE_URL='postgresql://<restore-user>:<password>@<restore-host>/<empty-db>?sslmode=require' \
-
 RESTORE_TARGET_ALLOWED_HOST='<exact-restore-host>' \
 RESTORE_TARGET_ALLOWED_PORT='5432' \
 RESTORE_TARGET_ALLOWED_DATABASE='<exact-empty-database-name>' \
