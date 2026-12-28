@@ -145,6 +145,7 @@ class AIPlanEntitlementResponse(BaseModel):
 
 
 class AIUsageCostGroup(BaseModel):
+    billing_scope: str
     provider_key: str
     model_key: str
     request_count: int
