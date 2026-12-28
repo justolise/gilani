@@ -2273,6 +2273,12 @@ export interface components {
             quizzes_count: number;
             /** Plans Count */
             plans_count: number;
+            /** Data */
+            data?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
         };
         /** AdminAuditLogItem */
         AdminAuditLogItem: {
