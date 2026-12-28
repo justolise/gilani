@@ -68,9 +68,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 await connection.execute(text("SELECT 1"))
                 can_set_runtime_role = (
                     await connection.execute(
-                        text(
-                            "SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')"
-                        )
+                        text("SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')")
                     )
                 ).scalar_one()
                 if not can_set_runtime_role:
@@ -274,9 +272,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
 
                 pending_summary = (
                     await teacher_session.execute(
-                        text(
-                            "SELECT identity.teacher_student_progress_summary(:student_id)"
-                        ),
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                         {"student_id": pending_student_id},
                     )
                 ).scalar_one()
