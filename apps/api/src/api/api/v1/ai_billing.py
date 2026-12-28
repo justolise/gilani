@@ -1,6 +1,8 @@
 """Learner-facing AI credit balance and metered usage history."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +27,7 @@ async def get_ai_credit_summary(
     db: AsyncSession = Depends(get_db),
 ) -> AICreditSummaryResponse:
     """Return the learner's purchased balance and current monthly allowance."""
-    now = __import__("datetime").datetime.now(__import__("datetime").UTC)
+    now = datetime.now(UTC)
     subscription_result = await db.execute(
         select(Subscription)
         .where(
