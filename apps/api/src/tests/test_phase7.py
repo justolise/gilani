@@ -343,7 +343,15 @@ def test_get_wallet_balance():
 
 
 def test_list_plans_public():
-    client = _setup_test_client()
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.get_public_pricing = AsyncMock(
+        return_value={
+            "pro_price_kes": 500,
+            "topup_tokens_per_kes": 1000,
+            "topup_min_kes": 10,
+        }
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
     try:
         resp = client.get("/v1/payments/plans")
         assert resp.status_code == 200
@@ -352,6 +360,7 @@ def test_list_plans_public():
         plan_ids = [p["id"] for p in plans]
         assert "free" in plan_ids
         assert "pro" in plan_ids
+        mock_service.get_public_pricing.assert_awaited_once()
     finally:
         app.dependency_overrides.clear()
 
