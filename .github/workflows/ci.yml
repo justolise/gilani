@@ -220,6 +220,7 @@ jobs:
             ../../scripts/test-staging-journey-guards.sh
           bash ../../scripts/test-staging-smoke-guards.sh
           bash ../../scripts/test-staging-journey-guards.sh
+          ruby -e 'require "yaml"; YAML.load_file("../../.github/workflows/staging-role-acceptance.yml")'
 
       - name: Lint — ruff
         run: uv run --locked ruff check src alembic
