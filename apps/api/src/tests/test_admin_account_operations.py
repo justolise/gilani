@@ -29,6 +29,7 @@ def _admin() -> AuthenticatedPrincipal:
 def _result(*, scalar=None, scalars=None):
     result = MagicMock()
     result.scalar_one.return_value = scalar
+    result.scalar_one_or_none.return_value = scalar
     result.scalars.return_value.all.return_value = scalars or []
     return result
 
@@ -86,10 +87,8 @@ async def test_admin_can_suspend_user_and_revoke_relationships_and_sessions():
     assert user.status == "suspended"
     assert user.tokens_valid_after is not None
     db.commit.assert_awaited_once()
-    assert any(
-        getattr(item, "action", None) == "admin.user.status_updated"
-        for item in db.add.call_args_list[0].args
-    ) is False
+    audit_events = [call.args[0] for call in db.add.call_args_list]
+    assert any(item.action == "admin.user.status_updated" for item in audit_events)
 
 
 @pytest.mark.asyncio
