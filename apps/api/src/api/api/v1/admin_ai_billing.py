@@ -324,9 +324,7 @@ async def list_ai_reservations_for_review(
         )
         .group_by(AIUsageEvent.operation_id)
     )
-    usage_counts = {
-        operation_id: int(count) for operation_id, count in usage_result.all()
-    }
+    usage_counts = {operation_id: int(count) for operation_id, count in usage_result.all()}
     return [
         AIReservationReviewItem.model_validate(reservation).model_copy(
             update={"usage_event_count": usage_counts.get(reservation.operation_id, 0)}
