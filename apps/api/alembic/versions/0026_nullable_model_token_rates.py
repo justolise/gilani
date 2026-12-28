@@ -6,6 +6,7 @@ Revises: 0025_exact_ai_credit_quotes
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0026_nullable_model_token_rates"
@@ -24,7 +25,7 @@ def upgrade() -> None:
             "ai_model_price_versions",
             column,
             schema="commerce",
-            existing_type=None,
+            existing_type=sa.Numeric(20, 10),
             nullable=True,
             server_default=None,
         )
@@ -43,6 +44,7 @@ def downgrade() -> None:
             "ai_model_price_versions",
             column,
             schema="commerce",
+            existing_type=sa.Numeric(20, 10),
             nullable=False,
             server_default="0",
         )
