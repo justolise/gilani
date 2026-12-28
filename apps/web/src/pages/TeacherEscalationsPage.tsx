@@ -70,11 +70,12 @@ export const TeacherEscalationsPage: React.FC = () => {
     : null;
 
   useEffect(() => {
-    if (!escalationId || !selected || selected.status === "pending") return;
+    const currentEscalationId = escalationId;
+    if (!currentEscalationId || !selected || selected.status === "pending") return;
     let ignore = false;
     async function loadMessages() {
       try {
-        const result = await api.getTeacherEscalationMessages(escalationId, { limit: 100 });
+        const result = await api.getTeacherEscalationMessages(currentEscalationId, { limit: 100 });
         if (!ignore) setMessages(result.messages);
       } catch (err: unknown) {
         if (!ignore) {
