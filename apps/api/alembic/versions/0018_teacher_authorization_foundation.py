@@ -842,13 +842,8 @@ def downgrade() -> None:
     )
     op.drop_table("teacher_applications", schema="identity")
     op.drop_table("schools", schema="identity")
-    op.execute(
-        "DROP FUNCTION IF EXISTS identity.prevent_teacher_assignment_identity_change()"
-    )
-    op.execute(
-        "DROP FUNCTION IF EXISTS "
-        "identity.has_active_school_membership(uuid, uuid, text)"
-    )
+    op.execute("DROP FUNCTION IF EXISTS identity.prevent_teacher_assignment_identity_change()")
+    op.execute("DROP FUNCTION IF EXISTS identity.has_active_school_membership(uuid, uuid, text)")
 
     # Restore the pre-foundation teacher profile policy from revision 0016.
     op.execute("""
