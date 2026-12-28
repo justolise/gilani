@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from api.api.services.school_membership_service import SchoolMembershipService
 from api.api.services.teacher_admin_service import TeacherAdminService
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
@@ -263,3 +264,22 @@ async def test_teacher_admin_review_rejects_actor_demoted_while_waiting_for_lock
     assert "status = 'active'" in authority_sql
     assert "email_verified_at IS NOT NULL" in authority_sql
     assert "FOR UPDATE" in authority_sql
+
+
+
+@pytest.mark.asyncio
+async def test_school_membership_review_rejects_demoted_admin():
+    actor_id = uuid.uuid4()
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[MagicMock(), _result(value=None)])
+    principal = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with pytest.raises(ForbiddenError, match="Administrator access is no longer active"):
+        await SchoolMembershipService(db)._lock_and_verify_admin(principal)
+
+    assert db.execute.await_count == 2
