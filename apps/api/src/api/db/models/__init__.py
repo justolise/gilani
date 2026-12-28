@@ -12,6 +12,7 @@ from api.db.models.base import Base
 from api.db.models.commerce import (
     OutboxEvent,
     Payment,
+    PaymentPriceVersion,
     PaymentFulfilment,
     Subscription,
     WalletAccount,
@@ -78,6 +79,7 @@ __all__ = [
     "NotificationLog",
     "OutboxEvent",
     "Payment",
+    "PaymentPriceVersion",
     "PaymentFulfilment",
     "Permission",
     "PlanEntitlement",
