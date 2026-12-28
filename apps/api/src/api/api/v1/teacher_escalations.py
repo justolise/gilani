@@ -12,11 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.dependencies import get_current_principal, require_roles
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import ConflictError, ForbiddenError, NotFoundError
+from api.core.errors import ConflictError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
-from api.db.models.identity import TeacherProfile
+from api.services.teacher_scope import (
+    ensure_teacher_student_scope,
+    get_authorized_teacher_student_ids,
+)
 from api.db.models.learning import Message
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
@@ -30,22 +33,6 @@ from api.schemas.learning import (
 )
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
-
-
-async def _require_verified_teacher_or_admin(
-    principal: AuthenticatedPrincipal,
-    db: AsyncSession,
-) -> None:
-    if "admin" in principal.roles:
-        return
-
-    result = await db.execute(
-        select(TeacherProfile.verification_status).where(
-            TeacherProfile.user_id == principal.user_id
-        )
-    )
-    if result.scalar_one_or_none() != "verified":
-        raise ForbiddenError("A verified teacher profile is required to review escalations.")
 
 
 @router.get("/lookup", response_model=TeacherLookupResponse)
@@ -95,7 +82,7 @@ async def list_teacher_escalations(
     db: AsyncSession = Depends(get_db),
 ) -> list[TeacherEscalationItemResponse]:
     """List escalations assigned to this teacher; admins can inspect the full queue."""
-    await _require_verified_teacher_or_admin(principal, db)
+    authorized_student_ids = await get_authorized_teacher_student_ids(db, principal.user_id)
     learning_repo = LearningRepository(db)
     identity_repo = IdentityRepository(db)
 
@@ -106,6 +93,13 @@ async def list_teacher_escalations(
         offset=offset,
         include_assigned_to_others="admin" in principal.roles,
     )
+
+    if authorized_student_ids is not None:
+        escalations = [
+            escalation
+            for escalation in escalations
+            if escalation.user_id in authorized_student_ids
+        ]
 
     results: list[TeacherEscalationItemResponse] = []
     for esc in escalations:
@@ -139,16 +133,17 @@ async def get_escalation_messages(
     db: AsyncSession = Depends(get_db),
 ) -> MessageListResponse:
     """Read a student's conversation through an authorized teacher escalation."""
-    await _require_verified_teacher_or_admin(principal, db)
     learning_repo = LearningRepository(db)
     escalation = await learning_repo.get_escalation_by_id(escalation_id)
     if escalation is None:
         raise NotFoundError("Escalation not found.")
 
     is_admin = "admin" in principal.roles
-    if not is_admin and escalation.reviewer_id != principal.user_id:
-        # Do not reveal the existence of an escalation assigned to another teacher.
-        raise NotFoundError("Escalation not found.")
+    if not is_admin:
+        if escalation.reviewer_id != principal.user_id:
+            # Do not reveal the existence of an escalation assigned to another teacher.
+            raise NotFoundError("Escalation not found.")
+        await ensure_teacher_student_scope(db, principal.user_id, escalation.user_id)
 
     # Verify the conversation belongs to the student referenced by the escalation.
     thread = await learning_repo.get_thread(escalation.conversation_id, escalation.user_id)
@@ -176,13 +171,14 @@ async def review_escalation(
     db: AsyncSession = Depends(get_db),
 ) -> TeacherEscalationItemResponse:
     """Review and resolve an escalation."""
-    await _require_verified_teacher_or_admin(principal, db)
     learning_repo = LearningRepository(db)
     identity_repo = IdentityRepository(db)
 
     esc = await learning_repo.get_escalation_by_id(escalation_id)
     if not esc:
         raise NotFoundError("Escalation not found")
+    if "admin" not in principal.roles:
+        await ensure_teacher_student_scope(db, principal.user_id, esc.user_id)
 
     updated_esc = await learning_repo.claim_escalation_for_review(
         escalation_id,
