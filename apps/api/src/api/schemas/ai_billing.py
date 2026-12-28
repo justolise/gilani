@@ -7,7 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 AITaskType = Literal[
     "chat",
@@ -164,6 +164,18 @@ class AITaskRoutingPolicyUpsertRequest(BaseModel):
         if len(value) != len(set(value)):
             raise ValueError("Fallback model IDs must be unique.")
         return value
+
+    @model_validator(mode="after")
+    def require_budgets_when_enabled(self) -> AITaskRoutingPolicyUpsertRequest:
+        if self.enabled and (
+            self.max_input_tokens is None
+            or self.max_output_tokens is None
+            or self.max_operation_cost_usd is None
+        ):
+            raise ValueError(
+                "Enabled routing policies require input, output and provider-cost budgets."
+            )
+        return self
 
 
 class AITaskRoutingPolicyResponse(BaseModel):
