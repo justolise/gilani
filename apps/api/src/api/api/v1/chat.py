@@ -1557,6 +1557,7 @@ async def _stream_chat(
                 status=call.get("status", status),
                 latency_ms=call.get("latency_ms"),
                 error_code=call.get("error_code") or error_code,
+                routing_policy_version=getattr(provider, "routing_policy_version", None),
             )
 
     def capture_fallback_attempts() -> bool:
