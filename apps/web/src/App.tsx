@@ -62,6 +62,12 @@ const StudentEscalationsPage = lazy(() =>
 const TeacherEscalationsPage = lazy(() =>
   import("./pages/TeacherEscalationsPage").then((m) => ({ default: m.TeacherEscalationsPage })),
 );
+const TeacherAssignmentsPage = lazy(() =>
+  import("./pages/TeacherAssignmentsPage").then((m) => ({ default: m.TeacherAssignmentsPage })),
+);
+const StudentTeachersPage = lazy(() =>
+  import("./pages/StudentTeachersPage").then((m) => ({ default: m.StudentTeachersPage })),
+);
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
 );
@@ -140,6 +146,7 @@ export const App: React.FC = () => {
                     <Route path="quizzes/:quizId" element={<QuizzesPage />} />
                     <Route path="planner" element={<PlannerPage />} />
                     <Route path="escalations" element={<StudentEscalationsPage />} />
+                    <Route path="teachers" element={<StudentTeachersPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="billing" element={<BillingPage />} />
                     <Route path="profile" element={<ProfilePage />} />
@@ -159,6 +166,7 @@ export const App: React.FC = () => {
                     <Route index element={<TeacherDashboard />} />
                     <Route path="escalations" element={<TeacherEscalationsPage />} />
                     <Route path="escalations/:escalationId" element={<TeacherEscalationsPage />} />
+                    <Route path="learners" element={<TeacherAssignmentsPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                     <Route path="settings" element={<SettingsPage />} />
