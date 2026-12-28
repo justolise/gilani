@@ -501,7 +501,7 @@ class AIModelRegistryService:
             raise BadRequestError("The model contains an unsupported or empty task list.")
         if len(tasks) != len(set(tasks)):
             raise BadRequestError("Supported tasks must be unique.")
-        return tasks
+        return list(tasks)
 
     @staticmethod
     def _provider_configured(provider_key: str) -> bool:
