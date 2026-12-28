@@ -11,7 +11,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.core.errors import AppError, ConflictError
-from api.db.models.ai_billing import AICreditReservation, AIModelCatalog, PlanEntitlement
+from api.db.models.ai_billing import (
+    AICreditReservation,
+    AIModelCatalog,
+    AIModelPriceVersion,
+    PlanEntitlement,
+)
 from api.services.ai_credit_billing_service import AICreditBillingService
 
 
@@ -47,6 +52,125 @@ def _entitlement(*, billing_enabled: bool = True) -> PlanEntitlement:
         enabled=True,
         billing_enabled=billing_enabled,
     )
+
+
+def test_reservation_estimator_accounts_for_tool_steps_and_fallback_models() -> None:
+    primary = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    fallback = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="openai",
+        model_key="gpt-fallback",
+        display_name="Fallback",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=2,
+        metadata_={},
+    )
+    primary_price = SimpleNamespace(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("2000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
+    )
+    fallback_price = SimpleNamespace(
+        input_credits_per_million=Decimal("2000000"),
+        output_credits_per_million=Decimal("1000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
+    )
+
+    estimate = AICreditBillingService._estimate_operation_credits(
+        "x" * 200,
+        [(primary, primary_price), (fallback, fallback_price)],
+        max_tool_steps=2,
+        policy_max_input_tokens=600,
+        policy_max_output_tokens=400,
+    )
+
+    # 100 estimated prompt tokens + 100/200 per step, for each fallback candidate.
+    # Raw estimate is 1,500 credits; the 20% safety buffer reserves 1,800.
+    assert estimate == 1800
+
+
+def test_reservation_estimator_rejects_policy_budget_overflow() -> None:
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("1000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
+    )
+
+    with pytest.raises(AppError, match="input-token budget"):
+        AICreditBillingService._estimate_operation_credits(
+            "x" * 200,
+            [(model, price)],
+            max_tool_steps=2,
+            policy_max_input_tokens=299,
+            policy_max_output_tokens=200,
+        )
+
+
+def test_reservation_estimator_rejects_context_window_overflow() -> None:
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=150,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("1000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
+    )
+
+    with pytest.raises(AppError, match="context window"):
+        AICreditBillingService._estimate_operation_credits(
+            "x" * 200,
+            [(model, price)],
+            max_tool_steps=1,
+            policy_max_input_tokens=None,
+            policy_max_output_tokens=None,
+        )
 
 
 @pytest.mark.asyncio
