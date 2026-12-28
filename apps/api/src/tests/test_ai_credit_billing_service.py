@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from api.db.models.ai_billing import AICreditReservation, AIUsageEvent, PlanEntitlement
+from api.core.errors import AppError
+from api.db.models.ai_billing import AICreditReservation, PlanEntitlement
 from api.services.ai_credit_billing_service import AICreditBillingService
 
 
@@ -149,7 +149,7 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
         ],
     )
 
-    with pytest.raises(Exception, match="not enough AI credits"):
+    with pytest.raises(AppError, match="not enough AI credits"):
         await AICreditBillingService(db).reserve(
             user_id=user_id,
             operation_id=uuid.uuid4(),
