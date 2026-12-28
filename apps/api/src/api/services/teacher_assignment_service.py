@@ -374,11 +374,7 @@ class TeacherAssignmentService:
             raise ForbiddenError("An active school membership is required to request learners.")
 
         student_membership_result = await self._db.execute(
-            select(
-                func.identity.has_active_school_membership(
-                    school_id, student_id, "student"
-                )
-            )
+            select(func.identity.has_active_school_membership(school_id, student_id, "student"))
         )
         if not student_membership_result.scalar_one():
             raise ForbiddenError("The student must be an active member of your verified school.")
