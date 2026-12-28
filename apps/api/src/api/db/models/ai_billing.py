@@ -525,3 +525,80 @@ class AICreditReservation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AIProviderInvoice(Base):
+    """Immutable provider invoice header imported for aggregate cost reconciliation."""
+
+    __tablename__ = "ai_provider_invoices"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider_key",
+            "invoice_reference",
+            name="uq_ai_provider_invoice_reference",
+        ),
+        Index(
+            "ix_ai_provider_invoices_provider_period",
+            "provider_key",
+            "period_start",
+            "period_end",
+        ),
+        CheckConstraint(
+            "period_end >= period_start",
+            name=conv("ck_ai_provider_invoices_valid_period"),
+        ),
+        CheckConstraint(
+            "total_reported_cost_usd >= 0",
+            name=conv("ck_ai_provider_invoices_cost_nonnegative"),
+        ),
+        CheckConstraint(
+            "currency = 'USD'",
+            name=conv("ck_ai_provider_invoices_currency_usd"),
+        ),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    provider_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    invoice_reference: Mapped[str] = mapped_column(String(160), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    total_reported_cost_usd: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    imported_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class AIProviderInvoiceLine(Base):
+    """Provider/model cost total for one invoice period."""
+
+    __tablename__ = "ai_provider_invoice_lines"
+    __table_args__ = (
+        UniqueConstraint(
+            "invoice_id",
+            "model_key",
+            name="uq_ai_provider_invoice_line_model",
+        ),
+        CheckConstraint(
+            "reported_cost_usd >= 0",
+            name=conv("ck_ai_provider_invoice_lines_cost_nonnegative"),
+        ),
+        Index("ix_ai_provider_invoice_lines_invoice", "invoice_id"),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_provider_invoices.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    model_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    line_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    reported_cost_usd: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
