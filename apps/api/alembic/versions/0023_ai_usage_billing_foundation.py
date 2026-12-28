@@ -152,6 +152,26 @@ def upgrade() -> None:
             name="ck_ai_model_price_versions_cache_write_price_nonnegative"
         ),
         sa.CheckConstraint(
+            "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
+            name="ck_ai_model_price_versions_input_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "output_credits_per_million IS NULL OR output_credits_per_million >= 0",
+            name="ck_ai_model_price_versions_output_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "cached_input_credits_per_million IS NULL OR cached_input_credits_per_million >= 0",
+            name="ck_ai_model_price_versions_cached_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "reasoning_credits_per_million IS NULL OR reasoning_credits_per_million >= 0",
+            name="ck_ai_model_price_versions_reasoning_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "cache_write_credits_per_million IS NULL OR cache_write_credits_per_million >= 0",
+            name="ck_ai_model_price_versions_cache_write_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
             "effective_to IS NULL OR effective_to > effective_from",
             name="ck_ai_model_price_versions_valid_effective_range",
         ),
@@ -288,6 +308,14 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "quoted_customer_charge_credits >= 0",
             name="ck_ai_usage_events_customer_charge_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "status IN ('completed', 'interrupted', 'failed', 'partial')",
+            name="ck_ai_usage_events_valid_status",
+        ),
+        sa.CheckConstraint(
+            "usage_source IN ('provider', 'provider_total_only', 'estimated', 'unknown')",
+            name="ck_ai_usage_events_valid_usage_source",
         ),
         sa.UniqueConstraint(
             "operation_id",
