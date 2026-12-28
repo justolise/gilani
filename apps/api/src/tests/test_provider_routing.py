@@ -22,6 +22,7 @@ class _StubProvider:
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools=None,
         response_schema=None,
     ) -> AsyncIterator[StreamChunk]:
@@ -78,6 +79,7 @@ class _EmptyProvider(_StubProvider):
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools=None,
         response_schema=None,
     ) -> AsyncIterator[StreamChunk]:
