@@ -129,6 +129,85 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
 
 
 @pytest.mark.asyncio
+async def test_expired_monthly_allowance_rolls_over_before_new_reservation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    today = datetime.now(UTC).date()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=5,
+        included_period_start=today.replace(day=1) - timedelta(days=31),
+        included_period_end=today - timedelta(days=1),
+        billing_hold=False,
+    )
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        enabled=True,
+        routing_priority=100,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
+        input_credits_per_million=Decimal("10"),
+        output_credits_per_million=Decimal("20"),
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(False),
+            _scalar_result(None),
+            _scalar_result(_entitlement()),
+            _scalar_result(model),
+            _scalar_result(price),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(None),
+        ],
+    )
+
+    reservation = await AICreditBillingService(db).reserve(
+        user_id=user_id,
+        operation_id=uuid.uuid4(),
+        requested_credits=10,
+        task_type="chat",
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+    )
+
+    period_start = today.replace(day=1)
+    if period_start.month == 12:
+        period_end = date(period_start.year + 1, 1, 1)
+    else:
+        period_end = date(period_start.year, period_start.month + 1, 1)
+    assert reservation is not None
+    assert reservation.included_credits == 10
+    assert wallet.included_credits_remaining == 40
+    assert wallet.included_period_start == period_start
+    assert wallet.included_period_end == period_end
+    entries = [
+        call.args[0] for call in db.add.call_args_list if hasattr(call.args[0], "entry_type")
+    ]
+    assert any(
+        entry.entry_type == "monthly_allowance" and entry.delta_tokens == 50
+        for entry in entries
+    )
+    assert any(
+        entry.entry_type == "ai_reserve_included" and entry.delta_tokens == -10
+        for entry in entries
+    )
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_monthly_credit_spend_cap_blocks_new_reservations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
