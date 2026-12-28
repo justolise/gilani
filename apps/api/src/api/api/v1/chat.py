@@ -37,7 +37,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
-from api.ai.factory import get_llm_provider
+from api.ai.factory import get_task_llm_provider
 from api.ai.prompt_builder import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -1578,7 +1578,13 @@ async def _stream_chat(
     try:
         from api.services.ai_credit_billing_service import AICreditBillingService
 
-        provider = get_llm_provider(redis_client=redis)
+        provider = await get_task_llm_provider(
+            db,
+            task_type="chat",
+            user_id=principal.user_id,
+            redis_client=redis,
+            preferred_model=model,
+        )
         selected_provider = getattr(provider, "provider_name", None) or settings.llm_provider
         selected_model = getattr(provider, "resolved_model", None) or model
         get_provider_models = getattr(provider, "get_provider_models", None)
