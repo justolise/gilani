@@ -86,7 +86,28 @@ Acceptance:
 
 A successful script run validates endpoint reachability and role boundaries; it is not a substitute for the RLS integration suite or full user-journey tests.
 
-## 4. Controlled chat load and soak test
+## 4. Cross-role student–teacher journey
+
+The GET-only role smoke test does not prove that the relationship lifecycle works end to end. Run the separate mutating journey against staging with an isolated synthetic pair:
+
+- a verified, approved **independent** teacher with no pending/active relationship to the test student;
+- an active student with a verified email and the student role.
+
+This script creates a pending relationship, confirms that the student can see it, accepts it as the student, verifies that the teacher sees the accepted learner, reads only the learner's aggregate progress, ends the relationship as the student, and verifies that the teacher can no longer read progress. It also verifies the cross-role 403 boundaries. The script attempts to revoke the relationship on failure.
+
+```bash
+export GILANI_STAGING_CONFIRM=STAGING
+export GILANI_STAGING_API_ORIGIN='https://staging-api.example.test'
+export GILANI_STAGING_ALLOWED_ORIGIN='https://staging-api.example.test'
+export GILANI_STAGING_TEACHER_TOKEN='...'
+export GILANI_STAGING_STUDENT_TOKEN='...'
+export GILANI_STAGING_STUDENT_EMAIL='synthetic-student@example.test'
+bash scripts/staging-journey-smoke.sh
+```
+
+This test intentionally creates notification and audit records. The teacher relationship is ended before successful exit; the audit/notification records remain as expected operational history. Use a fresh synthetic student/teacher pair, never a real learner. Do not run this mutating journey against production.
+
+## 5. Controlled chat load and soak test
 
 The Locust scenario creates one synthetic thread per virtual user, sends one short chat turn, measures time to first text delta and total stream delivery, then deletes the test thread. It requires unique synthetic student JWTs.
 
@@ -124,7 +145,7 @@ The product's chat TTFT target is below 1.5 seconds at p50 under a defined model
 
 Stop the test immediately if there is unexpected production traffic, cross-account data exposure, payment fulfilment, sustained provider errors, uncontrolled cost, database saturation, queue growth without recovery, or a staging/production configuration mismatch.
 
-## 5. Backup and isolated restore drill
+## 6. Backup and isolated restore drill
 
 Run the encrypted backup script only against the staging database for this acceptance exercise:
 
@@ -160,7 +181,7 @@ After restore:
 
 A restore drill is not passed merely because `pg_restore` exits successfully.
 
-## 6. Functional and security acceptance
+## 7. Functional and security acceptance
 
 Run the existing CI/API/RLS suites and verify these journeys manually or through the approved E2E suite using synthetic accounts:
 
@@ -180,7 +201,7 @@ Run the existing CI/API/RLS suites and verify these journeys manually or through
 
 Negative authorization cases are mandatory: unauthenticated, student owner/non-owner, teacher assigned/unassigned, pending/revoked relationship, suspended school/teacher, admin, disabled user, expired/revoked token, and forged client role. Run database tests under the restricted runtime role, never only as a superuser.
 
-## 7. Rollback and recovery
+## 8. Rollback and recovery
 
 Rollback is an application release operation, not an automatic database downgrade.
 
@@ -197,7 +218,7 @@ Rollback is an application release operation, not an automatic database downgrad
 
 Never disable RLS, weaken JWT validation, manually credit a wallet, delete payment/audit history, or point a live application at an unverified restore to recover availability.
 
-## 8. Release sign-off
+## 9. Release sign-off
 
 The release is eligible for production review only when all of the following are evidenced:
 
