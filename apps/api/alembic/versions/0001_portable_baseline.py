@@ -84,6 +84,7 @@ def upgrade() -> None:
         "ai_usage_events",
         "ai_credit_reservations",
         "ai_task_routing_policies",
+        "payment_price_versions",
     }
     baseline_tables = [
         table for table in Base.metadata.sorted_tables if table.name not in later_migration_tables
