@@ -221,9 +221,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             await session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(session, student_id)
             assistant_message = (
-                await session.execute(
-                    select(Message).where(Message.id == own_assistant_message_id)
-                )
+                await session.execute(select(Message).where(Message.id == own_assistant_message_id))
             ).scalar_one()
             assistant_message.content = "Attempted client-side rewrite"
             with pytest.raises(DBAPIError):
@@ -235,9 +233,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             await set_rls_user_context(session, student_id)
             await set_rls_service_context(session, "chat_completion")
             assistant_message = (
-                await session.execute(
-                    select(Message).where(Message.id == own_assistant_message_id)
-                )
+                await session.execute(select(Message).where(Message.id == own_assistant_message_id))
             ).scalar_one()
             assistant_message.content = "Updated by chat workflow"
             await session.commit()
