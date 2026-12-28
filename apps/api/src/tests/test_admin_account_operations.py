@@ -276,9 +276,7 @@ async def test_suspending_teacher_revokes_relationships_and_school_memberships()
     assert membership.review_note == "Verified safeguarding investigation"
 
     added = [call.args[0] for call in db.add.call_args_list]
-    assert any(
-        isinstance(item, Notification) and item.user_id == student_id for item in added
-    )
+    assert any(isinstance(item, Notification) and item.user_id == student_id for item in added)
     audit = next(item for item in added if isinstance(item, AuditLog))
     assert audit.metadata_["revoked_assignments"] == 1
     assert audit.metadata_["revoked_memberships"] == 1
