@@ -40,6 +40,21 @@ def upgrade() -> None:
         REVOKE ALL ON FUNCTION identity.is_active_administrator(uuid) FROM PUBLIC;
         GRANT EXECUTE ON FUNCTION identity.is_active_administrator(uuid) TO gilani_runtime;
 
+        DROP POLICY IF EXISTS student_escalation_select ON learning.escalations;
+        CREATE POLICY student_escalation_select
+        ON learning.escalations
+        FOR SELECT
+        USING (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM identity.user_roles AS student_role
+                WHERE student_role.user_id = app.current_user_id()
+                  AND student_role.role_key = 'student'
+                  AND student_role.revoked_at IS NULL
+            )
+        );
+
         DROP POLICY IF EXISTS teacher_escalation_select ON learning.escalations;
         CREATE POLICY teacher_escalation_select
         ON learning.escalations
@@ -247,6 +262,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
+        """
+        DROP POLICY IF EXISTS student_escalation_select ON learning.escalations;
         """
         DROP POLICY IF EXISTS teacher_escalation_notification_insert
             ON communications.notifications;
