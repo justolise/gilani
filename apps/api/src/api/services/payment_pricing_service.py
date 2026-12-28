@@ -86,7 +86,7 @@ class PaymentPricingService:
                 request_id=request_id_ctx.get() or None,
                 metadata_={
                     "plan_key": payload.plan_key,
-                    "version": version,
+                    "price_version": version,
                     "amount_kes": payload.amount_kes,
                     "tokens_per_kes": payload.tokens_per_kes,
                     "minimum_amount_kes": payload.minimum_amount_kes,
