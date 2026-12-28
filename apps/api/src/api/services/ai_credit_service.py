@@ -153,12 +153,16 @@ class AICreditService:
         if entitlement is None or entitlement.max_operation_credits <= 0:
             raise BadRequestError("AI credit spending is not enabled for this plan.")
         if estimated_credits > entitlement.max_operation_credits:
-            raise BadRequestError("This AI operation exceeds the plan's per-operation credit limit.")
+            raise BadRequestError(
+                "This AI operation exceeds the plan's per-operation credit limit."
+            )
 
         included_reserved = min(included_available, estimated_credits)
         purchased_reserved = estimated_credits - included_reserved
         if wallet.balance_tokens < purchased_reserved:
-            raise BadRequestError("Insufficient AI credits. Please top up or try a lower-cost task.")
+            raise BadRequestError(
+                "Insufficient AI credits. Please top up or try a lower-cost task."
+            )
 
         wallet.included_credits_remaining -= included_reserved
         wallet.balance_tokens -= purchased_reserved
