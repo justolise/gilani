@@ -52,6 +52,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
     school_id = uuid.uuid4()
     quiz_id = uuid.uuid4()
     plan_id = uuid.uuid4()
+    active_assignment_id = uuid.uuid4()
 
     user_ids = [
         teacher_id,
@@ -166,7 +167,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         status="active",
                     ),
                     TeacherStudentAssignment(
-                        id=uuid.uuid4(),
+                        id=active_assignment_id,
                         teacher_id=teacher_id,
                         student_id=student_id,
                         school_id=None,
@@ -295,6 +296,33 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert suspended_school_summary is None
+
+                # Revoking the student's consent must immediately remove teacher
+                # access to aggregate progress, even though learning data remains.
+                async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+                    await admin_session.execute(
+                        text(
+                            """
+                            UPDATE identity.teacher_student_assignments
+                            SET status = 'revoked', ended_at = :ended_at
+                            WHERE id = :assignment_id
+                            """
+                        ),
+                        {
+                            "ended_at": datetime.now(UTC),
+                            "assignment_id": active_assignment_id,
+                        },
+                    )
+                    await admin_session.commit()
+
+                await set_rls_user_context(teacher_session, teacher_id)
+                revoked_summary = (
+                    await teacher_session.execute(
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
+                        {"student_id": student_id},
+                    )
+                ).scalar_one()
+                assert revoked_summary is None
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
