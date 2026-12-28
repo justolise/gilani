@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.dependencies import get_current_principal, require_roles
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import ConflictError, NotFoundError
+from api.core.errors import ConflictError, ForbiddenError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
@@ -30,6 +30,22 @@ from api.schemas.learning import (
 )
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
+
+
+async def _require_verified_teacher_or_admin(
+    principal: AuthenticatedPrincipal,
+    db: AsyncSession,
+) -> None:
+    if "admin" in principal.roles:
+        return
+
+    result = await db.execute(
+        select(TeacherProfile.verification_status).where(
+            TeacherProfile.user_id == principal.user_id
+        )
+    )
+    if result.scalar_one_or_none() != "verified":
+        raise ForbiddenError("A verified teacher profile is required to review escalations.")
 
 
 @router.get("/lookup", response_model=TeacherLookupResponse)
@@ -79,6 +95,7 @@ async def list_teacher_escalations(
     db: AsyncSession = Depends(get_db),
 ) -> list[TeacherEscalationItemResponse]:
     """List escalations assigned to this teacher; admins can inspect the full queue."""
+    await _require_verified_teacher_or_admin(principal, db)
     learning_repo = LearningRepository(db)
     identity_repo = IdentityRepository(db)
 
@@ -122,6 +139,7 @@ async def get_escalation_messages(
     db: AsyncSession = Depends(get_db),
 ) -> MessageListResponse:
     """Read a student's conversation through an authorized teacher escalation."""
+    await _require_verified_teacher_or_admin(principal, db)
     learning_repo = LearningRepository(db)
     escalation = await learning_repo.get_escalation_by_id(escalation_id)
     if escalation is None:
@@ -158,6 +176,7 @@ async def review_escalation(
     db: AsyncSession = Depends(get_db),
 ) -> TeacherEscalationItemResponse:
     """Review and resolve an escalation."""
+    await _require_verified_teacher_or_admin(principal, db)
     learning_repo = LearningRepository(db)
     identity_repo = IdentityRepository(db)
 
