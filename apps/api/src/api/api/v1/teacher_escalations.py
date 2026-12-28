@@ -178,8 +178,8 @@ async def review_escalation(
     esc = await learning_repo.get_escalation_by_id(escalation_id)
     if not esc:
         raise NotFoundError("Escalation not found")
-    _validate_escalation_transition(esc.status, payload.status)
-    _validate_resolution_note(payload.status, payload.resolution_note)
+    _validate_escalation_transition(esc.status, body.status)
+    _validate_resolution_note(body.status, body.resolution_note)
     if "admin" not in principal.roles:
         await ensure_teacher_student_scope(db, principal.user_id, esc.user_id)
 
