@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-SERVICE_NAME = "gilani_snapshot"
+SERVICE_NAME = "gilani_private"
 ALLOWED_QUERY_KEYS = {
     "application_name",
     "channel_binding",
@@ -35,7 +35,9 @@ def quote_service_value(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def parse_database_uri(database_uri: str) -> dict[str, str]:
+def parse_database_uri(
+    database_uri: str, *, allow_local_insecure: bool = False
+) -> dict[str, str]:
     try:
         parsed = urlsplit(database_uri)
         hostname = parsed.hostname
@@ -74,8 +76,15 @@ def parse_database_uri(database_uri: str) -> dict[str, str]:
         values[normalized_key] = value
 
     sslmode = values.get("sslmode", "require").lower()
-    if sslmode not in ALLOWED_SSL_MODES:
-        raise ValueError("Schema snapshots require sslmode=require, verify-ca, or verify-full.")
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    local_insecure_allowed = (
+        allow_local_insecure and hostname.lower() in local_hosts and sslmode == "disable"
+    )
+    if sslmode not in ALLOWED_SSL_MODES and not local_insecure_allowed:
+        raise ValueError(
+            "TLS is required; only require, verify-ca, or verify-full are accepted. "
+            "Explicit sslmode=disable is allowed only for loopback restore drills."
+        )
     values["sslmode"] = sslmode
 
     for key, value in values.items():
@@ -117,7 +126,10 @@ def main() -> int:
         return 2
 
     try:
-        values = parse_database_uri(database_uri)
+        values = parse_database_uri(
+            database_uri,
+            allow_local_insecure=os.environ.get("GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE") == "1",
+        )
         write_service_file(Path(sys.argv[1]), values)
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
