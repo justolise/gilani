@@ -118,6 +118,7 @@ class AnthropicProvider(LLMProvider):
 
         steps_limit = max(1, max_steps)
         cumulative_tokens = 0
+        cumulative_usage: dict[str, int] = {}
         final_step = 1
         last_finish_reason = "stop"
 
@@ -138,6 +139,7 @@ class AnthropicProvider(LLMProvider):
 
                 blocks_by_idx: dict[int, dict[str, Any]] = {}
                 step_tokens = 0
+                step_usage: dict[str, int] = {}
                 step_finish_reason = "stop"
 
                 try:
@@ -212,8 +214,22 @@ class AnthropicProvider(LLMProvider):
                                     or (event.get("message") or {}).get("usage")
                                     or {}
                                 )
-                                step_tokens += int(usage.get("input_tokens", 0)) + int(
-                                    usage.get("output_tokens", 0)
+                                normalized = {
+                                    "prompt_token_count": int(usage.get("input_tokens") or 0),
+                                    "candidates_token_count": int(usage.get("output_tokens") or 0),
+                                    "cached_content_token_count": int(
+                                        usage.get("cache_read_input_tokens") or 0
+                                    ),
+                                    "cache_creation_input_tokens": int(
+                                        usage.get("cache_creation_input_tokens") or 0
+                                    ),
+                                }
+                                for metric, value in normalized.items():
+                                    step_usage[metric] = max(step_usage.get(metric, 0), value)
+                                step_tokens = max(
+                                    step_tokens,
+                                    normalized["prompt_token_count"]
+                                    + normalized["candidates_token_count"],
                                 )
                             elif event_type == "message_stop":
                                 break
@@ -225,6 +241,11 @@ class AnthropicProvider(LLMProvider):
                     ) from exc
 
                 cumulative_tokens += step_tokens
+                for metric, value in step_usage.items():
+                    cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
+                cumulative_usage["total_token_count"] = cumulative_usage.get(
+                    "total_token_count", 0
+                ) + step_tokens
                 tool_blocks = [
                     blocks_by_idx[i]
                     for i in sorted(blocks_by_idx)
@@ -298,5 +319,6 @@ class AnthropicProvider(LLMProvider):
             is_final=True,
             finish_reason=last_finish_reason,
             total_tokens=cumulative_tokens,
+            usage=cumulative_usage,
             step=final_step,
         )
