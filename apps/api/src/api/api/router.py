@@ -28,6 +28,9 @@ from api.api.v1.settings import router as settings_router
 from api.api.v1.study_plans import router as study_plans_router
 from api.api.v1.teacher_assignments import student_router as student_assignments_router
 from api.api.v1.teacher_assignments import teacher_router as teacher_assignments_router
+from api.api.v1.school_memberships import admin_router as admin_school_memberships_router
+from api.api.v1.school_memberships import student_router as student_school_memberships_router
+from api.api.v1.school_memberships import teacher_router as teacher_school_roster_router
 from api.api.v1.teacher_escalations import router as teacher_escalations_router
 from api.api.v1.teacher_onboarding import router as teacher_onboarding_router
 from api.api.v1.threads import router as threads_router
@@ -47,6 +50,9 @@ api_v1_router.include_router(study_plans_router)
 api_v1_router.include_router(teacher_escalations_router)
 api_v1_router.include_router(teacher_assignments_router)
 api_v1_router.include_router(student_assignments_router)
+api_v1_router.include_router(student_school_memberships_router)
+api_v1_router.include_router(teacher_school_roster_router)
+api_v1_router.include_router(admin_school_memberships_router)
 api_v1_router.include_router(teacher_onboarding_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(rate_limits_router)
