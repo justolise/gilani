@@ -2432,6 +2432,14 @@ export interface components {
             reasoning_usd_per_million?: number | string | null;
             /** Cache Write Usd Per Million */
             cache_write_usd_per_million?: number | string | null;
+            /** Audio Input Usd Per Million */
+            audio_input_usd_per_million?: number | string | null;
+            /** Audio Input Credits Per Million */
+            audio_input_credits_per_million?: number | string | null;
+            /** Audio Usd Per Minute */
+            audio_usd_per_minute?: number | string | null;
+            /** Audio Credits Per Minute */
+            audio_credits_per_minute?: number | string | null;
             /** Input Credits Per Million */
             input_credits_per_million: number | string;
             /** Output Credits Per Million */
@@ -2476,6 +2484,14 @@ export interface components {
             reasoning_usd_per_million: string | null;
             /** Cache Write Usd Per Million */
             cache_write_usd_per_million: string | null;
+            /** Audio Input Usd Per Million */
+            audio_input_usd_per_million: string | null;
+            /** Audio Input Credits Per Million */
+            audio_input_credits_per_million: string | null;
+            /** Audio Usd Per Minute */
+            audio_usd_per_minute: string | null;
+            /** Audio Credits Per Minute */
+            audio_credits_per_minute: string | null;
             /** Input Credits Per Million */
             input_credits_per_million: string | null;
             /** Output Credits Per Million */
