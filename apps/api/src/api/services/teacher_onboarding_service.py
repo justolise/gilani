@@ -136,7 +136,9 @@ class TeacherOnboardingService:
 
         preferences = dict(profile.preferences or {})
         if preferences.get("age_group") != "18_plus":
-            raise BadRequestError("Teacher applications are available only to verified adult accounts.")
+            raise BadRequestError(
+                "Teacher applications are available only to verified adult accounts."
+            )
 
         existing_result = await self._db.execute(
             select(TeacherApplication.id).where(
@@ -218,10 +220,14 @@ class TeacherOnboardingService:
             school_id=school.id if school else None,
             school_name=school.name if school else None,
             school_contact_email=(
-                payload.school_contact_email if school and not payload.school_id else school.contact_email
+                payload.school_contact_email
+                if school and not payload.school_id
+                else school.contact_email if school else None
             ),
             school_website=(
-                payload.school_website if school and not payload.school_id else school.website
+                payload.school_website
+                if school and not payload.school_id
+                else school.website if school else None
             ),
             subjects=payload.subjects,
             qualifications=payload.qualifications,

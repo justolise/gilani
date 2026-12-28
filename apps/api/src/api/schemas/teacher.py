@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class TeacherApplicationCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    application_type: Literal["independent", "school"]
+    application_type: str
     school_id: uuid.UUID | None = None
     school_name: str | None = Field(default=None, max_length=180)
     school_contact_email: str | None = Field(default=None, max_length=320)
@@ -125,7 +125,7 @@ class TeacherSchoolListResponse(BaseModel):
 
 class TeacherApplicationResponse(BaseModel):
     id: uuid.UUID
-    application_type: Literal["independent", "school"]
+    application_type: str
     school_id: uuid.UUID | None = None
     school_name: str | None = None
     school_status: str | None = None
@@ -133,20 +133,20 @@ class TeacherApplicationResponse(BaseModel):
     qualifications: list[str]
     years_experience: int
     professional_bio: str
-    status: Literal["pending", "needs_information", "approved", "rejected", "withdrawn"]
+    status: str
     submitted_at: datetime
     reviewed_at: datetime | None = None
     review_note: str | None = None
 
 
 class TeacherProfileResponse(BaseModel):
-    application_type: Literal["independent", "school"]
+    application_type: str
     school_id: uuid.UUID | None = None
     subjects: list[str]
     qualifications: list[str]
     years_experience: int
     professional_bio: str
-    verification_status: Literal["pending", "verified", "suspended"]
+    verification_status: str
     approved_at: datetime | None = None
 
 

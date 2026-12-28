@@ -170,22 +170,28 @@ class TeacherAdminService:
                 .with_for_update()
             )
             teacher_profile = profile_result.scalar_one_or_none()
-            profile_values = {
-                "application_type": application.application_type,
-                "school_id": application.school_id,
-                "subjects": application.subjects,
-                "qualifications": application.qualifications,
-                "years_experience": application.years_experience,
-                "professional_bio": application.professional_bio,
-                "verification_status": "verified",
-                "approved_at": now,
-            }
             if teacher_profile:
-                for key, value in profile_values.items():
-                    setattr(teacher_profile, key, value)
+                teacher_profile.application_type = application.application_type
+                teacher_profile.school_id = application.school_id
+                teacher_profile.subjects = application.subjects
+                teacher_profile.qualifications = application.qualifications
+                teacher_profile.years_experience = application.years_experience
+                teacher_profile.professional_bio = application.professional_bio
+                teacher_profile.verification_status = "verified"
+                teacher_profile.approved_at = now
             else:
                 self._db.add(
-                    TeacherProfile(user_id=application.user_id, **profile_values)
+                    TeacherProfile(
+                        user_id=application.user_id,
+                        application_type=application.application_type,
+                        school_id=application.school_id,
+                        subjects=application.subjects,
+                        qualifications=application.qualifications,
+                        years_experience=application.years_experience,
+                        professional_bio=application.professional_bio,
+                        verification_status="verified",
+                        approved_at=now,
+                    )
                 )
 
             if application.application_type == "school" and school:

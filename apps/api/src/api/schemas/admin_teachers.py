@@ -12,7 +12,7 @@ class AdminTeacherApplicationItem(BaseModel):
     user_id: uuid.UUID
     user_email: str | None = None
     user_display_name: str | None = None
-    application_type: Literal["independent", "school"]
+    application_type: str
     school_id: uuid.UUID | None = None
     school_name: str | None = None
     school_status: str | None = None
@@ -20,7 +20,7 @@ class AdminTeacherApplicationItem(BaseModel):
     qualifications: list[str]
     years_experience: int
     professional_bio: str
-    status: Literal["pending", "needs_information", "approved", "rejected", "withdrawn"]
+    status: str
     submitted_at: datetime
     reviewed_at: datetime | None = None
     review_note: str | None = None
@@ -52,7 +52,7 @@ class AdminSchoolItem(BaseModel):
     website: str | None = None
     address: str | None = None
     country: str
-    status: Literal["pending", "verified", "rejected", "suspended"]
+    status: str
     created_by: uuid.UUID | None = None
     reviewed_at: datetime | None = None
     review_note: str | None = None
