@@ -1,6 +1,6 @@
 """Store immutable provider invoice summaries for cost reconciliation.
 
-Revision ID: 0033_ai_provider_invoice_reconciliation
+Revision ID: 0033_provider_invoice
 Revises: 0032_ai_billing_reconciliation
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0033_ai_provider_invoice_reconciliation"
+revision: str = "0033_provider_invoice"
 down_revision: str | Sequence[str] | None = "0032_ai_billing_reconciliation"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
