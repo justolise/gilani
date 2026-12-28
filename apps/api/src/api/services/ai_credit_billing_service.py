@@ -54,9 +54,7 @@ class AICreditBillingService:
         )
         await self._db.execute(statement)
         result = await self._db.execute(
-            select(WalletAccount)
-            .where(WalletAccount.user_id == user_id)
-            .with_for_update()
+            select(WalletAccount).where(WalletAccount.user_id == user_id).with_for_update()
         )
         wallet = result.scalar_one_or_none()
         if wallet is None:
@@ -133,9 +131,7 @@ class AICreditBillingService:
 
         await self._set_user_context(user_id)
         existing_result = await self._db.execute(
-            select(AICreditReservation).where(
-                AICreditReservation.operation_id == operation_id
-            )
+            select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
         )
         existing = existing_result.scalar_one_or_none()
         if existing is not None:
@@ -167,9 +163,10 @@ class AICreditBillingService:
         candidate_models = provider_models or (
             [(provider_key, model_key)] if provider_key and model_key else []
         )
-        if not task_type or not candidate_models or any(
-            not provider_name or not model_name
-            for provider_name, model_name in candidate_models
+        if (
+            not task_type
+            or not candidate_models
+            or any(not provider_name or not model_name for provider_name, model_name in candidate_models)
         ):
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
