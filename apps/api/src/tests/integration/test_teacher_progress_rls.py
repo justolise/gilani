@@ -88,10 +88,26 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 [
                     User(id=teacher_id, email=f"{teacher_id}@test.local", status="active"),
                     User(id=student_id, email=f"{student_id}@test.local", status="active"),
-                    User(id=pending_student_id, email=f"{pending_student_id}@test.local", status="active"),
-                    User(id=other_teacher_id, email=f"{other_teacher_id}@test.local", status="active"),
-                    User(id=school_teacher_id, email=f"{school_teacher_id}@test.local", status="active"),
-                    User(id=school_student_id, email=f"{school_student_id}@test.local", status="active"),
+                    User(
+                        id=pending_student_id,
+                        email=f"{pending_student_id}@test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=other_teacher_id,
+                        email=f"{other_teacher_id}@test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=school_teacher_id,
+                        email=f"{school_teacher_id}@test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=school_student_id,
+                        email=f"{school_student_id}@test.local",
+                        status="active",
+                    ),
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
                     UserRole(id=uuid.uuid4(), user_id=student_id, role_key="student"),
                     UserRole(id=uuid.uuid4(), user_id=pending_student_id, role_key="student"),
