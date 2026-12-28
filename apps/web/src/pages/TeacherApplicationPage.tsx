@@ -56,8 +56,6 @@ export const TeacherApplicationPage: React.FC = () => {
   const isApproved = application?.status === "approved" || teacherProfile?.verification_status === "verified";
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const [status, schoolList] = await Promise.all([
         api.getTeacherApplicationStatus(),
@@ -65,6 +63,7 @@ export const TeacherApplicationPage: React.FC = () => {
       ]);
       const current = status.application ?? null;
       const profile = status.teacher_profile ?? null;
+      setError(null);
       setApplication(current);
       setTeacherProfile(profile);
       setSchools(schoolList.items ?? []);
@@ -375,7 +374,7 @@ export const TeacherApplicationPage: React.FC = () => {
                 {withdrawing ? "Withdrawing…" : "Withdraw application"}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" disabled={saving || withdrawing} onClick={() => void load()}>
+            <Button type="button" variant="outline" disabled={saving || withdrawing} onClick={() => { setLoading(true); void load(); }}>
               Refresh status
             </Button>
           </div>
