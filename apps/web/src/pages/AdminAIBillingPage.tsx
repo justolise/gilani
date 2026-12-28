@@ -871,6 +871,115 @@ export const AdminAIBillingPage: React.FC = () => {
       </section>
 
       <section>
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Provider invoice reconciliation</h2>
+            <p className="text-xs text-foreground-muted">
+              Import one aggregate cost line per model. Compare provider invoices with measured
+              provider usage for the same UTC billing period. Imported records are immutable.
+            </p>
+          </div>
+          <form className="space-y-3" onSubmit={(event) => void importProviderInvoice(event)}>
+            <div className="grid gap-3 md:grid-cols-3">
+              <label>
+                <span className={labelClass}>Provider</span>
+                <select className={fieldClass} value={invoiceProviderKey} onChange={(event) => setInvoiceProviderKey(event.target.value as AIProviderInvoiceImportPayload["provider_key"])}>
+                  <option value="gemini">Gemini</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic</option>
+                  <option value="groq">Groq</option>
+                </select>
+              </label>
+              <label>
+                <span className={labelClass}>Invoice reference</span>
+                <input className={fieldClass} value={invoiceReference} onChange={(event) => setInvoiceReference(event.target.value)} required maxLength={160} />
+              </label>
+              <label>
+                <span className={labelClass}>Source URL (optional)</span>
+                <input className={fieldClass} type="url" placeholder="https://" value={invoiceSourceReference} onChange={(event) => setInvoiceSourceReference(event.target.value)} />
+              </label>
+              <label>
+                <span className={labelClass}>Period start (UTC)</span>
+                <input className={fieldClass} type="date" value={invoicePeriodStart} onChange={(event) => setInvoicePeriodStart(event.target.value)} required />
+              </label>
+              <label>
+                <span className={labelClass}>Period end (UTC)</span>
+                <input className={fieldClass} type="date" value={invoicePeriodEnd} onChange={(event) => setInvoicePeriodEnd(event.target.value)} required />
+              </label>
+            </div>
+            <label className="block">
+              <span className={labelClass}>Invoice lines (model_key,reported_cost_usd[,line_reference])</span>
+              <textarea
+                className={fieldClass}
+                rows={5}
+                value={invoiceLinesText}
+                onChange={(event) => setInvoiceLinesText(event.target.value)}
+                placeholder={"gemini-2.5-flash,12.4500000000,usage-line-1\ngemini-2.5-pro,38.1200000000,usage-line-2"}
+                required
+              />
+            </label>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={saving || !invoiceReference.trim() || !invoicePeriodStart || !invoicePeriodEnd || !invoiceLinesText.trim()}>
+                Import immutable invoice
+              </Button>
+            </div>
+          </form>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Imported invoices</h3>
+            {providerInvoices.map((invoice) => (
+              <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <div className="text-xs">
+                  <p className="font-semibold">{invoice.provider_key} · {invoice.invoice_reference}</p>
+                  <p className="text-foreground-muted">{invoice.period_start} – {invoice.period_end} · {invoice.line_count} model lines · USD {invoice.total_reported_cost_usd}</p>
+                </div>
+                <Button size="sm" variant="secondary" disabled={saving} onClick={() => void reconcileProviderInvoice(invoice.id)}>
+                  Reconcile
+                </Button>
+              </div>
+            ))}
+            {providerInvoices.length === 0 && (
+              <p className="text-xs text-foreground-muted">No provider invoices imported yet.</p>
+            )}
+          </div>
+          {invoiceReconciliation && (
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">{invoiceReconciliation.invoice.provider_key} · {invoiceReconciliation.invoice.invoice_reference}</h3>
+                  <p className="text-xs text-foreground-muted">Overall status: {invoiceReconciliation.status}</p>
+                </div>
+                <div className="text-right text-xs">
+                  <p>Reported USD {invoiceReconciliation.invoice.total_reported_cost_usd}</p>
+                  <p>Metered USD {invoiceReconciliation.metered_total_usd}</p>
+                  <p>Unpriced events {invoiceReconciliation.unpriced_usage_event_count}</p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead><tr className="border-b border-border text-foreground-muted">
+                    <th className="p-2">Model</th><th className="p-2">Invoice USD</th><th className="p-2">Metered USD</th><th className="p-2">Variance USD</th><th className="p-2">Events</th><th className="p-2">Unpriced</th><th className="p-2">Status</th>
+                  </tr></thead>
+                  <tbody>
+                    {invoiceReconciliation.lines.map((line) => (
+                      <tr key={line.model_key} className="border-b border-border/60">
+                        <td className="p-2 font-medium">{line.model_key}</td>
+                        <td className="p-2">{line.reported_cost_usd}</td>
+                        <td className="p-2">{line.metered_cost_usd}</td>
+                        <td className="p-2">{line.variance_usd ?? "Incomplete"}</td>
+                        <td className="p-2">{line.usage_event_count}</td>
+                        <td className="p-2">{line.unpriced_usage_event_count}</td>
+                        <td className="p-2">{line.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Card>
+      </section>
+
+      <section>
         <Card className="space-y-3">
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 text-warning" />
