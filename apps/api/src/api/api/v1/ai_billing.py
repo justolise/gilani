@@ -1,7 +1,7 @@
 """Learner-facing AI credit balance and metered usage history."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -54,13 +54,28 @@ async def get_ai_credit_summary(
     )
     entitlement = entitlement_result.scalar_one_or_none()
 
+    monthly_allowance = entitlement.monthly_included_credits if entitlement else 0
+    today = now.date()
+    current_period_start = today.replace(day=1)
+    if today.month == 12:
+        current_period_end = date(today.year + 1, 1, 1)
+    else:
+        current_period_end = date(today.year, today.month + 1, 1)
+    wallet_period_is_current = bool(
+        wallet
+        and wallet.included_period_start == current_period_start
+        and wallet.included_period_end == current_period_end
+    )
+
     return AICreditSummaryResponse(
         active_plan=plan_key,
         purchased_credits=wallet.balance_tokens if wallet else 0,
-        included_credits_remaining=wallet.included_credits_remaining if wallet else 0,
-        included_period_start=wallet.included_period_start if wallet else None,
-        included_period_end=wallet.included_period_end if wallet else None,
-        monthly_included_credits=entitlement.monthly_included_credits if entitlement else 0,
+        included_credits_remaining=(
+            wallet.included_credits_remaining if wallet_period_is_current else monthly_allowance
+        ),
+        included_period_start=current_period_start,
+        included_period_end=current_period_end,
+        monthly_included_credits=monthly_allowance,
         max_operation_credits=entitlement.max_operation_credits if entitlement else 0,
     )
 
