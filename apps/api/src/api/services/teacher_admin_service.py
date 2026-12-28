@@ -444,7 +444,7 @@ class TeacherAdminService:
                 select(SchoolMembership)
                 .where(
                     SchoolMembership.school_id == school.id,
-                    SchoolMembership.member_role.in_(("teacher", "student")),
+                    SchoolMembership.member_role.in_(("teacher", "student", "school_admin")),
                     SchoolMembership.status.in_(("pending", "active")),
                 )
                 .with_for_update()
@@ -457,7 +457,7 @@ class TeacherAdminService:
                 membership.reviewed_at = now
                 membership.review_note = f"School {school.status} by an administrator."
                 membership.updated_at = now
-                if membership.member_role == "student":
+                if membership.member_role in {"student", "school_admin"}:
                     notified_student_ids.add(membership.user_id)
                     self._db.add(
                         Notification(
