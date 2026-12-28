@@ -1,0 +1,367 @@
+"""Add AI usage metering, model prices and credit reservation records.
+
+Revision ID: 0023_ai_usage_billing_foundation
+Revises: 0022_teacher_learning_progress
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision: str = "0023_ai_usage_billing_foundation"
+down_revision: str | Sequence[str] | None = "0022_teacher_learning_progress"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+_ADMIN_CHECK = """
+EXISTS (
+    SELECT 1
+    FROM identity.user_roles AS user_role
+    WHERE user_role.user_id = app.current_user_id()
+      AND user_role.role_key = 'admin'
+      AND user_role.revoked_at IS NULL
+)
+"""
+
+
+def upgrade() -> None:
+    op.add_column(
+        "wallet_accounts",
+        sa.Column("included_credits_remaining", sa.BigInteger(), nullable=False, server_default="0"),
+        schema="commerce",
+    )
+    op.add_column(
+        "wallet_accounts",
+        sa.Column("included_period_start", sa.Date(), nullable=True),
+        schema="commerce",
+    )
+    op.add_column(
+        "wallet_accounts",
+        sa.Column("included_period_end", sa.Date(), nullable=True),
+        schema="commerce",
+    )
+
+    op.create_table(
+        "ai_model_catalog",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("provider_key", sa.String(40), nullable=False),
+        sa.Column("model_key", sa.String(160), nullable=False),
+        sa.Column("display_name", sa.String(160), nullable=False),
+        sa.Column("supported_tasks", postgresql.JSONB(), nullable=False, server_default="[]"),
+        sa.Column("capabilities", postgresql.JSONB(), nullable=False, server_default="{}"),
+        sa.Column("context_window_tokens", sa.Integer(), nullable=True),
+        sa.Column("max_output_tokens", sa.Integer(), nullable=True),
+        sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column("routing_priority", sa.Integer(), nullable=False, server_default="100"),
+        sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("provider_key", "model_key", name="uq_ai_model_provider_model"),
+        schema="commerce",
+    )
+
+    op.create_table(
+        "ai_model_price_versions",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "model_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("commerce.ai_model_catalog.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("currency", sa.String(3), nullable=False, server_default="USD"),
+        sa.Column("input_usd_per_million", sa.Numeric(20, 10), nullable=False),
+        sa.Column("output_usd_per_million", sa.Numeric(20, 10), nullable=False),
+        sa.Column("cached_input_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
+        sa.Column("reasoning_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
+        sa.Column("effective_from", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("effective_to", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("source_reference", sa.String(500), nullable=True),
+        sa.Column("created_by", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.CheckConstraint("version > 0", name="ck_ai_model_price_versions_version_positive"),
+        sa.CheckConstraint("input_usd_per_million >= 0", name="ck_ai_model_price_versions_input_price_nonnegative"),
+        sa.CheckConstraint("output_usd_per_million >= 0", name="ck_ai_model_price_versions_output_price_nonnegative"),
+        sa.CheckConstraint("cached_input_usd_per_million >= 0", name="ck_ai_model_price_versions_cached_price_nonnegative"),
+        sa.CheckConstraint("reasoning_usd_per_million >= 0", name="ck_ai_model_price_versions_reasoning_price_nonnegative"),
+        sa.CheckConstraint(
+            "effective_to IS NULL OR effective_to > effective_from",
+            name="ck_ai_model_price_versions_valid_effective_range",
+        ),
+        sa.UniqueConstraint("model_id", "version", name="uq_ai_model_price_version"),
+        schema="commerce",
+    )
+    op.create_index(
+        "ix_ai_model_price_effective",
+        "ai_model_price_versions",
+        ["model_id", "effective_from", "effective_to"],
+        schema="commerce",
+    )
+    op.create_index(
+        "uq_ai_model_price_current",
+        "ai_model_price_versions",
+        ["model_id"],
+        unique=True,
+        schema="commerce",
+        postgresql_where=sa.text("effective_to IS NULL"),
+    )
+
+    op.create_table(
+        "plan_entitlements",
+        sa.Column("plan_key", sa.String(64), primary_key=True),
+        sa.Column("monthly_included_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("max_operation_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("updated_by", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.CheckConstraint("monthly_included_credits >= 0", name="ck_plan_entitlements_monthly_credits_nonnegative"),
+        sa.CheckConstraint("max_operation_credits >= 0", name="ck_plan_entitlements_operation_cap_nonnegative"),
+        schema="commerce",
+    )
+    op.execute("""
+        INSERT INTO commerce.plan_entitlements
+            (plan_key, monthly_included_credits, max_operation_credits, enabled)
+        VALUES ('free', 0, 0, true), ('pro', 0, 0, true)
+        ON CONFLICT (plan_key) DO NOTHING
+    """)
+
+    op.create_table(
+        "ai_usage_events",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("operation_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("provider_call_index", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
+        sa.Column("assistant_message_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("request_id", sa.String(128), nullable=True),
+        sa.Column("task_type", sa.String(64), nullable=False),
+        sa.Column("provider_key", sa.String(40), nullable=False),
+        sa.Column("model_key", sa.String(160), nullable=False),
+        sa.Column("status", sa.String(24), nullable=False),
+        sa.Column("usage_source", sa.String(24), nullable=False),
+        sa.Column("input_tokens", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("output_tokens", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("cached_input_tokens", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("reasoning_tokens", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("total_tokens", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("modality_usage", postgresql.JSONB(), nullable=False, server_default="{}"),
+        sa.Column("provider_cost_usd", sa.Numeric(20, 10), nullable=True),
+        sa.Column("customer_charge_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column(
+            "price_version_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("commerce.ai_model_price_versions.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
+        sa.Column("routing_policy_version", sa.String(64), nullable=True),
+        sa.Column("latency_ms", sa.Integer(), nullable=True),
+        sa.Column("error_code", sa.String(80), nullable=True),
+        sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.CheckConstraint("provider_call_index >= 0", name="ck_ai_usage_events_provider_call_index_nonnegative"),
+        sa.CheckConstraint("input_tokens >= 0", name="ck_ai_usage_events_input_tokens_nonnegative"),
+        sa.CheckConstraint("output_tokens >= 0", name="ck_ai_usage_events_output_tokens_nonnegative"),
+        sa.CheckConstraint("cached_input_tokens >= 0", name="ck_ai_usage_events_cached_input_tokens_nonnegative"),
+        sa.CheckConstraint("reasoning_tokens >= 0", name="ck_ai_usage_events_reasoning_tokens_nonnegative"),
+        sa.CheckConstraint("total_tokens >= 0", name="ck_ai_usage_events_total_tokens_nonnegative"),
+        sa.CheckConstraint("customer_charge_credits >= 0", name="ck_ai_usage_events_customer_charge_nonnegative"),
+        sa.UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),
+        schema="commerce",
+    )
+    op.create_index(
+        "ix_ai_usage_user_created",
+        "ai_usage_events",
+        ["user_id", "created_at"],
+        schema="commerce",
+    )
+    op.create_index(
+        "ix_ai_usage_provider_model_created",
+        "ai_usage_events",
+        ["provider_key", "model_key", "created_at"],
+        schema="commerce",
+    )
+
+    op.create_table(
+        "ai_credit_reservations",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("operation_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
+        sa.Column("reserved_credits", sa.BigInteger(), nullable=False),
+        sa.Column("settled_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("included_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("purchased_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("status", sa.String(24), nullable=False, server_default="reserved"),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.CheckConstraint("reserved_credits >= 0", name="ck_ai_credit_reservations_reserved_credits_nonnegative"),
+        sa.CheckConstraint("settled_credits >= 0", name="ck_ai_credit_reservations_settled_credits_nonnegative"),
+        sa.CheckConstraint("included_credits >= 0", name="ck_ai_credit_reservations_included_credits_nonnegative"),
+        sa.CheckConstraint("purchased_credits >= 0", name="ck_ai_credit_reservations_purchased_credits_nonnegative"),
+        sa.UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
+        schema="commerce",
+    )
+    op.create_index(
+        "ix_ai_credit_reservations_user_id",
+        "ai_credit_reservations",
+        ["user_id"],
+        schema="commerce",
+    )
+
+    op.add_column(
+        "wallet_ledger_entries",
+        sa.Column("ai_usage_event_id", postgresql.UUID(as_uuid=True), nullable=True),
+        schema="commerce",
+    )
+    op.add_column(
+        "wallet_ledger_entries",
+        sa.Column("idempotency_key", sa.String(160), nullable=True),
+        schema="commerce",
+    )
+    op.create_foreign_key(
+        "fk_wallet_ledger_entries_ai_usage_event_id_ai_usage_events",
+        "wallet_ledger_entries",
+        "ai_usage_events",
+        ["ai_usage_event_id"],
+        ["id"],
+        source_schema="commerce",
+        referent_schema="commerce",
+        ondelete="RESTRICT",
+    )
+    op.create_unique_constraint(
+        "uq_wallet_ledger_entries_idempotency_key",
+        "wallet_ledger_entries",
+        ["idempotency_key"],
+        schema="commerce",
+    )
+
+    for table in ("ai_usage_events", "ai_credit_reservations"):
+        op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"""
+            CREATE POLICY {table}_owner_read ON commerce.{table}
+            FOR SELECT USING (user_id = app.current_user_id() OR {_ADMIN_CHECK})
+        """)
+        op.execute(f"""
+            CREATE POLICY {table}_owner_insert ON commerce.{table}
+            FOR INSERT WITH CHECK (user_id = app.current_user_id() OR {_ADMIN_CHECK})
+        """)
+        if table == "ai_credit_reservations":
+            op.execute(f"""
+                CREATE POLICY {table}_owner_update ON commerce.{table}
+                FOR UPDATE USING (user_id = app.current_user_id() OR {_ADMIN_CHECK})
+                WITH CHECK (user_id = app.current_user_id() OR {_ADMIN_CHECK})
+            """)
+
+    for table in ("ai_model_catalog", "ai_model_price_versions", "plan_entitlements"):
+        op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"""
+            CREATE POLICY {table}_public_read ON commerce.{table}
+            FOR SELECT USING (true)
+        """)
+        op.execute(f"""
+            CREATE POLICY {table}_admin_write ON commerce.{table}
+            FOR ALL USING ({_ADMIN_CHECK}) WITH CHECK ({_ADMIN_CHECK})
+        """)
+
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.reject_financial_record_mutation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog, commerce
+        AS $function$
+        BEGIN
+            RAISE EXCEPTION 'Financial ledger records are immutable'
+                USING ERRCODE = '42501';
+        END;
+        $function$
+    """)
+    op.execute("""
+        CREATE TRIGGER wallet_ledger_entries_immutable
+        BEFORE UPDATE OR DELETE ON commerce.wallet_ledger_entries
+        FOR EACH ROW EXECUTE FUNCTION commerce.reject_financial_record_mutation()
+    """)
+    op.execute("""
+        CREATE TRIGGER ai_usage_events_immutable
+        BEFORE UPDATE OR DELETE ON commerce.ai_usage_events
+        FOR EACH ROW EXECUTE FUNCTION commerce.reject_financial_record_mutation()
+    """)
+
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_runtime') THEN
+                GRANT SELECT, INSERT ON commerce.ai_usage_events TO gilani_runtime;
+                GRANT SELECT, INSERT, UPDATE ON commerce.ai_credit_reservations TO gilani_runtime;
+                GRANT SELECT ON commerce.ai_model_catalog,
+                    commerce.ai_model_price_versions, commerce.plan_entitlements TO gilani_runtime;
+                GRANT INSERT ON commerce.ai_model_catalog,
+                    commerce.ai_model_price_versions, commerce.plan_entitlements TO gilani_runtime;
+                GRANT UPDATE ON commerce.ai_model_catalog,
+                    commerce.ai_model_price_versions, commerce.plan_entitlements TO gilani_runtime;
+                GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA commerce TO gilani_runtime;
+            END IF;
+        END;
+        $$;
+    """)
+
+
+def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
+    op.execute("DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerce.wallet_ledger_entries")
+    op.execute("DROP FUNCTION IF EXISTS commerce.reject_financial_record_mutation()")
+    for table in (
+        "ai_usage_events",
+        "ai_credit_reservations",
+        "ai_model_catalog",
+        "ai_model_price_versions",
+        "plan_entitlements",
+    ):
+        op.execute(f"DROP POLICY IF EXISTS {table}_owner_read ON commerce.{table}")
+        op.execute(f"DROP POLICY IF EXISTS {table}_owner_insert ON commerce.{table}")
+        op.execute(f"DROP POLICY IF EXISTS {table}_owner_update ON commerce.{table}")
+        op.execute(f"DROP POLICY IF EXISTS {table}_public_read ON commerce.{table}")
+        op.execute(f"DROP POLICY IF EXISTS {table}_admin_write ON commerce.{table}")
+        op.execute(f"ALTER TABLE commerce.{table} DISABLE ROW LEVEL SECURITY")
+    op.drop_constraint(
+        "uq_wallet_ledger_entries_idempotency_key",
+        "wallet_ledger_entries",
+        schema="commerce",
+        type_="unique",
+    )
+    op.drop_constraint(
+        "fk_wallet_ledger_entries_ai_usage_event_id_ai_usage_events",
+        "wallet_ledger_entries",
+        schema="commerce",
+        type_="foreignkey",
+    )
+    op.drop_column("wallet_ledger_entries", "idempotency_key", schema="commerce")
+    op.drop_column("wallet_ledger_entries", "ai_usage_event_id", schema="commerce")
+    op.drop_index("ix_ai_credit_reservations_user_id", table_name="ai_credit_reservations", schema="commerce")
+    op.drop_index("ix_ai_usage_provider_model_created", table_name="ai_usage_events", schema="commerce")
+    op.drop_index("ix_ai_usage_user_created", table_name="ai_usage_events", schema="commerce")
+    op.drop_index("uq_ai_model_price_current", table_name="ai_model_price_versions", schema="commerce")
+    op.drop_index("ix_ai_model_price_effective", table_name="ai_model_price_versions", schema="commerce")
+    for table in (
+        "ai_credit_reservations",
+        "ai_usage_events",
+        "plan_entitlements",
+        "ai_model_price_versions",
+        "ai_model_catalog",
+    ):
+        op.drop_table(table, schema="commerce")
+    op.drop_column("wallet_accounts", "included_period_end", schema="commerce")
+    op.drop_column("wallet_accounts", "included_period_start", schema="commerce")
+    op.drop_column("wallet_accounts", "included_credits_remaining", schema="commerce")
