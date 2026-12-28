@@ -222,8 +222,13 @@ async def test_teacher_roster_keeps_total_when_requested_page_is_out_of_range():
     empty_page.mappings.return_value.all.return_value = []
     first_page_probe = MagicMock()
     first_page_probe.mappings.return_value.all.return_value = [
-        {"student_id": uuid.uuid4(), "display_name": "Learner", "grade_level": "Form 2",
-         "curriculum": "KCSE", "total_count": 37}
+        {
+            "student_id": uuid.uuid4(),
+            "display_name": "Learner",
+            "grade_level": "Form 2",
+            "curriculum": "KCSE",
+            "total_count": 37,
+        }
     ]
 
     db = MagicMock()
