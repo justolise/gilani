@@ -169,19 +169,27 @@ credits whose original allowance period is still active, writes idempotent
 ledger entries, and records the administrator's reason. Existing shortfall
 write-offs remain separately audited.
 
+## Implemented billing safeguards
+
+The current review stack covers the following controls:
+
+- Server-owned model catalogue, effective-dated provider/customer prices and task routing policies.
+- Learner chat, quiz, study-plan and embedding reservations with measured provider usage and immutable price snapshots.
+- M-Pesa Pro and wallet top-up price versions, with checkout snapshots so later price changes cannot reprice pending payments.
+- Five-minute reconciliation of expired AI reservations; ambiguous or unpriced operations move to review instead of being automatically refunded.
+- Provider-reported audio duration validation and modality-specific tariffs. Missing duration remains unpriced.
+- Provider invoice import and reconciliation against user- and platform-scoped metered usage.
+- Prompt-aware bounded reservations for text tasks, monthly learner spend caps and settlement-time cap rechecks.
+- Regression coverage for duplicate M-Pesa callbacks, concurrent reservation/fulfilment claims, monthly allowance rollover, pooled-connection RLS isolation, fallback routing, partial streams, client disconnects and billing holds.
+
+All feature switches remain off by default. The stack is not production billing approval.
+
 ## Remaining work before customer billing activation
 
-1. Replace the full operation-cap reservation with a bounded preflight estimator
-   based on the actual prompt, context window, output cap, tool steps and fallback
-   budget; retain a strict server-side maximum.
-2. Ensure learner RAG and note embeddings are covered by their own reservations
-   or explicitly designated as platform overhead; do not leave unreserved
-   user-scoped costs.
-3. Add pricing drift alerts, spending caps and margin reporting.
-4. Add end-to-end tests for retries, fallback attempts, partial streams,
-   disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
-   monthly allowance rollover and account billing holds.
+1. Add provider pricing-drift alerts, global/provider spend ceilings and contribution-margin reporting. Per-operation provider-cost budgets and per-learner monthly credit caps exist, but they do not replace platform-wide financial controls.
+2. Add operational dashboards and alerts for invoice variance, unpriced provider usage, stale-reservation reconciliation failures and the administrator review queue.
+3. Run the complete stack against staging with synthetic accounts and provider/payment sandbox credentials. Verify that the routing and billing switches remain disabled until model prices, customer credit rates, plan entitlements and budgets have been reviewed.
+4. Add a combined billed-operation integration journey for provider fallback attempts and interrupted/partial streams, verifying every provider attempt is recorded and settlement uses the final measured usage.
+5. Complete the production activation runbook, including pricing approval, reconciliation ownership, incident response, refund/write-off authority and rollback criteria.
 
-Do not enable customer billing in production until the model catalogue and prices
-are reviewed, task routing is price-aware, all user-scoped provider calls are
-covered by reservations, and the end-to-end reconciliation suite is green.
+Do not enable customer billing in production until the model catalogue and prices are reviewed, all user-scoped provider calls are reserved and metered, reconciliation and financial alerts are operational, and the staging acceptance suite is green.
