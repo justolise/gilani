@@ -107,6 +107,13 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         email=f"{school_student_id}@test.local",
                         status="active",
                     ),
+                ]
+            )
+            # Insert parent users before rows that reference them; SQLAlchemy does not
+            # infer dependency ordering for these models without mapped relationships.
+            await setup.flush()
+            setup.add_all(
+                [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
                     UserRole(id=uuid.uuid4(), user_id=student_id, role_key="student"),
                     UserRole(id=uuid.uuid4(), user_id=pending_student_id, role_key="student"),
