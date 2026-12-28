@@ -52,9 +52,7 @@ async def lookup_teacher(
     try:
         await ensure_teacher_student_scope(db, user.id, _principal.user_id)
     except NotFoundError as exc:
-        raise NotFoundError(
-            "No active, verified teacher found for that student."
-        ) from exc
+        raise NotFoundError("No active, verified teacher found for that student.") from exc
 
     profile = await identity_repo.get_profile(user.id)
     display_name = (profile.display_name if profile and profile.display_name else None) or (
@@ -91,9 +89,7 @@ async def list_teacher_escalations(
 
     if authorized_student_ids is not None:
         escalations = [
-            escalation
-            for escalation in escalations
-            if escalation.user_id in authorized_student_ids
+            escalation for escalation in escalations if escalation.user_id in authorized_student_ids
         ]
 
     results: list[TeacherEscalationItemResponse] = []
