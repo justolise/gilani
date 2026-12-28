@@ -52,6 +52,21 @@ class PaymentPricingService:
             raise BadRequestError(
                 "A new payment price must become effective after the current version starts."
             )
+        if current is None:
+            latest_result = await self._db.execute(
+                select(PaymentPriceVersion)
+                .where(PaymentPriceVersion.plan_key == payload.plan_key)
+                .order_by(PaymentPriceVersion.version.desc())
+                .limit(1)
+                .with_for_update()
+            )
+            latest = latest_result.scalar_one_or_none()
+            if latest is not None and (
+                latest.effective_to is None or effective_from < latest.effective_to
+            ):
+                raise BadRequestError(
+                    "A new payment price cannot overlap the previous effective period."
+                )
 
         max_version = await self._db.scalar(
             select(func.max(PaymentPriceVersion.version)).where(
