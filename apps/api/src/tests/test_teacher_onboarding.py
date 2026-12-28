@@ -374,9 +374,7 @@ async def test_admin_approval_promotes_student_and_preserves_admin_role():
     assert membership.status == "active"
     assert old_assignment.status == "revoked"
     assert old_assignment.ended_at is not None
-    assignment_notifications = [
-        item for item in added if isinstance(item, Notification)
-    ]
+    assignment_notifications = [item for item in added if isinstance(item, Notification)]
     assert len(assignment_notifications) == 1
     assert assignment_notifications[0].user_id == old_assignment.student_id
     assert teacher_profile.verification_status == "verified"
