@@ -757,7 +757,7 @@ async def test_school_roster_isolated_by_verified_membership():
             retained_admin_cases = (
                 await admin_audit_session.execute(
                     text(
-                        "SELECT id, reviewer_id FROM learning.escalations "
+                        "SELECT id, reviewer_id, status, reason FROM learning.escalations "
                         "WHERE id IN (:assigned_id, :created_id)"
                     ),
                     {
@@ -780,6 +780,12 @@ async def test_school_roster_isolated_by_verified_membership():
                 created_escalation_id,
             }
             assert all(row.reviewer_id is None for row in retained_admin_cases)
+            assert any(
+                row.id == assigned_escalation_id
+                and row.status == "resolved"
+                and row.reason == "Please review this assigned session."
+                for row in retained_admin_cases
+            )
             assert retained_assignment == "revoked"
 
         async with AsyncSession(
