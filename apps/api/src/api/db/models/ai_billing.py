@@ -369,6 +369,7 @@ class AICreditReservation(Base):
     unpaid_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     included_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     purchased_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    included_period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
     included_period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
