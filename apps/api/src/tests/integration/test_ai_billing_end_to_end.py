@@ -59,6 +59,11 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
                     User(id=admin_id, email=f"{admin_id}@billing-e2e.test", status="active"),
                     User(id=learner_id, email=f"{learner_id}@billing-e2e.test", status="active"),
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
+                ]
+            )
+            await setup_session.commit()
+            setup_session.add_all(
+                [
                     PlanEntitlement(
                         plan_key=plan_key,
                         monthly_included_credits=500,
