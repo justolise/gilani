@@ -20,6 +20,13 @@ AITaskType = Literal[
     "global_resource_embedding",
     "audio_transcription",
 ]
+AIRoutingTaskType = Literal[
+    "chat",
+    "quiz_generation",
+    "study_plan_generation",
+    "thread_title",
+    "audio_transcription",
+]
 AIProviderKey = Literal["gemini", "openai", "anthropic", "groq"]
 
 
@@ -155,7 +162,7 @@ class AIModelPriceListResponse(BaseModel):
 
 
 class AITaskRoutingPolicyUpsertRequest(BaseModel):
-    task_type: AITaskType
+    task_type: AIRoutingTaskType
     plan_key: str = Field(default="*", min_length=1, max_length=64)
     primary_model_id: uuid.UUID
     fallback_model_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
