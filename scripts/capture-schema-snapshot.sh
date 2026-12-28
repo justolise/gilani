@@ -47,9 +47,10 @@ chmod 700 "$tmp_dir"
 service_file="$tmp_dir/pg_service.conf"
 snapshot_file="$tmp_dir/snapshot.txt"
 completed=0
+output_created=0
 
 cleanup() {
-  if [[ "$completed" != "1" && -n "$output_file" ]]; then
+  if [[ "$completed" != "1" && "$output_created" == "1" ]]; then
     rm -f -- "$output_file"
   fi
   rm -rf -- "$tmp_dir"
@@ -74,10 +75,12 @@ PGSERVICE=gilani_snapshot \
     --pset=pager=off \
     --file "$sql_file" > "$snapshot_file"
 
-( set -o noclobber; cat "$snapshot_file" > "$output_file" ) || {
+( set -o noclobber; : > "$output_file" ) || {
   echo "Could not safely create the snapshot output file." >&2
   exit 1
 }
+output_created=1
+cat "$snapshot_file" > "$output_file"
 chmod 600 "$output_file"
 completed=1
 
