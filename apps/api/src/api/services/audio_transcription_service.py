@@ -212,6 +212,7 @@ async def transcribe_audio_attachment(
         credit_reservation = await AICreditBillingService(db).reserve(
             user_id=user_id,
             operation_id=operation_id,
+            task_type="audio_transcription",
         )
     provider_started_at = time.perf_counter()
     raw_usage: dict[str, Any] = {
