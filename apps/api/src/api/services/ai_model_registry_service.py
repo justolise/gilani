@@ -14,7 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.core.config import settings
 from api.core.errors import BadRequestError, ConflictError, NotFoundError
 from api.core.errors import request_id_ctx
-from api.db.models.ai_billing import AIModelCatalog, AIModelPriceVersion, AITaskRoutingPolicy
+from api.db.models.ai_billing import (
+    AIModelCatalog,
+    AIModelPriceVersion,
+    AITaskRoutingPolicy,
+    PlanEntitlement,
+)
 from api.db.models.audit import AuditLog
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
@@ -283,6 +288,14 @@ class AIModelRegistryService:
     ) -> AITaskRoutingPolicy:
         if payload.task_type not in _ALLOWED_TASKS:
             raise BadRequestError("Unsupported AI task type.")
+        if payload.plan_key != "*":
+            plan_is_enabled = await self._db.scalar(
+                select(PlanEntitlement.enabled).where(
+                    PlanEntitlement.plan_key == payload.plan_key
+                )
+            )
+            if plan_is_enabled is not True:
+                raise BadRequestError("The routing policy plan key is not an enabled plan entitlement.")
         if payload.primary_model_id in payload.fallback_model_ids:
             raise BadRequestError("The primary model cannot also be a fallback model.")
         if payload.fallback_model_ids and not payload.allow_fallback:
