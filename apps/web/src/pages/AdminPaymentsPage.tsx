@@ -12,6 +12,19 @@ import type {
 
 const PAGE_SIZE = 20;
 
+const findCurrentPrice = (
+  prices: AdminPaymentPriceVersion[],
+  planKey: "pro" | "topup",
+): AdminPaymentPriceVersion | undefined => {
+  const now = Date.now();
+  return prices.find(
+    (price) =>
+      price.plan_key === planKey &&
+      new Date(price.effective_from).getTime() <= now &&
+      (price.effective_to === null || new Date(price.effective_to).getTime() > now),
+  );
+};
+
 export const AdminPaymentsPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
@@ -60,12 +73,8 @@ export const AdminPaymentsPage: React.FC = () => {
         if (!ignore) {
           setPayments(Array.isArray(data) ? data : []);
           setPaymentPrices(priceData.items);
-          const activePro = priceData.items.find(
-            (price) => price.plan_key === "pro" && price.effective_to === null,
-          );
-          const activeTopup = priceData.items.find(
-            (price) => price.plan_key === "topup" && price.effective_to === null,
-          );
+          const activePro = findCurrentPrice(priceData.items, "pro");
+          const activeTopup = findCurrentPrice(priceData.items, "topup");
           setProPriceKes(activePro?.amount_kes === null || activePro?.amount_kes === undefined
             ? ""
             : String(activePro.amount_kes));
@@ -111,12 +120,8 @@ export const AdminPaymentsPage: React.FC = () => {
   const refreshPaymentPrices = async () => {
     const result = await api.listAdminPaymentPriceVersions();
     setPaymentPrices(result.items);
-    const activePro = result.items.find(
-      (price) => price.plan_key === "pro" && price.effective_to === null,
-    );
-    const activeTopup = result.items.find(
-      (price) => price.plan_key === "topup" && price.effective_to === null,
-    );
+    const activePro = findCurrentPrice(result.items, "pro");
+    const activeTopup = findCurrentPrice(result.items, "topup");
     setProPriceKes(activePro?.amount_kes == null ? "" : String(activePro.amount_kes));
     setTopupTokensPerKes(activeTopup?.tokens_per_kes == null ? "" : String(activeTopup.tokens_per_kes));
     setTopupMinimumKes(activeTopup?.minimum_amount_kes == null ? "" : String(activeTopup.minimum_amount_kes));
@@ -205,7 +210,7 @@ export const AdminPaymentsPage: React.FC = () => {
           <div>
             <h2 className="font-semibold text-foreground">Pro subscription price</h2>
             <p className="text-xs text-foreground-muted">
-              Active version: {paymentPrices.find((price) => price.plan_key === "pro" && price.effective_to === null)?.version ?? "Not configured"}
+              Active version: {findCurrentPrice(paymentPrices, "pro")?.version ?? "Not configured"}
               {" · "}KES {paymentPrices.find((price) => price.plan_key === "pro" && price.effective_to === null)?.amount_kes ?? "—"}
             </p>
           </div>
@@ -231,7 +236,7 @@ export const AdminPaymentsPage: React.FC = () => {
           <div>
             <h2 className="font-semibold text-foreground">Wallet top-up conversion</h2>
             <p className="text-xs text-foreground-muted">
-              Active version: {paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.version ?? "Not configured"}
+              Active version: {findCurrentPrice(paymentPrices, "topup")?.version ?? "Not configured"}
               {" · "}{paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
               {" · "}minimum KES {paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.minimum_amount_kes ?? "—"}
             </p>
@@ -298,7 +303,11 @@ export const AdminPaymentsPage: React.FC = () => {
                       : `${price.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES · min KES ${price.minimum_amount_kes ?? "—"}`}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{new Date(price.effective_from).toLocaleString()}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{price.effective_to ? new Date(price.effective_to).toLocaleString() : "Current"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{price.effective_to
+                      ? new Date(price.effective_to).toLocaleString()
+                      : new Date(price.effective_from).getTime() > Date.now()
+                        ? "Scheduled"
+                        : "Current"}</td>
                 </tr>
               ))}
             </tbody>
