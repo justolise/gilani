@@ -80,8 +80,8 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
     db = _db(
         monkeypatch,
         [
-            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),  # no existing operation reservation
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),  # no active subscription: free plan
             _scalar_result(_entitlement()),
             _scalar_result(model),  # exact enabled provider model for the task
@@ -128,8 +128,8 @@ async def test_billing_disabled_plan_keeps_metering_only_without_wallet_changes(
     db = _db(
         monkeypatch,
         [
-            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
             _scalar_result(_entitlement(billing_enabled=False)),
         ],
@@ -161,8 +161,8 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
     db = _db(
         monkeypatch,
         [
-            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
             _scalar_result(_entitlement()),
             _scalar_result(
@@ -419,7 +419,7 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
 async def test_wallet_billing_hold_blocks_ai_even_when_plan_billing_is_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db = _db(monkeypatch, [_scalar_result(True)])
+    db = _db(monkeypatch, [_scalar_result(None), _scalar_result(True)])
 
     with pytest.raises(AppError, match="paused while a previous billing shortfall"):
         await AICreditBillingService(db).reserve(
@@ -427,5 +427,5 @@ async def test_wallet_billing_hold_blocks_ai_even_when_plan_billing_is_off(
             operation_id=uuid.uuid4(),
         )
 
-    assert db.execute.await_count == 1
+    assert db.execute.await_count == 2
     db.commit.assert_not_awaited()
