@@ -544,6 +544,23 @@ export interface AdminNotificationHealthResponse {
   last_email_failure_at?: string | null;
 }
 
+export interface AdminDailyActivityItem {
+  date: string;
+  new_users: number;
+  conversations: number;
+  messages: number;
+  quiz_attempts: number;
+  completed_study_items: number;
+}
+
+export interface AdminPlatformReportResponse {
+  period_days: number;
+  totals: AdminDailyActivityItem;
+  daily: AdminDailyActivityItem[];
+  pending_teacher_applications: number;
+  pending_school_memberships: number;
+}
+
 export interface AdminResourceItem {
   id: string;
   title: string;
@@ -1824,6 +1841,14 @@ export const mobileApi = {
       method: "PATCH",
       body: JSON.stringify({ status, reason }),
     });
+  },
+
+  getAdminActivityReport(token: string, days = 30) {
+    const params = new URLSearchParams({ days: String(days) });
+    return requestJson<AdminPlatformReportResponse>(
+      `/v1/admin/reports/activity?${params.toString()}`,
+      token,
+    );
   },
 
   getAdminNotificationHealth(token: string) {
