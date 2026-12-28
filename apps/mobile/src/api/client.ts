@@ -1781,10 +1781,15 @@ export const mobileApi = {
     return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
   },
 
-  updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
+  updateAdminUserRole(
+    token: string,
+    userId: string,
+    role: "student" | "teacher" | "admin",
+    reason: string,
+  ) {
     return requestJson<AdminUserItem>(`/v1/admin/users/${userId}/role`, token, {
       method: "PATCH",
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role, reason }),
     });
   },
 
