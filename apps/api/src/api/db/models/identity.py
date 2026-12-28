@@ -257,7 +257,7 @@ class School(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default="pending", server_default="pending"
     )
-    created_by: Mapped[uuid.UUID] = mapped_column(
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="SET NULL"), nullable=True
     )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
@@ -384,13 +384,13 @@ class SchoolMembership(TimestampMixin, Base):
         UUID(as_uuid=True),
         ForeignKey("identity.schools.id", ondelete="CASCADE"),
         nullable=False,
-        index=True
+        index=True,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("identity.users.id", ondelete="CASCADE"),
         nullable=False,
-        index=True
+        index=True,
     )
     member_role: Mapped[str] = mapped_column(String(24), nullable=False)
     status: Mapped[str] = mapped_column(
@@ -426,13 +426,13 @@ class TeacherStudentAssignment(TimestampMixin, Base):
         UUID(as_uuid=True),
         ForeignKey("identity.users.id", ondelete="CASCADE"),
         nullable=False,
-        index=True
+        index=True,
     )
     student_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("identity.users.id", ondelete="CASCADE"),
         nullable=False,
-        index=True
+        index=True,
     )
     school_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("identity.schools.id", ondelete="RESTRICT"), nullable=True
