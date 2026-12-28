@@ -163,6 +163,9 @@ async def update_ai_model(
         raise NotFoundError("AI model catalogue entry was not found.")
 
     updates = payload.model_dump(exclude_unset=True)
+    for field, value in updates.items():
+        if value is None and field not in {"context_window_tokens", "max_output_tokens"}:
+            raise BadRequestError(f"{field} cannot be cleared.")
     next_tasks = updates.get("supported_tasks", model.supported_tasks)
     next_enabled = updates.get("enabled", model.enabled)
     if next_enabled and _AUDIO_TASK in next_tasks:
@@ -175,8 +178,6 @@ async def update_ai_model(
         )
 
     for field, value in updates.items():
-        if value is None and field not in {"context_window_tokens", "max_output_tokens"}:
-            raise BadRequestError(f"{field} cannot be cleared.")
         setattr(model, field, value)
     _audit(
         db,
