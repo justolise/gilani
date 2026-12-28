@@ -21,7 +21,6 @@ from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
 from api.db.models.identity import User, UserProfile, UserRole
 from api.db.repositories.learning_repository import LearningRepository
-from api.services.teacher_scope import ensure_teacher_student_scope
 from api.schemas.learning import (
     CreateThreadRequest,
     EditMessageRequest,
@@ -38,6 +37,7 @@ from api.schemas.learning import (
     ThreadResponse,
     UpdateThreadRequest,
 )
+from api.services.teacher_scope import ensure_teacher_student_scope
 
 
 class LearningService:
