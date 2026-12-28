@@ -953,7 +953,11 @@ def downgrade() -> None:
                 WHERE e.conversation_id = messages.conversation_id
                   AND e.user_id = messages.user_id
                   AND ur.role_key IN ('teacher', 'admin') AND ur.revoked_at IS NULL
-                  AND (ur.role_key = 'admin' OR e.reviewer_id IS NULL OR e.reviewer_id = app.current_user_id())
+                  AND (
+                      ur.role_key = 'admin'
+                      OR e.reviewer_id IS NULL
+                      OR e.reviewer_id = app.current_user_id()
+                  )
             )
         )
     """)

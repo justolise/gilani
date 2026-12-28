@@ -75,8 +75,6 @@ __all__ = [
     "RolePermission",
     "School",
     "SchoolMembership",
-    "TeacherApplication",
-    "TeacherProfile",
     "StudyPlan",
     "StudyPlanItem",
     "Subscription",
