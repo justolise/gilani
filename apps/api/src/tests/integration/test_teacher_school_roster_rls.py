@@ -640,7 +640,8 @@ async def test_school_roster_isolated_by_verified_membership():
             except DBAPIError:
                 await unauthorized_school_notification_session.rollback()
 
-            inserted_notification = await unauthorized_school_notification_session.execute(
+        async with AsyncSession(engine, expire_on_commit=False) as notification_verify_session:
+            inserted_notification = await notification_verify_session.execute(
                 text(
                     "SELECT id FROM communications.notifications "
                     "WHERE id = :notification_id"
