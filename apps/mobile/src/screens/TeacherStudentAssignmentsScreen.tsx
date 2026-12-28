@@ -442,8 +442,10 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                         {formatPercent(progress.quiz_average_accuracy_percent)}
                       </Text>
                       <Text style={styles.helper}>
-                        Study tasks completed:{" "}
-                        {progress.study_tasks_completed} of {progress.study_tasks_total}
+                        Study tasks completed: {progress.study_tasks_completed}
+                      </Text>
+                      <Text style={styles.helper}>
+                        Total study tasks: {progress.study_tasks_total}
                       </Text>
                       <Text style={styles.helper}>
                         Study-task completion:{" "}
