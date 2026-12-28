@@ -71,6 +71,8 @@ async def test_outbox_worker_processes_escalation_created():
         event_type="learning.escalation_created",
         payload={
             "email": "teacher@example.com",
+            "teacher_id": str(TEACHER_ID),
+            "student_id": str(STUDENT_ID),
             "recipient_name": "Mr. Kamau",
             "student_name": "Amina",
             "conversation_title": "Calculus",
@@ -83,6 +85,7 @@ async def test_outbox_worker_processes_escalation_created():
 
     session = AsyncMock(spec=AsyncSession)
     session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=True)
     session.commit = AsyncMock()
 
     with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
