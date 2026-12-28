@@ -47,9 +47,17 @@ class TeacherAssignmentService:
         payload: TeacherAssignmentCreateRequest,
     ) -> TeacherAssignmentItemResponse:
         teacher_profile = await self._get_verified_teacher(principal)
-        student_result = await self._db.execute(
-            select(User).where(func.lower(User.email) == str(payload.student_email).lower())
-        )
+        if payload.student_id is not None:
+            if teacher_profile.application_type != "school":
+                raise ForbiddenError(
+                    "Only school-affiliated teachers can select learners from a school roster."
+                )
+            student_query = select(User).where(User.id == payload.student_id)
+        else:
+            student_query = select(User).where(
+                func.lower(User.email) == (payload.student_email or "").lower()
+            )
+        student_result = await self._db.execute(student_query)
         student = student_result.scalar_one_or_none()
         if not student or student.status != "active" or student.email_verified_at is None:
             raise NotFoundError("No active, verified student account was found for that email.")
