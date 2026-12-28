@@ -47,16 +47,7 @@ def upgrade() -> None:
         WITH CHECK (
             type = 'contact'
             AND current_setting('app.service_context', true) = 'contact_form'
-            AND EXISTS (
-                SELECT 1
-                FROM identity.users AS recipient
-                JOIN identity.user_roles AS recipient_role
-                  ON recipient_role.user_id = recipient.id
-                 AND recipient_role.role_key = 'admin'
-                 AND recipient_role.revoked_at IS NULL
-                WHERE recipient.id = notifications.user_id
-                  AND recipient.status = 'active'
-            )
+            AND identity.is_active_administrator(notifications.user_id)
         );
         """
     )
