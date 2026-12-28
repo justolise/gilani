@@ -304,6 +304,61 @@ async def update_user_role(
             )
         )
 
+    if "student" in active_role_keys and payload.role != "student":
+        student_assignment_result = await db.execute(
+            select(TeacherStudentAssignment)
+            .where(
+                TeacherStudentAssignment.student_id == user_id,
+                TeacherStudentAssignment.status.in_(("pending", "active")),
+            )
+            .with_for_update()
+        )
+        student_assignments = student_assignment_result.scalars().all()
+        for assignment in student_assignments:
+            assignment.status = "revoked"
+            assignment.ended_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=assignment.teacher_id,
+                    title="Student relationship ended",
+                    body="A student's account role changed and the relationship was ended.",
+                    type="teacher_assignment",
+                    link="/teacher/learners",
+                    read=False,
+                    created_at=now,
+                )
+            )
+
+        student_membership_result = await db.execute(
+            select(SchoolMembership)
+            .where(
+                SchoolMembership.user_id == user_id,
+                SchoolMembership.member_role == "student",
+                SchoolMembership.status.in_(("pending", "active")),
+            )
+            .with_for_update()
+        )
+        for membership in student_membership_result.scalars().all():
+            membership.status = "revoked"
+            membership.reviewed_by = principal.user_id
+            membership.reviewed_at = now
+
+        db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="admin.student_access.revoked",
+                subject_id=user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "reason": payload.reason,
+                    "revoked_assignments": len(student_assignments),
+                },
+                created_at=now,
+            )
+        )
+
     for role in current_roles:
         role.revoked_at = now
 
