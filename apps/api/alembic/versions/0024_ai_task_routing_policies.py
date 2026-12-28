@@ -230,7 +230,7 @@ def upgrade() -> None:
     )
 
     op.execute("ALTER TABLE commerce.ai_task_routing_policies ENABLE ROW LEVEL SECURITY")
-    op.execute(f"""
+    op.execute("""
         CREATE POLICY ai_task_routing_policies_runtime_read
         ON commerce.ai_task_routing_policies
         FOR SELECT USING (enabled = true)
