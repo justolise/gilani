@@ -115,6 +115,76 @@ def upgrade() -> None:
             )
         );
 
+        -- Feedback must target an assistant message in the learner's own thread.
+        DROP POLICY IF EXISTS message_feedback_owner_isolation
+            ON learning.message_feedback;
+
+        CREATE POLICY message_feedback_owner_select
+        ON learning.message_feedback
+        FOR SELECT
+        USING (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM learning.messages AS message
+                WHERE message.id = message_feedback.message_id
+                  AND message.user_id = app.current_user_id()
+                  AND message.role = 'assistant'
+            )
+        );
+
+        CREATE POLICY message_feedback_owner_insert
+        ON learning.message_feedback
+        FOR INSERT
+        WITH CHECK (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM learning.messages AS message
+                WHERE message.id = message_feedback.message_id
+                  AND message.user_id = app.current_user_id()
+                  AND message.role = 'assistant'
+            )
+        );
+
+        CREATE POLICY message_feedback_owner_update
+        ON learning.message_feedback
+        FOR UPDATE
+        USING (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM learning.messages AS message
+                WHERE message.id = message_feedback.message_id
+                  AND message.user_id = app.current_user_id()
+                  AND message.role = 'assistant'
+            )
+        )
+        WITH CHECK (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM learning.messages AS message
+                WHERE message.id = message_feedback.message_id
+                  AND message.user_id = app.current_user_id()
+                  AND message.role = 'assistant'
+            )
+        );
+
+        CREATE POLICY message_feedback_owner_delete
+        ON learning.message_feedback
+        FOR DELETE
+        USING (
+            user_id = app.current_user_id()
+            AND EXISTS (
+                SELECT 1
+                FROM learning.messages AS message
+                WHERE message.id = message_feedback.message_id
+                  AND message.user_id = app.current_user_id()
+                  AND message.role = 'assistant'
+            )
+        );
+
         -- Attempts must reference a quiz belonging to the same learner.
         DROP POLICY IF EXISTS quiz_attempts_owner_isolation
             ON learning.quiz_attempts;
@@ -259,6 +329,21 @@ def downgrade() -> None:
 
         CREATE POLICY messages_owner_isolation
         ON learning.messages
+        FOR ALL
+        USING (user_id = app.current_user_id())
+        WITH CHECK (user_id = app.current_user_id());
+
+        DROP POLICY IF EXISTS message_feedback_owner_select
+            ON learning.message_feedback;
+        DROP POLICY IF EXISTS message_feedback_owner_insert
+            ON learning.message_feedback;
+        DROP POLICY IF EXISTS message_feedback_owner_update
+            ON learning.message_feedback;
+        DROP POLICY IF EXISTS message_feedback_owner_delete
+            ON learning.message_feedback;
+
+        CREATE POLICY message_feedback_owner_isolation
+        ON learning.message_feedback
         FOR ALL
         USING (user_id = app.current_user_id())
         WITH CHECK (user_id = app.current_user_id());
