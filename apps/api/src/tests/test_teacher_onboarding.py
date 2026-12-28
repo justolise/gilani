@@ -283,6 +283,7 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
             _result(school),
             _result(None),
             _result(rows=[]),
+            _result(rows=[]),
             _result(membership),
             _result(rows=["student"]),
             MagicMock(),
@@ -310,7 +311,7 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
     assert history.previous_role == "student"
     assert history.new_role == "teacher"
     # The active student role is preserved; approval inserts/reactivates teacher only.
-    assert db.execute.await_count == 9
+    assert db.execute.await_count == 10
     db.commit.assert_awaited_once()
 
 
