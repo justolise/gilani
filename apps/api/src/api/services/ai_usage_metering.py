@@ -268,9 +268,7 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
             + Decimal(usage.reasoning_tokens) * reasoning_credit_rate
         ) / MILLION
         customer_charge_exact = credit_cost.quantize(Decimal("0.0000000001"))
-        customer_charge = int(
-            customer_charge_exact.to_integral_value(rounding=ROUND_CEILING)
-        )
+        customer_charge = int(customer_charge_exact.to_integral_value(rounding=ROUND_CEILING))
 
     return UsageCost(
         provider_cost_usd=provider_cost.quantize(Decimal("0.0000000001")),
