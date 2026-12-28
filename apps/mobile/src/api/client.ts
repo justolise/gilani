@@ -1572,6 +1572,14 @@ export const mobileApi = {
     );
   },
 
+  endStudentTeacherAssignment(token: string, assignmentId: string) {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/student/teacher-assignments/${assignmentId}/end`,
+      token,
+      { method: "POST" },
+    );
+  },
+
   getTeacherApplicationStatus(token: string) {
     return requestJson<TeacherApplicationStatusResponse>("/v1/teacher/application", token);
   },
