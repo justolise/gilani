@@ -41,8 +41,31 @@ export const StudentSchoolPage: React.FC = () => {
   }, [api]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let active = true;
+    void Promise.all([
+      api.listVerifiedSchools({ limit: 100 }),
+      api.listStudentSchoolMemberships(),
+    ])
+      .then(([schoolResult, membershipResult]) => {
+        if (!active) return;
+        setSchools(schoolResult.items);
+        setMemberships(membershipResult.items);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            getFriendlyErrorMessage(err, "Could not load school membership information."),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
 
   const membershipBySchool = useMemo(
     () => new Map(memberships.map((membership) => [membership.school_id, membership])),
