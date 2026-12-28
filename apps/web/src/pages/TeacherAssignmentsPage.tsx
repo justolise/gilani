@@ -1,0 +1,262 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, BookOpen, CheckCircle2, Clock3, Mail, RefreshCw, UserRound } from "lucide-react";
+import { Badge, Button, Card, Loader } from "../components/ui";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/toast-context-def";
+import { getFriendlyErrorMessage } from "../lib/errors";
+import type { TeacherAssignmentItem } from "../api/client";
+
+type AssignmentFilter = "all" | "pending" | "active" | "declined" | "revoked";
+
+function badgeVariant(status: string): "success" | "warning" | "danger" | "info" {
+  if (status === "active") return "success";
+  if (status === "pending") return "warning";
+  if (status === "revoked" || status === "declined") return "danger";
+  return "info";
+}
+
+export const TeacherAssignmentsPage: React.FC = () => {
+  const { api } = useAuth();
+  const toast = useToast();
+  const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
+  const [studentEmail, setStudentEmail] = useState("");
+  const [filter, setFilter] = useState<AssignmentFilter>("all");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () => api.listTeacherAssignments({ status: filter, limit: 100 }),
+    [api, filter],
+  );
+
+  const applyResult = useCallback((items: TeacherAssignmentItem[]) => {
+    setAssignments(items);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await load();
+      applyResult(result.items);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Could not load your learner relationships."));
+    } finally {
+      setLoading(false);
+    }
+  }, [applyResult, load]);
+
+  useEffect(() => {
+    let active = true;
+    void load()
+      .then((result) => {
+        if (!active) return;
+        applyResult(result.items);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(getFriendlyErrorMessage(err, "Could not load your learner relationships."));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyResult, load]);
+
+  const stats = useMemo(
+    () => ({
+      pending: assignments.filter((item) => item.status === "pending").length,
+      active: assignments.filter((item) => item.status === "active").length,
+      ended: assignments.filter((item) => item.status === "declined" || item.status === "revoked").length,
+    }),
+    [assignments],
+  );
+
+  const createRequest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const email = studentEmail.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Enter a valid student email address.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.createTeacherAssignment({ student_email: email });
+      setStudentEmail("");
+      toast.success("Teacher relationship request sent. The student must accept it.");
+      await refresh();
+    } catch (err) {
+      const message = getFriendlyErrorMessage(err, "Could not send the teacher relationship request.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const revoke = async (assignment: TeacherAssignmentItem) => {
+    setBusyId(assignment.id);
+    setError(null);
+    try {
+      await api.revokeTeacherAssignment(assignment.id);
+      toast.success(
+        assignment.status === "pending"
+          ? "The pending request was cancelled."
+          : "The teacher relationship has ended.",
+      );
+      await refresh();
+    } catch (err) {
+      const message = getFriendlyErrorMessage(err, "Could not end this teacher relationship.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-primary">
+            <BookOpen className="size-5" />
+            <span className="text-xs font-semibold uppercase tracking-wide">Teacher workspace</span>
+          </div>
+          <h1 className="text-2xl font-bold font-serif text-foreground sm:text-3xl">My Learners</h1>
+          <p className="max-w-2xl text-sm text-foreground-muted">
+            Request a learning relationship with a verified student. Students must accept before you can access their learning profile.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
+          <RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
+      </header>
+
+      {error ? (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card className="space-y-1">
+          <p className="text-xs font-semibold uppercase text-foreground-muted">Active learners</p>
+          <p className="text-3xl font-bold text-foreground">{stats.active}</p>
+        </Card>
+        <Card className="space-y-1">
+          <p className="text-xs font-semibold uppercase text-foreground-muted">Awaiting consent</p>
+          <p className="text-3xl font-bold text-foreground">{stats.pending}</p>
+        </Card>
+        <Card className="space-y-1">
+          <p className="text-xs font-semibold uppercase text-foreground-muted">Ended requests</p>
+          <p className="text-3xl font-bold text-foreground">{stats.ended}</p>
+        </Card>
+      </div>
+
+      <Card className="space-y-4">
+        <div>
+          <h2 className="font-semibold text-foreground">Request a student relationship</h2>
+          <p className="mt-1 text-xs text-foreground-muted">
+            Use the student's verified account email. GilaniAI checks your teacher approval and school scope before creating the request.
+          </p>
+        </div>
+        <form onSubmit={createRequest} className="flex flex-col gap-2 sm:flex-row">
+          <label className="relative flex-1">
+            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" />
+            <input
+              type="email"
+              required
+              value={studentEmail}
+              onChange={(event) => setStudentEmail(event.target.value)}
+              placeholder="student@example.com"
+              className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-foreground"
+            />
+          </label>
+          <Button type="submit" disabled={saving || loading}>
+            {saving ? "Sending…" : "Send request"}
+          </Button>
+        </form>
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-foreground-muted">{assignments.length} relationships loaded</p>
+        <select
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as AssignmentFilter)}
+          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+        >
+          <option value="all">All relationships</option>
+          <option value="pending">Pending</option>
+          <option value="active">Active learners</option>
+          <option value="declined">Declined</option>
+          <option value="revoked">Revoked</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <Loader text="Loading learner relationships..." />
+      ) : assignments.length === 0 ? (
+        <Card className="py-10 text-center">
+          <UserRound className="mx-auto size-8 text-foreground-muted" />
+          <p className="mt-3 font-semibold text-foreground">No relationships found</p>
+          <p className="mt-1 text-sm text-foreground-muted">
+            Send a request to a student. Their profile becomes available after they accept.
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {assignments.map((assignment) => (
+            <Card key={assignment.id} className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="font-semibold text-foreground">
+                    {assignment.student_display_name || "Student"}
+                  </h2>
+                  <p className="text-xs text-foreground-muted">
+                    {assignment.student_grade_level || "Grade not shared"}
+                    {assignment.student_curriculum ? ` · ${assignment.student_curriculum}` : ""}
+                    {assignment.school_name ? ` · ${assignment.school_name}` : ""}
+                  </p>
+                </div>
+                <Badge variant={badgeVariant(assignment.status)}>{assignment.status}</Badge>
+              </div>
+              {assignment.status === "pending" ? (
+                <p className="flex items-center gap-2 text-xs text-warning">
+                  <Clock3 className="size-4" />
+                  Waiting for the student to accept this request.
+                </p>
+              ) : assignment.status === "active" ? (
+                <p className="flex items-center gap-2 text-xs text-success">
+                  <CheckCircle2 className="size-4" />
+                  The student accepted. Their permitted learning profile is available.
+                </p>
+              ) : null}
+              <p className="text-xs text-foreground-muted">
+                Requested {new Date(assignment.created_at).toLocaleDateString()}
+              </p>
+              {["pending", "active"].includes(assignment.status) ? (
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === assignment.id}
+                    onClick={() => void revoke(assignment)}
+                  >
+                    {busyId === assignment.id ? "Saving…" : assignment.status === "pending" ? "Cancel request" : "End relationship"}
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
