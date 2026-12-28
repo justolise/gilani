@@ -11,7 +11,7 @@ from api.db.session import _apply_rls_user_context, set_rls_service_context
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "context",
-    ["payments_callback", "weekly_digest", "revision_reminders"],
+    ["payments_callback", "weekly_digest", "revision_reminders", "contact_form"],
 )
 async def test_allowlisted_service_context_is_transaction_local(context: str):
     session = AsyncMock()
