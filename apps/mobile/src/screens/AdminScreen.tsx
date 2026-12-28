@@ -56,6 +56,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [roleChangeReason, setRoleChangeReason] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [userTotal, setUserTotal] = useState(0);
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
@@ -270,6 +271,20 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 <Ionicons name="search" size={18} color={colors.white} />
               </Pressable>
             </View>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Role change audit reason</Text>
+              <Text style={styles.cardSub}>
+                Required when changing an account role. This is saved in the administrator audit history.
+              </Text>
+              <TextInput
+                value={roleChangeReason}
+                onChangeText={setRoleChangeReason}
+                placeholder="Explain why this role change is necessary"
+                placeholderTextColor={colors.textMuted}
+                multiline
+                style={[styles.input, { minHeight: 76, textAlignVertical: "top" }]}
+              />
+            </View>
             <View style={styles.row}>
               <Pressable
                 disabled={userOffset === 0 || loading}
@@ -300,14 +315,43 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                   {(["student", "teacher", "admin"] as const).map((role) => (
                     <Pressable
                       key={role}
-                      onPress={async () => {
-                        try {
-                          await mobileApi.updateAdminUserRole(accessToken, u.user_id, role);
-                          toast.success(`Role updated to ${role}.`);
-                          void loadSection("users", userSearch, userOffset);
-                        } catch (err) {
-                          Alert.alert("Error", getFriendlyErrorMessage(err));
+                      onPress={() => {
+                        if (u.role === role) return;
+                        const reason = roleChangeReason.trim();
+                        if (!reason) {
+                          Alert.alert(
+                            "Audit reason required",
+                            "Enter a reason above before changing an account role.",
+                          );
+                          return;
                         }
+                        Alert.alert(
+                          "Confirm role change",
+                          `Change ${u.email || u.user_id} from ${u.role} to ${role}?`,
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Confirm",
+                              onPress: () => {
+                                void (async () => {
+                                  try {
+                                    await mobileApi.updateAdminUserRole(
+                                      accessToken,
+                                      u.user_id,
+                                      role,
+                                      reason,
+                                    );
+                                    setRoleChangeReason("");
+                                    toast.success(`Role updated to ${role}.`);
+                                    void loadSection("users", userSearch, userOffset);
+                                  } catch (err) {
+                                    Alert.alert("Error", getFriendlyErrorMessage(err));
+                                  }
+                                })();
+                              },
+                            },
+                          ],
+                        );
                       }}
                       style={[styles.chip, u.role === role && styles.chipActive]}
                     >
