@@ -1853,6 +1853,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_v1_admin_ai_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_v1_admin_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_v1_admin_ai_models__model_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Prices */
+        get: operations["list_ai_model_prices_v1_admin_ai_models__model_id__prices_get"];
+        put?: never;
+        /** Create Ai Model Price Version */
+        post: operations["create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/routing-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Routing Policies */
+        get: operations["list_ai_routing_policies_v1_admin_ai_routing_policies_get"];
+        /** Upsert Ai Routing Policy */
+        put: operations["upsert_ai_routing_policy_v1_admin_ai_routing_policies_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/ai-billing/models": {
         parameters: {
             query?: never;
@@ -2378,77 +2449,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/ai/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Ai Models */
-        get: operations["list_ai_models_v1_admin_ai_models_get"];
-        put?: never;
-        /** Create Ai Model */
-        post: operations["create_ai_model_v1_admin_ai_models_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/ai/models/{model_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Ai Model */
-        patch: operations["update_ai_model_v1_admin_ai_models__model_id__patch"];
-        trace?: never;
-    };
-    "/v1/admin/ai/models/{model_id}/prices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Ai Model Prices */
-        get: operations["list_ai_model_prices_v1_admin_ai_models__model_id__prices_get"];
-        put?: never;
-        /** Create Ai Model Price Version */
-        post: operations["create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/ai/routing-policies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Ai Routing Policies */
-        get: operations["list_ai_routing_policies_v1_admin_ai_routing_policies_get"];
-        /** Upsert Ai Routing Policy */
-        put: operations["upsert_ai_routing_policy_v1_admin_ai_routing_policies_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2488,6 +2488,13 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+        };
+        /** AIModelListResponse */
+        AIModelListResponse: {
+            /** Items */
+            items: components["schemas"]["AIModelResponse"][];
+            /** Total */
+            total: number;
         };
         /** AIModelPriceCreateRequest */
         AIModelPriceCreateRequest: {
@@ -2537,6 +2544,13 @@ export interface components {
             effective_from?: string | null;
             /** Source Reference */
             source_reference: string;
+        };
+        /** AIModelPriceListResponse */
+        AIModelPriceListResponse: {
+            /** Items */
+            items: components["schemas"]["AIModelPriceResponse"][];
+            /** Total */
+            total: number;
         };
         /** AIModelPriceResponse */
         AIModelPriceResponse: {
@@ -2715,6 +2729,98 @@ export interface components {
         AIReservationWriteOffRequest: {
             /** Reason */
             reason: string;
+        };
+        /** AITaskRoutingPolicyListResponse */
+        AITaskRoutingPolicyListResponse: {
+            /** Items */
+            items: components["schemas"]["AITaskRoutingPolicyResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** AITaskRoutingPolicyResponse */
+        AITaskRoutingPolicyResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Task Type */
+            task_type: string;
+            /** Plan Key */
+            plan_key: string;
+            /**
+             * Primary Model Id
+             * Format: uuid
+             */
+            primary_model_id: string;
+            /** Fallback Model Ids */
+            fallback_model_ids: string[];
+            /** Allow Fallback */
+            allow_fallback: boolean;
+            /** Max Input Tokens */
+            max_input_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Max Operation Cost Usd */
+            max_operation_cost_usd: string | null;
+            /** Max Operation Credits */
+            max_operation_credits: number | null;
+            /** Version */
+            version: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Created By */
+            created_by: string | null;
+            /** Updated By */
+            updated_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AITaskRoutingPolicyUpsertRequest */
+        AITaskRoutingPolicyUpsertRequest: {
+            /**
+             * Task Type
+             * @enum {string}
+             */
+            task_type: "chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "quiz_rag_embedding" | "note_embedding" | "global_resource_embedding" | "audio_transcription";
+            /**
+             * Plan Key
+             * @default *
+             */
+            plan_key: string;
+            /**
+             * Primary Model Id
+             * Format: uuid
+             */
+            primary_model_id: string;
+            /** Fallback Model Ids */
+            fallback_model_ids?: string[];
+            /**
+             * Allow Fallback
+             * @default true
+             */
+            allow_fallback: boolean;
+            /** Max Input Tokens */
+            max_input_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Max Operation Cost Usd */
+            max_operation_cost_usd?: number | string | null;
+            /** Max Operation Credits */
+            max_operation_credits?: number | null;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
         };
         /** AIUsageHistoryItem */
         AIUsageHistoryItem: {
@@ -5727,119 +5833,13 @@ export interface components {
             /** Total Eligible */
             total_eligible: number;
         };
-        /** AIModelListResponse */
-        AIModelListResponse: {
-            /** Items */
-            items: components["schemas"]["AIModelResponse"][];
-            /** Total */
-            total: number;
-        };
-        /** AIModelPriceListResponse */
-        AIModelPriceListResponse: {
-            /** Items */
-            items: components["schemas"]["AIModelPriceResponse"][];
-            /** Total */
-            total: number;
-        };
-        /** AITaskRoutingPolicyListResponse */
-        AITaskRoutingPolicyListResponse: {
-            /** Items */
-            items: components["schemas"]["AITaskRoutingPolicyResponse"][];
-            /** Total */
-            total: number;
-        };
-        /** AITaskRoutingPolicyResponse */
-        AITaskRoutingPolicyResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Task Type */
-            task_type: string;
-            /** Plan Key */
-            plan_key: string;
-            /**
-             * Primary Model Id
-             * Format: uuid
-             */
-            primary_model_id: string;
-            /** Fallback Model Ids */
-            fallback_model_ids: string[];
-            /** Allow Fallback */
-            allow_fallback: boolean;
-            /** Max Input Tokens */
-            max_input_tokens: number | null;
-            /** Max Output Tokens */
-            max_output_tokens: number | null;
-            /** Max Operation Cost Usd */
-            max_operation_cost_usd: string | null;
-            /** Max Operation Credits */
-            max_operation_credits: number | null;
-            /** Version */
-            version: number;
-            /** Enabled */
-            enabled: boolean;
-            /** Created By */
-            created_by: string | null;
-            /** Updated By */
-            updated_by: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** AITaskRoutingPolicyUpsertRequest */
-        AITaskRoutingPolicyUpsertRequest: {
-            /**
-             * Task Type
-             * @enum {string}
-             */
-            task_type: "chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "quiz_rag_embedding" | "note_embedding" | "global_resource_embedding" | "audio_transcription";
-            /**
-             * Plan Key
-             * @default *
-             */
-            plan_key: string;
-            /**
-             * Primary Model Id
-             * Format: uuid
-             */
-            primary_model_id: string;
-            /** Fallback Model Ids */
-            fallback_model_ids?: string[];
-            /**
-             * Allow Fallback
-             * @default true
-             */
-            allow_fallback: boolean;
-            /** Max Input Tokens */
-            max_input_tokens?: number | null;
-            /** Max Output Tokens */
-            max_output_tokens?: number | null;
-            /** Max Operation Cost Usd */
-            max_operation_cost_usd?: number | string | null;
-            /** Max Operation Credits */
-            max_operation_credits?: number | null;
-            /**
-             * Enabled
-             * @default false
-             */
-            enabled: boolean;
-        };
-};
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
     headers: never;
     pathItems: never;
-
+}
 export type $defs = Record<string, never>;
 export interface operations {
     liveness_health_live_get: {
@@ -9188,6 +9188,213 @@ export interface operations {
             };
         };
     };
+    list_ai_models_v1_admin_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelListResponse"];
+                };
+            };
+        };
+    };
+    create_ai_model_v1_admin_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_v1_admin_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_model_prices_v1_admin_ai_models__model_id__prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelPriceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_routing_policies_v1_admin_ai_routing_policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITaskRoutingPolicyListResponse"];
+                };
+            };
+        };
+    };
+    upsert_ai_routing_policy_v1_admin_ai_routing_policies_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AITaskRoutingPolicyUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITaskRoutingPolicyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_ai_models_v1_admin_ai_billing_models_get: {
         parameters: {
             query?: never;
@@ -10244,213 +10451,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResourceResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_ai_models_v1_admin_ai_models_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIModelListResponse"];
-                };
-            };
-        };
-    };
-    create_ai_model_v1_admin_ai_models_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AIModelCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIModelResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_ai_model_v1_admin_ai_models__model_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                model_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AIModelUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIModelResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_ai_model_prices_v1_admin_ai_models__model_id__prices_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                model_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIModelPriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                model_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AIModelPriceCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIModelPriceResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_ai_routing_policies_v1_admin_ai_routing_policies_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AITaskRoutingPolicyListResponse"];
-                };
-            };
-        };
-    };
-    upsert_ai_routing_policy_v1_admin_ai_routing_policies_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AITaskRoutingPolicyUpsertRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AITaskRoutingPolicyResponse"];
                 };
             };
             /** @description Validation Error */
