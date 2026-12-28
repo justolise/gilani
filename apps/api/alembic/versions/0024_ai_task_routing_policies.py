@@ -232,6 +232,9 @@ def upgrade() -> None:
         FOR ALL USING ({_ADMIN_CHECK})
         WITH CHECK ({_ADMIN_CHECK})
     """)
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON commerce.ai_task_routing_policies TO gilani_runtime"
+    )
 
 
 def downgrade() -> None:
