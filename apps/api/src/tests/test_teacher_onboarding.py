@@ -659,9 +659,7 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     assert assignment.status == "revoked"
     assert assignment.ended_at is not None
     notifications = [
-        call.args[0]
-        for call in db.add.call_args_list
-        if isinstance(call.args[0], Notification)
+        call.args[0] for call in db.add.call_args_list if isinstance(call.args[0], Notification)
     ]
     assert any(item.user_id == assignment.student_id for item in notifications)
     db.commit.assert_awaited_once()
