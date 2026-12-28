@@ -124,6 +124,15 @@ export const StudentTeachersPage: React.FC = () => {
         </Button>
       </header>
 
+      <Card className="border border-border bg-surface-muted/40">
+        <p className="text-sm font-medium text-foreground">What an accepted teacher can see</p>
+        <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
+          While your relationship is active, a teacher can view aggregate quiz accuracy, study-task
+          completion and upcoming study tasks. They cannot read your AI chat messages or
+          conversation content. You can end a relationship at any time.
+        </p>
+      </Card>
+
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
