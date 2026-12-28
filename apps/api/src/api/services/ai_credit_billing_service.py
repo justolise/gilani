@@ -452,7 +452,12 @@ class AICreditBillingService:
                 or actual_provider_cost_usd > reservation.max_operation_cost_usd
             )
         )
-        if entitlement is None or credit_cap is None or actual_credits > credit_cap or cost_cap_exceeded:
+        if (
+            entitlement is None
+            or credit_cap is None
+            or actual_credits > credit_cap
+            or cost_cap_exceeded
+        ):
             wallet = await self._wallet_for_update(user_id)
             reservation.status = "needs_review"
             reservation.settled_at = datetime.now(UTC)
