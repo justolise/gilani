@@ -12,7 +12,7 @@ from typing import Any
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.ai.base import ChatMessage
+from api.ai.base import ChatMessage, get_provider_models
 from api.ai.factory import get_task_llm_provider
 from api.ai.prompts.planner import build_planner_prompt
 from api.core.cache import CacheService
@@ -126,15 +126,10 @@ class StudyPlannerService:
             task_type="study_plan_generation",
             provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
             model_key=provider_model,
-            provider_models=(
-                provider.get_provider_models(settings.gemini_model)
-                if callable(getattr(provider, "get_provider_models", None))
-                else [
-                    (
-                        getattr(provider, "provider_name", None) or settings.llm_provider,
-                        getattr(provider, "resolved_model", None) or settings.gemini_model,
-                    )
-                ]
+            provider_models=get_provider_models(
+                provider,
+                settings.gemini_model,
+                getattr(provider, "provider_name", None) or settings.llm_provider,
             ),
         )
         provider_started_at = time.perf_counter()
