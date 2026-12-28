@@ -6,6 +6,7 @@ set -Eeuo pipefail
 : "${RESTORE_DATABASE_URL:?Set RESTORE_DATABASE_URL to an EMPTY disposable PostgreSQL connection URI}"
 : "${RESTORE_TARGET_CONFIRM:?Set RESTORE_TARGET_CONFIRM=EMPTY_DISPOSABLE_DATABASE to proceed}"
 : "${RESTORE_TARGET_ALLOWED_HOST:?Set RESTORE_TARGET_ALLOWED_HOST to the exact approved restore host}"
+: "${RESTORE_TARGET_ALLOWED_PORT:?Set RESTORE_TARGET_ALLOWED_PORT to the exact approved restore port}"
 : "${RESTORE_TARGET_ALLOWED_DATABASE:?Set RESTORE_TARGET_ALLOWED_DATABASE to the exact disposable database name}"
 
 for command in gpg pg_restore psql sha256sum mktemp python3 chmod stat id; do
@@ -65,6 +66,7 @@ echo "Preparing private disposable-database connection settings..."
 GILANI_PG_SERVICE_DATABASE_URL="$RESTORE_DATABASE_URL" \
 GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE=1 \
 GILANI_PG_SERVICE_EXPECTED_HOST="$RESTORE_TARGET_ALLOWED_HOST" \
+GILANI_PG_SERVICE_EXPECTED_PORT="$RESTORE_TARGET_ALLOWED_PORT" \
 GILANI_PG_SERVICE_EXPECTED_DATABASE="$RESTORE_TARGET_ALLOWED_DATABASE" \
   python3 "$service_helper" "$service_file"
 unset RESTORE_DATABASE_URL GILANI_PG_SERVICE_DATABASE_URL
