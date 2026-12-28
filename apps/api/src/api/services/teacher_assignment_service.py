@@ -20,7 +20,6 @@ from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
 from api.db.models.identity import (
     School,
-    SchoolMembership,
     TeacherProfile,
     TeacherStudentAssignment,
     User,
@@ -321,25 +320,23 @@ class TeacherAssignmentService:
             raise ForbiddenError("The teacher's school is not currently verified.")
 
         teacher_membership_result = await self._db.execute(
-            select(SchoolMembership.id).where(
-                SchoolMembership.school_id == school_id,
-                SchoolMembership.user_id == teacher_profile.user_id,
-                SchoolMembership.member_role == "teacher",
-                SchoolMembership.status == "active",
+            select(
+                func.identity.has_active_school_membership(
+                    school_id, teacher_profile.user_id, "teacher"
+                )
             )
         )
-        if teacher_membership_result.scalar_one_or_none() is None:
+        if not teacher_membership_result.scalar_one():
             raise ForbiddenError("An active school membership is required to request learners.")
 
         student_membership_result = await self._db.execute(
-            select(SchoolMembership.id).where(
-                SchoolMembership.school_id == school_id,
-                SchoolMembership.user_id == student_id,
-                SchoolMembership.member_role == "student",
-                SchoolMembership.status == "active",
+            select(
+                func.identity.has_active_school_membership(
+                    school_id, student_id, "student"
+                )
             )
         )
-        if student_membership_result.scalar_one_or_none() is None:
+        if not student_membership_result.scalar_one():
             raise ForbiddenError("The student must be an active member of your verified school.")
 
         return school_id
