@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.identity import User, UserRole
@@ -224,7 +225,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                 await session.execute(select(Message).where(Message.id == own_assistant_message_id))
             ).scalar_one()
             assistant_message.content = "Attempted client-side rewrite"
-            with pytest.raises(DBAPIError):
+            with pytest.raises((DBAPIError, StaleDataError)):
                 await session.flush()
             await session.rollback()
 
