@@ -1495,6 +1495,7 @@ async def _stream_chat(
     provider_call_index = 0
     provider_call_started_at = time.perf_counter()
     provider_call_completed = False
+    provider_call_started = False
     active_step: int | None = None
     final_finish_reason = "stop"
     continuation_count = 0
@@ -1516,7 +1517,7 @@ async def _stream_chat(
     first_token_logged = False
 
     async def persist_provider_usage(*, status: str, error_code: str | None = None) -> None:
-        if provider is None:
+        if provider is None or not provider_call_started:
             return
         from api.services.ai_usage_service import AIUsageService
 
@@ -1821,7 +1822,7 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
-            if provider is not None and not provider_call_completed:
+            if provider is not None and provider_call_started and not provider_call_completed:
                 call_provider = getattr(provider, "provider_name", None)
                 if not isinstance(call_provider, str):
                     call_provider = settings.llm_provider
@@ -1860,7 +1861,7 @@ async def _stream_chat(
                 from api.services.ai_credit_billing_service import AICreditBillingService
 
                 billing = AICreditBillingService(db)
-                if provider is None:
+                if not provider_call_started:
                     await billing.release(
                         user_id=principal.user_id,
                         operation_id=operation_id,
