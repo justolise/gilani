@@ -396,6 +396,54 @@ def upgrade() -> None:
             FOR ALL USING ({_ADMIN_CHECK}) WITH CHECK ({_ADMIN_CHECK})
         """)
 
+
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.protect_ai_model_price_history()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog, commerce
+        AS $function$
+        BEGIN
+            IF TG_OP = 'DELETE' THEN
+                RAISE EXCEPTION 'AI model price history cannot be deleted'
+                    USING ERRCODE = '42501';
+            END IF;
+
+            IF OLD.id IS DISTINCT FROM NEW.id
+                OR OLD.model_id IS DISTINCT FROM NEW.model_id
+                OR OLD.version IS DISTINCT FROM NEW.version
+                OR OLD.currency IS DISTINCT FROM NEW.currency
+                OR OLD.input_usd_per_million IS DISTINCT FROM NEW.input_usd_per_million
+                OR OLD.output_usd_per_million IS DISTINCT FROM NEW.output_usd_per_million
+                OR OLD.cached_input_usd_per_million IS DISTINCT FROM NEW.cached_input_usd_per_million
+                OR OLD.reasoning_usd_per_million IS DISTINCT FROM NEW.reasoning_usd_per_million
+                OR OLD.cache_write_usd_per_million IS DISTINCT FROM NEW.cache_write_usd_per_million
+                OR OLD.input_credits_per_million IS DISTINCT FROM NEW.input_credits_per_million
+                OR OLD.output_credits_per_million IS DISTINCT FROM NEW.output_credits_per_million
+                OR OLD.cached_input_credits_per_million IS DISTINCT FROM NEW.cached_input_credits_per_million
+                OR OLD.reasoning_credits_per_million IS DISTINCT FROM NEW.reasoning_credits_per_million
+                OR OLD.cache_write_credits_per_million IS DISTINCT FROM NEW.cache_write_credits_per_million
+                OR OLD.effective_from IS DISTINCT FROM NEW.effective_from
+                OR OLD.source_reference IS DISTINCT FROM NEW.source_reference
+                OR OLD.created_by IS DISTINCT FROM NEW.created_by
+                OR OLD.created_at IS DISTINCT FROM NEW.created_at
+                OR OLD.effective_to IS NOT NULL
+                OR NEW.effective_to IS NULL
+                OR NEW.effective_to <= OLD.effective_from
+            THEN
+                RAISE EXCEPTION 'AI model price versions are immutable; only closing an active version is allowed'
+                    USING ERRCODE = '42501';
+            END IF;
+            RETURN NEW;
+        END;
+        $function$
+    """)
+    op.execute("""
+        CREATE TRIGGER ai_model_price_versions_immutable
+        BEFORE UPDATE OR DELETE ON commerce.ai_model_price_versions
+        FOR EACH ROW EXECUTE FUNCTION commerce.protect_ai_model_price_history()
+    """)
+
     op.execute("""
         CREATE OR REPLACE FUNCTION commerce.reject_financial_record_mutation()
         RETURNS trigger
@@ -439,6 +487,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS ai_model_price_versions_immutable ON commerce.ai_model_price_versions")
+    op.execute("DROP FUNCTION IF EXISTS commerce.protect_ai_model_price_history()")
     op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
     op.execute(
         "DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerc"
