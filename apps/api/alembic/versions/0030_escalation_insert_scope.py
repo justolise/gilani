@@ -17,6 +17,29 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         """
+        CREATE OR REPLACE FUNCTION identity.student_owns_conversation(
+            p_conversation_id uuid,
+            p_student_id uuid
+        )
+        RETURNS boolean
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+            SELECT EXISTS (
+                SELECT 1
+                FROM learning.conversations AS conversation
+                WHERE conversation.id = p_conversation_id
+                  AND conversation.user_id = p_student_id
+            );
+        $function$;
+        REVOKE ALL ON FUNCTION
+            identity.student_owns_conversation(uuid, uuid) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION
+            identity.student_owns_conversation(uuid, uuid) TO gilani_runtime;
+
         DROP POLICY IF EXISTS escalations_owner_isolation ON learning.escalations;
 
         CREATE POLICY student_escalation_insert
@@ -36,11 +59,8 @@ def upgrade() -> None:
                 WHERE student.id = app.current_user_id()
                   AND student.status = 'active'
             )
-            AND EXISTS (
-                SELECT 1
-                FROM learning.conversations AS student_conversation
-                WHERE student_conversation.id = conversation_id
-                  AND student_conversation.user_id = app.current_user_id()
+            AND identity.student_owns_conversation(
+                conversation_id, app.current_user_id()
             )
             AND (
                 reviewer_id IS NULL
@@ -60,5 +80,7 @@ def downgrade() -> None:
         ON learning.escalations
         USING (user_id = app.current_user_id())
         WITH CHECK (user_id = app.current_user_id());
+
+        DROP FUNCTION IF EXISTS identity.student_owns_conversation(uuid, uuid);
         """
     )
