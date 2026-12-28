@@ -1,15 +1,16 @@
 """Staging-only authenticated SSE load test for GilaniAI.
 
-Each virtual user creates one thread and sends one chat turn. Supply a pool of
-synthetic student JWTs; do not use real learner accounts or production tokens.
+Each virtual user creates one thread, sends one chat turn, and deletes the
+synthetic thread. Use unique synthetic student JWTs; never use production data.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
+import time
 from itertools import count
 from pathlib import Path
-import time
 from urllib.parse import urlparse
 
 from locust import HttpUser, between, events, task
@@ -17,7 +18,11 @@ from locust.exception import StopUser
 
 TOKEN_FILE = os.getenv("GILANI_LOAD_TEST_TOKENS_FILE", "")
 try:
-    TOKENS = [value.strip() for value in Path(TOKEN_FILE).read_text(encoding="utf-8").splitlines() if value.strip()]
+    TOKENS = [
+        value.strip()
+        for value in Path(TOKEN_FILE).read_text(encoding="utf-8").splitlines()
+        if value.strip()
+    ]
 except OSError:
     TOKENS = []
 TOKEN_SEQUENCE = count()
@@ -35,20 +40,37 @@ class GilaniChatUser(HttpUser):
         configured_host = (self.environment.host or "").rstrip("/")
         allowed_host = os.getenv("GILANI_LOAD_TEST_ALLOWED_HOST", "").rstrip("/")
         parsed = urlparse(configured_host)
-        if (
-            not configured_host
-            or configured_host != allowed_host
-            or parsed.scheme != "https"
-            or not parsed.hostname
-        ):
+        hostname = parsed.hostname or ""
+        safe_origin = (
+            bool(configured_host)
+            and configured_host == allowed_host
+            and parsed.scheme == "https"
+            and bool(hostname)
+            and parsed.path in {"", "/"}
+            and not parsed.query
+            and not parsed.fragment
+            and parsed.username is None
+            and parsed.password is None
+            and re.search(r"(^|[.-])(staging|stage|preview)([.-]|$)", hostname) is not None
+        )
+        if not safe_origin:
             self.environment.runner.quit()
             raise StopUser(
-                "The --host value must exactly match GILANI_LOAD_TEST_ALLOWED_HOST "
-                "and use HTTPS. Set it to the staging API origin only."
+                "The --host value must exactly match the HTTPS staging allowlist "
+                "and contain a staging, stage, or preview hostname label."
             )
 
-        expected_users = int(os.getenv("GILANI_LOAD_TEST_EXPECTED_USERS", "1000"))
-        if expected_users < 1 or len(TOKENS) < expected_users:
+        try:
+            expected_users = int(os.getenv("GILANI_LOAD_TEST_EXPECTED_USERS", "1000"))
+        except ValueError as exc:
+            self.environment.runner.quit()
+            raise StopUser("GILANI_LOAD_TEST_EXPECTED_USERS must be a positive integer.") from exc
+
+        if (
+            expected_users < 1
+            or len(TOKENS) < expected_users
+            or len(set(TOKENS)) < expected_users
+        ):
             self.environment.runner.quit()
             raise StopUser(
                 "Provide at least GILANI_LOAD_TEST_EXPECTED_USERS unique synthetic JWTs "
@@ -56,9 +78,12 @@ class GilaniChatUser(HttpUser):
             )
 
         token_index = next(TOKEN_SEQUENCE)
-        if token_index >= len(TOKENS):
+        if token_index >= expected_users:
             self.environment.runner.quit()
-            raise StopUser("The synthetic JWT token pool was exhausted.")
+            raise StopUser(
+                "The synthetic JWT pool was exhausted. Set the expected user count "
+                "to the number of available unique tokens."
+            )
 
         self.headers = {
             "Authorization": f"Bearer {TOKENS[token_index]}",
@@ -103,59 +128,82 @@ class GilaniChatUser(HttpUser):
             "is_retry": False,
         }
 
-        with self.client.post(
-            f"/v1/chat/{self.thread_id}/message",
-            json=payload,
-            headers={**self.headers, "Accept": "text/event-stream"},
-            name="/v1/chat/[thread_id]/message [SSE]",
-            stream=True,
-            catch_response=True,
-        ) as response:
-            if response.status_code != 200:
-                response.failure(f"Chat stream returned HTTP {response.status_code}")
-            else:
-                try:
-                    for raw_line in response.iter_lines():
-                        if not raw_line:
-                            continue
-                        line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else raw_line
-                        total_response_bytes += len(raw_line) if isinstance(raw_line, bytes) else len(line.encode("utf-8"))
-                        if not line.startswith("data:"):
-                            continue
-                        data = line[5:].strip()
-                        if data == "[DONE]":
-                            done_seen = True
-                            break
-                        if first_text_delta_seen:
-                            continue
-                        try:
-                            event = json.loads(data)
-                        except json.JSONDecodeError:
-                            continue
-                        if event.get("type") == "text-delta" and event.get("textDelta"):
-                            first_text_delta_seen = True
+        try:
+            with self.client.post(
+                f"/v1/chat/{self.thread_id}/message",
+                json=payload,
+                headers={**self.headers, "Accept": "text/event-stream"},
+                name="/v1/chat/[thread_id]/message [SSE]",
+                stream=True,
+                catch_response=True,
+            ) as response:
+                if response.status_code != 200:
+                    response.failure(f"Chat stream returned HTTP {response.status_code}")
+                else:
+                    try:
+                        for raw_line in response.iter_lines():
+                            if not raw_line:
+                                continue
+                            line = (
+                                raw_line.decode("utf-8", errors="replace")
+                                if isinstance(raw_line, bytes)
+                                else raw_line
+                            )
+                            total_response_bytes += (
+                                len(raw_line)
+                                if isinstance(raw_line, bytes)
+                                else len(line.encode("utf-8"))
+                            )
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if data == "[DONE]":
+                                done_seen = True
+                                break
+                            if first_text_delta_seen:
+                                continue
+                            try:
+                                event = json.loads(data)
+                            except json.JSONDecodeError:
+                                continue
+                            if event.get("type") == "text-delta" and event.get("textDelta"):
+                                first_text_delta_seen = True
+                                events.request.fire(
+                                    request_type="SSE",
+                                    name="chat time to first text delta",
+                                    response_time=(time.perf_counter() - started) * 1000,
+                                    response_length=len(data),
+                                    response=response,
+                                    context={},
+                                    exception=None,
+                                )
+                        if not first_text_delta_seen:
+                            response.failure("Stream completed without a text-delta event")
+                        elif not done_seen:
+                            response.failure("Stream ended without the terminal [DONE] event")
+                        else:
                             events.request.fire(
                                 request_type="SSE",
-                                name="chat time to first text delta",
+                                name="chat total stream delivery",
                                 response_time=(time.perf_counter() - started) * 1000,
-                                response_length=len(data),
+                                response_length=total_response_bytes,
                                 response=response,
                                 context={},
                                 exception=None,
                             )
-                    if not first_text_delta_seen:
-                        response.failure("Stream completed without a text-delta event")
-                    if done_seen:
-                        events.request.fire(
-                            request_type="SSE",
-                            name="chat total stream delivery",
-                            response_time=(time.perf_counter() - started) * 1000,
-                            response_length=total_response_bytes,
-                            response=response,
-                            context={},
-                            exception=None,
+                    except Exception as exc:
+                        response.failure(f"Could not consume SSE response: {exc}")
+        finally:
+            try:
+                with self.client.delete(
+                    f"/v1/threads/{self.thread_id}",
+                    headers=self.headers,
+                    name="/v1/threads/[thread_id] [load cleanup]",
+                    catch_response=True,
+                ) as cleanup:
+                    if cleanup.status_code != 204:
+                        cleanup.failure(
+                            f"Thread cleanup returned HTTP {cleanup.status_code}"
                         )
-                except Exception as exc:
-                    response.failure(f"Could not consume SSE response: {exc}")
-
-        self.stop(True)
+            finally:
+                self.stop(True)
