@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -16,7 +17,7 @@ from api.schemas.ai_billing import AIProviderInvoiceImportRequest
 from api.services.ai_provider_invoice_service import AIProviderInvoiceService
 
 
-def _result(*, scalar: object | None = None, rows: Sequence[object] | None = None) -> MagicMock:
+def _result(*, scalar: object | None = None, rows: Sequence[Any] | None = None) -> MagicMock:
     result = MagicMock()
     result.scalar_one_or_none.return_value = scalar
     result.scalars.return_value.all.return_value = rows or []
@@ -25,19 +26,18 @@ def _result(*, scalar: object | None = None, rows: Sequence[object] | None = Non
 
 
 def _invoice_payload() -> AIProviderInvoiceImportRequest:
-    return AIProviderInvoiceImportRequest.model_validate(
-        {
-            "provider_key": "gemini",
-            "invoice_reference": "INV-2026-12",
-            "period_start": date(2026, 12, 1),
-            "period_end": date(2026, 12, 31),
-            "source_reference": "https://provider.example/invoices/INV-2026-12",
-            "lines": [
-                {"model_key": "gemini-2.5-flash", "reported_cost_usd": "1.01"},
-                {"model_key": "gemini-2.5-pro", "reported_cost_usd": "0.60"},
-            ],
-        }
-    )
+    payload: dict[str, Any] = {
+        "provider_key": "gemini",
+        "invoice_reference": "INV-2026-12",
+        "period_start": date(2026, 12, 1),
+        "period_end": date(2026, 12, 31),
+        "source_reference": "https://provider.example/invoices/INV-2026-12",
+        "lines": [
+            {"model_key": "gemini-2.5-flash", "reported_cost_usd": "1.01"},
+            {"model_key": "gemini-2.5-pro", "reported_cost_usd": "0.60"},
+        ],
+    }
+    return AIProviderInvoiceImportRequest.model_validate(payload)
 
 
 def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
