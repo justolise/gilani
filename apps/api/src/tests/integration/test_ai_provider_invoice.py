@@ -161,6 +161,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
             assert any(item.id == invoice.id for item in visible_invoices)
             assert len(visible_lines) == 2
 
+        assert invoice_id is not None
         async with AsyncSession(engine, expire_on_commit=False) as learner_session:
             await learner_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(learner_session, learner_id)
