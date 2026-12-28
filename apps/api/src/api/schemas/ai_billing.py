@@ -134,3 +134,19 @@ class AIReservationReviewItem(BaseModel):
 
 class AIReservationWriteOffRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
+
+
+class AIUsageHistoryItem(BaseModel):
+    operation_id: uuid.UUID
+    created_at: datetime
+    task_type: str
+    provider_key: str
+    model_key: str
+    status: str
+    usage_source: str
+    input_tokens: int
+    output_tokens: int
+    cached_input_tokens: int
+    reasoning_tokens: int
+    total_tokens: int
+    quoted_customer_charge_credits: int | None
