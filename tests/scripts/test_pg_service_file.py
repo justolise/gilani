@@ -12,8 +12,18 @@ HELPER = Path(__file__).resolve().parents[2] / "scripts" / "write-pg-service-fil
 
 
 class PostgreSQLServiceFileTests(unittest.TestCase):
+    def clean_environment(self) -> dict[str, str]:
+        environment = self.clean_environment()
+        for name in (
+            "GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE",
+            "GILANI_PG_SERVICE_EXPECTED_HOST",
+            "GILANI_PG_SERVICE_EXPECTED_DATABASE",
+        ):
+            environment.pop(name, None)
+        return environment
+
     def run_helper(self, database_uri: str, output_path: Path) -> subprocess.CompletedProcess[str]:
-        environment = os.environ.copy()
+        environment = self.clean_environment()
         environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = database_uri
         return subprocess.run(
             [sys.executable, str(HELPER), str(output_path)],
@@ -70,7 +80,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def test_allows_explicit_insecure_tls_only_for_loopback_restore_drills(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
-            environment = os.environ.copy()
+            environment = self.clean_environment()
             environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
                 "postgresql://restore_user:secret@localhost/gilani_restore?sslmode=disable"
             )
@@ -89,7 +99,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def test_refuses_insecure_tls_for_remote_hosts_even_with_local_override(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
-            environment = os.environ.copy()
+            environment = self.clean_environment()
             environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
                 "postgresql://restore_user:secret@db.example.test/gilani_restore?sslmode=disable"
             )
@@ -133,7 +143,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def test_refuses_restore_target_host_outside_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
-            environment = os.environ.copy()
+            environment = self.clean_environment()
             environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
                 "postgresql://restore_user:secret@db.example.test/gilani_restore"
             )
@@ -153,7 +163,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def test_refuses_restore_database_outside_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
-            environment = os.environ.copy()
+            environment = self.clean_environment()
             environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
                 "postgresql://restore_user:secret@restore-staging.example.test/gilani_restore"
             )
