@@ -30,22 +30,35 @@ def load_synthetic_tokens(token_file: str) -> tuple[str, ...]:
             "The synthetic token file must be a regular file, not a symlink."
         )
 
-    metadata = path.stat()
-    if stat.S_IMODE(metadata.st_mode) & 0o077:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
         raise LoadTestConfigurationError(
-            "The synthetic token file must not grant group or other access."
-        )
-    current_uid = os.getuid() if hasattr(os, "getuid") else metadata.st_uid
-    if metadata.st_uid != current_uid:
-        raise LoadTestConfigurationError(
-            "The synthetic token file must be owned by the load-test operator."
+            "The synthetic token file could not be opened safely."
+        ) from exc
+
+    with os.fdopen(descriptor, "r", encoding="utf-8") as token_stream:
+        metadata = os.fstat(token_stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise LoadTestConfigurationError("The synthetic token file must be a regular file.")
+        if metadata.st_size > 8 * 1024 * 1024:
+            raise LoadTestConfigurationError("The synthetic token file exceeds the 8 MiB limit.")
+        if stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise LoadTestConfigurationError(
+                "The synthetic token file must not grant group or other access."
+            )
+        current_uid = os.getuid() if hasattr(os, "getuid") else metadata.st_uid
+        if metadata.st_uid != current_uid:
+            raise LoadTestConfigurationError(
+                "The synthetic token file must be owned by the load-test operator."
+            )
+        tokens = tuple(
+            line.strip()
+            for line in token_stream.read().splitlines()
+            if line.strip()
         )
 
-    tokens = tuple(
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    )
     if not tokens:
         raise LoadTestConfigurationError("The synthetic token file is empty.")
     if len(tokens) != len(set(tokens)):
@@ -54,7 +67,6 @@ def load_synthetic_tokens(token_file: str) -> tuple[str, ...]:
         raise LoadTestConfigurationError("Every load-test token must be a valid-shaped JWT.")
 
     return tokens
-
 
 def validate_staging_origin(configured_host: str, allowed_host: str) -> str:
     configured = configured_host.rstrip("/")
