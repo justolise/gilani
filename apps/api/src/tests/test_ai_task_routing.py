@@ -171,3 +171,31 @@ async def test_policy_without_fallback_uses_only_primary_model() -> None:
 
     assert isinstance(provider, FallbackChainProvider)
     assert provider.get_provider_models() == [("gemini", "gemini-2.5-pro")]
+
+
+@pytest.mark.asyncio
+async def test_fallback_chain_passes_policy_output_limit_to_provider() -> None:
+    captured: dict[str, object] = {}
+
+    async def fake_stream(_messages: object, **kwargs: object):
+        captured.update(kwargs)
+        yield "bounded response"
+
+    provider = SimpleNamespace(resolved_model="gpt-5", stream=fake_stream)
+    chain = FallbackChainProvider(
+        [("openai", provider)],
+        allow_unlisted_model=False,
+        respect_order=True,
+        max_output_tokens=128,
+    )
+
+    chunks = [
+        chunk
+        async for chunk in chain.stream(
+            [{"role": "user", "content": "Explain billing."}],
+            model="",
+        )
+    ]
+
+    assert chunks == ["bounded response"]
+    assert captured["max_output_tokens"] == 128
