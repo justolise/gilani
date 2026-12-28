@@ -45,8 +45,16 @@ _ALLOWED_TASKS = frozenset(
         "audio_transcription",
     }
 )
+_EMBEDDING_ROUTING_TASKS = frozenset({"rag_query_embedding", "note_embedding"})
 _ALLOWED_ROUTING_TASKS = frozenset(
-    {"chat", "quiz_generation", "study_plan_generation", "thread_title", "audio_transcription"}
+    {
+        "chat",
+        "quiz_generation",
+        "study_plan_generation",
+        "thread_title",
+        "audio_transcription",
+        *_EMBEDDING_ROUTING_TASKS,
+    }
 )
 
 
@@ -353,14 +361,18 @@ class AIModelRegistryService:
         if payload.fallback_model_ids and not payload.allow_fallback:
             raise BadRequestError("Fallback models require allow_fallback=true.")
 
+        embedding_task = payload.task_type in _EMBEDDING_ROUTING_TASKS
         if payload.enabled and (
             payload.max_input_tokens is None
-            or payload.max_output_tokens is None
+            or (not embedding_task and payload.max_output_tokens is None)
             or payload.max_operation_cost_usd is None
         ):
-            raise BadRequestError(
-                "Enabled routing policies require input, output and provider-cost budgets."
+            required = (
+                "input-token and provider-cost budgets"
+                if embedding_task
+                else "input, output and provider-cost budgets"
             )
+            raise BadRequestError(f"Enabled routing policies require {required}.")
         model_ids = [payload.primary_model_id, *payload.fallback_model_ids]
         models = (
             (
@@ -386,30 +398,49 @@ class AIModelRegistryService:
                 )
             if not model.enabled:
                 raise BadRequestError(f"Model {model.model_key} is disabled.")
-            if model.context_window_tokens is None or model.max_output_tokens is None:
-                raise BadRequestError(
-                    f"Model {model.model_key} must define context and output limits before routing."
-                )
-            if (
-                model.context_window_tokens is not None
-                and payload.max_input_tokens is not None
-                and payload.max_output_tokens is not None
-                and payload.max_input_tokens + payload.max_output_tokens
-                > model.context_window_tokens
-            ):
-                raise BadRequestError(
-                    f"Combined input/output budget exceeds the context window "
-                    f"for {model.model_key}."
-                )
-            if (
-                payload.max_output_tokens is not None
-                and model.max_output_tokens is not None
-                and payload.max_output_tokens > model.max_output_tokens
-            ):
-                raise BadRequestError(
-                    f"Output budget exceeds the configured maximum for {model.model_key}."
-                )
-            if not self._provider_configured(model.provider_key):
+            if embedding_task:
+                if model.provider_key != "gemini":
+                    raise BadRequestError(
+                        "Embedding routing currently supports Gemini embedding models only."
+                    )
+                if (model.capabilities or {}).get("embedding_dimensions") != 768:
+                    raise BadRequestError(
+                        f"Embedding model {model.model_key} must declare embedding_dimensions=768."
+                    )
+                if (
+                    model.context_window_tokens is None
+                    or payload.max_input_tokens is None
+                    or payload.max_input_tokens > model.context_window_tokens
+                ):
+                    raise BadRequestError(
+                        f"Embedding model {model.model_key} must define a context window "
+                        "at least as large as the input-token budget."
+                    )
+            else:
+                if model.context_window_tokens is None or model.max_output_tokens is None:
+                    raise BadRequestError(
+                        f"Model {model.model_key} must define context and output limits "
+                        "before routing."
+                    )
+                if (
+                    payload.max_input_tokens is not None
+                    and payload.max_output_tokens is not None
+                    and payload.max_input_tokens + payload.max_output_tokens
+                    > model.context_window_tokens
+                ):
+                    raise BadRequestError(
+                        f"Combined input/output budget exceeds the context window "
+                        f"for {model.model_key}."
+                    )
+                if (
+                    payload.max_output_tokens is not None
+                    and model.max_output_tokens is not None
+                    and payload.max_output_tokens > model.max_output_tokens
+                ):
+                    raise BadRequestError(
+                        f"Output budget exceeds the configured maximum for {model.model_key}."
+                    )
+            if not self._provider_configured(model.provider_key, payload.task_type):
                 raise BadRequestError(
                     f"Provider credentials for {model.provider_key} are not configured."
                 )
@@ -519,7 +550,9 @@ class AIModelRegistryService:
         return list(tasks)
 
     @staticmethod
-    def _provider_configured(provider_key: str) -> bool:
+    def _provider_configured(provider_key: str, task_type: str | None = None) -> bool:
+        if task_type in _EMBEDDING_ROUTING_TASKS and provider_key == "gemini":
+            return bool(settings.embedding_api_key or settings.gemini_api_key)
         credentials = {
             "gemini": settings.gemini_api_key,
             "openai": settings.openai_api_key,
