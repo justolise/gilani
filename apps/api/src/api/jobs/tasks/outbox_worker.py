@@ -208,6 +208,12 @@ async def process_outbox_events(
                         plain_text=esc_text,
                     )
                 else:
+                    # Do not retain learner content in an event that is no
+                    # longer eligible for delivery.
+                    event.payload = {
+                        "suppressed": True,
+                        "reason": "teacher_student_relationship_revoked",
+                    }
                     logger.info(
                         "Suppressing stale or unscoped escalation email event %s",
                         event.id,
