@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -60,9 +60,16 @@ class WalletAccount(TimestampMixin, Base):
         ForeignKey("identity.users.id", ondelete="RESTRICT"),
         primary_key=True,
     )
+    # Legacy physical column name; this balance is GilaniAI purchased credits,
+    # never provider-specific model tokens.
     balance_tokens: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    included_credits_remaining: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    included_period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    included_period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class WalletLedgerEntry(Base):
@@ -81,6 +88,12 @@ class WalletLedgerEntry(Base):
         ForeignKey("commerce.payments.id", ondelete="RESTRICT"),
         nullable=True,
     )
+    ai_usage_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_usage_events.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True, unique=True)
     delta_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
     entry_type: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
