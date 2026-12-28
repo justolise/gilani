@@ -57,7 +57,8 @@ async def test_school_roster_isolated_by_verified_membership():
                 if not can_set_runtime_role:
                     pytest.skip(
                         "Connected database role cannot SET ROLE gilani_runtime; "
-                        "school RLS integration test requires an appropriately configured test role."
+                        "school RLS integration test requires an appropriately configured "
+                        "test role."
                     )
                 database_ready = True
         except pytest.skip.Exception:
@@ -318,7 +319,10 @@ async def test_school_roster_isolated_by_verified_membership():
                             WHERE user_id IN (:teacher_id, :independent_teacher_id)
                             """
                         ),
-                        {"teacher_id": teacher_id, "independent_teacher_id": independent_teacher_id},
+                        {
+                            "teacher_id": teacher_id,
+                            "independent_teacher_id": independent_teacher_id,
+                        },
                     )
                     await cleanup.execute(
                         text(
@@ -359,7 +363,10 @@ async def test_school_roster_isolated_by_verified_membership():
                         },
                     )
                     await cleanup.execute(
-                        text("DELETE FROM identity.schools WHERE id IN (:school_a_id, :school_b_id)"),
+                        text(
+                            "DELETE FROM identity.schools "
+                            "WHERE id IN (:school_a_id, :school_b_id)"
+                        ),
                         {"school_a_id": school_a_id, "school_b_id": school_b_id},
                     )
                     await cleanup.execute(
