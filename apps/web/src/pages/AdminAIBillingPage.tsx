@@ -63,7 +63,6 @@ export const AdminAIBillingPage: React.FC = () => {
   const [billingEnabled, setBillingEnabled] = useState(false);
 
   const loadAll = useCallback(async () => {
-    setError(null);
     try {
       const [modelRows, planRows, usageRows, reviewRows] = await Promise.all([
         api.listAIModels(),
@@ -80,27 +79,31 @@ export const AdminAIBillingPage: React.FC = () => {
           ? current
           : modelRows[0]?.id ?? "",
       );
-      setSelectedPlanKey((current) =>
-        current && planRows.some((item) => item.plan_key === current)
-          ? current
-          : planRows[0]?.plan_key ?? "",
-      );
+      const nextPlanKey =
+        selectedPlanKey && planRows.some((item) => item.plan_key === selectedPlanKey)
+          ? selectedPlanKey
+          : planRows[0]?.plan_key ?? "";
+      setSelectedPlanKey(nextPlanKey);
+      const selectedPlan = planRows.find((item) => item.plan_key === nextPlanKey);
+      if (selectedPlan) {
+        setMonthlyCredits(String(selectedPlan.monthly_included_credits));
+        setOperationCap(String(selectedPlan.max_operation_credits));
+        setPlanEnabled(selectedPlan.enabled);
+        setBillingEnabled(selectedPlan.billing_enabled);
+      }
     } catch (err: unknown) {
       setError(getFriendlyErrorMessage(err, "Unable to load AI billing administration."));
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, selectedPlanKey]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   useEffect(() => {
-    if (!selectedModelId) {
-      setPrices([]);
-      return;
-    }
+    if (!selectedModelId) return;
     let active = true;
     api
       .listAIModelPrices(selectedModelId)
@@ -117,14 +120,7 @@ export const AdminAIBillingPage: React.FC = () => {
     };
   }, [api, selectedModelId]);
 
-  useEffect(() => {
-    const selected = plans.find((plan) => plan.plan_key === selectedPlanKey);
-    if (!selected) return;
-    setMonthlyCredits(String(selected.monthly_included_credits));
-    setOperationCap(String(selected.max_operation_credits));
-    setPlanEnabled(selected.enabled);
-    setBillingEnabled(selected.billing_enabled);
-  }, [plans, selectedPlanKey]);
+
 
   const createModel = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -395,7 +391,21 @@ export const AdminAIBillingPage: React.FC = () => {
           <form onSubmit={savePlan} className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_auto_auto_auto] md:items-end">
             <label>
               <span className={labelClass}>Plan</span>
-              <select className={fieldClass} value={selectedPlanKey} onChange={(e) => setSelectedPlanKey(e.target.value)}>
+              <select
+                className={fieldClass}
+                value={selectedPlanKey}
+                onChange={(e) => {
+                  const nextKey = e.target.value;
+                  setSelectedPlanKey(nextKey);
+                  const nextPlan = plans.find((plan) => plan.plan_key === nextKey);
+                  if (nextPlan) {
+                    setMonthlyCredits(String(nextPlan.monthly_included_credits));
+                    setOperationCap(String(nextPlan.max_operation_credits));
+                    setPlanEnabled(nextPlan.enabled);
+                    setBillingEnabled(nextPlan.billing_enabled);
+                  }
+                }}
+              >
                 {plans.map((plan) => <option key={plan.plan_key} value={plan.plan_key}>{plan.plan_key}</option>)}
               </select>
             </label>
