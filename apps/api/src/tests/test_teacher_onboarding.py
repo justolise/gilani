@@ -12,7 +12,6 @@ from api.auth.guards import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import BadRequestError
-from api.db.models.audit import AuditLog
 from api.db.models.identity import (
     School,
     SchoolMembership,
