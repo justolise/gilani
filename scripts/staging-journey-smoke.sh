@@ -139,7 +139,7 @@ jq -e --arg id "$assignment_id" \
   "$tmp_dir/response.json" >/dev/null \
   || fail "Teacher learner directory does not contain the accepted relationship."
 
-student_id="$(jq -er '.student_id' "$tmp_dir/response.json" | head -n 1)"
+student_id="$(jq -er --arg id "$assignment_id" '.items[] | select(.id == $id) | .student_id' "$tmp_dir/response.json")"
 request GET "Teacher reads assigned learner aggregate progress" \
   "/v1/teacher/learners/$student_id/progress" "$teacher_token" 200
 jq -e --arg student_id "$student_id" \
