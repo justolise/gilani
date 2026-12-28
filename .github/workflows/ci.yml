@@ -208,10 +208,15 @@ jobs:
       - name: Compile Python Source
         run: uv run --locked python -m compileall -q src
 
-      - name: Validate staging load-test and database operations scripts
+      - name: Validate staging and database operations scripts
         run: |
           python -m py_compile ../../tests/load/locustfile.py
-          bash -n ../../scripts/backup-postgres.sh ../../scripts/restore-postgres-drill.sh
+          bash -n \
+            ../../scripts/backup-postgres.sh \
+            ../../scripts/restore-postgres-drill.sh \
+            ../../scripts/staging-smoke.sh \
+            ../../scripts/test-staging-smoke-guards.sh
+          ../../scripts/test-staging-smoke-guards.sh
 
       - name: Lint — ruff
         run: uv run --locked ruff check src alembic
