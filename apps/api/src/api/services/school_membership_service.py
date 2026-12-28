@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal, cast
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -37,6 +38,9 @@ from api.schemas.school_memberships import (
     VerifiedSchoolItem,
     VerifiedSchoolListResponse,
 )
+
+
+SchoolMembershipStatus = Literal["pending", "active", "rejected", "revoked"]
 
 
 class SchoolMembershipService:
@@ -152,7 +156,7 @@ class SchoolMembershipService:
             school_id=school.id,
             school_name=school.name,
             country=school.country,
-            status=membership.status,
+            status=cast(SchoolMembershipStatus, membership.status),
             requested_at=membership.created_at,
             reviewed_at=membership.reviewed_at,
             review_note=membership.review_note,
@@ -178,7 +182,7 @@ class SchoolMembershipService:
                     school_id=membership.school_id,
                     school_name=school_name,
                     country=country,
-                    status=membership.status,
+                    status=cast(SchoolMembershipStatus, membership.status),
                     requested_at=membership.created_at,
                     reviewed_at=membership.reviewed_at,
                     review_note=membership.review_note,
@@ -233,7 +237,7 @@ class SchoolMembershipService:
             school_id=school.id,
             school_name=school.name,
             country=school.country,
-            status=membership.status,
+            status=cast(SchoolMembershipStatus, membership.status),
             requested_at=membership.created_at,
             reviewed_at=membership.reviewed_at,
             review_note=membership.review_note,
@@ -282,11 +286,11 @@ class SchoolMembershipService:
                     school_id=membership.school_id,
                     school_name=school_name,
                     student_id=user_id,
-                    student_email=email,
-                    student_display_name=display_name or email.split("@")[0],
+                    student_email=email or "",
+                    student_display_name=display_name or (email or "").split("@")[0],
                     grade_level=grade_level,
                     curriculum=curriculum,
-                    status=membership.status,
+                    status=cast(SchoolMembershipStatus, membership.status),
                     requested_at=membership.created_at,
                     reviewed_at=membership.reviewed_at,
                     review_note=membership.review_note,
@@ -403,15 +407,15 @@ class SchoolMembershipService:
             school_id=school.id,
             school_name=school.name,
             student_id=student.id,
-            student_email=student.email,
+            student_email=student.email or "",
             student_display_name=(
                 profile.display_name
                 if profile and profile.display_name
-                else student.email.split("@")[0]
+                else (student.email or "").split("@")[0]
             ),
             grade_level=profile.grade_level if profile else None,
             curriculum=profile.curriculum if profile else None,
-            status=membership.status,
+            status=cast(SchoolMembershipStatus, membership.status),
             requested_at=membership.created_at,
             reviewed_at=membership.reviewed_at,
             review_note=membership.review_note,
