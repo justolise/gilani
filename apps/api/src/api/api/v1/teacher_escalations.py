@@ -53,9 +53,7 @@ async def lookup_teacher(
 
     if "teacher" in roles and "admin" not in roles:
         teacher_profile_result = await db.execute(
-            select(TeacherProfile.verification_status).where(
-                TeacherProfile.user_id == user.id
-            )
+            select(TeacherProfile.verification_status).where(TeacherProfile.user_id == user.id)
         )
         if teacher_profile_result.scalar_one_or_none() != "verified":
             raise NotFoundError("No active, verified teacher found for that email address.")
