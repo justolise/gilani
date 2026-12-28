@@ -177,6 +177,7 @@ class TeacherOnboardingService:
                     .where(func.lower(School.name) == school_name.lower())
                     .order_by(School.created_at.desc())
                     .limit(1)
+                    .with_for_update()
                 )
                 school = existing_school_result.scalar_one_or_none()
                 if school and school.status == "verified":
