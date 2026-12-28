@@ -323,45 +323,57 @@ async def test_school_roster_isolated_by_verified_membership():
             assert other_school_scope is False
 
             visible_escalations = (
-                await teacher_session.execute(
-                    text(
-                        "SELECT id FROM learning.escalations "
-                        "WHERE id IN (:assigned_id, :unassigned_id)"
-                    ),
-                    {
-                        "assigned_id": assigned_escalation_id,
-                        "unassigned_id": unassigned_escalation_id,
-                    },
+                (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM learning.escalations "
+                            "WHERE id IN (:assigned_id, :unassigned_id)"
+                        ),
+                        {
+                            "assigned_id": assigned_escalation_id,
+                            "unassigned_id": unassigned_escalation_id,
+                        },
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert visible_escalations == [assigned_escalation_id]
 
             visible_conversations = (
-                await teacher_session.execute(
-                    text(
-                        "SELECT id FROM learning.conversations "
-                        "WHERE id IN (:assigned_id, :unassigned_id)"
-                    ),
-                    {
-                        "assigned_id": assigned_conversation_id,
-                        "unassigned_id": unassigned_conversation_id,
-                    },
+                (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM learning.conversations "
+                            "WHERE id IN (:assigned_id, :unassigned_id)"
+                        ),
+                        {
+                            "assigned_id": assigned_conversation_id,
+                            "unassigned_id": unassigned_conversation_id,
+                        },
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert visible_conversations == [assigned_conversation_id]
 
             visible_messages = (
-                await teacher_session.execute(
-                    text(
-                        "SELECT conversation_id FROM learning.messages "
-                        "WHERE conversation_id IN (:assigned_id, :unassigned_id)"
-                    ),
-                    {
-                        "assigned_id": assigned_conversation_id,
-                        "unassigned_id": unassigned_conversation_id,
-                    },
+                (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT conversation_id FROM learning.messages "
+                            "WHERE conversation_id IN (:assigned_id, :unassigned_id)"
+                        ),
+                        {
+                            "assigned_id": assigned_conversation_id,
+                            "unassigned_id": unassigned_conversation_id,
+                        },
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert visible_messages == [assigned_conversation_id]
 
             other_school_rows = (
@@ -381,8 +393,7 @@ async def test_school_roster_isolated_by_verified_membership():
 
             await teacher_session.execute(
                 text(
-                    "UPDATE learning.escalations SET status = 'in_review' "
-                    "WHERE id = :escalation_id"
+                    "UPDATE learning.escalations SET status = 'in_review' WHERE id = :escalation_id"
                 ),
                 {"escalation_id": assigned_escalation_id},
             )
