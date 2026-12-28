@@ -622,7 +622,9 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             await student_session.commit()
 
-        async with AsyncSession(engine, expire_on_commit=False) as invalid_status_escalation_session:
+        async with AsyncSession(
+            engine, expire_on_commit=False
+        ) as invalid_status_escalation_session:
             await invalid_status_escalation_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(invalid_status_escalation_session, active_student_id)
             with pytest.raises(DBAPIError):
@@ -646,7 +648,9 @@ async def test_school_roster_isolated_by_verified_membership():
                     },
                 )
 
-        async with AsyncSession(engine, expire_on_commit=False) as invalid_reviewer_escalation_session:
+        async with AsyncSession(
+            engine, expire_on_commit=False
+        ) as invalid_reviewer_escalation_session:
             await invalid_reviewer_escalation_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(invalid_reviewer_escalation_session, active_student_id)
             with pytest.raises(DBAPIError):
