@@ -198,6 +198,7 @@ jobs:
           src/tests/integration/test_teacher_progress_rls.py
           src/tests/integration/test_teacher_school_roster_rls.py
           src/tests/integration/test_admin_role_transition_rls.py
+          src/tests/integration/test_student_learning_data_rls.py
           -q --tb=short
         env:
           APP_NAME: GilaniAI
