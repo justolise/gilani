@@ -8,10 +8,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from api.auth.provisioning import AuthenticatedPrincipal
+from api.api.v1.admin import update_user_role
 from api.core.errors import ConflictError, ForbiddenError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
 from api.db.models.identity import TeacherStudentAssignment
+from api.schemas.admin import UpdateUserRoleRequest
 from api.schemas.teacher_assignments import (
     TeacherAssignmentCreateRequest,
     TeacherAssignmentItemResponse,
@@ -63,6 +65,70 @@ def _assignment_response(
         updated_at=now,
         teacher_subjects=["Mathematics"],
     )
+
+
+@pytest.mark.asyncio
+async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
+    admin = _principal("admin")
+    target_id = uuid.uuid4()
+    user = SimpleNamespace(id=target_id)
+    teacher_role = SimpleNamespace(role_key="teacher", revoked_at=None)
+    teacher_profile = SimpleNamespace(verification_status="verified")
+    assignment = SimpleNamespace(
+        id=uuid.uuid4(),
+        teacher_id=target_id,
+        student_id=uuid.uuid4(),
+        status="active",
+        ended_at=None,
+    )
+    membership = SimpleNamespace(
+        school_id=uuid.uuid4(),
+        user_id=target_id,
+        member_role="teacher",
+        status="active",
+        reviewed_by=None,
+        reviewed_at=None,
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(user),
+            _result(rows=[teacher_role]),
+            _result(teacher_profile),
+            _result(rows=[assignment]),
+            _result(rows=[membership]),
+            MagicMock(),
+            MagicMock(),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    with patch("api.api.v1.admin.invalidate_principal_cache"):
+        response = await update_user_role(
+            target_id,
+            UpdateUserRoleRequest(role="student", reason="Teacher access no longer required."),
+            principal=admin,
+            db=db,
+        )
+
+    assert response.previous_role == "teacher"
+    assert response.new_role == "student"
+    assert teacher_role.revoked_at is not None
+    assert teacher_profile.verification_status == "suspended"
+    assert assignment.status == "revoked"
+    assert assignment.ended_at is not None
+    assert membership.status == "revoked"
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert any(
+        isinstance(item, Notification) and item.user_id == assignment.student_id
+        for item in added
+    )
+    assert any(
+        isinstance(item, AuditLog) and item.action == "admin.teacher_access.revoked"
+        for item in added
+    )
+    db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
