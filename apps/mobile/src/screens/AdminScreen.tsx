@@ -13,6 +13,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AdminAuditLogItem,
   AdminContactMessage,
   AdminFeedbackItem,
   AdminPaymentItem,
@@ -32,7 +33,7 @@ import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
 type AdminSection =
-  "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms";
+  "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms" | "audit";
 
 function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;
@@ -55,6 +56,10 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
 
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [statusTarget, setStatusTarget] = useState<AdminUserItem | null>(null);
+  const [statusReason, setStatusReason] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
   const [userSearch, setUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [userTotal, setUserTotal] = useState(0);
@@ -100,6 +105,9 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
         } else if (target === "payments") {
           const res = await mobileApi.listAdminPayments(accessToken);
           setPayments(unwrapItems(res));
+        } else if (target === "audit") {
+          const result = await mobileApi.listAdminAuditLogs(accessToken, { limit: 50, offset: 0 });
+          setAuditLogs(result.items);
         } else if (target === "comms") {
           const [c, sub, fb] = await Promise.allSettled([
             mobileApi.listAdminContactMessages(accessToken),
@@ -182,6 +190,38 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
     }
   };
 
+  const handleUpdateStatus = async () => {
+    if (!statusTarget) return;
+    if (statusReason.trim().length < 5) {
+      Alert.alert("Reason required", "Enter an audit reason of at least five characters.");
+      return;
+    }
+    const nextStatus = statusTarget.status === "suspended" ? "active" : "suspended";
+    setSavingStatus(true);
+    try {
+      const result = await mobileApi.updateAdminUserStatus(
+        accessToken,
+        statusTarget.user_id,
+        nextStatus,
+        statusReason.trim(),
+      );
+      setStatusTarget(null);
+      setStatusReason("");
+      if (nextStatus === "suspended") {
+        toast.success(
+          `Account suspended. ${result.revoked_assignments} relationships and ${result.revoked_memberships} school memberships revoked.`,
+        );
+      } else {
+        toast.success("Account reactivated. Previous relationships remain revoked.");
+      }
+      await loadSection("users", userSearch, userOffset);
+    } catch (err) {
+      Alert.alert("Account update failed", getFriendlyErrorMessage(err));
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -206,6 +246,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             ["escalations", "Escalations"],
             ["payments", "Payments"],
             ["comms", "Comms"],
+            ["audit", "Audit"],
           ] as Array<[AdminSection, string]>
         ).map(([key, label]) => (
           <Pressable
@@ -294,7 +335,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               <View key={u.user_id} style={styles.card}>
                 <Text style={styles.cardTitle}>{u.display_name || u.email}</Text>
                 <Text style={styles.cardSub}>
-                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"}
+                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"} · Status: {u.status}
                 </Text>
                 <View style={styles.row}>
                   {(["student", "teacher", "admin"] as const).map((role) => (
@@ -314,6 +355,58 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                       <Text style={styles.chipText}>{role}</Text>
                     </Pressable>
                   ))}
+                  <Pressable
+                    style={styles.chip}
+                    onPress={() => {
+                      setStatusTarget(u);
+                      setStatusReason("");
+                    }}
+                  >
+                    <Text style={styles.chipText}>
+                      {u.status === "suspended" ? "Reactivate" : "Suspend"}
+                    </Text>
+                  </Pressable>
+                  {statusTarget?.user_id === u.user_id ? (
+                    <View style={styles.statusForm}>
+                      <Text style={styles.cardSub}>
+                        {u.status === "suspended"
+                          ? "Reactivation requires a reason. Previous relationships will not be restored."
+                          : "Suspension immediately revokes sessions, active learning relationships, and school memberships."}
+                      </Text>
+                      <TextInput
+                        value={statusReason}
+                        onChangeText={setStatusReason}
+                        placeholder="Required audit reason (minimum 5 characters)"
+                        placeholderTextColor={colors.textMuted}
+                        multiline
+                        style={[styles.input, styles.statusReasonInput]}
+                      />
+                      <View style={styles.row}>
+                        <Pressable
+                          style={styles.chip}
+                          onPress={() => {
+                            setStatusTarget(null);
+                            setStatusReason("");
+                          }}
+                        >
+                          <Text style={styles.chipText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={savingStatus || statusReason.trim().length < 5}
+                          style={[styles.chip, styles.chipActive]}
+                          onPress={() => void handleUpdateStatus()}
+                        >
+                          <Text style={styles.chipText}>
+                            {savingStatus
+                              ? "Saving…"
+                              : u.status === "suspended"
+                                ? "Confirm reactivation"
+                                : "Confirm suspension"}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : null}
                   <Pressable
                     style={styles.chip}
                     onPress={() =>
@@ -390,6 +483,35 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           </>
         )}
 
+        {section === "audit" && (
+          <>
+            <Text style={styles.sectionHeading}>Recent audit events ({auditLogs.length})</Text>
+            {auditLogs.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>No audit events found</Text>
+                <Text style={styles.cardSub}>Privileged operations will appear here.</Text>
+              </View>
+            ) : (
+              auditLogs.map((item) => (
+                <View key={item.id} style={styles.card}>
+                  <Text style={styles.cardTitle}>{item.action}</Text>
+                  <Text style={styles.cardSub}>
+                    {new Date(item.created_at).toLocaleString()}
+                  </Text>
+                  <Text style={styles.cardSub}>Actor: {item.actor_id || "System"}</Text>
+                  <Text style={styles.cardSub}>Subject: {item.subject_id || "—"}</Text>
+                  {Object.keys(item.metadata).length > 0 ? (
+                    <Text style={styles.cardSub}>
+                      {Object.entries(item.metadata)
+                        .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`)
+                        .join(" · ")}
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </>
+        )}
         {section === "teachers" && <AdminTeacherReviewSection accessToken={accessToken} />}
 
         {section === "resources" && (
