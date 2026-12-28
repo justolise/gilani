@@ -670,6 +670,85 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
 
 
 @pytest.mark.asyncio
+async def test_unmetered_failed_fallback_attempt_does_not_block_priced_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=100,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=100,
+        purchased_credits=0,
+        included_period_start=None,
+        included_period_end=date.today() + timedelta(days=10),
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=0,
+        included_period_start=None,
+        included_period_end=date.today() + timedelta(days=10),
+        billing_hold=False,
+    )
+    failed_attempt = SimpleNamespace(
+        id=uuid.uuid4(),
+        status="failed",
+        quoted_customer_charge_credits=None,
+        quoted_customer_charge_exact=None,
+        provider_cost_usd=None,
+        total_tokens=0,
+        input_tokens=0,
+        cached_input_tokens=0,
+        output_tokens=0,
+        reasoning_tokens=0,
+        routing_policy_version=None,
+    )
+    successful_fallback = SimpleNamespace(
+        id=uuid.uuid4(),
+        status="completed",
+        quoted_customer_charge_credits=2,
+        quoted_customer_charge_exact=Decimal("1.25"),
+        provider_cost_usd=Decimal("0.001"),
+        total_tokens=1000,
+        input_tokens=1000,
+        cached_input_tokens=0,
+        output_tokens=0,
+        reasoning_tokens=0,
+        routing_policy_version=None,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalars_result([failed_attempt, successful_fallback]),
+            _scalar_result(reservation),
+            _scalar_result(reservation),
+            _scalar_result(_entitlement()),
+            MagicMock(),
+            _scalar_result(wallet),
+        ],
+    )
+
+    result = await AICreditBillingService(db).settle_from_usage(
+        user_id=user_id,
+        operation_id=operation_id,
+    )
+
+    assert result.status == "settled"
+    assert result.settled_credits == 2
+    assert wallet.billing_hold is False
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_wallet_billing_hold_blocks_ai_even_when_plan_billing_is_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
