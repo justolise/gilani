@@ -8,6 +8,13 @@ set -Eeuo pipefail
 : "${RESTORE_TARGET_ALLOWED_HOST:?Set RESTORE_TARGET_ALLOWED_HOST to the exact approved restore host}"
 : "${RESTORE_TARGET_ALLOWED_DATABASE:?Set RESTORE_TARGET_ALLOWED_DATABASE to the exact disposable database name}"
 
+for command in gpg pg_restore psql sha256sum mktemp python3 chmod stat id; do
+  command -v "$command" >/dev/null 2>&1 || {
+    echo "Required command not found: $command" >&2
+    exit 1
+  }
+done
+
 [[ "$RESTORE_TARGET_CONFIRM" == "EMPTY_DISPOSABLE_DATABASE" ]] || {
   echo "Restore refused: explicit disposable-database confirmation is required." >&2
   exit 1
@@ -29,13 +36,6 @@ fi
   echo "Backup encryption key must be owned by the current restore identity." >&2
   exit 1
 }
-
-for command in gpg pg_restore psql sha256sum mktemp python3 chmod stat id; do
-  command -v "$command" >/dev/null 2>&1 || {
-    echo "Required command not found: $command" >&2
-    exit 1
-  }
-done
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 service_helper="$script_dir/write-pg-service-file.py"
