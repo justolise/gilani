@@ -44,4 +44,3 @@ async def test_activity_report_aggregates_daily_metrics_and_pending_work():
     assert report.pending_school_memberships == 8
     assert db.execute.await_count == 5
     assert db.scalar.await_count == 2
-
