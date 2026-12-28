@@ -44,6 +44,9 @@ class AICreditBillingService:
 
     _RESERVATION_SAFETY_FACTOR = Decimal("1.20")
     _CREDITS_PER_MILLION = Decimal("1000000")
+    _EMBEDDING_TASK_TYPES = frozenset(
+        {"rag_query_embedding", "quiz_rag_embedding", "note_embedding"}
+    )
 
     @classmethod
     def _estimate_operation_credits(
@@ -145,6 +148,69 @@ class AICreditBillingService:
 
         buffered_credits = (
             total_customer_credits * cls._RESERVATION_SAFETY_FACTOR / cls._CREDITS_PER_MILLION
+        ).to_integral_value(rounding=ROUND_CEILING)
+        return max(1, int(buffered_credits))
+
+    @classmethod
+    def _estimate_embedding_operation_credits(
+        cls,
+        prompt_text: str,
+        priced_candidates: list[tuple[AIModelCatalog, AIModelPriceVersion]],
+        *,
+        policy_max_input_tokens: int | None,
+    ) -> int:
+        """Estimate input-only embedding credits across all configured fallback models."""
+        if not prompt_text.strip() or not priced_candidates:
+            raise ValueError("Embedding text and at least one priced model are required.")
+
+        estimated_input_tokens = max(1, (len(prompt_text.encode("utf-8")) + 1) // 2)
+        total_input_tokens = estimated_input_tokens * len(priced_candidates)
+        if (
+            policy_max_input_tokens is not None
+            and total_input_tokens > policy_max_input_tokens
+        ):
+            raise AppError(
+                "AI_OPERATION_LIMIT",
+                "The estimated embedding input exceeds the configured task policy limit.",
+                402,
+            )
+
+        total_customer_credits = Decimal("0")
+        for model, price in priced_candidates:
+            if (
+                model.context_window_tokens is None
+                or estimated_input_tokens > model.context_window_tokens
+            ):
+                raise AppError(
+                    "AI_OPERATION_LIMIT",
+                    f"The embedding input exceeds the context window for {model.model_key}.",
+                    402,
+                )
+            if price.input_credits_per_million is None:
+                raise AppError(
+                    "AI_BILLING_NOT_CONFIGURED",
+                    "Every embedding model needs an active input credit rate.",
+                    503,
+                )
+            input_rate = Decimal(price.input_credits_per_million)
+            cached_rate = (
+                Decimal(price.cached_input_credits_per_million)
+                if price.cached_input_credits_per_million is not None
+                else input_rate
+            )
+            cache_write_rate = (
+                Decimal(price.cache_write_credits_per_million)
+                if price.cache_write_credits_per_million is not None
+                else input_rate
+            )
+            total_customer_credits += Decimal(estimated_input_tokens) * max(
+                input_rate, cached_rate, cache_write_rate
+            )
+
+        buffered_credits = (
+            total_customer_credits
+            * cls._RESERVATION_SAFETY_FACTOR
+            / cls._CREDITS_PER_MILLION
         ).to_integral_value(rounding=ROUND_CEILING)
         return max(1, int(buffered_credits))
 
@@ -462,7 +528,15 @@ class AICreditBillingService:
             priced_candidates.append((billable_model, price))
 
         estimated_credits: int | None = None
-        if prompt_text is not None and task_type != "audio_transcription":
+        if prompt_text is not None and task_type in self._EMBEDDING_TASK_TYPES:
+            estimated_credits = self._estimate_embedding_operation_credits(
+                prompt_text,
+                priced_candidates,
+                policy_max_input_tokens=(
+                    routing_policy.max_input_tokens if routing_policy else None
+                ),
+            )
+        elif prompt_text is not None and task_type != "audio_transcription":
             estimated_credits = self._estimate_operation_credits(
                 prompt_text,
                 priced_candidates,
