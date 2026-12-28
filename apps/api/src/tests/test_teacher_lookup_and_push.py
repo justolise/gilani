@@ -90,8 +90,6 @@ async def test_teacher_lookup_handles_missing_display_name():
         status="active",
         email_verified_at=datetime.now(UTC),
     )
-    mock_profile = UserProfile(user_id=teacher_id, display_name=None)
-
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
         side_effect=[
