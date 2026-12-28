@@ -241,12 +241,15 @@ async def update_user_role(
             (
                 await db.execute(
                     select(UserRole)
+                    .join(User, User.id == UserRole.user_id)
                     .where(
                         UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
+                        User.status == "active",
+                        User.email_verified_at.is_not(None),
                     )
                     .order_by(UserRole.user_id)
-                    .with_for_update()
+                    .with_for_update(of=UserRole)
                 )
             )
             .scalars()
