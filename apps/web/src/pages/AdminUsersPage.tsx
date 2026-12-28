@@ -129,6 +129,10 @@ export const AdminUsersPage: React.FC = () => {
       setError("Self-demotion is prohibited: you cannot remove your own admin role.");
       return;
     }
+    if (!roleReason.trim()) {
+      setError("Enter a reason for this role change so it can be recorded in the audit history.");
+      return;
+    }
 
     setSavingRole(true);
     setError(null);
