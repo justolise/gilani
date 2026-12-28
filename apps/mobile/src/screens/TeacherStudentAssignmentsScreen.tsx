@@ -1,0 +1,396 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+import { mobileApi, type TeacherAssignmentItem } from "../api/client";
+import { useTheme } from "../theme/useTheme";
+import type { ThemeColors } from "../theme/colors";
+
+type AssignmentMode = "teacher" | "student";
+type AssignmentFilter = "all" | "pending" | "active" | "declined" | "revoked";
+
+interface Props {
+  accessToken: string;
+  mode: AssignmentMode;
+  onBack: () => void;
+}
+
+const FILTERS: AssignmentFilter[] = ["all", "pending", "active", "declined", "revoked"];
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString();
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: Props) {
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
+  const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
+  const [studentEmail, setStudentEmail] = useState("");
+  const [filter, setFilter] = useState<AssignmentFilter>("all");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (mode === "teacher") {
+      return mobileApi.listTeacherAssignments(accessToken, filter, 100);
+    }
+    return mobileApi.listStudentTeacherAssignments(accessToken, filter, 100);
+  }, [accessToken, filter, mode]);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await load();
+      setAssignments(result.items);
+    } catch (error) {
+      Alert.alert(
+        "Unable to load relationships",
+        errorMessage(error, "Please try again."),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [load]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const createRequest = async () => {
+    const email = studentEmail.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      Alert.alert("Check the email", "Enter the student's verified account email.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await mobileApi.createTeacherAssignment(accessToken, email);
+      setStudentEmail("");
+      setFilter("all");
+      Alert.alert("Request sent", "The student must accept before you can access their learning profile.");
+      await refresh();
+    } catch (error) {
+      Alert.alert(
+        "Request not sent",
+        errorMessage(error, "Please check the email and try again."),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const revoke = async (assignment: TeacherAssignmentItem) => {
+    setBusyId(assignment.id);
+    try {
+      await mobileApi.revokeTeacherAssignment(accessToken, assignment.id);
+      Alert.alert(
+        "Relationship ended",
+        assignment.status === "pending"
+          ? "The pending request was cancelled."
+          : "The teacher relationship has ended.",
+      );
+      await refresh();
+    } catch (error) {
+      Alert.alert("Unable to end relationship", errorMessage(error, "Please try again."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const respond = async (assignment: TeacherAssignmentItem, status: "active" | "declined") => {
+    setBusyId(assignment.id);
+    try {
+      await mobileApi.respondToTeacherAssignment(accessToken, assignment.id, status);
+      Alert.alert(
+        status === "active" ? "Teacher accepted" : "Request declined",
+        status === "active"
+          ? "You can now work with this teacher."
+          : "The teacher has been notified of your decision.",
+      );
+      await refresh();
+    } catch (error) {
+      Alert.alert("Unable to update request", errorMessage(error, "Please try again."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const title = mode === "teacher" ? "My Learners" : "My Teachers";
+  const description =
+    mode === "teacher"
+      ? "Request a learning relationship with a verified student. Students must accept before their learning profile is shared."
+      : "Review teacher requests. A teacher can access your permitted learning profile only after you accept.";
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Pressable onPress={onBack} style={styles.backButton}>
+        <Text style={styles.backText}>‹  Back</Text>
+      </Pressable>
+
+      <Text style={styles.eyebrow}>{mode === "teacher" ? "TEACHER WORKSPACE" : "LEARNING SUPPORT"}</Text>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.description}>{description}</Text>
+
+      {mode === "teacher" ? (
+        <View style={styles.panel}>
+          <Text style={styles.sectionTitle}>Request a student relationship</Text>
+          <Text style={styles.helper}>
+            Enter the student's verified account email. School scope and teacher approval are checked by GilaniAI.
+          </Text>
+          <TextInput
+            value={studentEmail}
+            onChangeText={setStudentEmail}
+            placeholder="student@example.com"
+            placeholderTextColor={colors.textMuted}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={styles.input}
+          />
+          <Pressable
+            onPress={() => void createRequest()}
+            disabled={saving}
+            style={[styles.primaryButton, saving && styles.disabledButton]}
+          >
+            <Text style={styles.primaryButtonText}>
+              {saving ? "Sending…" : "Send request"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={styles.filterRow}>
+        {FILTERS.map((value) => (
+          <Pressable
+            key={value}
+            onPress={() => setFilter(value)}
+            style={[styles.filterPill, filter === value && styles.filterPillActive]}
+          >
+            <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>
+              {value === "all" ? "All" : value.replace("_", " ")}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {loading ? (
+        <View style={styles.loading}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.helper}>Loading relationships…</Text>
+        </View>
+      ) : assignments.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.sectionTitle}>No relationships found</Text>
+          <Text style={styles.helper}>
+            {mode === "teacher"
+              ? "Send a request to a student. Their learning profile becomes available after they accept."
+              : "When a verified teacher requests a relationship, you can review it here."}
+          </Text>
+        </View>
+      ) : (
+        assignments.map((assignment) => {
+          const personName =
+            mode === "teacher"
+              ? assignment.student_display_name || "Student"
+              : assignment.teacher_display_name || "Verified teacher";
+          const subtitle =
+            mode === "teacher"
+              ? [assignment.student_grade_level, assignment.student_curriculum, assignment.school_name]
+                  .filter(Boolean)
+                  .join(" · ")
+              : [
+                  assignment.teacher_subjects.join(", "),
+                  assignment.school_name || "Independent teacher",
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+          return (
+            <View key={assignment.id} style={styles.assignmentCard}>
+              <View style={styles.cardHeader}>
+                <View style={styles.person}>
+                  <Text style={styles.personName}>{personName}</Text>
+                  {subtitle ? <Text style={styles.helper}>{subtitle}</Text> : null}
+                </View>
+                <View style={[styles.statusPill, statusStyle(colors, assignment.status)]}>
+                  <Text style={styles.statusText}>{assignment.status.replace("_", " ")}</Text>
+                </View>
+              </View>
+
+              {mode === "student" && assignment.teacher_professional_bio ? (
+                <Text style={styles.bodyText}>{assignment.teacher_professional_bio}</Text>
+              ) : null}
+
+              {assignment.status === "pending" ? (
+                <Text style={styles.helper}>
+                  {mode === "teacher"
+                    ? "Waiting for the student to accept."
+                    : "This teacher is requesting permission to support your learning."}
+                </Text>
+              ) : assignment.status === "active" ? (
+                <Text style={styles.helper}>
+                  {mode === "teacher"
+                    ? "The student accepted this relationship."
+                    : "You accepted this teacher relationship."}
+                </Text>
+              ) : null}
+
+              <Text style={styles.dateText}>Requested {formatDate(assignment.created_at)}</Text>
+
+              {mode === "teacher" && ["pending", "active"].includes(assignment.status) ? (
+                <Pressable
+                  onPress={() => void revoke(assignment)}
+                  disabled={busyId === assignment.id}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {busyId === assignment.id
+                      ? "Saving…"
+                      : assignment.status === "pending"
+                        ? "Cancel request"
+                        : "End relationship"}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {mode === "student" && assignment.status === "pending" ? (
+                <View style={styles.actionRow}>
+                  <Pressable
+                    onPress={() => void respond(assignment, "declined")}
+                    disabled={busyId === assignment.id}
+                    style={styles.secondaryButton}
+                  >
+                    <Text style={styles.secondaryButtonText}>Decline</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void respond(assignment, "active")}
+                    disabled={busyId === assignment.id}
+                    style={styles.primaryButton}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      {busyId === assignment.id ? "Saving…" : "Accept teacher"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          );
+        })
+      )}
+    </ScrollView>
+  );
+}
+
+function statusStyle(
+  colors: ThemeColors,
+  status: TeacherAssignmentItem["status"],
+) {
+  if (status === "active") return { backgroundColor: colors.success + "20" };
+  if (status === "pending") return { backgroundColor: colors.warning + "20" };
+  return { backgroundColor: colors.surfaceMuted };
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    content: { padding: 18, paddingBottom: 36, gap: 14 },
+    backButton: { alignSelf: "flex-start", paddingVertical: 6 },
+    backText: { color: colors.primary, fontSize: 14, fontWeight: "700" },
+    eyebrow: { color: colors.primary, fontSize: 11, fontWeight: "800", letterSpacing: 1.1 },
+    title: { color: colors.text, fontSize: 25, fontWeight: "800" },
+    description: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+    panel: {
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: 10,
+    },
+    sectionTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
+    helper: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+    input: {
+      minHeight: 46,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+      color: colors.text,
+      paddingHorizontal: 12,
+      fontSize: 14,
+    },
+    primaryButton: {
+      minHeight: 42,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      flex: 1,
+    },
+    primaryButtonText: { color: colors.white, fontSize: 13, fontWeight: "800" },
+    disabledButton: { opacity: 0.55 },
+    filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+    filterPill: {
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: colors.surfaceMuted,
+    },
+    filterPillActive: { backgroundColor: colors.primary },
+    filterText: { color: colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "capitalize" },
+    filterTextActive: { color: colors.white },
+    loading: { alignItems: "center", gap: 10, paddingVertical: 28 },
+    empty: {
+      alignItems: "center",
+      padding: 24,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: 8,
+    },
+    assignmentCard: {
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: 10,
+    },
+    cardHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+    person: { flex: 1, gap: 4 },
+    personName: { color: colors.text, fontSize: 15, fontWeight: "800" },
+    statusPill: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+    statusText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+    bodyText: { color: colors.text, fontSize: 13, lineHeight: 19 },
+    dateText: { color: colors.textMuted, fontSize: 11 },
+    secondaryButton: {
+      minHeight: 40,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+      flex: 1,
+    },
+    secondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    actionRow: { flexDirection: "row", gap: 8 },
+  });
+}
