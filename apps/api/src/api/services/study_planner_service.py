@@ -13,7 +13,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
-from api.ai.factory import get_llm_provider
+from api.ai.factory import get_task_llm_provider
 from api.ai.prompts.planner import build_planner_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
@@ -109,7 +109,14 @@ class StudyPlannerService:
 
         # Release read-only DB work before the provider stream.
         await self._s.commit()
-        provider = get_llm_provider(redis_client=self._redis)
+        provider = await get_task_llm_provider(
+            self._s,
+            task_type="study_plan_generation",
+            user_id=user_id,
+            redis_client=self._redis,
+            preferred_model=settings.gemini_model,
+        )
+        provider_model = getattr(provider, "resolved_model", None) or settings.gemini_model
         operation_id = uuid.uuid4()
         from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -118,7 +125,7 @@ class StudyPlannerService:
             operation_id=operation_id,
             task_type="study_plan_generation",
             provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
-            model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
+            model_key=provider_model,
             provider_models=(
                 provider.get_provider_models(settings.gemini_model)
                 if callable(getattr(provider, "get_provider_models", None))
