@@ -11,6 +11,7 @@ To add a new provider:
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -19,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.ai.base import LLMProvider
 from api.core.config import settings
 from api.core.errors import AppError
-from api.db.models.ai_billing import AIModelCatalog
+from api.db.models.ai_billing import AIModelCatalog, AITaskRoutingPolicy
+from api.db.models.commerce import Subscription
 
 
 def get_llm_provider(redis_client: Redis | None = None) -> LLMProvider:
@@ -166,61 +168,113 @@ async def get_task_llm_provider(
     redis_client: Redis | None = None,
     preferred_model: str | None = None,
 ) -> LLMProvider:
-    """Route a task through enabled, ordered model catalogue entries.
-
-    When no catalogue entry exists, preserve the legacy configured provider. Once
-    administrators enable task-specific models, only those models participate in
-    the provider chain, allowing pricing and fallback policy to stay aligned.
-    """
+    """Resolve the enabled plan/task policy and build its ordered provider chain."""
+    from api.ai.providers.fallback import FallbackChainProvider
     from api.db.session import set_rls_user_context
 
+    if not settings.ai_model_routing_enabled:
+        return get_llm_provider(redis_client=redis_client)
+
     await set_rls_user_context(db, user_id)
-    result = await db.execute(
-        select(AIModelCatalog)
+    now = datetime.now(UTC)
+    subscription_result = await db.execute(
+        select(Subscription.plan_key)
         .where(
+            Subscription.user_id == user_id,
+            Subscription.status == "active",
+            (Subscription.expires_at.is_(None)) | (Subscription.expires_at > now),
+        )
+        .order_by(Subscription.created_at.desc())
+        .limit(1)
+    )
+    plan_key = subscription_result.scalar_one_or_none() or "free"
+
+    policy_result = await db.execute(
+        select(AITaskRoutingPolicy)
+        .where(
+            AITaskRoutingPolicy.task_type == task_type,
+            AITaskRoutingPolicy.plan_key == plan_key,
+            AITaskRoutingPolicy.enabled.is_(True),
+        )
+        .limit(1)
+    )
+    policy = policy_result.scalar_one_or_none()
+    if policy is None:
+        policy_result = await db.execute(
+            select(AITaskRoutingPolicy)
+            .where(
+                AITaskRoutingPolicy.task_type == task_type,
+                AITaskRoutingPolicy.plan_key == "*",
+                AITaskRoutingPolicy.enabled.is_(True),
+            )
+            .limit(1)
+        )
+        policy = policy_result.scalar_one_or_none()
+
+    if policy is None:
+        raise AppError(
+            "AI_ROUTING_POLICY_NOT_CONFIGURED",
+            f"No enabled AI routing policy is configured for {task_type}/{plan_key}.",
+            503,
+        )
+
+    ordered_model_ids = [policy.primary_model_id]
+    if policy.allow_fallback:
+        ordered_model_ids.extend(
+            uuid.UUID(str(model_id)) for model_id in (policy.fallback_model_ids or [])
+        )
+
+    model_result = await db.execute(
+        select(AIModelCatalog).where(
+            AIModelCatalog.id.in_(ordered_model_ids),
             AIModelCatalog.enabled.is_(True),
             AIModelCatalog.supported_tasks.contains([task_type]),
         )
-        .order_by(AIModelCatalog.routing_priority, AIModelCatalog.provider_key)
     )
-    models = list(result.scalars().all())
-    if not models:
-        return get_llm_provider(redis_client=redis_client)
-
-    if preferred_model:
-        models.sort(
-            key=lambda item: (
-                item.model_key != preferred_model,
-                item.routing_priority,
-                item.provider_key,
-            )
+    models_by_id = {model.id: model for model in model_result.scalars().all()}
+    if policy.primary_model_id not in models_by_id:
+        raise AppError(
+            "AI_ROUTING_PRIMARY_MODEL_UNAVAILABLE",
+            "The primary model in the active routing policy is disabled or unsupported.",
+            503,
         )
 
     providers: list[tuple[str, LLMProvider]] = []
-    used_providers: set[str] = set()
-    for model in models:
-        provider_key = model.provider_key.lower()
-        if provider_key in used_providers:
+    for model_id in ordered_model_ids:
+        model = models_by_id.get(model_id)
+        if model is None:
             continue
         provider = _provider_for_catalog_model(
-            provider_key,
+            model.provider_key,
             model.model_key,
             redis_client,
         )
         if provider is None:
+            if model_id == policy.primary_model_id and not policy.allow_fallback:
+                raise AppError(
+                    "AI_ROUTING_PRIMARY_PROVIDER_UNAVAILABLE",
+                    "The configured primary AI provider is unavailable.",
+                    503,
+                )
             continue
-        providers.append((provider_key, provider))
-        used_providers.add(provider_key)
+        providers.append((model.provider_key, provider))
 
     if not providers:
         raise AppError(
             "AI_PROVIDER_UNAVAILABLE",
-            "No configured provider is available for this learning task.",
+            "No configured provider is available for the active routing policy.",
             503,
         )
-    if len(providers) == 1:
-        return providers[0][1]
 
-    from api.ai.providers.fallback import FallbackChainProvider
-
-    return FallbackChainProvider(providers, allow_unlisted_model=False)
+    chain = FallbackChainProvider(
+        providers,
+        allow_unlisted_model=False,
+        respect_order=True,
+        routing_policy_version=str(policy.version),
+        max_input_tokens=policy.max_input_tokens,
+        max_output_tokens=policy.max_output_tokens,
+        max_operation_cost_usd=policy.max_operation_cost_usd,
+        max_operation_credits=policy.max_operation_credits,
+        allow_fallback=policy.allow_fallback,
+    )
+    return chain
