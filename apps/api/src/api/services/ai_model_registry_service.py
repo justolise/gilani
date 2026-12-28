@@ -187,7 +187,7 @@ class AIModelRegistryService:
             if field == "supported_tasks" and value is not None:
                 value = self._validate_tasks(value)
             if field == "metadata":
-                setattr(model, "metadata_", value or {})
+                model.__setattr__("metadata_", value or {})
             else:
                 setattr(model, field, value)
             changes[field] = value
