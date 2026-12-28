@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.auth.client import SupabaseAuthClient
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
@@ -203,6 +204,27 @@ async def process_outbox_events(
                         html_content=esc_html,
                         plain_text=esc_text,
                     )
+
+            elif event_type == "identity.delete_auth_user":
+                expected_issuer = settings.auth_issuer.rstrip("/")
+                if not expected_issuer:
+                    raise RuntimeError("AUTH_ISSUER must be configured for account deletion.")
+
+                identities = payload.get("identities", [])
+                if not isinstance(identities, list):
+                    raise ValueError("Account deletion event identities must be a list.")
+
+                auth_client = SupabaseAuthClient()
+                for identity in identities:
+                    if not isinstance(identity, dict):
+                        continue
+                    issuer = str(identity.get("issuer", "")).rstrip("/")
+                    subject = str(identity.get("subject", "")).strip()
+                    if issuer != expected_issuer:
+                        continue
+                    if not subject:
+                        raise ValueError("Account deletion event contains an empty Auth subject.")
+                    await auth_client.delete_user(subject)
 
             elif event_type == "subscription.activated":
                 raw_user_id = payload.get("user_id")
