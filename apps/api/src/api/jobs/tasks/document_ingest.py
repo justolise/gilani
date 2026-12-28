@@ -187,7 +187,14 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                 size=settings.document_chunk_size,
                 overlap=settings.document_chunk_overlap,
             )
-            embeddings = await _embed_all(chunk_texts, settings=settings)
+            embeddings = await _embed_all(
+                chunk_texts,
+                settings=settings,
+                session=session,
+                billing_scope="platform",
+                billing_task_type="global_resource_embedding",
+            )
+            await session.commit()
             if len(embeddings) != len(chunk_texts) or any(item is None for item in embeddings):
                 raise RuntimeError("Embedding generation did not return every resource chunk.")
 
@@ -220,6 +227,11 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
             logger.info("Global resource indexed id=%s chunks=%d", resource_id, len(chunks))
         except Exception as exc:
             logger.exception("Global resource ingestion failed id=%s", resource_id)
+            try:
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                logger.exception("Could not commit platform embedding usage")
             try:
                 async with session.begin():
                     resource = await session.get(GlobalNote, resource_id)
@@ -352,6 +364,7 @@ async def _embed_all(
     session: Any | None = None,
     user_id: uuid.UUID | None = None,
     billing_task_type: str = "note_embedding",
+    billing_scope: str = "user",
 ) -> list[list[float] | None]:
     """
     Generate embeddings for all text chunks in batches.
@@ -366,6 +379,7 @@ async def _embed_all(
         db=session,
         user_id=user_id,
         billing_task_type=billing_task_type,
+        billing_scope=billing_scope,
     )
 
 
