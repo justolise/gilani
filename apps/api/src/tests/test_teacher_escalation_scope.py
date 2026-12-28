@@ -241,3 +241,17 @@ def test_escalation_cannot_be_resolved_before_review_starts():
     _validate_escalation_transition("open", "in_review")
     _validate_escalation_transition("in_review", "resolved")
     _validate_escalation_transition("in_review", "closed")
+
+
+
+def test_resolving_escalation_requires_a_nonempty_guidance_note():
+    from api.api.v1.teacher_escalations import _validate_resolution_note
+
+    with pytest.raises(BadRequestError, match="resolution note is required"):
+        _validate_resolution_note("resolved", None)
+
+    with pytest.raises(BadRequestError, match="resolution note is required"):
+        _validate_resolution_note("resolved", "   ")
+
+    _validate_resolution_note("resolved", "Reviewed and corrected the reasoning.")
+    _validate_resolution_note("closed", None)
