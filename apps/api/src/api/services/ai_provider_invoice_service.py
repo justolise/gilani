@@ -84,16 +84,12 @@ class AIProviderInvoiceService:
             await self._db.refresh(invoice)
         except IntegrityError as exc:
             await self._db.rollback()
-            raise ConflictError(
-                "This provider invoice has already been imported."
-            ) from exc
+            raise ConflictError("This provider invoice has already been imported.") from exc
         return invoice
 
     async def list_invoices(self, *, limit: int = 50) -> list[AIProviderInvoice]:
         result = await self._db.execute(
-            select(AIProviderInvoice)
-            .order_by(AIProviderInvoice.created_at.desc())
-            .limit(limit)
+            select(AIProviderInvoice).order_by(AIProviderInvoice.created_at.desc()).limit(limit)
         )
         return list(result.scalars().all())
 
@@ -125,9 +121,7 @@ class AIProviderInvoiceService:
                 AIUsageEvent.model_key,
                 func.coalesce(func.sum(AIUsageEvent.provider_cost_usd), 0),
                 func.count(AIUsageEvent.id),
-                func.sum(
-                    case((AIUsageEvent.provider_cost_usd.is_(None), 1), else_=0)
-                ),
+                func.sum(case((AIUsageEvent.provider_cost_usd.is_(None), 1), else_=0)),
             )
             .where(
                 AIUsageEvent.provider_key == invoice.provider_key,
@@ -160,11 +154,7 @@ class AIProviderInvoiceService:
                 overall_status = "incomplete"
             else:
                 variance = reported_cost - metered_cost
-                status = (
-                    "matched"
-                    if abs(variance) <= self._MATCH_TOLERANCE
-                    else "variance"
-                )
+                status = "matched" if abs(variance) <= self._MATCH_TOLERANCE else "variance"
                 if status == "variance" and overall_status != "incomplete":
                     overall_status = "variance"
             reconciliation_lines.append(
