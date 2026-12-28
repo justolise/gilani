@@ -15,6 +15,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def clean_environment(self) -> dict[str, str]:
         environment = os.environ.copy()
         for name in (
+            "GILANI_PG_SERVICE_DATABASE_URL",
             "GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE",
             "GILANI_PG_SERVICE_EXPECTED_HOST",
             "GILANI_PG_SERVICE_EXPECTED_DATABASE",
