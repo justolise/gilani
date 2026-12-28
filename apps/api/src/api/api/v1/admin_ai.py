@@ -85,9 +85,7 @@ async def update_ai_model(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AIModelResponse:
-    model = await AIModelRegistryService(db).update_model(
-        model_id, payload, principal.user_id
-    )
+    model = await AIModelRegistryService(db).update_model(model_id, payload, principal.user_id)
     return _model_response(model)
 
 
@@ -146,7 +144,5 @@ async def upsert_ai_routing_policy(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AITaskRoutingPolicyResponse:
-    policy = await AIModelRegistryService(db).upsert_routing_policy(
-        payload, principal.user_id
-    )
+    policy = await AIModelRegistryService(db).upsert_routing_policy(payload, principal.user_id)
     return AITaskRoutingPolicyResponse.model_validate(policy)
