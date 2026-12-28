@@ -1,4 +1,5 @@
 """Admin controls for model routing, effective prices and plan entitlements."""
+
 from __future__ import annotations
 
 import uuid
@@ -69,8 +70,7 @@ async def _has_customer_price(db: AsyncSession, model_id: uuid.UUID) -> bool:
         select(AIModelPriceVersion).where(
             AIModelPriceVersion.model_id == model_id,
             AIModelPriceVersion.effective_from <= now,
-            (AIModelPriceVersion.effective_to.is_(None))
-            | (AIModelPriceVersion.effective_to > now),
+            (AIModelPriceVersion.effective_to.is_(None)) | (AIModelPriceVersion.effective_to > now),
         )
     )
     price = result.scalar_one_or_none()
