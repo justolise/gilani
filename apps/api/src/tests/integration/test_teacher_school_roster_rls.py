@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.identity import (
@@ -251,21 +252,24 @@ async def test_school_roster_isolated_by_verified_membership():
         async with AsyncSession(engine, expire_on_commit=False) as student_session:
             await student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(student_session, pending_student_id)
-            update_result = await student_session.execute(
-                text(
-                    """
-                    UPDATE identity.school_memberships
-                    SET status = 'active'
-                    WHERE school_id = :school_id
-                      AND user_id = :student_id
-                      AND member_role = 'student'
-                    """
-                ),
-                {"school_id": school_a_id, "student_id": pending_student_id},
-            )
-            assert update_result.rowcount == 0
-            pending_status = (
+            with pytest.raises(DBAPIError):
                 await student_session.execute(
+                    text(
+                        """
+                        UPDATE identity.school_memberships
+                        SET status = 'active'
+                        WHERE school_id = :school_id
+                          AND user_id = :student_id
+                          AND member_role = 'student'
+                        """
+                    ),
+                    {"school_id": school_a_id, "student_id": pending_student_id},
+                )
+            await student_session.rollback()
+
+        async with AsyncSession(engine, expire_on_commit=False) as verify_session:
+            pending_status = (
+                await verify_session.execute(
                     text(
                         """
                         SELECT status
