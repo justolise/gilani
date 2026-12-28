@@ -126,6 +126,8 @@ class AICreditBillingService:
         rollout safe: no learner is charged until an administrator enables a fully
         configured plan entitlement.
         """
+        if not settings.ai_billing_enabled:
+            return None
         if requested_credits is not None and requested_credits <= 0:
             raise ValueError("Requested reservation credits must be positive.")
         if ttl <= timedelta(0):
