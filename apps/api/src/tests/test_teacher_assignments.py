@@ -265,6 +265,7 @@ async def test_teacher_cannot_request_duplicate_pending_or_active_relationship()
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(scalar=True),
             _result(_teacher_profile(teacher.user_id)),
             _result(student),
             _result(uuid.uuid4()),
