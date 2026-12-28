@@ -134,10 +134,10 @@ async def test_concurrent_admin_demotions_cannot_use_a_stale_admin_principal():
                 (
                     await verify.execute(
                         select(UserRole.user_id).where(
-                        UserRole.user_id.in_(admin_ids),
-                        UserRole.role_key == "admin",
-                        UserRole.revoked_at.is_(None),
-                    )
+                            UserRole.user_id.in_(admin_ids),
+                            UserRole.role_key == "admin",
+                            UserRole.revoked_at.is_(None),
+                        )
                     )
                 )
                 .scalars()
@@ -149,8 +149,8 @@ async def test_concurrent_admin_demotions_cannot_use_a_stale_admin_principal():
                 (
                     await verify.execute(
                         select(UserRoleHistory.id).where(
-                        UserRoleHistory.user_id.in_(admin_ids),
-                    )
+                            UserRoleHistory.user_id.in_(admin_ids),
+                        )
                     )
                 )
                 .scalars()
@@ -162,10 +162,10 @@ async def test_concurrent_admin_demotions_cannot_use_a_stale_admin_principal():
                 (
                     await verify.execute(
                         select(AuditLog.id).where(
-                        AuditLog.actor_id.in_(admin_ids),
-                        AuditLog.subject_id.in_(admin_ids),
-                        AuditLog.action == "admin.role.update",
-                    )
+                            AuditLog.actor_id.in_(admin_ids),
+                            AuditLog.subject_id.in_(admin_ids),
+                            AuditLog.action == "admin.role.update",
+                        )
                     )
                 )
                 .scalars()
