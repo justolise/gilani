@@ -49,6 +49,12 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                     User(id=admin_id, email=f"{admin_id}@invoice.test", status="active"),
                     User(id=learner_id, email=f"{learner_id}@invoice.test", status="active"),
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
+                ]
+            )
+            await setup_session.flush()
+
+            setup_session.add_all(
+                [
                     AIUsageEvent(
                         id=uuid.uuid4(),
                         operation_id=uuid.uuid4(),
