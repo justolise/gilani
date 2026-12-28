@@ -166,7 +166,8 @@ class AICreditBillingService:
         if not task_type or not provider_key or not model_key:
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
-                "The selected provider, model and task must be identified before reserving credits.",
+                "The selected provider, model and task must be identified before "
+                "reserving credits.",
                 503,
             )
         if task_type == "audio_transcription":
