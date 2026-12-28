@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,7 +10,11 @@ import {
   View,
 } from "react-native";
 
-import { mobileApi, type TeacherAssignmentItem } from "../api/client";
+import {
+  mobileApi,
+  type TeacherAssignmentItem,
+  type TeacherSchoolRosterItem,
+} from "../api/client";
 import { useTheme } from "../theme/ThemeContext";
 import type { ThemeColors } from "../theme/colors";
 
@@ -38,6 +42,10 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   const styles = createStyles(colors);
   const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
   const [studentEmail, setStudentEmail] = useState("");
+  const [schoolName, setSchoolName] = useState<string | null>(null);
+  const [schoolRoster, setSchoolRoster] = useState<TeacherSchoolRosterItem[] | null>(null);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [rosterBusyId, setRosterBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<AssignmentFilter>("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,6 +73,49 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (mode !== "teacher") return;
+    let active = true;
+    void mobileApi
+      .listTeacherSchoolRoster(accessToken, undefined, 100)
+      .then((result) => {
+        if (!active) return;
+        setSchoolName(result.school_name);
+        setSchoolRoster(result.students);
+      })
+      .catch(() => {
+        if (active) setSchoolRoster(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, mode]);
+
+  const filteredRoster = useMemo(() => {
+    const query = rosterSearch.trim().toLowerCase();
+    if (!query) return schoolRoster ?? [];
+    return (schoolRoster ?? []).filter((student) =>
+      [student.display_name, student.grade_level, student.curriculum]
+        .filter(Boolean)
+        .some((value) => value?.toLowerCase().includes(query)),
+    );
+  }, [rosterSearch, schoolRoster]);
+
+  const requestRosterStudent = async (student: TeacherSchoolRosterItem) => {
+    setRosterBusyId(student.student_id);
+    try {
+      await mobileApi.createTeacherAssignmentByStudent(accessToken, student.student_id);
+      setFilter("all");
+      Alert.alert("Request sent", "The student must accept before you can access their learning profile.");
+      const result = await mobileApi.listTeacherAssignments(accessToken, "all", 100);
+      setAssignments(result.items);
+    } catch (error) {
+      Alert.alert("Request not sent", errorMessage(error, "Please try again."));
+    } finally {
+      setRosterBusyId(null);
+    }
+  };
 
   const createRequest = async () => {
     const email = studentEmail.trim();
@@ -181,6 +232,62 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
           >
             <Text style={styles.primaryButtonText}>{saving ? "Sending…" : "Send request"}</Text>
           </Pressable>
+        </View>
+      ) : null}
+
+      {mode === "teacher" && schoolRoster !== null ? (
+        <View style={styles.panel}>
+          <Text style={styles.sectionTitle}>School student roster</Text>
+          <Text style={styles.helper}>
+            {schoolName ? `${schoolName} · ` : ""}{schoolRoster.length} active student memberships
+          </Text>
+          <TextInput
+            value={rosterSearch}
+            onChangeText={setRosterSearch}
+            placeholder="Search school roster"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+          {filteredRoster.length === 0 ? (
+            <Text style={styles.helper}>No active students match this search.</Text>
+          ) : (
+            filteredRoster.map((student) => {
+              const existing = assignments.find(
+                (item) =>
+                  item.student_id === student.student_id &&
+                  ["pending", "active"].includes(item.status),
+              );
+              return (
+                <View key={student.student_id} style={styles.rosterItem}>
+                  <View style={styles.person}>
+                    <Text style={styles.personName}>{student.display_name}</Text>
+                    <Text style={styles.helper}>
+                      {[student.grade_level, student.curriculum].filter(Boolean).join(" · ") ||
+                        "Student profile details not shared"}
+                    </Text>
+                  </View>
+                  <Pressable
+                    disabled={Boolean(existing) || rosterBusyId === student.student_id}
+                    onPress={() => void requestRosterStudent(student)}
+                    style={[styles.secondaryButton, (existing || rosterBusyId === student.student_id) && styles.disabledButton]}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      {rosterBusyId === student.student_id
+                        ? "Sending…"
+                        : existing?.status === "active"
+                          ? "Connected"
+                          : existing?.status === "pending"
+                            ? "Awaiting consent"
+                            : "Request"}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })
+          )}
+          <Text style={styles.helper}>
+            Roster details are limited to school directory information. Learning activity stays private until the student accepts.
+          </Text>
         </View>
       ) : null}
 
@@ -394,6 +501,23 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
       gap: 8,
     },
+    rosterItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingVertical: 10,
+    },
+    secondaryButton: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 9,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    secondaryButtonText: { color: colors.text, fontSize: 11, fontWeight: "800" },
     assignmentCard: {
       padding: 14,
       borderRadius: 14,
