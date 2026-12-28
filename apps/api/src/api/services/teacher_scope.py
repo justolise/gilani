@@ -101,7 +101,13 @@ async def ensure_teacher_student_scope(
     teacher_id: uuid.UUID,
     student_id: uuid.UUID,
 ) -> None:
-    """Reject teacher review access unless a current school/assignment scope exists."""
-    authorized_student_ids = await get_authorized_teacher_student_ids(db, teacher_id)
-    if authorized_student_ids is not None and student_id not in authorized_student_ids:
+    """Validate a teacher/student pair through the RLS-safe database function."""
+    result = await db.execute(
+        text(
+            "SELECT identity.teacher_can_review_student("
+            ":teacher_id, :student_id)"
+        ),
+        {"teacher_id": teacher_id, "student_id": student_id},
+    )
+    if not result.scalar_one():
         raise NotFoundError("No active, verified teacher found for this student.")
