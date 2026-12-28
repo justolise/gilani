@@ -161,11 +161,11 @@ class PlanEntitlement(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(
             "monthly_included_credits >= 0",
-            name="monthly_credits_nonnegative",
+            name="ck_plan_entitlements_monthly_credits_nonnegative",
         ),
         CheckConstraint(
             "max_operation_credits >= 0",
-            name="operation_cap_nonnegative",
+            name="ck_plan_entitlements_operation_cap_nonnegative",
         ),
         {"schema": "commerce"},
     )
@@ -179,6 +179,9 @@ class PlanEntitlement(TimestampMixin, Base):
     )
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
+    )
+    billing_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
@@ -289,13 +292,29 @@ class AICreditReservation(Base):
     __tablename__ = "ai_credit_reservations"
     __table_args__ = (
         UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
-        CheckConstraint("reserved_credits >= 0", name="reserved_credits_nonnegative"),
-        CheckConstraint("settled_credits >= 0", name="settled_credits_nonnegative"),
-        CheckConstraint("included_credits >= 0", name="included_credits_nonnegative"),
-        CheckConstraint("purchased_credits >= 0", name="purchased_credits_nonnegative"),
+        CheckConstraint(
+            "reserved_credits >= 0",
+            name=conv("ck_ai_credit_reservations_reserved_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "settled_credits >= 0",
+            name=conv("ck_ai_credit_reservations_settled_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "included_credits >= 0",
+            name=conv("ck_ai_credit_reservations_included_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "purchased_credits >= 0",
+            name=conv("ck_ai_credit_reservations_purchased_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "unpaid_credits >= 0",
+            name=conv("ck_ai_credit_reservations_unpaid_credits_nonnegative"),
+        ),
         CheckConstraint(
             "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
-            name="valid_status",
+            name=conv("ck_ai_credit_reservations_valid_status"),
         ),
         {"schema": "commerce"},
     )
@@ -310,8 +329,10 @@ class AICreditReservation(Base):
     )
     reserved_credits: Mapped[int] = mapped_column(BigInteger, nullable=False)
     settled_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    unpaid_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     included_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     purchased_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    included_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
