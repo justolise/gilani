@@ -125,8 +125,8 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             await learner_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(learner_session, learner_id)
             visible_policies = (
-                await learner_session.execute(select(AITaskRoutingPolicy))
-            ).scalars().all()
+                (await learner_session.execute(select(AITaskRoutingPolicy))).scalars().all()
+            )
             assert visible_policies == []
     finally:
         await engine.dispose()
