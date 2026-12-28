@@ -192,6 +192,16 @@ jobs:
           REDIS_URL: redis://localhost:6380/0
           RUN_RELIABILITY_INTEGRATION: "1"
 
+      - name: Run PostgreSQL RLS and teacher progress integration tests
+        run: uv run --locked pytest src/tests/integration -q --tb=short
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          REDIS_URL: redis://localhost:6380/0
+
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
           vector_extension_count=$(psql "$DATABASE_MIGRATION_URL" -Atc \
