@@ -25,7 +25,12 @@ class PaymentPriceVersion(Base):
     __tablename__ = "payment_price_versions"
     __table_args__ = (
         UniqueConstraint("plan_key", "version", name="uq_payment_price_version_plan"),
-        Index("ix_payment_price_versions_plan_effective", "plan_key", "effective_from", "effective_to"),
+        Index(
+            "ix_payment_price_versions_plan_effective",
+            "plan_key",
+            "effective_from",
+            "effective_to",
+        ),
         Index(
             "uq_payment_price_versions_current",
             "plan_key",
