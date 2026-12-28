@@ -46,9 +46,10 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
 
     try:
         async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add(User(id=user_id, email=f"{user_id}@billing.test", status="active"))
+            await setup.flush()
             setup.add_all(
                 [
-                    User(id=user_id, email=f"{user_id}@billing.test", status="active"),
                     PlanEntitlement(
                         plan_key=plan_key,
                         monthly_included_credits=100,
