@@ -161,7 +161,9 @@ def get_provider_models(
             return models
 
     resolved_model = getattr(provider, "resolved_model", None)
-    model_key = resolved_model if isinstance(resolved_model, str) and resolved_model else requested_model
+    model_key = requested_model
+    if isinstance(resolved_model, str) and resolved_model:
+        model_key = resolved_model
     return [(fallback_provider, model_key)]
 
 
