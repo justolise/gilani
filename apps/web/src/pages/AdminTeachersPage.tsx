@@ -259,8 +259,7 @@ export const AdminTeachersPage: React.FC = () => {
                 </p>
               ) : null}
               {["pending", "needs_information"].includes(application.status) ? (
-                <>
-                  <textarea
+                <textarea
                     value={applicationNotes[application.id] ?? ""}
                     onChange={(event) => setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))}
                     rows={2}
@@ -337,8 +336,6 @@ export const AdminTeachersPage: React.FC = () => {
                       <Button size="sm" variant="danger" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "suspended")}>Suspend</Button>
                     ) : null}
                   </div>
-                </>
-              ) : null}
             </Card>
           ))}
         </>
