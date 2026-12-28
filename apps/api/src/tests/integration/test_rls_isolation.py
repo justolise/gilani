@@ -392,6 +392,7 @@ async def test_platform_ai_usage_requires_worker_context_and_is_admin_only() -> 
 
         async with AsyncSession(engine, expire_on_commit=False) as unauthorized_session:
             await unauthorized_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(unauthorized_session, admin_id)
             unauthorized_session.add(
                 AIUsageEvent(
                     id=uuid.uuid4(),
