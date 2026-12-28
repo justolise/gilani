@@ -307,7 +307,7 @@ export const AdminAIBillingPage: React.FC = () => {
                   </span>
                 </button>
                 <div className="flex items-center gap-2">
-                  <Badge color={model.enabled ? "success" : "secondary"}>
+                  <Badge variant={model.enabled ? "success" : "neutral"}>
                     {model.enabled ? "Enabled" : "Disabled"}
                   </Badge>
                   <Button size="sm" variant="secondary" disabled={saving} onClick={() => void toggleModel(model)}>
