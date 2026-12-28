@@ -89,9 +89,171 @@ def upgrade() -> None:
             WHERE event_type = 'learning.escalation_created'
               AND status = 'pending'
               AND payload ->> 'teacher_id' = p_teacher_id::text
+              AND payload ->> 'student_id' ~*
+                  '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+        END;
+        $function$;
+
+        REVOKE ALL ON FUNCTION
+            identity.clear_teacher_escalations(uuid, uuid)
+            FROM PUBLIC;
+
+        -- Assignment revocation has its own trigger from migration 0033.
+        -- Route it through the shared helper so both derived records are detached.
+        CREATE OR REPLACE FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF OLD.status IS DISTINCT FROM 'revoked'
+                AND NEW.status = 'revoked'
+            THEN
+                PERFORM identity.clear_teacher_escalations(
+                    NEW.teacher_id,
+                    NEW.student_id
+                );
+            END IF;
+
+            RETURN NEW;
+        END;
+        $function$;
+
+        REVOKE ALL ON FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+            FROM PUBLIC;
+
+        DROP POLICY IF EXISTS notifications_escalation_student_binding
+            ON communications.notifications;
+        CREATE POLICY notifications_escalation_student_binding
+        ON communications.notifications
+        AS RESTRICTIVE
+        FOR INSERT
+        WITH CHECK (
+            type <> 'escalation'
+            OR student_id IS NULL
+            OR student_id = app.current_user_id()
+        );
+
+        -- A teacher's escalation inbox entry is a derived copy of learner
+        -- information. Keep it visible only while the live relationship is
+        -- valid. Students keep their own teacher-reply notifications, and
+        -- administrators retain independent access.
+        DROP POLICY IF EXISTS notifications_owner_select
+            ON communications.notifications;
+        CREATE POLICY notifications_owner_select
+        ON communications.notifications
+        FOR SELECT
+        USING (
+            user_id = app.current_user_id()
+            AND (
+                (
+                    student_id IS NOT NULL
+                    AND (
+                        identity.is_active_administrator(app.current_user_id())
+                        OR identity.teacher_can_review_student(
+                            app.current_user_id(), student_id
+                        )
+                    )
+                )
+                OR (
+                    student_id IS NULL
+                    AND (
+                        type <> 'escalation'
+                        OR identity.is_active_administrator(app.current_user_id())
+                        OR EXISTS (
+                            SELECT 1
+                            FROM identity.user_roles AS active_student_role
+                            WHERE active_student_role.user_id = app.current_user_id()
+                              AND active_student_role.role_key = 'student'
+                              AND active_student_role.revoked_at IS NULL
+                        )
+                    )
+                )
+            )
+        );
+        """
+    )
+
+
+def downgrade() -> None:
+    op.execute(
+        """
+        DROP POLICY IF EXISTS notifications_escalation_student_binding
+            ON communications.notifications;
+        DROP POLICY IF EXISTS notifications_owner_select
+            ON communications.notifications;
+        CREATE POLICY notifications_owner_select
+        ON communications.notifications
+        FOR SELECT
+        USING (user_id = app.current_user_id());
+
+        -- Restore the 0034 helper before removing the notification column.
+        CREATE OR REPLACE FUNCTION identity.clear_teacher_escalations(
+            p_teacher_id uuid,
+            p_student_id uuid DEFAULT NULL
+        )
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF identity.is_active_administrator(p_teacher_id) THEN
+                RETURN;
+            END IF;
+
+            UPDATE learning.escalations
+            SET reviewer_id = NULL,
+                updated_at = pg_catalog.clock_timestamp()
+            WHERE reviewer_id = p_teacher_id
+              AND (p_student_id IS NULL OR user_id = p_student_id)
+              AND NOT identity.teacher_can_review_student(p_teacher_id, user_id);
+        END;
+        $function$;
+
+        -- Restore the 0033 assignment trigger body.
+        CREATE OR REPLACE FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF OLD.status IS DISTINCT FROM 'revoked'
+                AND NEW.status = 'revoked'
+            THEN
+                UPDATE learning.escalations
+                SET reviewer_id = NULL,
+                    updated_at = pg_catalog.clock_timestamp()
+                WHERE user_id = NEW.student_id
+                  AND reviewer_id = NEW.teacher_id;
+            END IF;
+
+            RETURN NEW;
+        END;
+        $function$;
+
+        DROP INDEX IF EXISTS communications.ix_notifications_student_id;
+        ALTER TABLE communications.notifications
+            DROP CONSTRAINT IF EXISTS fk_notifications_student_id_users;
+        ALTER TABLE communications.notifications
+            DROP COLUMN IF EXISTS student_id;
+        """
+    )
+
               AND (
                   p_student_id IS NULL
                   OR payload ->> 'student_id' = p_student_id::text
+              )
+              AND NOT identity.teacher_can_review_student(
+                  p_teacher_id, (payload ->> 'student_id')::uuid
               );
         END;
         $function$;
