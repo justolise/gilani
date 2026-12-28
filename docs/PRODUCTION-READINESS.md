@@ -141,7 +141,7 @@ The backup script converts `DATABASE_MIGRATION_URL` into the same private libpq 
 
 Required environment:
 
-- `DATABASE_MIGRATION_URL`
+- `DATABASE_MIGRATION_URL` — a libpq-compatible `postgres://` or `postgresql://` URI; SQLAlchemy driver-qualified URLs and arbitrary query options are rejected.
 - `BACKUP_ENCRYPTION_KEY_FILE` — secret-managed regular file, owned by the backup identity and mode `0400` or `0600`
 - `BACKUP_S3_URI` — private S3 bucket/prefix
 - Optional: `BACKUP_LOCAL_DIR` (default `/var/backups/gilaniai`)
@@ -161,6 +161,7 @@ For a restore drill, download both the encrypted dump and its `.sha256` file, pr
 BACKUP_FILE=/secure/path/gilani-postgres-<timestamp>.dump.gpg \
 BACKUP_ENCRYPTION_KEY_FILE=/secure/path/backup-passphrase \
 RESTORE_DATABASE_URL='postgresql://<restore-user>:<password>@<restore-host>/<empty-db>?sslmode=require' \
+
 RESTORE_TARGET_ALLOWED_HOST='<exact-restore-host>' \
 RESTORE_TARGET_ALLOWED_PORT='5432' \
 RESTORE_TARGET_ALLOWED_DATABASE='<exact-empty-database-name>' \
