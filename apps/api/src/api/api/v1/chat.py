@@ -68,7 +68,6 @@ from api.schemas.learning import (
     EscalationRequest,
     SendMessageRequest,
 )
-from api.services.ai_usage_service import AIUsageService
 from api.services.audio_transcription_service import (
     SUPPORTED_AUDIO_MIME_TYPES,
     has_valid_audio_signature,
@@ -877,35 +876,6 @@ async def _enqueue_thread_title(
     finally:
         if pool is not None:
             await pool.aclose()
-
-
-async def _record_chat_provider_usage(
-    db: AsyncSession,
-    *,
-    user_id: uuid.UUID,
-    assistant_message_id: uuid.UUID,
-    calls: list[dict[str, Any]],
-) -> None:
-    """Persist each provider invocation in the same transaction as its message."""
-    service = AIUsageService(db)
-    for call in calls:
-        await service.record_provider_call(
-            operation_id=assistant_message_id,
-            provider_call_index=int(call["provider_call_index"]),
-            user_id=user_id,
-            assistant_message_id=assistant_message_id,
-            request_id=call.get("request_id"),
-            task_type="chat",
-            provider_key=str(call["provider_key"]),
-            model_key=str(call["model_key"]),
-            raw_usage=call.get("raw_usage"),
-            fallback_total_tokens=int(call.get("fallback_total_tokens", 0)),
-            status=str(call.get("status", "completed")),
-            latency_ms=call.get("latency_ms"),
-            error_code=call.get("error_code"),
-            routing_policy_version="task-router-v1",
-            metadata={"finish_reason": call.get("finish_reason")},
-        )
 
 
 async def _stream_chat(
