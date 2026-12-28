@@ -488,10 +488,6 @@ class SettingsService:
         for identity in identities:
             identity.email = None
 
-        profile = await self._identity_repo.get_profile(principal.user_id)
-        if profile is not None:
-            await self._s.delete(profile)
-
         # Remove user-owned educational and operational data. Cascades remove
         # message/quiz/plan children and vector chunks; global curriculum data
         # is never touched.
