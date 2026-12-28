@@ -299,7 +299,7 @@ export const BillingPage: React.FC = () => {
                 {wallet?.active_plan !== "pro" && (
                   <Button size="sm" onClick={() => openPaymentModal("pro")}>
                     <Zap className="size-3.5" />
-                    <span>Upgrade to Pro (KES 500)</span>
+                    <span>Upgrade to Pro (KES {plans.find((plan) => plan.id === "pro")?.price_kes ?? "—"})</span>
                   </Button>
                 )}
                 <Button variant="outline" size="sm" onClick={() => openPaymentModal("topup")}>
@@ -459,15 +459,15 @@ export const BillingPage: React.FC = () => {
               {selectedPayType === "topup" && (
                 <div className="space-y-1.5">
                   <Input
-                    label={`Amount (KES, minimum ${plans[0]?.topup_min_kes ?? 10})`}
+                    label={`Amount (KES, minimum ${plans.find((plan) => plan.id === "pro")?.topup_min_kes ?? "unavailable"})`}
                     type="number"
-                    min={plans[0]?.topup_min_kes ?? 10}
+                    min={plans.find((plan) => plan.id === "pro")?.topup_min_kes ?? 1}
                     required
                     value={topupAmount}
                     onChange={(e) => setTopupAmount(e.target.value)}
                   />
                   <p className="text-[11px] text-foreground-muted">
-                    Rate: {(plans[0]?.topup_tokens_per_kes ?? 1000).toLocaleString()} tokens per
+                    Rate: {(plans.find((plan) => plan.id === "pro")?.topup_tokens_per_kes ?? 0).toLocaleString()} tokens per
                     KES. Unused top-up tokens never expire and are non-refundable.
                   </p>
                 </div>
