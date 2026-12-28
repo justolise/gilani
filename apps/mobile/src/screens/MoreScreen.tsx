@@ -1217,15 +1217,19 @@ export function MoreScreen({
                         </Pressable>
                       </View>
                       {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
-                      <TextInput
-                        value={resolutionNotes[esc.id] || ""}
-                        onChangeText={(txt) => setResolutionNotes((p) => ({ ...p, [esc.id]: txt }))}
-                        placeholder="Write teacher guidance..."
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.input}
-                      />
+                      {esc.status === "in_review" ? (
+                        <TextInput
+                          value={resolutionNotes[esc.id] || ""}
+                          onChangeText={(txt) =>
+                            setResolutionNotes((p) => ({ ...p, [esc.id]: txt }))
+                          }
+                          placeholder="Write teacher guidance..."
+                          placeholderTextColor={colors.textMuted}
+                          style={styles.input}
+                        />
+                      ) : null}
                       <View style={styles.row}>
-                        {esc.status === "pending" && (
+                        {esc.status === "pending" ? (
                           <Pressable
                             onPress={() =>
                               mobileApi
@@ -1242,43 +1246,45 @@ export function MoreScreen({
                           >
                             <Text style={styles.outlineBtnText}>Claim</Text>
                           </Pressable>
-                        )}
-                        <Pressable
-                          onPress={() =>
-                            mobileApi
-                              .reviewTeacherEscalation(accessToken, esc.id, {
-                                status: "resolved",
-                                resolution_note: resolutionNotes[esc.id] || "Reviewed",
-                              })
-                              .then(async () => {
-                                await loadTeacherQueue();
-                                toast.success("Escalation resolved.");
-                              })
-                              .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                          }
-                          style={[styles.primaryBtn, { flex: 1 }]}
-                        >
-                          <Text style={styles.primaryBtnText}>Resolve</Text>
-                        </Pressable>
-                        {esc.status !== "closed" && (
-                          <Pressable
-                            onPress={() =>
-                              mobileApi
-                                .reviewTeacherEscalation(accessToken, esc.id, {
-                                  status: "closed",
-                                  resolution_note: resolutionNotes[esc.id] || undefined,
-                                })
-                                .then(async () => {
-                                  await loadTeacherQueue();
-                                  toast.success("Escalation closed.");
-                                })
-                                .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                            }
-                            style={styles.outlineBtn}
-                          >
-                            <Text style={styles.outlineBtnText}>Close</Text>
-                          </Pressable>
-                        )}
+                        ) : null}
+                        {esc.status === "in_review" ? (
+                          <>
+                            <Pressable
+                              disabled={!(resolutionNotes[esc.id] || "").trim()}
+                              onPress={() =>
+                                mobileApi
+                                  .reviewTeacherEscalation(accessToken, esc.id, {
+                                    status: "resolved",
+                                    resolution_note: resolutionNotes[esc.id].trim(),
+                                  })
+                                  .then(async () => {
+                                    await loadTeacherQueue();
+                                    toast.success("Escalation resolved.");
+                                  })
+                                  .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                              }
+                              style={[styles.primaryBtn, { flex: 1 }]}
+                            >
+                              <Text style={styles.primaryBtnText}>Resolve</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() =>
+                                mobileApi
+                                  .reviewTeacherEscalation(accessToken, esc.id, {
+                                    status: "closed",
+                                  })
+                                  .then(async () => {
+                                    await loadTeacherQueue();
+                                    toast.success("Escalation closed.");
+                                  })
+                                  .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                              }
+                              style={styles.outlineBtn}
+                            >
+                              <Text style={styles.outlineBtnText}>Close</Text>
+                            </Pressable>
+                          </>
+                        ) : null}
                       </View>
                     </View>
                   ))
