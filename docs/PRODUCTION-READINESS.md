@@ -99,7 +99,7 @@ Use at least 1,000 distinct synthetic student accounts/JWTs for a 1,000-user run
 
 File:
 
-- `scripts/staging-smoke.sh`
+- `bash scripts/staging-smoke.sh`
 
 The smoke runner performs read-only checks against the isolated staging API. It verifies liveness/readiness, PostgreSQL and Redis availability, student workspace endpoints, teacher assignment endpoints, admin operations, role resolution, and cross-role 403 boundaries. It does not create accounts, mutate records, trigger payments, or send notifications.
 
