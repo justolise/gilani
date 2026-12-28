@@ -52,7 +52,7 @@ def upgrade() -> None:
         RETURNS void
         LANGUAGE plpgsql
         SECURITY DEFINER
-        SET search_path = pg_catalog, identity, learning, communications
+        SET search_path = pg_catalog, identity, learning, communications, commerce
         SET row_security = off
         AS $function$
         BEGIN
@@ -75,6 +75,24 @@ def upgrade() -> None:
               AND type = 'escalation'
               AND student_id IS NOT NULL
               AND NOT identity.teacher_can_review_student(p_teacher_id, student_id);
+
+            -- Remove learner details from queued email payloads as well. The
+            -- worker still performs its own live check to close the delivery race.
+            UPDATE commerce.outbox_events
+            SET payload = pg_catalog.jsonb_build_object(
+                    'suppressed', true,
+                    'reason', 'teacher_student_relationship_revoked'
+                ),
+                status = 'processed',
+                next_attempt_at = NULL,
+                processed_at = pg_catalog.clock_timestamp()
+            WHERE event_type = 'learning.escalation_created'
+              AND status = 'pending'
+              AND payload ->> 'teacher_id' = p_teacher_id::text
+              AND (
+                  p_student_id IS NULL
+                  OR payload ->> 'student_id' = p_student_id::text
+              );
         END;
         $function$;
 
