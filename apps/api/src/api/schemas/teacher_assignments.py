@@ -1,16 +1,25 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TeacherAssignmentCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    student_email: EmailStr
+    student_email: str = Field(min_length=3, max_length=320)
+
+    @field_validator("student_email")
+    @classmethod
+    def validate_student_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", cleaned):
+            raise ValueError("Enter a valid student account email.")
+        return cleaned
 
 
 class TeacherAssignmentRespondRequest(BaseModel):
