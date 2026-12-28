@@ -109,9 +109,7 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
     assert db.commit.await_count == 1
 
     entries = [
-        call.args[0]
-        for call in db.add.call_args_list
-        if hasattr(call.args[0], "entry_type")
+        call.args[0] for call in db.add.call_args_list if hasattr(call.args[0], "entry_type")
     ]
     assert {entry.entry_type for entry in entries} == {
         "monthly_allowance",
