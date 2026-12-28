@@ -609,6 +609,31 @@ async def test_school_roster_isolated_by_verified_membership():
                 await unauthorized_assignment_notification_session.commit()
             await unauthorized_assignment_notification_session.rollback()
 
+        async with AsyncSession(
+            engine, expire_on_commit=False
+        ) as unauthorized_school_notification_session:
+            await unauthorized_school_notification_session.execute(
+                text("SET LOCAL ROLE gilani_runtime")
+            )
+            await set_rls_user_context(
+                unauthorized_school_notification_session, active_student_id
+            )
+            unauthorized_school_notification_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=active_student_id,
+                    title="Unauthorized school update",
+                    body="A student cannot create school membership notifications.",
+                    type="school_membership",
+                    link="/app/school",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await unauthorized_school_notification_session.commit()
+            await unauthorized_school_notification_session.rollback()
+
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
             await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(admin_session, admin_id)
