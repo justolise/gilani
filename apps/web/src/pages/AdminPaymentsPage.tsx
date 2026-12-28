@@ -232,6 +232,8 @@ export const AdminPaymentsPage: React.FC = () => {
             <h2 className="font-semibold text-foreground">Wallet top-up conversion</h2>
             <p className="text-xs text-foreground-muted">
               Active version: {paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.version ?? "Not configured"}
+              {" · "}{paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
+              {" · "}minimum KES {paymentPrices.find((price) => price.plan_key === "topup" && price.effective_to === null)?.minimum_amount_kes ?? "—"}
             </p>
           </div>
           <form onSubmit={handleSaveTopupPrice} className="space-y-3">
@@ -267,6 +269,42 @@ export const AdminPaymentsPage: React.FC = () => {
           </form>
         </Card>
       </section>
+      <Card className="space-y-3">
+        <div>
+          <h2 className="font-semibold text-foreground">Payment price history</h2>
+          <p className="text-xs text-foreground-muted">
+            Published price versions are immutable. Only the previous version's effective end is closed.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-xs">
+            <thead className="border-b border-border text-foreground-muted">
+              <tr>
+                <th className="px-3 py-2">Plan</th>
+                <th className="px-3 py-2">Version</th>
+                <th className="px-3 py-2">Price / conversion</th>
+                <th className="px-3 py-2">Effective from</th>
+                <th className="px-3 py-2">Effective to</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {paymentPrices.map((price) => (
+                <tr key={price.id}>
+                  <td className="px-3 py-2 capitalize">{price.plan_key}</td>
+                  <td className="px-3 py-2">{price.version}</td>
+                  <td className="px-3 py-2">
+                    {price.plan_key === "pro"
+                      ? `KES ${price.amount_kes ?? "—"}`
+                      : `${price.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES · min KES ${price.minimum_amount_kes ?? "—"}`}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">{new Date(price.effective_from).toLocaleString()}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{price.effective_to ? new Date(price.effective_to).toLocaleString() : "Current"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
       <Card className="space-y-2">
         <label className="block text-xs font-medium">
           Reason for price change (required for audit)
