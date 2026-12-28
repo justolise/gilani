@@ -366,6 +366,7 @@ export interface AIReservationReviewItem {
   reserved_credits: number;
   settled_credits: number;
   unpaid_credits: number;
+  usage_event_count: number;
   status: string;
   expires_at: string;
   created_at: string;
