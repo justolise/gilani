@@ -9,8 +9,8 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     Boolean,
-    Date,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
