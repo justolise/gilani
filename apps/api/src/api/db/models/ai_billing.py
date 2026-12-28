@@ -274,6 +274,9 @@ class AIUsageEvent(Base):
     provider_usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     provider_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     quoted_customer_charge_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    quoted_customer_charge_exact: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True
+    )
     price_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("commerce.ai_model_price_versions.id", ondelete="RESTRICT"),
