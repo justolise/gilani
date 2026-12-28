@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.core.errors import NotFoundError
 from api.db.models.identity import (
     TeacherProfile,
-    TeacherStudentAssignment,
     User,
     UserRole,
 )
@@ -86,10 +85,15 @@ async def get_authorized_teacher_student_ids(
 
     if profile.application_type == "independent":
         assignment_result = await db.execute(
-            select(TeacherStudentAssignment.student_id).where(
-                TeacherStudentAssignment.teacher_id == teacher_id,
-                TeacherStudentAssignment.status == "active",
-            )
+            text(
+                "SELECT DISTINCT assignment.student_id "
+                "FROM identity.teacher_student_assignments AS assignment "
+                "WHERE assignment.teacher_id = :teacher_id "
+                "AND assignment.status = 'active' "
+                "AND identity.teacher_can_review_student("
+                ":teacher_id, assignment.student_id)"
+            ),
+            {"teacher_id": teacher_id},
         )
         return set(assignment_result.scalars().all())
 
