@@ -782,6 +782,36 @@ export interface AdminPaymentItem {
   created_at: string;
 }
 
+export interface AdminPaymentPriceVersion {
+  id: string;
+  plan_key: "pro" | "topup";
+  version: number;
+  currency: string;
+  amount_kes: number | null;
+  tokens_per_kes: number | null;
+  minimum_amount_kes: number | null;
+  effective_from: string;
+  effective_to: string | null;
+  source_reference: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface AdminPaymentPriceVersionCreate {
+  plan_key: "pro" | "topup";
+  amount_kes: number | null;
+  tokens_per_kes: number | null;
+  minimum_amount_kes: number | null;
+  effective_from?: string | null;
+  source_reference?: string | null;
+  change_reason: string;
+}
+
+export interface AdminPaymentPriceVersionListResponse {
+  items: AdminPaymentPriceVersion[];
+  total: number;
+}
+
 export interface AdminRateLimitItem {
   action: string;
   limit: number;
@@ -2342,6 +2372,22 @@ export class GilaniApiClient {
     }>;
   }> {
     return this.request(`/v1/admin/telemetry?limit=${limit}`, { method: "GET" });
+  }
+
+  listAdminPaymentPriceVersions(): Promise<AdminPaymentPriceVersionListResponse> {
+    return this.request<AdminPaymentPriceVersionListResponse>(
+      API_ENDPOINTS.admin.paymentPrices,
+      { method: "GET" },
+    );
+  }
+
+  createAdminPaymentPriceVersion(
+    payload: AdminPaymentPriceVersionCreate,
+  ): Promise<AdminPaymentPriceVersion> {
+    return this.request<AdminPaymentPriceVersion>(API_ENDPOINTS.admin.paymentPrices, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
   listAdminPayments(params?: { limit?: number; offset?: number }): Promise<AdminPaymentItem[]> {
