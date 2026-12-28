@@ -332,7 +332,10 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             if database_ready:
                 async with engine.begin() as cleanup:
                     await cleanup.execute(
-                        text("DELETE FROM identity.users WHERE id IN (:student_id, :other_student_id)"),
+                        text(
+                            "DELETE FROM identity.users "
+                            "WHERE id IN (:student_id, :other_student_id)"
+                        ),
                         {"student_id": student_id, "other_student_id": other_student_id},
                     )
         finally:
