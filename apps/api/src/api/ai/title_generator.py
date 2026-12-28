@@ -94,19 +94,29 @@ async def generate_thread_title(
         from api.services.ai_usage_service import AIUsageService
 
         await set_rls_user_context(db, user_id)
-        await AIUsageService(db).record_provider_call(
-            operation_id=operation_id,
-            provider_call_index=0,
-            user_id=user_id,
-            task_type="thread_title",
-            provider_key=getattr(provider, "provider_name", None) or "gemini",
-            model_key=getattr(provider, "resolved_model", None) or model,
-            raw_usage=provider_usage,
-            fallback_total_tokens=provider_total_tokens,
-            status=status,
-            latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
-            error_code=error_code,
-        )
+        usage_service = AIUsageService(db)
+        attempts = getattr(provider, "attempt_records", None)
+        if isinstance(attempts, list) and attempts:
+            await usage_service.record_provider_attempts(
+                operation_id=operation_id,
+                user_id=user_id,
+                task_type="thread_title",
+                attempts=attempts,
+            )
+        else:
+            await usage_service.record_provider_call(
+                operation_id=operation_id,
+                provider_call_index=0,
+                user_id=user_id,
+                task_type="thread_title",
+                provider_key=getattr(provider, "provider_name", None) or "gemini",
+                model_key=getattr(provider, "resolved_model", None) or model,
+                raw_usage=provider_usage,
+                fallback_total_tokens=provider_total_tokens,
+                status=status,
+                latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                error_code=error_code,
+            )
         await db.commit()
 
     try:
