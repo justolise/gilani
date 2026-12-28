@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlalchemy import select, text
@@ -114,18 +115,17 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
             )
             await setup_session.commit()
 
-        payload = AIProviderInvoiceImportRequest.model_validate(
-            {
-                "provider_key": "gemini",
-                "invoice_reference": invoice_reference,
-                "period_start": period_day,
-                "period_end": period_day,
-                "lines": [
-                    {"model_key": priced_model, "reported_cost_usd": Decimal("1.25")},
-                    {"model_key": missing_model, "reported_cost_usd": Decimal("0.50")},
-                ],
-            }
-        )
+        payload_data: dict[str, Any] = {
+            "provider_key": "gemini",
+            "invoice_reference": invoice_reference,
+            "period_start": period_day,
+            "period_end": period_day,
+            "lines": [
+                {"model_key": priced_model, "reported_cost_usd": Decimal("1.25")},
+                {"model_key": missing_model, "reported_cost_usd": Decimal("0.50")},
+            ],
+        }
+        payload = AIProviderInvoiceImportRequest.model_validate(payload_data)
 
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
             await admin_session.execute(text("SET ROLE gilani_runtime"))
