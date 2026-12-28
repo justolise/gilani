@@ -114,6 +114,17 @@ _SAFE_AUDIT_METADATA_KEYS = frozenset(
         "reserved_credits",
         "included_refunded",
         "purchased_refunded",
+        "provider_key",
+        "invoice_reference",
+        "invoice_id",
+        "period_start",
+        "period_end",
+        "total_reported_cost_usd",
+        "line_count",
+        "reported_cost_usd",
+        "metered_cost_usd",
+        "variance_usd",
+        "unpriced_usage_event_count",
     }
 )
 
