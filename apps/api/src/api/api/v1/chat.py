@@ -36,7 +36,7 @@ from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.ai.base import ChatMessage
+from api.ai.base import ChatMessage, get_provider_models
 from api.ai.factory import get_task_llm_provider
 from api.ai.prompt_builder import (
     PROMPT_VERSION,
@@ -1587,12 +1587,7 @@ async def _stream_chat(
         )
         selected_provider = getattr(provider, "provider_name", None) or settings.llm_provider
         selected_model = getattr(provider, "resolved_model", None) or model
-        get_provider_models = getattr(provider, "get_provider_models", None)
-        provider_models = (
-            get_provider_models(model)
-            if callable(get_provider_models)
-            else [(selected_provider, selected_model)]
-        )
+        provider_models = get_provider_models(provider, model, selected_provider)
         credit_reservation = await AICreditBillingService(db).reserve(
             user_id=principal.user_id,
             operation_id=operation_id,
