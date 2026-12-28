@@ -223,12 +223,12 @@ def calculate_usage_cost(
             )
 
         minutes = audio_seconds / Decimal(60)
-        provider_rate = price.audio_input_usd_per_minute
+        provider_rate = getattr(price, "audio_input_usd_per_minute", None)
         if provider_rate is None:
-            provider_rate = price.audio_usd_per_minute
-        customer_rate = price.audio_input_credits_per_minute
+            provider_rate = getattr(price, "audio_usd_per_minute", None)
+        customer_rate = getattr(price, "audio_input_credits_per_minute", None)
         if customer_rate is None:
-            customer_rate = price.audio_credits_per_minute
+            customer_rate = getattr(price, "audio_credits_per_minute", None)
         provider_cost = (
             (minutes * Decimal(provider_rate)).quantize(Decimal("0.0000000001"))
             if provider_rate is not None
