@@ -15,7 +15,7 @@ import uuid
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.ai.base import ChatMessage
+from api.ai.base import ChatMessage, get_provider_models
 from api.ai.factory import get_llm_provider, get_task_llm_provider
 from api.db.session import set_rls_user_context
 
@@ -140,15 +140,10 @@ async def generate_thread_title(
                 task_type="thread_title",
                 provider_key=getattr(provider, "provider_name", None) or "gemini",
                 model_key=getattr(provider, "resolved_model", None) or model,
-                provider_models=(
-                    provider.get_provider_models(provider_model)
-                    if callable(getattr(provider, "get_provider_models", None))
-                    else [
-                        (
-                            getattr(provider, "provider_name", None) or "gemini",
-                            provider_model,
-                        )
-                    ]
+                provider_models=get_provider_models(
+                    provider,
+                    provider_model,
+                    getattr(provider, "provider_name", None) or "gemini",
                 ),
             )
         messages = [
