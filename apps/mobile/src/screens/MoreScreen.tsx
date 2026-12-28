@@ -31,6 +31,7 @@ import {
 import { RichMessageText } from "../components/RichMessageText";
 import { TeacherApplicationScreen } from "./TeacherApplicationScreen";
 import { TeacherStudentAssignmentsScreen } from "./TeacherStudentAssignmentsScreen";
+import { StudentSchoolMembershipScreen } from "./StudentSchoolMembershipScreen";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -49,6 +50,7 @@ export type MoreSection =
   | "settings"
   | "studentEscalations"
   | "studentTeachers"
+  | "studentSchool"
   | "teacher"
   | "teacherAssignments"
   | "teacherApplication"
@@ -529,6 +531,15 @@ export function MoreScreen({
       <TeacherStudentAssignmentsScreen
         accessToken={accessToken}
         mode={section === "teacherAssignments" ? "teacher" : "student"}
+        onBack={() => setSection("menu")}
+      />
+    );
+  }
+
+  if (section === "studentSchool") {
+    return (
+      <StudentSchoolMembershipScreen
+        accessToken={accessToken}
         onBack={() => setSection("menu")}
       />
     );
@@ -1512,6 +1523,11 @@ export function MoreScreen({
                 key: "studentTeachers",
                 icon: "people-outline",
                 label: "My Teachers",
+              },
+              {
+                key: "studentSchool",
+                icon: "school-outline",
+                label: "My School",
               },
               {
                 key: "teacherApplication",
