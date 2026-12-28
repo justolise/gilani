@@ -13,7 +13,7 @@ HELPER = Path(__file__).resolve().parents[2] / "scripts" / "write-pg-service-fil
 
 class PostgreSQLServiceFileTests(unittest.TestCase):
     def clean_environment(self) -> dict[str, str]:
-        environment = self.clean_environment()
+        environment = os.environ.copy()
         for name in (
             "GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE",
             "GILANI_PG_SERVICE_EXPECTED_HOST",
