@@ -426,6 +426,11 @@ async def update_user_role(
         )
 
     for role in current_roles:
+        # Keep the requested role active when it is already held. This avoids
+        # a transient revoke/regrant that could invalidate legitimate scoped
+        # teacher access while an administrator is demoted to teacher.
+        if role.role_key == payload.role:
+            continue
         role.revoked_at = now
         role.updated_at = now
 
