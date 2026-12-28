@@ -222,7 +222,11 @@ async def test_failed_primary_and_partial_fallback_settle_only_measured_usage(
                 task_type="chat",
                 provider_key="openai",
                 model_key=primary_model_key,
-                raw_usage=None,
+                raw_usage={
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                },
                 status="failed",
                 error_code="PROVIDER_UNAVAILABLE",
                 routing_policy_version="1",
