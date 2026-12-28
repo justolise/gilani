@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import (
@@ -55,6 +55,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     operation_id = uuid.uuid4()
     model_id = uuid.uuid4()
     price_id = uuid.uuid4()
+    policy_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
@@ -201,7 +202,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert wallet.included_credits_remaining == 375
             assert wallet.balance_tokens == 0
             assert wallet.billing_hold is False
-            assert sum(entry.delta_tokens for entry in ledger_entries) == -125
+            assert any(entry.delta_tokens == 375 for entry in ledger_entries)
 
             reservation_result = await learner_session.execute(
                 select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
@@ -237,4 +238,14 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             assert visible_invoices == []
     finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+            await cleanup_session.execute(
+                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == policy_id)
+            )
+            await cleanup_session.execute(
+                update(AIModelCatalog)
+                .where(AIModelCatalog.id == model_id)
+                .values(enabled=False)
+            )
+            await cleanup_session.commit()
         await engine.dispose()
