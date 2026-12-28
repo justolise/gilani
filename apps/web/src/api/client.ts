@@ -280,6 +280,10 @@ export interface AIModelPriceItem {
   cached_input_usd_per_million: string | null;
   reasoning_usd_per_million: string | null;
   cache_write_usd_per_million: string | null;
+  audio_input_usd_per_million: string | null;
+  audio_input_credits_per_million: string | null;
+  audio_usd_per_minute: string | null;
+  audio_credits_per_minute: string | null;
   input_credits_per_million: string;
   output_credits_per_million: string;
   cached_input_credits_per_million: string | null;
