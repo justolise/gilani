@@ -34,7 +34,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             service_config = output_path.read_text(encoding="utf-8")
-            self.assertIn("[gilani_snapshot]", service_config)
+            self.assertIn("[gilani_private]", service_config)
             self.assertIn('host = "db.example.test"', service_config)
             self.assertIn('port = "5432"', service_config)
             self.assertIn('dbname = "gilani"', service_config)
@@ -64,7 +64,46 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
             )
 
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Schema snapshots require sslmode", result.stderr)
+            self.assertIn("TLS is required", result.stderr)
+            self.assertFalse(output_path.exists())
+
+    def test_allows_explicit_insecure_tls_only_for_loopback_restore_drills(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "pg_service.conf"
+            environment = os.environ.copy()
+            environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
+                "postgresql://restore_user:secret@localhost/gilani_restore?sslmode=disable"
+            )
+            environment["GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE"] = "1"
+            result = subprocess.run(
+                [sys.executable, str(HELPER), str(output_path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('sslmode = "disable"', output_path.read_text(encoding="utf-8"))
+
+    def test_refuses_insecure_tls_for_remote_hosts_even_with_local_override(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "pg_service.conf"
+            environment = os.environ.copy()
+            environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
+                "postgresql://restore_user:secret@db.example.test/gilani_restore?sslmode=disable"
+            )
+            environment["GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE"] = "1"
+            result = subprocess.run(
+                [sys.executable, str(HELPER), str(output_path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("TLS is required", result.stderr)
             self.assertFalse(output_path.exists())
 
     def test_rejects_unsupported_connection_options(self) -> None:
