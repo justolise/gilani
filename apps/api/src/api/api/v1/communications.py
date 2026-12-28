@@ -12,6 +12,7 @@ from api.core.dependencies import get_db
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import ContactMessage, NewsletterSubscriber, Notification
 from api.db.models.identity import User, UserRole
+from api.db.session import set_rls_service_context
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.schemas.communications import (
     ContactSubmitRequest,
@@ -91,6 +92,8 @@ async def submit_contact_message(
             else:
                 admin_rows = list(raw_rows)
         subject_label = payload.subject or payload.category or "General Inquiry"
+        if admin_rows:
+            await set_rls_service_context(db, "contact_form")
         for admin_id in set(admin_rows):
             db.add(
                 Notification(
