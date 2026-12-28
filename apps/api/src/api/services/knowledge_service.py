@@ -685,6 +685,7 @@ class KnowledgeService:
         user_id: uuid.UUID | None = None,
         billing_task_type: str = "note_embedding",
         operation_id: uuid.UUID | None = None,
+        billing_scope: str = "user",
     ) -> list[list[float] | None]:
         """
         Embed many texts in batches of up to 100 per API call.
@@ -726,7 +727,9 @@ class KnowledgeService:
                     contents=batch,
                     config=config,
                 )
-                if db is not None and user_id is not None:
+                if db is not None and (
+                    user_id is not None or billing_scope == "platform"
+                ):
                     from api.db.session import set_rls_user_context
                     from api.services.ai_usage_service import AIUsageService
 
@@ -736,11 +739,13 @@ class KnowledgeService:
                         for field in ("prompt_token_count", "total_token_count")
                         if (value := getattr(usage_metadata, field, None)) is not None
                     }
-                    await set_rls_user_context(db, user_id)
+                    if user_id is not None:
+                        await set_rls_user_context(db, user_id)
                     await AIUsageService(db).record_provider_call(
                         operation_id=usage_operation_id,
                         provider_call_index=batch_index,
                         user_id=user_id,
+                        billing_scope=billing_scope,
                         task_type=billing_task_type,
                         provider_key="gemini",
                         model_key=settings.embedding_model,
@@ -761,16 +766,20 @@ class KnowledgeService:
                     continue
                 out[start : start + len(batch)] = vectors
             except Exception as exc:
-                if db is not None and user_id is not None:
+                if db is not None and (
+                    user_id is not None or billing_scope == "platform"
+                ):
                     try:
                         from api.db.session import set_rls_user_context
                         from api.services.ai_usage_service import AIUsageService
 
-                        await set_rls_user_context(db, user_id)
+                        if user_id is not None:
+                            await set_rls_user_context(db, user_id)
                         await AIUsageService(db).record_provider_call(
                             operation_id=usage_operation_id,
                             provider_call_index=batch_index,
                             user_id=user_id,
+                            billing_scope=billing_scope,
                             task_type=billing_task_type,
                             provider_key="gemini",
                             model_key=settings.embedding_model,
