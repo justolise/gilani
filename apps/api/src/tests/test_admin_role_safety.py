@@ -22,7 +22,6 @@ def _result(*, scalar=None, value=None, rows=None):
     result.scalars.return_value.all.return_value = rows or []
     return result
 
-
 @pytest.mark.asyncio
 async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     actor_id = uuid.uuid4()
@@ -70,8 +69,6 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     assert "revoked_at IS NULL" in compiled
     assert "FOR UPDATE" in compiled
     db.commit.assert_not_awaited()
-
-
 
 @pytest.mark.asyncio
 async def test_role_change_always_persists_a_nonempty_audit_reason():
