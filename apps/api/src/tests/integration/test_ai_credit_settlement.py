@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import AIUsageEvent, PlanEntitlement
-from api.db.models.commerce import Subscription, WalletAccount, WalletLedgerEntry
+from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.models.identity import User
 from api.db.session import set_rls_user_context
 from api.services.ai_credit_service import AICreditService
@@ -37,7 +37,7 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
     user_id = uuid.uuid4()
     operation_id = uuid.uuid4()
     release_operation_id = uuid.uuid4()
-    plan_key = f"billing_test_{uuid.uuid4().hex}"
+    plan_key = "free"
     today = datetime.now(UTC).date()
     period_start = today.replace(day=1)
     next_month_year = today.year + (1 if today.month == 12 else 0)
@@ -47,29 +47,24 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
     try:
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add(User(id=user_id, email=f"{user_id}@billing.test", status="active"))
-            await setup.flush()
-            setup.add_all(
-                [
-                    PlanEntitlement(
-                        plan_key=plan_key,
-                        monthly_included_credits=100,
-                        max_operation_credits=1000,
-                        enabled=True,
-                    ),
-                    Subscription(
-                        id=uuid.uuid4(),
-                        user_id=user_id,
-                        plan_key=plan_key,
-                        status="active",
-                    ),
-                    WalletAccount(
-                        user_id=user_id,
-                        balance_tokens=500,
-                        included_credits_remaining=100,
-                        included_period_start=period_start,
-                        included_period_end=period_end,
-                    ),
-                ]
+            await setup.commit()
+            await setup.execute(
+                text("""
+                    UPDATE commerce.plan_entitlements
+                    SET monthly_included_credits = 100,
+                        max_operation_credits = 1000,
+                        enabled = true
+                    WHERE plan_key = 'free'
+                """)
+            )
+            setup.add(
+                WalletAccount(
+                    user_id=user_id,
+                    balance_tokens=500,
+                    included_credits_remaining=100,
+                    included_period_start=period_start,
+                    included_period_end=period_end,
+                )
             )
             await setup.commit()
 
@@ -223,8 +218,13 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
                 {"user_id": user_id},
             )
             await cleanup.execute(
-                text("DELETE FROM commerce.plan_entitlements WHERE plan_key = :plan_key"),
-                {"plan_key": plan_key},
+                text("""
+                    UPDATE commerce.plan_entitlements
+                    SET monthly_included_credits = 0,
+                        max_operation_credits = 0,
+                        enabled = true
+                    WHERE plan_key = 'free'
+                """)
             )
             await cleanup.execute(
                 text("DELETE FROM identity.users WHERE id = :user_id"),
