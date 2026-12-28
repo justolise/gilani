@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -679,7 +680,9 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "needs_information"])
-async def test_admin_teacher_application_review_requires_a_note(status: str):
+async def test_admin_teacher_application_review_requires_a_note(
+    status: Literal["rejected", "needs_information"],
+):
     service = TeacherAdminService(AsyncMock())
     principal = AuthenticatedPrincipal(
         user_id=uuid.uuid4(),
@@ -698,7 +701,9 @@ async def test_admin_teacher_application_review_requires_a_note(status: str):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "suspended"])
-async def test_admin_school_review_requires_a_note(status: str):
+async def test_admin_school_review_requires_a_note(
+    status: Literal["rejected", "suspended"],
+):
     service = TeacherAdminService(AsyncMock())
     principal = AuthenticatedPrincipal(
         user_id=uuid.uuid4(),
