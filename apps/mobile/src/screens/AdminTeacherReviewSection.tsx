@@ -452,9 +452,9 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
 }
 
 function statusStyle(status: string, colors: ThemeColors) {
-  if (status === "approved" || status === "verified")
+  if (status === "approved" || status === "verified" || status === "active")
     return { color: colors.success, borderColor: colors.success };
-  if (status === "rejected" || status === "suspended")
+  if (status === "rejected" || status === "suspended" || status === "revoked")
     return { color: colors.danger, borderColor: colors.danger };
   return { color: colors.warning, borderColor: colors.warning };
 }
