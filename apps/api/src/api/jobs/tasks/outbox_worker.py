@@ -191,15 +191,14 @@ async def process_outbox_events(
                 email = str(payload.get("email", ""))
                 if authorized and email:
                     recipient_name = str(payload.get("recipient_name", "Teacher"))
-                    student_name = str(payload.get("student_name", "Student"))
-                    convo_title = str(payload.get("conversation_title", "Study Session"))
-                    reason = payload.get("reason")
 
+                    # Email is only a generic alert. Learner identity, conversation
+                    # titles, and escalation reasons stay inside the authorized app.
                     esc_sub, esc_html, esc_text = escalation_created_email(
                         recipient_name=recipient_name,
-                        student_name=student_name,
-                        conversation_title=convo_title,
-                        reason=str(reason) if reason else None,
+                        student_name="A student",
+                        conversation_title="a study session",
+                        reason=None,
                     )
                     await email_service.send_email(
                         to=email,
