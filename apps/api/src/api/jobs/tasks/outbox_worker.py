@@ -228,9 +228,10 @@ async def process_outbox_events(
                     raise ValueError("Account deletion event has no external identities.")
 
                 auth_client = SupabaseAuthClient()
+                matched_identities = 0
                 for identity in identities:
                     if not isinstance(identity, dict):
-                        continue
+                        raise ValueError("Account deletion event contains an invalid identity.")
                     issuer = str(identity.get("issuer", "")).rstrip("/")
                     subject = str(identity.get("subject", "")).strip()
                     if issuer != expected_issuer:
@@ -238,6 +239,11 @@ async def process_outbox_events(
                     if not subject:
                         raise ValueError("Account deletion event contains an empty Auth subject.")
                     await auth_client.delete_user(subject)
+                    matched_identities += 1
+                if matched_identities == 0:
+                    raise ValueError(
+                        "Account deletion event has no identity for the configured Auth issuer."
+                    )
 
             elif event_type == "subscription.activated":
                 raw_user_id = payload.get("user_id")
