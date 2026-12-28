@@ -200,7 +200,9 @@ async def transcribe_audio_attachment(
     model_key = (
         settings.gemini_model or "gemini-2.5-flash"
         if provider == "gemini"
-        else "whisper-large-v3-turbo" if provider == "groq" else "whisper-1"
+        else "whisper-large-v3-turbo"
+        if provider == "groq"
+        else "whisper-1"
     )
     operation_id = uuid.uuid4()
     provider_started_at = time.perf_counter()
