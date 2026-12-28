@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import BadRequestError, NotFoundError
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import EscalationRequest
 from api.services.learning_service import LearningService
@@ -220,6 +220,34 @@ async def test_student_cannot_create_escalation_for_teacher_outside_scope():
         teacher_id=teacher_id,
         student_id=student_id,
     )
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_create_student_escalation():
+    teacher_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    principal = AuthenticatedPrincipal(
+        user_id=teacher_id,
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    session = AsyncMock()
+    service = LearningService(session)
+
+    with (
+        patch.object(service._repo, "get_thread", new_callable=AsyncMock) as get_thread,
+        patch.object(service._repo, "create_escalation", new_callable=AsyncMock) as create,
+    ):
+        with pytest.raises(ForbiddenError, match="Only student accounts"):
+            await service.create_escalation(
+                principal,
+                thread_id,
+                EscalationRequest(reason="Please review this session."),
+            )
+
+    get_thread.assert_not_awaited()
     create.assert_not_awaited()
 
 
