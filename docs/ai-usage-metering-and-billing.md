@@ -99,13 +99,32 @@ Reservations are idempotent by operation ID. Wallet rows are locked during
 reservation and settlement to prevent concurrent requests from spending the
 same balance. Financial ledger rows and provider usage events are append-only.
 
+## Payment pricing and M-Pesa settlement
+
+Pro subscription prices and wallet top-up conversion rates are stored as
+effective-dated `commerce.payment_price_versions`. The initial migration
+transfers the exact legacy values (KES 500 for Pro, 1,000 credits per KES and
+a KES 10 top-up minimum); it does not invent new commercial rates.
+
+Every payment intent snapshots its price-version ID and, for a top-up, the
+credit quantity calculated at checkout. A later price change affects only new
+checkouts. The M-Pesa callback credits the snapshotted quantity, never a
+recomputed amount using the current rate. Payment fulfilment remains in the
+same transaction as its unique fulfilment marker, wallet ledger entry and
+outbox event.
+
+Administrators can inspect current and historical prices and publish new
+versions through `/v1/admin/payment-prices`. Price history is append-only:
+the previous version may be closed once, but its price fields cannot be edited
+or deleted. Every price publication requires an audit reason.
+
 ## Admin and learner controls
 
 Admin-only API routes under `/v1/admin/ai-billing` manage the model catalogue,
 effective-dated model prices, plan credit allowances, per-operation caps,
-billing activation, usage reports and reviewed shortfall write-offs. Price
-versions cannot be edited or deleted after creation; only the previous version's
-effective end may be closed when a replacement price is published.
+billing activation, usage reports and reviewed shortfall write-offs. AI model
+price versions cannot be edited or deleted after creation; only the previous
+version's effective end may be closed when a replacement is published.
 
 Learners can view purchased/included balances and billing-hold status through
 the wallet endpoint, and their own provider usage and quoted charges through
@@ -122,11 +141,9 @@ exposed in the learner history.
 3. Add duration-based audio tariffs and safely extract/validate audio duration.
 4. Attribute user RAG embedding charges to the parent operation or explicitly
    designate them as platform overhead; do not leave unreserved user-scoped costs.
-5. Replace hardcoded M-Pesa top-up conversion and plan pricing with admin-managed,
-   effective-dated product prices and auditable fulfilment.
-6. Add scheduled reconciliation for stale reservations and provider invoice
+5. Add scheduled reconciliation for stale reservations and provider invoice
    comparisons, pricing drift alerts, spending caps and margin reporting.
-7. Add end-to-end tests for retries, fallback attempts, partial streams,
+6. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
 
