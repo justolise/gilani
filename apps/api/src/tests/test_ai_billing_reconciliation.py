@@ -141,7 +141,5 @@ async def test_reconciliation_returns_zero_when_no_expired_reservations_exist(
     reconciled = await worker.reconcile_expired_ai_reservations({})
 
     assert reconciled == 0
-    set_service_context.assert_awaited_once_with(
-        scan_session, "billing_reconciliation"
-    )
+    set_service_context.assert_awaited_once_with(scan_session, "billing_reconciliation")
     scan_session.commit.assert_awaited_once()
