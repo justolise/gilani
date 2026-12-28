@@ -35,9 +35,16 @@ class UsageCost:
 
 
 def _nonnegative_int(value: object) -> int:
-    try:
-        parsed = int(value) if value is not None else 0
-    except (TypeError, ValueError, OverflowError):
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, (int, float, Decimal)):
+        parsed = int(value)
+    elif isinstance(value, str):
+        try:
+            parsed = int(value.strip())
+        except ValueError:
+            return 0
+    else:
         return 0
     if parsed < 0:
         raise ValueError("Provider token usage cannot be negative.")
