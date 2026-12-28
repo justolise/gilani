@@ -180,10 +180,8 @@ class QuizService:
                     provider_call_index=0,
                     user_id=user_id,
                     task_type="quiz_generation",
-                    provider_key=getattr(provider, "provider_name", None)
-                    or settings.llm_provider,
-                    model_key=getattr(provider, "resolved_model", None)
-                    or settings.gemini_model,
+                    provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+                    model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
                     raw_usage=provider_usage,
                     fallback_total_tokens=provider_total_tokens,
                     request_id=request_id_ctx.get() or None,
