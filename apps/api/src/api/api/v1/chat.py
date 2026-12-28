@@ -1922,6 +1922,14 @@ async def _stream_chat(
             logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)
         if isinstance(exc, AppError) and exc.code in {
+            "INSUFFICIENT_AI_CREDITS",
+            "AI_BILLING_REVIEW_REQUIRED",
+            "AI_BILLING_NOT_CONFIGURED",
+            "AI_OPERATION_LIMIT",
+            "AI_PLAN_UNAVAILABLE",
+        }:
+            yield _sse_error(exc.message)
+        elif isinstance(exc, AppError) and exc.code in {
             "UNSUPPORTED_ATTACHMENT_TYPE",
             "INVALID_ATTACHMENT_DATA",
             "ATTACHMENT_PROCESSING_UNAVAILABLE",
