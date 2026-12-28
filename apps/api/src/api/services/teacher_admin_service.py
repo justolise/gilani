@@ -396,6 +396,22 @@ class TeacherAdminService:
             )
             for teacher_profile in teacher_profiles:
                 teacher_profile.verification_status = "suspended"
+                self._db.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=teacher_profile.user_id,
+                        title="School affiliation suspended",
+                        body=(
+                            f"Your teacher affiliation with {school.name} was {school.status}. "
+                            "You may submit a new application using another school or as an "
+                            "independent teacher."
+                        ),
+                        type="school_membership",
+                        link="/app/teacher/application",
+                        read=False,
+                        created_at=now,
+                    )
+                )
 
             affected_applications = (
                 (
@@ -427,15 +443,40 @@ class TeacherAdminService:
                 select(SchoolMembership)
                 .where(
                     SchoolMembership.school_id == school.id,
-                    SchoolMembership.member_role == "teacher",
+                    SchoolMembership.member_role.in_(("teacher", "student")),
                     SchoolMembership.status.in_(("pending", "active")),
                 )
                 .with_for_update()
             )
+            notified_student_ids: set[uuid.UUID] = set()
             for membership in membership_result.scalars().all():
-                membership.status = "rejected" if membership.status == "pending" else "revoked"
+                previous_status = membership.status
+                membership.status = "rejected" if previous_status == "pending" else "revoked"
                 membership.reviewed_by = principal.user_id
                 membership.reviewed_at = now
+                if membership.member_role == "student":
+                    notified_student_ids.add(membership.user_id)
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=membership.user_id,
+                            title="School membership updated",
+                            body=(
+                                f"Your request to join {school.name} was not approved because "
+                                f"the school was {school.status}."
+                                if previous_status == "pending"
+                                else (
+                                    f"Your membership at {school.name} ended because the school "
+                                    f"was {school.status}. School-based teacher access has also "
+                                    "ended."
+                                )
+                            ),
+                            type="school_membership",
+                            link="/app/school",
+                            read=False,
+                            created_at=now,
+                        )
+                    )
 
             assignment_result = await self._db.execute(
                 select(TeacherStudentAssignment)
@@ -448,21 +489,22 @@ class TeacherAdminService:
             for assignment in assignment_result.scalars().all():
                 assignment.status = "revoked"
                 assignment.ended_at = now
-                self._db.add(
-                    Notification(
-                        id=uuid.uuid4(),
-                        user_id=assignment.student_id,
-                        title="Teacher access ended",
-                        body=(
-                            "Your teacher's school affiliation was suspended, "
-                            "so this learning relationship has ended."
-                        ),
-                        type="teacher_assignment",
-                        link="/app/teachers",
-                        read=False,
-                        created_at=now,
+                if assignment.student_id not in notified_student_ids:
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=assignment.student_id,
+                            title="Teacher access ended",
+                            body=(
+                                "Your teacher's school affiliation was suspended, "
+                                "so this learning relationship has ended."
+                            ),
+                            type="teacher_assignment",
+                            link="/app/teachers",
+                            read=False,
+                            created_at=now,
+                        )
                     )
-                )
 
         self._db.add(
             AuditLog(
