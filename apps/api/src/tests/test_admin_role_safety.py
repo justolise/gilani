@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from api.api.services.school_membership_service import SchoolMembershipService
-from api.api.services.teacher_admin_service import TeacherAdminService
+from api.services.school_membership_service import SchoolMembershipService
+from api.services.teacher_admin_service import TeacherAdminService
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
