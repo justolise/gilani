@@ -11,7 +11,11 @@ import {
 } from "lucide-react";
 import { Card, Badge, Button, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
-import type { TeacherEscalationItem } from "../api/client";
+import type {
+  TeacherAssignmentItem,
+  TeacherEscalationItem,
+  TeacherLearnerProgressResponse,
+} from "../api/client";
 
 export const TeacherDashboard: React.FC = () => {
   const { user, api } = useAuth();
@@ -19,6 +23,13 @@ export const TeacherDashboard: React.FC = () => {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [learners, setLearners] = useState<TeacherAssignmentItem[]>([]);
+  const [progressByStudent, setProgressByStudent] = useState<
+    Record<string, TeacherLearnerProgressResponse>
+  >({});
+  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
+  const [progressLoadingId, setProgressLoadingId] = useState<string | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -49,6 +60,41 @@ export const TeacherDashboard: React.FC = () => {
       ignore = true;
     };
   }, [api]);
+
+  useEffect(() => {
+    let ignore = false;
+    api
+      .listTeacherLearners({ limit: 20 })
+      .then((result) => {
+        if (!ignore) setLearners(result.items);
+      })
+      .catch(() => {
+        if (!ignore) setProgressError("Unable to load assigned learners right now.");
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [api]);
+
+  const toggleLearnerProgress = async (studentId: string) => {
+    if (expandedStudentId === studentId) {
+      setExpandedStudentId(null);
+      return;
+    }
+    setExpandedStudentId(studentId);
+    if (progressByStudent[studentId]) return;
+
+    setProgressLoadingId(studentId);
+    setProgressError(null);
+    try {
+      const summary = await api.getTeacherLearnerProgress(studentId);
+      setProgressByStudent((current) => ({ ...current, [studentId]: summary }));
+    } catch {
+      setProgressError("Progress is unavailable for this learner. Refresh and try again.");
+    } finally {
+      setProgressLoadingId(null);
+    }
+  };
 
   const pendingItems = escalations.filter((e) => e.status === "pending");
   const inReviewItems = escalations.filter((e) => e.status === "in_review");
@@ -125,6 +171,103 @@ export const TeacherDashboard: React.FC = () => {
           <p className="text-xs text-foreground-muted">Completed or closed escalations</p>
         </Card>
       </div>
+
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Assigned learners</h2>
+            <p className="text-xs text-foreground-muted mt-1">
+              Learning summaries are available only while a student relationship is active.
+            </p>
+          </div>
+          <Link to="/teacher/learners" className="text-xs font-medium text-primary hover:underline">
+            Manage learners
+          </Link>
+        </div>
+        {progressError && (
+          <p role="status" className="text-xs text-danger">{progressError}</p>
+        )}
+        {learners.length === 0 ? (
+          <p className="text-xs text-foreground-muted py-3">
+            No active learners yet. A student must accept your request before their progress is shared.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {learners.map((learner) => {
+              const progress = progressByStudent[learner.student_id];
+              const expanded = expandedStudentId === learner.student_id;
+              return (
+                <div key={learner.id} className="py-3 first:pt-0 last:pb-0 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">
+                        {learner.student_display_name || "Student"}
+                      </p>
+                      <p className="text-xs text-foreground-muted">
+                        {[learner.student_grade_level, learner.student_curriculum]
+                          .filter(Boolean)
+                          .join(" · ") || "Learner"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void toggleLearnerProgress(learner.student_id)}
+                      className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted"
+                    >
+                      {progressLoadingId === learner.student_id
+                        ? "Loading…"
+                        : expanded
+                          ? "Hide progress"
+                          : "View progress"}
+                    </button>
+                  </div>
+                  {expanded && progress && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl bg-surface-muted/50 p-3">
+                      <div>
+                        <p className="text-[10px] uppercase text-foreground-muted">Quiz accuracy</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {progress.quiz_average_accuracy_percent}%
+                        </p>
+                        <p className="text-[10px] text-foreground-muted">
+                          {progress.quiz_attempts} attempts
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase text-foreground-muted">Study tasks</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {progress.study_tasks_completed}/{progress.study_tasks_total}
+                        </p>
+                        <p className="text-[10px] text-foreground-muted">completed</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase text-foreground-muted">Completion</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {progress.study_tasks_completion_percent}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase text-foreground-muted">Upcoming</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {progress.upcoming_study_tasks}
+                        </p>
+                        <p className="text-[10px] text-foreground-muted">study tasks</p>
+                      </div>
+                      <p className="col-span-2 sm:col-span-4 text-[10px] text-foreground-muted">
+                        Last activity: {progress.last_activity_at
+                          ? new Date(progress.last_activity_at).toLocaleString()
+                          : "No recorded activity"}
+                      </p>
+                    </div>
+                  )}
+                  {expanded && progressLoadingId === learner.student_id && (
+                    <p className="text-xs text-foreground-muted">Loading aggregate progress…</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       {/* Active Queue Preview + Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
