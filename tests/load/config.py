@@ -76,10 +76,16 @@ def validate_staging_origin(configured_host: str, allowed_host: str) -> str:
             "The --host value must exactly match GILANI_LOAD_TEST_ALLOWED_HOST."
         )
 
-    parsed = urlparse(configured)
+    try:
+        parsed = urlparse(configured)
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise LoadTestConfigurationError("The staging API origin is malformed.") from exc
+
     if (
         parsed.scheme != "https"
-        or not parsed.hostname
+        or not hostname
         or parsed.username
         or parsed.password
         or parsed.path
@@ -89,13 +95,8 @@ def validate_staging_origin(configured_host: str, allowed_host: str) -> str:
         raise LoadTestConfigurationError(
             "The load-test host must be a bare HTTPS origin without credentials or a path."
         )
-    if parsed.hostname.lower() in PRODUCTION_HOSTS:
+    if hostname.lower() in PRODUCTION_HOSTS:
         raise LoadTestConfigurationError("Refusing to run the load test against production.")
-
-    try:
-        port = parsed.port
-    except ValueError as exc:
-        raise LoadTestConfigurationError("The staging API origin has an invalid port.") from exc
     if port is not None and not 1 <= port <= 65535:
         raise LoadTestConfigurationError("The staging API origin has an invalid port.")
 
