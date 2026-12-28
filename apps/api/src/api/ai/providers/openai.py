@@ -56,6 +56,7 @@ class OpenAIProvider(LLMProvider):
             system_prompt=system_prompt,
             temperature=temperature,
             max_steps=max_steps,
+            max_output_tokens=max_output_tokens,
             tools=tools,
             response_schema=response_schema,
         ):
