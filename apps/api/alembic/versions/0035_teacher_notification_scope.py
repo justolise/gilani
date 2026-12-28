@@ -112,10 +112,33 @@ def upgrade() -> None:
             IF OLD.status IS DISTINCT FROM 'revoked'
                 AND NEW.status = 'revoked'
             THEN
-                PERFORM identity.clear_teacher_escalations(
-                    NEW.teacher_id,
-                    NEW.student_id
-                );
+                -- Ending this explicit assignment unassigns the escalation even
+                -- if the pair also shares a school-wide relationship.
+                UPDATE learning.escalations
+                SET reviewer_id = NULL,
+                    updated_at = pg_catalog.clock_timestamp()
+                WHERE user_id = NEW.student_id
+                  AND reviewer_id = NEW.teacher_id;
+
+                UPDATE communications.notifications
+                SET student_id = NULL,
+                    updated_at = pg_catalog.clock_timestamp()
+                WHERE user_id = NEW.teacher_id
+                  AND student_id = NEW.student_id
+                  AND type = 'escalation';
+
+                UPDATE commerce.outbox_events
+                SET payload = pg_catalog.jsonb_build_object(
+                        'suppressed', true,
+                        'reason', 'teacher_assignment_revoked'
+                    ),
+                    status = 'processed',
+                    next_attempt_at = NULL,
+                    processed_at = pg_catalog.clock_timestamp()
+                WHERE event_type = 'learning.escalation_created'
+                  AND status = 'pending'
+                  AND payload ->> 'teacher_id' = NEW.teacher_id::text
+                  AND payload ->> 'student_id' = NEW.student_id::text;
             END IF;
 
             RETURN NEW;
