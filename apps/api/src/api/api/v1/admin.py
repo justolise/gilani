@@ -28,8 +28,6 @@ from api.db.models.communications import (
 )
 from api.db.models.identity import (
     Role,
-    User,
-    UserProfile,
     TeacherProfile,
     User,
     UserProfile,

@@ -45,9 +45,26 @@ def upgrade() -> None:
             AND status = 'revoked'
         )
     """)
+    op.execute("""
+        CREATE POLICY school_memberships_reapply_own
+        ON identity.school_memberships
+        FOR UPDATE
+        USING (
+            user_id = app.current_user_id()
+            AND status IN ('rejected', 'revoked')
+        )
+        WITH CHECK (
+            user_id = app.current_user_id()
+            AND status = 'pending'
+        )
+    """)
 
 
 def downgrade() -> None:
+    op.execute(
+        "DROP POLICY IF EXISTS school_memberships_reapply_own "
+        "ON identity.school_memberships"
+    )
     op.execute(
         "DROP POLICY IF EXISTS school_memberships_withdraw_own_pending "
         "ON identity.school_memberships"
