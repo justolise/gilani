@@ -1586,6 +1586,12 @@ export class GilaniApiClient {
     });
   }
 
+  endTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.student.endTeacherAssignment(id), {
+      method: "POST",
+    });
+  }
+
   getTeacherApplicationStatus(): Promise<TeacherApplicationStatusResponse> {
     return this.request<TeacherApplicationStatusResponse>(API_ENDPOINTS.teacher.application, {
       method: "GET",
