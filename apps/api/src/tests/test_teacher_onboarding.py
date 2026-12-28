@@ -7,6 +7,7 @@ from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pydantic import ValidationError
 from httpx import ASGITransport, AsyncClient
 
 from api.auth.guards import get_current_principal
@@ -678,43 +679,16 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     db.commit.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "needs_information"])
-async def test_admin_teacher_application_review_requires_a_note(
+def test_admin_teacher_application_review_requires_a_note(
     status: Literal["rejected", "needs_information"],
 ):
-    service = TeacherAdminService(AsyncMock())
-    principal = AuthenticatedPrincipal(
-        user_id=uuid.uuid4(),
-        email="admin@example.test",
-        roles=("admin",),
-        status="active",
-    )
+    with pytest.raises(ValidationError, match="A review note is required"):
+        AdminTeacherApplicationReviewRequest(status=status, review_note="   ")
 
-    with pytest.raises(BadRequestError, match="review note is required"):
-        await service.review_application(
-            principal,
-            uuid.uuid4(),
-            AdminTeacherApplicationReviewRequest(status=status, review_note="   "),
-        )
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "suspended"])
-async def test_admin_school_review_requires_a_note(
+def test_admin_school_review_requires_a_note(
     status: Literal["rejected", "suspended"],
 ):
-    service = TeacherAdminService(AsyncMock())
-    principal = AuthenticatedPrincipal(
-        user_id=uuid.uuid4(),
-        email="admin@example.test",
-        roles=("admin",),
-        status="active",
-    )
-
-    with pytest.raises(BadRequestError, match="review note is required"):
-        await service.review_school(
-            principal,
-            uuid.uuid4(),
-            AdminSchoolReviewRequest(status=status, review_note="   "),
-        )
+    with pytest.raises(ValidationError, match="A review note is required"):
+        AdminSchoolReviewRequest(status=status, review_note="   ")
