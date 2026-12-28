@@ -874,6 +874,14 @@ const createStyles = (
       backgroundColor: colors.primarySoft,
     },
     chipText: { fontSize: 12, fontWeight: "600", color: colors.text },
+    statusForm: {
+      width: "100%",
+      gap: 8,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceMuted,
+    },
+    statusReasonInput: { minHeight: 64, textAlignVertical: "top" },
     input: {
       borderWidth: 1,
       borderColor: colors.borderStrong,
