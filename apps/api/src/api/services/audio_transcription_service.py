@@ -16,9 +16,13 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import AppError, PayloadTooLargeError, UnprocessableEntityError
+from api.core.errors import (
+    AppError,
+    PayloadTooLargeError,
+    UnprocessableEntityError,
+    request_id_ctx,
+)
 from api.core.http_client import pooled_http_client
-from api.core.errors import request_id_ctx
 
 logger = logging.getLogger(__name__)
 
