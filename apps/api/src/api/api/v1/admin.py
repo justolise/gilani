@@ -305,6 +305,18 @@ async def update_user_role(
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
             membership.updated_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    title="Teacher school affiliation ended",
+                    body="Your school affiliation was ended by an administrator.",
+                    type="school_membership",
+                    link="/app/teacher-application",
+                    read=False,
+                    created_at=now,
+                )
+            )
 
         db.add(
             AuditLog(
@@ -362,6 +374,18 @@ async def update_user_role(
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
             membership.updated_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    title="School membership ended",
+                    body="Your school membership was ended because your account role changed.",
+                    type="school_membership",
+                    link="/app/school",
+                    read=False,
+                    created_at=now,
+                )
+            )
 
         db.add(
             AuditLog(
