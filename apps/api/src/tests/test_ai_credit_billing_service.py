@@ -146,12 +146,9 @@ def test_reservation_estimator_rejects_context_window_overflow() -> None:
         routing_priority=1,
         metadata_={},
     )
-    price = SimpleNamespace(
+    price = AIModelPriceVersion(
         input_credits_per_million=Decimal("1000000"),
         output_credits_per_million=Decimal("1000000"),
-        cached_input_credits_per_million=None,
-        cache_write_credits_per_million=None,
-        reasoning_credits_per_million=None,
     )
 
     with pytest.raises(AppError, match="context window"):
