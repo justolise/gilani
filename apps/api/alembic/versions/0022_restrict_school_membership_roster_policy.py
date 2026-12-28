@@ -1,6 +1,6 @@
 """Restrict teacher roster reads to the scoped roster function.
 
-Revision ID: 0022_restrict_school_membership_roster_policy
+Revision ID: 0022_roster_policy_scope
 Revises: 0021_student_school_membership
 """
 
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0022_restrict_school_membership_roster_policy"
+revision: str = "0022_roster_policy_scope"
 down_revision: str | Sequence[str] | None = "0021_student_school_membership"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
