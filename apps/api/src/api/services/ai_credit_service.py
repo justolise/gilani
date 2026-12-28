@@ -4,6 +4,7 @@ All methods participate in the caller's database transaction. The caller must
 commit the reservation before starting a paid provider operation, then commit
 settlement after provider usage has been persisted.
 """
+
 from __future__ import annotations
 
 import uuid
