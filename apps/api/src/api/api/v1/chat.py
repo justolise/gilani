@@ -1598,9 +1598,9 @@ async def _stream_chat(
             provider_models=provider_models,
             prompt_text=(
                 SYSTEM_PROMPT
-                + "\\n"
-                + "\\n".join(str(getattr(message, "content", message)) for message in final_messages)
-                + "\\n"
+                + "\n"
+                + "\n".join(str(getattr(message, "content", message)) for message in final_messages)
+                + "\n"
                 + str(tutor_tools)
             ),
             max_tool_steps=8,
@@ -2135,8 +2135,8 @@ async def send_message(
     Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
 
     The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
-    - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\\n\\n`
-    - Final frame: `data: [DONE]\\n\\n`
+    - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\n\n`
+    - Final frame: `data: [DONE]\n\n`
 
     Authentication: Bearer token required.
     Ownership: thread_id must belong to the authenticated user.
