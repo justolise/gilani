@@ -575,6 +575,23 @@ export interface AdminNotificationHealthResponse {
   last_email_failure_at?: string | null;
 }
 
+export interface AdminDailyActivityItem {
+  date: string;
+  new_users: number;
+  conversations: number;
+  messages: number;
+  quiz_attempts: number;
+  completed_study_items: number;
+}
+
+export interface AdminPlatformReportResponse {
+  period_days: number;
+  totals: AdminDailyActivityItem;
+  daily: AdminDailyActivityItem[];
+  pending_teacher_applications: number;
+  pending_school_memberships: number;
+}
+
 export interface UpdateUserRoleRequest {
   role: "student" | "teacher" | "admin";
   reason?: string;
@@ -1992,6 +2009,14 @@ export class GilaniApiClient {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  }
+
+  getAdminActivityReport(days = 30): Promise<AdminPlatformReportResponse> {
+    const params = new URLSearchParams({ days: String(days) });
+    return this.request<AdminPlatformReportResponse>(
+      `${API_ENDPOINTS.admin.activityReport}?${params.toString()}`,
+      { method: "GET" },
+    );
   }
 
   getAdminNotificationHealth(): Promise<AdminNotificationHealthResponse> {
