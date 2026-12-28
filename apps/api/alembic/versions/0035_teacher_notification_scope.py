@@ -17,21 +17,34 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         """
+        -- The portable baseline creates tables from current SQLAlchemy metadata.
+        -- IF NOT EXISTS supports both that fresh-database path and upgrades from
+        -- a database already sitting at revision 0034.
         ALTER TABLE communications.notifications
-            ADD COLUMN student_id uuid NULL;
+            ADD COLUMN IF NOT EXISTS student_id uuid NULL;
 
-        ALTER TABLE communications.notifications
-            ADD CONSTRAINT fk_notifications_student_id_users
-            FOREIGN KEY (student_id)
-            REFERENCES identity.users(id)
-            ON DELETE SET NULL;
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1
+                FROM pg_constraint
+                WHERE conrelid = 'communications.notifications'::regclass
+                  AND conname = 'fk_notifications_student_id_users'
+            ) THEN
+                ALTER TABLE communications.notifications
+                    ADD CONSTRAINT fk_notifications_student_id_users
+                    FOREIGN KEY (student_id)
+                    REFERENCES identity.users(id)
+                    ON DELETE SET NULL;
+            END IF;
+        END;
+        $$;
 
-        CREATE INDEX ix_notifications_student_id
+        CREATE INDEX IF NOT EXISTS ix_notifications_student_id
             ON communications.notifications(student_id);
 
         -- Extend the existing revocation helper so the notification copy is
         -- detached at the same irreversible boundary as the escalation itself.
-        -- Reactivating a relationship must never make an old inbox item visible.
         CREATE OR REPLACE FUNCTION identity.clear_teacher_escalations(
             p_teacher_id uuid,
             p_student_id uuid DEFAULT NULL
@@ -69,9 +82,8 @@ def upgrade() -> None:
             identity.clear_teacher_escalations(uuid, uuid)
             FROM PUBLIC;
 
-        -- Assignment revocation uses its own trigger from migration 0033.
-        -- Route that trigger through the shared helper so both escalation
-        -- reviewer links and notification copies are detached atomically.
+        -- Assignment revocation has its own trigger from migration 0033.
+        -- Route it through the shared helper so both derived records are detached.
         CREATE OR REPLACE FUNCTION
             identity.clear_escalation_reviewer_on_assignment_revocation()
         RETURNS trigger
@@ -98,9 +110,8 @@ def upgrade() -> None:
             identity.clear_escalation_reviewer_on_assignment_revocation()
             FROM PUBLIC;
 
-        -- A student may attach only their own learner ID to an escalation
-        -- notification sent to a teacher/admin. Other notification workflows
-        -- continue to use NULL for this relationship-specific field.
+        DROP POLICY IF EXISTS notifications_escalation_student_binding
+            ON communications.notifications;
         CREATE POLICY notifications_escalation_student_binding
         ON communications.notifications
         AS RESTRICTIVE
@@ -113,14 +124,10 @@ def upgrade() -> None:
 
         -- A teacher's escalation inbox entry is a derived copy of learner
         -- information. Keep it visible only while the live relationship is
-        -- valid. Administrators retain their independent access. Older
-        -- escalation notifications lack a student reference, so hide those
-        -- from accounts with teacher-role history rather than leak them.
-        DROP POLICY IF EXISTS notifications_escalation_student_binding
-            ON communications.notifications;
+        -- valid. Students keep their own teacher-reply notifications, and
+        -- administrators retain independent access.
         DROP POLICY IF EXISTS notifications_owner_select
             ON communications.notifications;
-
         CREATE POLICY notifications_owner_select
         ON communications.notifications
         FOR SELECT
@@ -159,13 +166,63 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute(
         """
+        DROP POLICY IF EXISTS notifications_escalation_student_binding
+            ON communications.notifications;
         DROP POLICY IF EXISTS notifications_owner_select
             ON communications.notifications;
-
         CREATE POLICY notifications_owner_select
         ON communications.notifications
         FOR SELECT
         USING (user_id = app.current_user_id());
+
+        -- Restore the 0034 helper before removing the notification column.
+        CREATE OR REPLACE FUNCTION identity.clear_teacher_escalations(
+            p_teacher_id uuid,
+            p_student_id uuid DEFAULT NULL
+        )
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF identity.is_active_administrator(p_teacher_id) THEN
+                RETURN;
+            END IF;
+
+            UPDATE learning.escalations
+            SET reviewer_id = NULL,
+                updated_at = pg_catalog.clock_timestamp()
+            WHERE reviewer_id = p_teacher_id
+              AND (p_student_id IS NULL OR user_id = p_student_id)
+              AND NOT identity.teacher_can_review_student(p_teacher_id, user_id);
+        END;
+        $function$;
+
+        -- Restore the 0033 assignment trigger body.
+        CREATE OR REPLACE FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF OLD.status IS DISTINCT FROM 'revoked'
+                AND NEW.status = 'revoked'
+            THEN
+                UPDATE learning.escalations
+                SET reviewer_id = NULL,
+                    updated_at = pg_catalog.clock_timestamp()
+                WHERE user_id = NEW.student_id
+                  AND reviewer_id = NEW.teacher_id;
+            END IF;
+
+            RETURN NEW;
+        END;
+        $function$;
 
         DROP INDEX IF EXISTS communications.ix_notifications_student_id;
         ALTER TABLE communications.notifications
