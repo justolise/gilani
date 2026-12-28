@@ -90,24 +90,9 @@ def upgrade() -> None:
         sa.Column("currency", sa.String(3), nullable=False, server_default="USD"),
         sa.Column("input_usd_per_million", sa.Numeric(20, 10), nullable=False),
         sa.Column("output_usd_per_million", sa.Numeric(20, 10), nullable=False),
-        sa.Column(
-            "cached_input_usd_per_million",
-            sa.Numeric(20, 10),
-            nullable=False,
-            server_default="0"
-        ),
-        sa.Column(
-            "reasoning_usd_per_million",
-            sa.Numeric(20, 10),
-            nullable=False,
-            server_default="0"
-        ),
-        sa.Column(
-            "cache_write_usd_per_million",
-            sa.Numeric(20, 10),
-            nullable=False,
-            server_default="0"
-        ),
+        sa.Column("cached_input_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
+        sa.Column("reasoning_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
+        sa.Column("cache_write_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
         sa.Column("input_credits_per_million", sa.Numeric(20, 6), nullable=True),
         sa.Column("output_credits_per_million", sa.Numeric(20, 6), nullable=True),
         sa.Column("cached_input_credits_per_million", sa.Numeric(20, 6), nullable=True),
