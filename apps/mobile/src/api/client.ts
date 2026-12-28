@@ -534,6 +534,16 @@ export interface AdminAuditLogListResponse {
   total: number;
 }
 
+export interface AdminNotificationHealthResponse {
+  pending_outbox_events: number;
+  due_outbox_events: number;
+  failed_outbox_events: number;
+  oldest_pending_at?: string | null;
+  processed_outbox_events_24h: number;
+  failed_email_deliveries_24h: number;
+  last_email_failure_at?: string | null;
+}
+
 export interface AdminResourceItem {
   id: string;
   title: string;
@@ -1814,6 +1824,13 @@ export const mobileApi = {
       method: "PATCH",
       body: JSON.stringify({ status, reason }),
     });
+  },
+
+  getAdminNotificationHealth(token: string) {
+    return requestJson<AdminNotificationHealthResponse>(
+      "/v1/admin/notification-health",
+      token,
+    );
   },
 
   listAdminAuditLogs(
