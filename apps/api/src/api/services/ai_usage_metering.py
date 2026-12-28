@@ -32,6 +32,7 @@ class UsageCost:
 
     provider_cost_usd: Decimal | None
     customer_charge_credits: int | None
+    customer_charge_credits_exact: Decimal | None
 
 
 def _nonnegative_int(value: object) -> int:
@@ -194,7 +195,11 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     preventing accidentally free usage from an incomplete price configuration.
     """
     if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
-        return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
+        return UsageCost(
+            provider_cost_usd=None,
+            customer_charge_credits=None,
+            customer_charge_credits_exact=None,
+        )
 
     regular_input = max(
         usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
@@ -224,6 +229,7 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     )
     if any(rate is None for rate in customer_rates):
         customer_charge = None
+        customer_charge_exact = None
     else:
         input_credit_rate = Decimal(price.input_credits_per_million)
         output_credit_rate = Decimal(price.output_credits_per_million)
@@ -249,9 +255,11 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
             + Decimal(regular_output) * output_credit_rate
             + Decimal(usage.reasoning_tokens) * reasoning_credit_rate
         ) / MILLION
+        customer_charge_exact = credit_cost.quantize(Decimal("0.0000000001"))
         customer_charge = int(credit_cost.to_integral_value(rounding=ROUND_CEILING))
 
     return UsageCost(
         provider_cost_usd=provider_cost.quantize(Decimal("0.0000000001")),
         customer_charge_credits=customer_charge,
+        customer_charge_credits_exact=customer_charge_exact,
     )
