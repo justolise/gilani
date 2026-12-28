@@ -745,8 +745,8 @@ export function MoreScreen({
                               );
                           },
                         },
-                        ],
-                      );
+                      ],
+                    );
                     }}
                   >
                     <Text style={[styles.linkText, { color: colors.danger }]}>Clear all</Text>
