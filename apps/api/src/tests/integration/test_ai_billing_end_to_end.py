@@ -208,9 +208,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert sum(entry.delta_tokens for entry in ledger_entries) == -125
 
             reservation_result = await learner_session.execute(
-                select(AICreditReservation).where(
-                    AICreditReservation.operation_id == operation_id
-                )
+                select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
             )
             assert reservation_result.scalar_one().status == "settled"
 
@@ -230,9 +228,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 payload,
                 admin_actor_id=admin_id,
             )
-            report = await AIProviderInvoiceService(admin_session).reconcile_invoice(
-                invoice.id
-            )
+            report = await AIProviderInvoiceService(admin_session).reconcile_invoice(invoice.id)
             assert report.status == "matched"
             assert report.metered_total_usd == Decimal("0.25")
             assert report.lines[0].variance_usd == Decimal("0")
