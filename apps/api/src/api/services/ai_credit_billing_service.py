@@ -130,6 +130,15 @@ class AICreditBillingService:
             raise ValueError("Reservation TTL must be positive.")
 
         await self._set_user_context(user_id)
+        hold_result = await self._db.execute(
+            select(WalletAccount.billing_hold).where(WalletAccount.user_id == user_id)
+        )
+        if hold_result.scalar_one_or_none() is True:
+            raise AppError(
+                "AI_BILLING_REVIEW_REQUIRED",
+                "AI usage is paused while a previous billing shortfall is reviewed.",
+                402,
+            )
         existing_result = await self._db.execute(
             select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
         )
