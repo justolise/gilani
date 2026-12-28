@@ -172,12 +172,17 @@ class AIModelRegistryService:
 
         if not changes:
             raise BadRequestError("Provide at least one model field to update.")
-        if changes.get("enabled") is False:
-            active_policy = await self._model_has_enabled_policy(model_id)
-            if active_policy:
-                raise ConflictError(
-                    "Disable or update every enabled routing policy using this model first."
-                )
+        if (
+            any(
+                field in changes
+                for field in ("enabled", "supported_tasks", "context_window_tokens", "max_output_tokens")
+            )
+            and await self._model_has_enabled_policy(model_id)
+        ):
+            raise ConflictError(
+                "Disable every enabled routing policy using this model before changing its "
+                "availability, task support or token limits."
+            )
 
         self._add_audit(
             actor_id,
