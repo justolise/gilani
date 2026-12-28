@@ -12,6 +12,7 @@ ensuring uninterrupted streaming responses to students.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -47,6 +48,7 @@ class FallbackChainProvider(LLMProvider):
         self._providers = providers
         self._active_provider_name: str | None = None
         self._active_provider: LLMProvider | None = None
+        self._attempt_records: list[dict[str, Any]] = []
 
     @property
     def provider_name(self) -> str | None:
@@ -55,6 +57,23 @@ class FallbackChainProvider(LLMProvider):
     @property
     def resolved_model(self) -> str | None:
         return getattr(self._active_provider, "resolved_model", None)
+
+    @property
+    def attempt_records(self) -> list[dict[str, Any]]:
+        return list(self._attempt_records)
+
+    def get_provider_models(self, requested_model: str = "") -> list[tuple[str, str]]:
+        """Return every provider/model that may be attempted for this request."""
+        preferred = _provider_for_model(requested_model)
+        return [
+            (
+                name,
+                requested_model
+                if name == preferred
+                else str(getattr(provider, "resolved_model", "") or ""),
+            )
+            for name, provider in self._providers
+        ]
 
     async def stream(
         self,
@@ -68,6 +87,7 @@ class FallbackChainProvider(LLMProvider):
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         last_error: Exception | None = None
+        self._attempt_records = []
         preferred = _provider_for_model(model)
         ordered_providers = self._providers
         if preferred:
@@ -78,11 +98,24 @@ class FallbackChainProvider(LLMProvider):
 
         for name, provider in ordered_providers:
             yielded_any = False
+            saw_final_usage = False
+            attempt_started_at = time.perf_counter()
+            provider_model = model if name == preferred else ""
+            attempt_record: dict[str, Any] = {
+                "provider_key": name,
+                "model_key": provider_model or getattr(provider, "resolved_model", None) or "",
+                "raw_usage": None,
+                "fallback_total_tokens": 0,
+                "status": "interrupted",
+                "latency_ms": None,
+                "finish_reason": None,
+                "error_code": None,
+            }
+            recorded = False
             try:
                 self._active_provider_name = name
                 self._active_provider = provider
                 logger.info("Attempting AI generation with provider: %s", name)
-                provider_model = model if name == preferred else ""
                 async for chunk in provider.stream(
                     messages,
                     model=provider_model,
@@ -93,30 +126,50 @@ class FallbackChainProvider(LLMProvider):
                     response_schema=response_schema,
                 ):
                     yielded_any = True
+                    if chunk.is_final:
+                        attempt_record["raw_usage"] = dict(chunk.usage)
+                        attempt_record["fallback_total_tokens"] = chunk.total_tokens
+                        attempt_record["finish_reason"] = chunk.finish_reason or "stop"
+                        saw_final_usage = True
                     yield chunk
-                # Some providers can return HTTP 200 with an empty body. Treat that
-                # as a transient provider failure and try the next configured provider.
+
                 if not yielded_any:
                     last_error = RuntimeError(f"Provider {name} returned an empty stream.")
+                    attempt_record["status"] = "failed"
+                    attempt_record["error_code"] = "EMPTY_PROVIDER_STREAM"
                     logger.warning("%s", last_error)
                     continue
 
-                # If we completed the stream successfully, stop fallback loop
+                attempt_record["status"] = "completed" if saw_final_usage else "partial"
+                self._attempt_records.append(
+                    {
+                        **attempt_record,
+                        "latency_ms": int((time.perf_counter() - attempt_started_at) * 1000),
+                    }
+                )
+                recorded = True
                 return
             except Exception as exc:
                 last_error = exc
+                attempt_record["status"] = "failed"
+                attempt_record["error_code"] = getattr(exc, "code", type(exc).__name__)
                 logger.warning(
                     "Provider %s failed (yielded_any=%s): %s",
                     name,
                     yielded_any,
                     exc,
                 )
-                # If tokens were already sent over SSE, fail rather than corrupt stream
                 if yielded_any:
                     raise
+            finally:
+                if not recorded:
+                    self._attempt_records.append(
+                        {
+                            **attempt_record,
+                            "latency_ms": int((time.perf_counter() - attempt_started_at) * 1000),
+                        }
+                    )
 
-                # Continue to next provider in fallback chain
-                continue
 
         logger.error("All providers in fallback chain failed. Last error: %s", last_error)
         if isinstance(last_error, (RateLimitError, AppError)):
