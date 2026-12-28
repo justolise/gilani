@@ -126,7 +126,5 @@ def downgrade() -> None:
     op.drop_column("ai_credit_reservations", "included_period_end", schema="commerce")
     op.drop_column("ai_credit_reservations", "plan_key", schema="commerce")
     op.drop_column("ai_credit_reservations", "unpaid_credits", schema="commerce")
-    op.execute(
-        "ALTER TABLE commerce.wallet_accounts DROP COLUMN IF EXISTS billing_hold;"
-    )
+    op.execute("ALTER TABLE commerce.wallet_accounts DROP COLUMN IF EXISTS billing_hold;")
     op.drop_column("plan_entitlements", "billing_enabled", schema="commerce")
