@@ -121,10 +121,7 @@ async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
     assert assignment.ended_at is not None
     assert membership.status == "revoked"
     added = [call.args[0] for call in db.add.call_args_list]
-    assert any(
-        isinstance(item, Notification) and item.user_id == assignment.student_id
-        for item in added
-    )
+    assert any(isinstance(item, Notification) and item.user_id == assignment.student_id for item in added)
     assert any(
         isinstance(item, AuditLog) and item.action == "admin.teacher_access.revoked"
         for item in added
@@ -327,13 +324,9 @@ async def test_student_can_accept_own_pending_teacher_request():
     assert assignment.accepted_at is not None
     assert assignment.ended_at is None
     added = [call.args[0] for call in db.add.call_args_list]
+    assert any(isinstance(item, Notification) and item.user_id == assignment.teacher_id for item in added)
     assert any(
-        isinstance(item, Notification) and item.user_id == assignment.teacher_id
-        for item in added
-    )
-    assert any(
-        isinstance(item, AuditLog)
-        and item.action == "student.teacher_assignment.accepted"
+        isinstance(item, AuditLog) and item.action == "student.teacher_assignment.accepted"
         for item in added
     )
     db.commit.assert_awaited_once()
@@ -371,8 +364,7 @@ async def test_student_can_end_own_active_teacher_relationship():
         for item in added
     )
     assert any(
-        isinstance(item, AuditLog)
-        and item.action == "student.teacher_assignment.revoked"
+        isinstance(item, AuditLog) and item.action == "student.teacher_assignment.revoked"
         for item in added
     )
     db.commit.assert_awaited_once()
@@ -427,8 +419,5 @@ async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
     assert assignment.status == "revoked"
     assert assignment.ended_at is not None
     added = [call.args[0] for call in db.add.call_args_list]
-    assert any(
-        isinstance(item, AuditLog) and item.action == "teacher.assignment.revoked"
-        for item in added
-    )
+    assert any(isinstance(item, AuditLog) and item.action == "teacher.assignment.revoked" for item in added)
     db.commit.assert_awaited_once()
