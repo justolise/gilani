@@ -4,12 +4,13 @@ import { Badge, Button, Card, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
+import { AdminSchoolMembershipsSection } from "./AdminSchoolMembershipsSection";
 import type {
   AdminSchool,
   AdminTeacherApplication,
 } from "../api/client";
 
-type AdminTab = "applications" | "schools";
+type AdminTab = "applications" | "schools" | "memberships";
 
 function badgeVariant(status: string): "success" | "warning" | "danger" | "info" {
   if (status === "approved" || status === "verified") return "success";
@@ -57,6 +58,7 @@ export const AdminTeachersPage: React.FC = () => {
   }, []);
 
   const refresh = useCallback(async () => {
+    if (tab === "memberships") return;
     setLoading(true);
     setError(null);
     try {
@@ -66,9 +68,10 @@ export const AdminTeachersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [applyLoadedData, load]);
+  }, [applyLoadedData, load, tab]);
 
   useEffect(() => {
+    if (tab === "memberships") return;
     let active = true;
     void load()
       .then((data) => {
@@ -85,7 +88,7 @@ export const AdminTeachersPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [applyLoadedData, load]);
+  }, [applyLoadedData, load, tab]);
 
   const reviewApplication = async (
     application: AdminTeacherApplication,
@@ -183,6 +186,9 @@ export const AdminTeachersPage: React.FC = () => {
         </Button>
         <Button variant={tab === "schools" ? "primary" : "outline"} size="sm" onClick={() => setTab("schools")}>
           Schools
+        </Button>
+        <Button variant={tab === "memberships" ? "primary" : "outline"} size="sm" onClick={() => setTab("memberships")}>
+          Student memberships
         </Button>
       </div>
 
@@ -285,7 +291,7 @@ export const AdminTeachersPage: React.FC = () => {
             </Card>
           ))}
         </>
-      ) : (
+      ) : tab === "schools" ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-foreground-muted">{schools.length} schools loaded</p>
@@ -341,6 +347,8 @@ export const AdminTeachersPage: React.FC = () => {
             ))
           )}
         </div>
+      ) : (
+        <AdminSchoolMembershipsSection />
       )}
     </div>
   );
