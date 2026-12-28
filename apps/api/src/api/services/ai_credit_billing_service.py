@@ -103,10 +103,7 @@ class AICreditBillingService:
             total_input_tokens += candidate_input_tokens
             total_output_tokens += candidate_output_tokens
 
-            if (
-                price.input_credits_per_million is None
-                or price.output_credits_per_million is None
-            ):
+            if price.input_credits_per_million is None or price.output_credits_per_million is None:
                 raise AppError(
                     "AI_BILLING_NOT_CONFIGURED",
                     "Every billable model needs active input and output credit rates.",
@@ -129,24 +126,17 @@ class AICreditBillingService:
                 if price.reasoning_credits_per_million is not None
                 else output_rate
             )
-            total_customer_credits += (
-                Decimal(candidate_input_tokens) * max(input_rate, cached_rate, cache_write_rate)
-                + Decimal(candidate_output_tokens) * max(output_rate, reasoning_rate)
-            )
+            total_customer_credits += Decimal(candidate_input_tokens) * max(
+                input_rate, cached_rate, cache_write_rate
+            ) + Decimal(candidate_output_tokens) * max(output_rate, reasoning_rate)
 
-        if (
-            policy_max_input_tokens is not None
-            and total_input_tokens > policy_max_input_tokens
-        ):
+        if policy_max_input_tokens is not None and total_input_tokens > policy_max_input_tokens:
             raise AppError(
                 "AI_OPERATION_LIMIT",
                 "The estimated input-token budget exceeds the configured task policy limit.",
                 402,
             )
-        if (
-            policy_max_output_tokens is not None
-            and total_output_tokens > policy_max_output_tokens
-        ):
+        if policy_max_output_tokens is not None and total_output_tokens > policy_max_output_tokens:
             raise AppError(
                 "AI_OPERATION_LIMIT",
                 "The estimated output-token budget exceeds the configured task policy limit.",
@@ -154,9 +144,7 @@ class AICreditBillingService:
             )
 
         buffered_credits = (
-            total_customer_credits
-            * cls._RESERVATION_SAFETY_FACTOR
-            / cls._CREDITS_PER_MILLION
+            total_customer_credits * cls._RESERVATION_SAFETY_FACTOR / cls._CREDITS_PER_MILLION
         ).to_integral_value(rounding=ROUND_CEILING)
         return max(1, int(buffered_credits))
 
