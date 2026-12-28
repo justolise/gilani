@@ -1,0 +1,274 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.errors import ConflictError, ForbiddenError, NotFoundError
+from api.db.models.audit import AuditLog
+from api.db.models.communications import Notification
+from api.db.models.identity import TeacherStudentAssignment
+from api.schemas.teacher_assignments import (
+    TeacherAssignmentCreateRequest,
+    TeacherAssignmentItemResponse,
+    TeacherAssignmentRespondRequest,
+)
+from api.services.teacher_assignment_service import TeacherAssignmentService
+
+
+def _principal(role: str) -> AuthenticatedPrincipal:
+    return AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email=f"{role}@example.test",
+        roles=(role,),
+        status="active",
+    )
+
+
+def _result(value=None, *, scalar=None):
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = value
+    result.scalar_one.return_value = scalar if scalar is not None else value
+    return result
+
+
+def _teacher_profile(user_id: uuid.UUID, *, school_id=None, application_type="independent"):
+    return SimpleNamespace(
+        user_id=user_id,
+        application_type=application_type,
+        school_id=school_id,
+        verification_status="verified",
+        subjects=["Mathematics", "Physics"],
+        professional_bio="A verified teacher supporting secondary learners.",
+    )
+
+
+def _assignment_response(
+    teacher_id: uuid.UUID,
+    student_id: uuid.UUID,
+    status: str = "pending",
+) -> TeacherAssignmentItemResponse:
+    now = datetime.now(UTC)
+    return TeacherAssignmentItemResponse(
+        id=uuid.uuid4(),
+        teacher_id=teacher_id,
+        student_id=student_id,
+        requested_by=teacher_id,
+        status=status,
+        created_at=now,
+        updated_at=now,
+        teacher_subjects=["Mathematics"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_verified_independent_teacher_can_request_active_verified_student():
+    teacher = _principal("teacher")
+    student_id = uuid.uuid4()
+    student = SimpleNamespace(
+        id=student_id,
+        email="learner@example.test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    response = _assignment_response(teacher.user_id, student_id)
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(_teacher_profile(teacher.user_id)),
+            _result(student),
+            _result(uuid.uuid4()),
+            _result(None),
+            _result("Teacher Name"),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    service = TeacherAssignmentService(db)
+    with patch.object(service, "_get_item", new_callable=AsyncMock, return_value=response):
+        result = await service.create_for_teacher(
+            teacher,
+            TeacherAssignmentCreateRequest(student_email="learner@example.test"),
+        )
+
+    added = [call.args[0] for call in db.add.call_args_list]
+    assignment = next(item for item in added if isinstance(item, TeacherStudentAssignment))
+    notification = next(item for item in added if isinstance(item, Notification))
+    audit = next(item for item in added if isinstance(item, AuditLog))
+    assert result.status == "pending"
+    assert assignment.teacher_id == teacher.user_id
+    assert assignment.student_id == student_id
+    assert assignment.school_id is None
+    assert assignment.requested_by == teacher.user_id
+    assert notification.user_id == student_id
+    assert notification.type == "teacher_assignment"
+    assert audit.action == "teacher.assignment.requested"
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_request_duplicate_pending_or_active_relationship():
+    teacher = _principal("teacher")
+    student = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="learner@example.test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(_teacher_profile(teacher.user_id)),
+            _result(student),
+            _result(uuid.uuid4()),
+            _result(uuid.uuid4()),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(ConflictError, match="relationship already exists"):
+        await TeacherAssignmentService(db).create_for_teacher(
+            teacher,
+            TeacherAssignmentCreateRequest(student_email="learner@example.test"),
+        )
+
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_school_teacher_can_only_request_student_with_active_school_membership():
+    teacher = _principal("teacher")
+    school_id = uuid.uuid4()
+    student = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="learner@example.test",
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(_teacher_profile(teacher.user_id, school_id=school_id, application_type="school")),
+            _result(student),
+            _result(uuid.uuid4()),
+            _result(uuid.uuid4()),
+            _result(scalar=True),
+            _result(scalar=False),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(ForbiddenError, match="active member of your verified school"):
+        await TeacherAssignmentService(db).create_for_teacher(
+            teacher,
+            TeacherAssignmentCreateRequest(student_email="learner@example.test"),
+        )
+
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_student_can_accept_own_pending_teacher_request():
+    student = _principal("student")
+    assignment = SimpleNamespace(
+        id=uuid.uuid4(),
+        student_id=student.user_id,
+        teacher_id=uuid.uuid4(),
+        status="pending",
+        accepted_at=None,
+        ended_at=None,
+    )
+    response = _assignment_response(assignment.teacher_id, student.user_id, "active")
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=_result(assignment))
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    service = TeacherAssignmentService(db)
+    with patch.object(service, "_get_item", new_callable=AsyncMock, return_value=response):
+        result = await service.respond_as_student(
+            student,
+            assignment.id,
+            TeacherAssignmentRespondRequest(status="active"),
+        )
+
+    assert result.status == "active"
+    assert assignment.status == "active"
+    assert assignment.accepted_at is not None
+    assert assignment.ended_at is None
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert any(
+        isinstance(item, Notification) and item.user_id == assignment.teacher_id
+        for item in added
+    )
+    assert any(
+        isinstance(item, AuditLog)
+        and item.action == "student.teacher_assignment.accepted"
+        for item in added
+    )
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_student_cannot_respond_to_another_students_request():
+    student = _principal("student")
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=_result(None))
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(NotFoundError, match="Pending teacher relationship request"):
+        await TeacherAssignmentService(db).respond_as_student(
+            student,
+            uuid.uuid4(),
+            TeacherAssignmentRespondRequest(status="declined"),
+        )
+
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
+    teacher = _principal("teacher")
+    assignment = SimpleNamespace(
+        id=uuid.uuid4(),
+        teacher_id=teacher.user_id,
+        student_id=uuid.uuid4(),
+        status="active",
+        accepted_at=datetime.now(UTC),
+        ended_at=None,
+    )
+    response = _assignment_response(teacher.user_id, assignment.student_id, "revoked")
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(_teacher_profile(teacher.user_id)),
+            _result(assignment),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    service = TeacherAssignmentService(db)
+    with patch.object(service, "_get_item", new_callable=AsyncMock, return_value=response):
+        result = await service.revoke_for_teacher(teacher, assignment.id)
+
+    assert result.status == "revoked"
+    assert assignment.status == "revoked"
+    assert assignment.ended_at is not None
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert any(
+        isinstance(item, AuditLog) and item.action == "teacher.assignment.revoked"
+        for item in added
+    )
+    db.commit.assert_awaited_once()
