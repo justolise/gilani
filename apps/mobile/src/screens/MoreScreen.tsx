@@ -744,7 +744,7 @@ export function MoreScreen({
                                 ),
                               );
                           },
-                        },
+                        }
                       ]);
                     }}
                   >
