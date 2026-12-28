@@ -124,4 +124,4 @@ async def test_new_price_cannot_close_current_version_before_its_start() -> None
     with pytest.raises(BadRequestError, match="effective after the current version starts"):
         await PaymentPricingService(db).create_version(payload, uuid.uuid4())
 
-    db.commit.assert_not_awaited()
+    db.commit.assert_not_called()
