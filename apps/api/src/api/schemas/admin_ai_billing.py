@@ -100,15 +100,9 @@ class AIModelResponse(BaseModel):
 class AIPriceVersionCreateRequest(BaseModel):
     input_usd_per_million: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
     output_usd_per_million: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
-    cached_input_usd_per_million: Decimal = Field(
-        default=Decimal("0"), ge=0, max_digits=20, decimal_places=10
-    )
-    reasoning_usd_per_million: Decimal = Field(
-        default=Decimal("0"), ge=0, max_digits=20, decimal_places=10
-    )
-    cache_write_usd_per_million: Decimal = Field(
-        default=Decimal("0"), ge=0, max_digits=20, decimal_places=10
-    )
+    cached_input_usd_per_million: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
+    reasoning_usd_per_million: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
+    cache_write_usd_per_million: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
     input_credits_per_million: Decimal | None = Field(
         default=None, ge=0, max_digits=20, decimal_places=10
     )
