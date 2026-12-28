@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   Mail,
   LibraryBig,
+  School,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
