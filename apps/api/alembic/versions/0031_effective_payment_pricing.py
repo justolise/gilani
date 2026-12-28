@@ -50,9 +50,7 @@ def upgrade() -> None:
                 server_default=sa.func.now(),
             ),
             sa.UniqueConstraint("plan_key", "version", name="uq_payment_price_version_plan"),
-            sa.CheckConstraint(
-                "version > 0", name="ck_payment_price_versions_version_positive"
-            ),
+            sa.CheckConstraint("version > 0", name="ck_payment_price_versions_version_positive"),
             sa.CheckConstraint(
                 "plan_key IN ('pro', 'topup')",
                 name="ck_payment_price_versions_supported_plan",
@@ -144,8 +142,7 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         )
     payment_checks = {
-        check["name"]
-        for check in inspector.get_check_constraints("payments", schema="commerce")
+        check["name"] for check in inspector.get_check_constraints("payments", schema="commerce")
     }
     if "ck_payments_topup_credits_nonnegative" not in payment_checks:
         op.create_check_constraint(
@@ -160,10 +157,7 @@ def upgrade() -> None:
         "DROP POLICY IF EXISTS payment_price_versions_runtime_read "
         "ON commerce.payment_price_versions"
     )
-    op.execute(
-        "DROP POLICY IF EXISTS payment_price_versions_admin_read "
-        "ON commerce.payment_price_versions"
-    )
+    op.execute("DROP POLICY IF EXISTS payment_price_versions_admin_read ON commerce.payment_price_versions")
     op.execute(
         "DROP POLICY IF EXISTS payment_price_versions_admin_write "
         "ON commerce.payment_price_versions"
