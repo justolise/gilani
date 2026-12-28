@@ -115,6 +115,8 @@ class AICreditBillingService:
         operation_id: uuid.UUID,
         requested_credits: int | None = None,
         task_type: str | None = None,
+        provider_key: str | None = None,
+        model_key: str | None = None,
         ttl: timedelta = timedelta(minutes=20),
     ) -> AICreditReservation | None:
         """Reserve the plan's operation cap (or a lower estimate) before provider work.
@@ -161,10 +163,10 @@ class AICreditBillingService:
                 "AI billing is enabled but its operation credit cap is not configured.",
                 503,
             )
-        if not task_type:
+        if not task_type or not provider_key or not model_key:
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
-                "A billable AI task type is required before reserving credits.",
+                "The selected provider, model and task must be identified before reserving credits.",
                 503,
             )
         if task_type == "audio_transcription":
@@ -178,37 +180,38 @@ class AICreditBillingService:
         now = datetime.now(UTC)
         model_result = await self._db.execute(
             select(AIModelCatalog).where(
+                AIModelCatalog.provider_key == provider_key,
+                AIModelCatalog.model_key == model_key,
                 AIModelCatalog.enabled.is_(True),
                 AIModelCatalog.supported_tasks.contains([task_type]),
             )
         )
-        billable_models = list(model_result.scalars().all())
-        if not billable_models:
+        billable_model = model_result.scalar_one_or_none()
+        if not isinstance(billable_model, AIModelCatalog):
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
-                f"No priced AI model is enabled for the {task_type} task.",
+                f"The selected {provider_key}/{model_key} model is not enabled for {task_type}.",
                 503,
             )
-        for model in billable_models:
-            price_result = await self._db.execute(
-                select(AIModelPriceVersion).where(
-                    AIModelPriceVersion.model_id == model.id,
-                    AIModelPriceVersion.effective_from <= now,
-                    (AIModelPriceVersion.effective_to.is_(None))
-                    | (AIModelPriceVersion.effective_to > now),
-                )
+        price_result = await self._db.execute(
+            select(AIModelPriceVersion).where(
+                AIModelPriceVersion.model_id == billable_model.id,
+                AIModelPriceVersion.effective_from <= now,
+                (AIModelPriceVersion.effective_to.is_(None))
+                | (AIModelPriceVersion.effective_to > now),
             )
-            price = price_result.scalar_one_or_none()
-            if (
-                price is None
-                or price.input_credits_per_million is None
-                or price.output_credits_per_million is None
-            ):
-                raise AppError(
-                    "AI_BILLING_NOT_CONFIGURED",
-                    f"An enabled model for {task_type} has no active customer credit price.",
-                    503,
-                )
+        )
+        price = price_result.scalar_one_or_none()
+        if (
+            price is None
+            or price.input_credits_per_million is None
+            or price.output_credits_per_million is None
+        ):
+            raise AppError(
+                "AI_BILLING_NOT_CONFIGURED",
+                f"The selected {provider_key}/{model_key} model has no active customer price.",
+                503,
+            )
 
         reserve_amount = requested_credits or entitlement.max_operation_credits
         if reserve_amount > entitlement.max_operation_credits:
