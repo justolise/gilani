@@ -43,10 +43,10 @@ def parse_database_uri(
         hostname = parsed.hostname
         port = parsed.port
     except ValueError as exc:
-        raise ValueError("SCHEMA_SNAPSHOT_DATABASE_URL is not a valid PostgreSQL URI.") from exc
+        raise ValueError("Database connection URI is not a valid PostgreSQL URI.") from exc
 
     if parsed.scheme not in {"postgres", "postgresql"}:
-        raise ValueError("SCHEMA_SNAPSHOT_DATABASE_URL must use postgres:// or postgresql://.")
+        raise ValueError("Database connection URI must use postgres:// or postgresql://.")
     if not hostname or not parsed.username:
         raise ValueError("The PostgreSQL URI must include a host and username.")
 
@@ -120,9 +120,14 @@ def main() -> int:
         print("Usage: write-pg-service-file.py OUTPUT_PATH", file=sys.stderr)
         return 2
 
-    database_uri = os.environ.get("SCHEMA_SNAPSHOT_DATABASE_URL", "")
+    database_uri = os.environ.get("GILANI_PG_SERVICE_DATABASE_URL") or os.environ.get(
+        "SCHEMA_SNAPSHOT_DATABASE_URL", ""
+    )
     if not database_uri:
-        print("SCHEMA_SNAPSHOT_DATABASE_URL is required.", file=sys.stderr)
+        print(
+            "GILANI_PG_SERVICE_DATABASE_URL or SCHEMA_SNAPSHOT_DATABASE_URL is required.",
+            file=sys.stderr,
+        )
         return 2
 
     try:
