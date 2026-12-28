@@ -475,7 +475,6 @@ class AIModelRegistryService:
             raise BadRequestError("Supported tasks must be unique.")
         return tasks
 
-
     @staticmethod
     def _provider_configured(provider_key: str) -> bool:
         credentials = {
