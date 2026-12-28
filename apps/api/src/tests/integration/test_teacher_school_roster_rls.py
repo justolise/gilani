@@ -616,9 +616,7 @@ async def test_school_roster_isolated_by_verified_membership():
             await unauthorized_school_notification_session.execute(
                 text("SET LOCAL ROLE gilani_runtime")
             )
-            await set_rls_user_context(
-                unauthorized_school_notification_session, active_student_id
-            )
+            await set_rls_user_context(unauthorized_school_notification_session, active_student_id)
             # A pooled connection must not retain a trusted worker's context.
             await unauthorized_school_notification_session.execute(
                 text("SELECT set_config('app.service_context', '', true)")
@@ -642,10 +640,7 @@ async def test_school_roster_isolated_by_verified_membership():
 
         async with AsyncSession(engine, expire_on_commit=False) as notification_verify_session:
             inserted_notification = await notification_verify_session.execute(
-                text(
-                    "SELECT id FROM communications.notifications "
-                    "WHERE id = :notification_id"
-                ),
+                text("SELECT id FROM communications.notifications WHERE id = :notification_id"),
                 {"notification_id": school_notification_id},
             )
             assert inserted_notification.scalar_one_or_none() is None
