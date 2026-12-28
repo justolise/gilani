@@ -108,10 +108,12 @@ class SchoolMembershipService:
             raise ForbiddenError("Only student accounts can request school membership.")
 
         school_result = await self._db.execute(
-            select(School).where(
+            select(School)
+            .where(
                 School.id == payload.school_id,
                 School.status == "verified",
             )
+            .with_for_update()
         )
         school = school_result.scalar_one_or_none()
         if not school:
