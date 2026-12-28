@@ -301,3 +301,27 @@ async def test_audit_log_rejects_inverted_date_range():
 
     assert response.status_code == 400
     db.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_teacher_cannot_read_admin_audit_logs():
+    teacher = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock()
+    db.commit = AsyncMock()
+
+    response = await _request_with_admin_overrides(
+        "GET",
+        "/v1/admin/audit-logs",
+        db,
+        teacher,
+    )
+
+    assert response.status_code == 403
+    db.execute.assert_not_awaited()
+    db.commit.assert_not_awaited()
