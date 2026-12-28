@@ -1,10 +1,11 @@
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
-from api.services.ai_usage_service import (
-    calculate_customer_credits,
-    calculate_provider_cost_usd,
+from api.services.ai_usage_metering import (
+    NormalizedUsage,
+    calculate_usage_cost,
     normalize_provider_usage,
 )
 
@@ -21,13 +22,7 @@ from api.services.ai_usage_service import (
                 "thoughts_token_count": 5,
                 "total_token_count": 145,
             },
-            {
-                "input_tokens": 100,
-                "output_tokens": 40,
-                "cached_input_tokens": 20,
-                "reasoning_tokens": 5,
-                "total_tokens": 145,
-            },
+            (100, 40, 20, 0, 5, 145),
         ),
         (
             "anthropic",
@@ -35,14 +30,9 @@ from api.services.ai_usage_service import (
                 "input_tokens": 120,
                 "output_tokens": 30,
                 "cache_read_input_tokens": 40,
+                "cache_creation_input_tokens": 10,
             },
-            {
-                "input_tokens": 120,
-                "output_tokens": 30,
-                "cached_input_tokens": 40,
-                "reasoning_tokens": 0,
-                "total_tokens": 150,
-            },
+            (170, 30, 40, 10, 0, 200),
         ),
         (
             "openai",
@@ -50,28 +40,49 @@ from api.services.ai_usage_service import (
                 "prompt_tokens": 200,
                 "completion_tokens": 80,
                 "total_tokens": 280,
+                "prompt_tokens_details": {"cached_tokens": 30},
+                "completion_tokens_details": {"reasoning_tokens": 12},
             },
+            (200, 80, 30, 0, 12, 280),
+        ),
+        (
+            "groq",
             {
-                "input_tokens": 200,
-                "output_tokens": 80,
-                "cached_input_tokens": 0,
-                "reasoning_tokens": 0,
-                "total_tokens": 280,
+                "prompt_tokens": 50,
+                "completion_tokens": 25,
+                "total_tokens": 75,
             },
+            (50, 25, 0, 0, 0, 75),
         ),
     ],
 )
-def test_normalize_provider_usage(provider: str, raw: dict, expected: dict) -> None:
-    assert normalize_provider_usage(provider, raw) == expected
+def test_normalize_provider_usage(provider: str, raw: dict, expected: tuple) -> None:
+    normalized = normalize_provider_usage(provider, raw)
+    assert (
+        normalized.input_tokens,
+        normalized.output_tokens,
+        normalized.cached_input_tokens,
+        normalized.cache_write_input_tokens,
+        normalized.reasoning_tokens,
+        normalized.total_tokens,
+    ) == expected
+    assert normalized.usage_source == "provider"
+    assert normalized.provider_usage == raw
 
 
-def test_normalize_usage_clamps_cached_tokens_to_input() -> None:
+def test_normalize_usage_clamps_cached_and_reasoning_subsets() -> None:
     normalized = normalize_provider_usage(
         "openai",
-        {"prompt_tokens": 10, "completion_tokens": 5, "prompt_token_count": 10,
-         "cached_content_token_count": 15},
+        {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+            "prompt_tokens_details": {"cached_tokens": 15},
+            "completion_tokens_details": {"reasoning_tokens": 8},
+        },
     )
-    assert normalized["cached_input_tokens"] == 10
+    assert normalized.cached_input_tokens == 10
+    assert normalized.reasoning_tokens == 5
 
 
 def test_normalize_usage_rejects_negative_provider_counts() -> None:
@@ -79,36 +90,88 @@ def test_normalize_usage_rejects_negative_provider_counts() -> None:
         normalize_provider_usage("openai", {"prompt_tokens": -1})
 
 
-def test_provider_cost_prices_cached_input_separately() -> None:
-    cost = calculate_provider_cost_usd(
+def test_missing_usage_is_not_fabricated_from_text_length() -> None:
+    normalized = normalize_provider_usage("openai", None)
+    assert normalized == NormalizedUsage()
+    fallback = normalize_provider_usage("openai", None, fallback_total_tokens=123)
+    assert fallback.total_tokens == 123
+    assert fallback.usage_source == "provider_total_only"
+    assert fallback.input_tokens == 0
+    assert fallback.output_tokens == 0
+
+
+def test_provider_cost_prices_cached_and_reasoning_tokens_separately() -> None:
+    usage = NormalizedUsage(
         input_tokens=100,
         output_tokens=50,
         cached_input_tokens=40,
-        input_price=Decimal("2"),
-        output_price=Decimal("8"),
-        cached_input_price=Decimal("0.5"),
+        reasoning_tokens=10,
+        total_tokens=150,
+        usage_source="provider",
     )
-    assert cost == Decimal("0.0005400000")
-
-
-def test_customer_credits_round_up_to_whole_credit() -> None:
-    credits = calculate_customer_credits(
-        input_tokens=100,
-        output_tokens=50,
-        cached_input_tokens=0,
-        input_rate=Decimal("10000"),
-        output_rate=Decimal("20000"),
-        cached_input_rate=Decimal("1000"),
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("2"),
+        output_usd_per_million=Decimal("8"),
+        cached_input_usd_per_million=Decimal("0.5"),
+        reasoning_usd_per_million=Decimal("12"),
+        cache_write_usd_per_million=Decimal("0"),
+        input_credits_per_million=Decimal("10000"),
+        output_credits_per_million=Decimal("20000"),
+        cached_input_credits_per_million=Decimal("5000"),
+        reasoning_credits_per_million=Decimal("25000"),
+        cache_write_credits_per_million=None,
     )
-    assert credits == 2
+    cost = calculate_usage_cost(usage, price)
+    assert cost.provider_cost_usd == Decimal("0.0005800000")
+    assert cost.customer_charge_credits == 2
 
 
-def test_customer_credit_calculation_requires_complete_rates() -> None:
-    assert calculate_customer_credits(
+def test_cache_creation_tokens_use_a_separate_price() -> None:
+    usage = NormalizedUsage(
         input_tokens=100,
-        output_tokens=50,
-        cached_input_tokens=0,
-        input_rate=Decimal("10000"),
-        output_rate=None,
-        cached_input_rate=Decimal("1000"),
-    ) is None
+        output_tokens=0,
+        cache_write_input_tokens=40,
+        total_tokens=100,
+        usage_source="provider",
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("1"),
+        output_usd_per_million=Decimal("1"),
+        cached_input_usd_per_million=Decimal("0.5"),
+        reasoning_usd_per_million=Decimal("0"),
+        cache_write_usd_per_million=Decimal("3"),
+        input_credits_per_million=None,
+        output_credits_per_million=None,
+        cached_input_credits_per_million=None,
+        reasoning_credits_per_million=None,
+        cache_write_credits_per_million=None,
+    )
+    cost = calculate_usage_cost(usage, price)
+    assert cost.provider_cost_usd == Decimal("0.0001800000")
+    assert cost.customer_charge_credits is None
+
+
+def test_unpriced_model_does_not_invent_provider_cost_or_customer_charge() -> None:
+    usage = NormalizedUsage(input_tokens=10, output_tokens=5, total_tokens=15)
+    cost = calculate_usage_cost(usage, None)
+    assert cost.provider_cost_usd is None
+    assert cost.customer_charge_credits is None
+
+
+def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
+    usage = NormalizedUsage(input_tokens=100, cached_input_tokens=40, total_tokens=100)
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("2"),
+        output_usd_per_million=Decimal("4"),
+        cached_input_usd_per_million=Decimal("0"),
+        reasoning_usd_per_million=Decimal("0"),
+        cache_write_usd_per_million=Decimal("0"),
+        input_credits_per_million=Decimal("10000"),
+        output_credits_per_million=Decimal("20000"),
+        cached_input_credits_per_million=None,
+        reasoning_credits_per_million=None,
+        cache_write_credits_per_million=None,
+    )
+    cost = calculate_usage_cost(usage, price)
+    assert cost.provider_cost_usd == Decimal("0.0002000000")
+    assert cost.customer_charge_credits == 1
