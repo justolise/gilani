@@ -78,9 +78,9 @@ plain_dump="$tmp_dir/$plain_dump_name"
 encrypted_dump="$tmp_dir/$base_name"
 
 echo "Preparing private PostgreSQL connection settings..."
-SCHEMA_SNAPSHOT_DATABASE_URL="$DATABASE_MIGRATION_URL" \
+GILANI_PG_SERVICE_DATABASE_URL="$DATABASE_MIGRATION_URL" \
   python3 "$service_helper" "$service_file"
-unset DATABASE_MIGRATION_URL SCHEMA_SNAPSHOT_DATABASE_URL
+unset DATABASE_MIGRATION_URL GILANI_PG_SERVICE_DATABASE_URL
 
 echo "Creating PostgreSQL custom-format backup..."
 PGSERVICEFILE="$service_file" \
