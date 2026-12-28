@@ -93,16 +93,12 @@ class AIUsageService:
         now = datetime.now(UTC)
         provider = provider_key.strip().lower()
         _model, price = await self._current_price(provider, model_key, now)
-        # Audio transcription requires per-modality/per-minute tariffs; never apply
-        # the model's ordinary text-token price to audio tokens.
-        if task_type == "audio_transcription":
-            price = None
         usage = normalize_provider_usage(
             provider,
             raw_usage,
             fallback_total_tokens=fallback_total_tokens,
         )
-        cost = calculate_usage_cost(usage, price)
+        cost = calculate_usage_cost(usage, price, task_type=task_type)
 
         values = {
             "id": uuid.uuid4(),
