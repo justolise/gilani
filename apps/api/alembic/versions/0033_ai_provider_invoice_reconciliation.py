@@ -36,6 +36,7 @@ def upgrade() -> None:
         sa.Column("period_end", sa.Date(), nullable=False),
         sa.Column("currency", sa.String(3), nullable=False, server_default="USD"),
         sa.Column("total_reported_cost_usd", sa.Numeric(20, 10), nullable=False),
+        sa.Column("line_count", sa.Integer(), nullable=False),
         sa.Column("source_reference", sa.String(500), nullable=True),
         sa.Column("imported_by", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column(
@@ -56,6 +57,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "total_reported_cost_usd >= 0",
             name="ck_ai_provider_invoices_cost_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "line_count > 0",
+            name="ck_ai_provider_invoices_line_count_positive",
         ),
         sa.CheckConstraint(
             "currency = 'USD'",
