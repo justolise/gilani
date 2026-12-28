@@ -141,6 +141,16 @@ positive, and record which provider field supplied it. If no valid duration or
 active audio tariff is available, the usage remains unpriced and the reservation
 goes to `needs_review` rather than receiving a guessed charge.
 
+## Provider invoice reconciliation
+
+Administrators can import immutable USD invoice summaries with one aggregate
+line per model and a UTC billing period. Reconciliation compares each line with
+the provider cost recorded in `ai_usage_events`, including platform-owned
+calls, and reports matched totals, model-level variances, usage without an
+invoice line, and unpriced usage. Any unpriced event makes the result
+`incomplete`; the system does not present a misleading variance or modify
+learner balances. Duplicate provider invoice references are rejected.
+
 ## Expired reservation reconciliation
 
 The background worker scans reservations that have been expired for at least
@@ -167,8 +177,7 @@ write-offs remain separately audited.
 2. Ensure learner RAG and note embeddings are covered by their own reservations
    or explicitly designated as platform overhead; do not leave unreserved
    user-scoped costs.
-3. Add provider invoice comparison ingestion, pricing drift alerts, spending
-   caps and margin reporting.
+3. Add pricing drift alerts, spending caps and margin reporting.
 4. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
