@@ -1483,9 +1483,78 @@ export const mobileApi = {
     });
   },
 
+  getTeacherApplicationStatus(token: string) {
+    return requestJson<TeacherApplicationStatusResponse>("/v1/teacher/application", token);
+  },
+
+  listTeacherSchools(token: string, search?: string) {
+    const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    return requestJson<TeacherSchoolListResponse>(`/v1/teacher/schools${query}`, token);
+  },
+
+  submitTeacherApplication(token: string, payload: TeacherApplicationPayload) {
+    return requestJson<TeacherApplication>("/v1/teacher/applications", token, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateTeacherApplication(token: string, id: string, payload: TeacherApplicationUpdatePayload) {
+    return requestJson<TeacherApplication>(`/v1/teacher/applications/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  withdrawTeacherApplication(token: string, id: string) {
+    return requestJson<TeacherApplication>(`/v1/teacher/applications/${id}/withdraw`, token, {
+      method: "POST",
+    });
+  },
+
   // ── Admin Workspace ────────────────────────────────────────────────────────
   getAdminStats(token: string) {
     return requestJson<AdminStatsResponse>("/v1/admin/stats", token);
+  },
+
+  listAdminTeacherApplications(token: string, status = "pending", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminTeacherApplicationListResponse>(
+      `/v1/admin/teachers/applications?${qs.toString()}`,
+      token,
+    );
+  },
+
+  reviewAdminTeacherApplication(
+    token: string,
+    id: string,
+    payload: { status: "approved" | "rejected" | "needs_information"; review_note?: string },
+  ) {
+    return requestJson<AdminTeacherApplication>(`/v1/admin/teachers/applications/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listAdminTeacherSchools(token: string, status = "pending", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminSchoolListResponse>(
+      `/v1/admin/teachers/schools?${qs.toString()}`,
+      token,
+    );
+  },
+
+  reviewAdminTeacherSchool(
+    token: string,
+    id: string,
+    payload: { status: "verified" | "rejected" | "suspended"; review_note?: string },
+  ) {
+    return requestJson<AdminSchool>(`/v1/admin/teachers/schools/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
   },
 
   listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
