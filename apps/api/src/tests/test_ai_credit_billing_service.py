@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.core.errors import AppError
-from api.db.models.ai_billing import AICreditReservation, PlanEntitlement
+from api.db.models.ai_billing import AICreditReservation, AIModelCatalog, PlanEntitlement
 from api.services.ai_credit_billing_service import AICreditBillingService
 
 
@@ -62,7 +62,17 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
         included_period_end=None,
         billing_hold=False,
     )
-    model = SimpleNamespace(id=uuid.uuid4())
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        enabled=True,
+        routing_priority=100,
+        metadata_={},
+    )
     price = SimpleNamespace(
         input_credits_per_million=Decimal("10"),
         output_credits_per_million=Decimal("20"),
@@ -73,7 +83,7 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
             _scalar_result(None),  # no existing operation reservation
             _scalar_result(None),  # no active subscription: free plan
             _scalar_result(_entitlement()),
-            _scalars_result([model]),  # enabled model for the task
+            _scalar_result(model),  # exact enabled provider model for the task
             _scalar_result(price),  # active customer price
             MagicMock(),  # wallet upsert
             _scalar_result(wallet),  # locked wallet
@@ -85,6 +95,8 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
         user_id=user_id,
         operation_id=operation_id,
         task_type="chat",
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
     )
 
     assert reservation is not None
@@ -152,7 +164,19 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
             _scalar_result(None),
             _scalar_result(None),
             _scalar_result(_entitlement()),
-            _scalars_result([SimpleNamespace(id=uuid.uuid4())]),
+            _scalar_result(
+                AIModelCatalog(
+                    id=uuid.uuid4(),
+                    provider_key="gemini",
+                    model_key="gemini-2.5-flash",
+                    display_name="Gemini Flash",
+                    supported_tasks=["chat"],
+                    capabilities={},
+                    enabled=True,
+                    routing_priority=100,
+                    metadata_={},
+                )
+            ),
             _scalar_result(
                 SimpleNamespace(
                     input_credits_per_million=Decimal("10"),
@@ -170,6 +194,8 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
             user_id=user_id,
             operation_id=uuid.uuid4(),
             task_type="chat",
+            provider_key="gemini",
+            model_key="gemini-2.5-flash",
         )
 
     db.rollback.assert_awaited_once()
@@ -304,7 +330,7 @@ async def test_unknown_provider_quote_holds_reservation_instead_of_treating_it_a
         included_credits_remaining=0,
         billing_hold=False,
     )
-    unknown_event = SimpleNamespace(quoted_customer_charge_credits=None)
+    unknown_event = SimpleNamespace(id=uuid.uuid4(), quoted_customer_charge_credits=None)
     db = _db(
         monkeypatch,
         [
@@ -354,6 +380,7 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
     )
     events = [
         SimpleNamespace(
+            id=uuid.uuid4(),
             quoted_customer_charge_credits=1,
             quoted_customer_charge_exact=Decimal("0.4000000000"),
         ),
