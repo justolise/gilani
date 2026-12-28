@@ -1621,6 +1621,13 @@ export class GilaniApiClient {
 
   // ── Payments, Wallet & Rate Limits ────────────────────────────────────────
 
+  getAIUsageHistory(limit = 50, offset = 0): Promise<AIUsageHistoryItem[]> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return this.request<AIUsageHistoryItem>(`${API_ENDPOINTS.payments.aiUsage}?${params}`, {
+      method: "GET",
+    });
+  }
+
   getWallet(): Promise<WalletBalanceResponse> {
     return this.request<WalletBalanceResponse>(API_ENDPOINTS.payments.wallet, { method: "GET" });
   }
@@ -2078,6 +2085,87 @@ export class GilaniApiClient {
   }
 
   // ── Admin ─────────────────────────────────────────────────────────────────
+
+  // ── AI Billing Administration ────────────────────────────────────────────
+
+  listAIModels(): Promise<AIModelItem[]> {
+    return this.request<AIModelItem[]>(API_ENDPOINTS.admin.aiBilling.models, { method: "GET" });
+  }
+
+  createAIModel(payload: Omit<AIModelItem, "id">): Promise<AIModelItem> {
+    return this.request<AIModelItem>(API_ENDPOINTS.admin.aiBilling.models, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateAIModel(id: string, payload: Partial<Omit<AIModelItem, "id">>): Promise<AIModelItem> {
+    return this.request<AIModelItem>(API_ENDPOINTS.admin.aiBilling.model(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIModelPrices(modelId: string): Promise<AIModelPriceItem[]> {
+    return this.request<AIModelPriceItem[]>(API_ENDPOINTS.admin.aiBilling.modelPrices(modelId), {
+      method: "GET",
+    });
+  }
+
+  createAIModelPrice(
+    modelId: string,
+    payload: Omit<AIModelPriceItem, "id" | "model_id" | "version" | "effective_to">,
+  ): Promise<AIModelPriceItem> {
+    return this.request<AIModelPriceItem>(API_ENDPOINTS.admin.aiBilling.modelPrices(modelId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIPlanEntitlements(): Promise<AIPlanEntitlement[]> {
+    return this.request<AIPlanEntitlement[]>(API_ENDPOINTS.admin.aiBilling.plans, {
+      method: "GET",
+    });
+  }
+
+  updateAIPlanEntitlement(
+    planKey: string,
+    payload: Omit<AIPlanEntitlement, "plan_key">,
+  ): Promise<AIPlanEntitlement> {
+    return this.request<AIPlanEntitlement>(API_ENDPOINTS.admin.aiBilling.plan(planKey), {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getAIUsageReport(params?: { startAt?: string; endAt?: string }): Promise<AIUsageReportRow[]> {
+    const query = new URLSearchParams();
+    if (params?.startAt) query.set("start_at", params.startAt);
+    if (params?.endAt) query.set("end_at", params.endAt);
+    const suffix = query.toString();
+    return this.request<AIUsageReportRow[]>(
+      `${API_ENDPOINTS.admin.aiBilling.usage}${suffix ? `?${suffix}` : ""}`,
+      { method: "GET" },
+    );
+  }
+
+  listAIReservationsForReview(limit = 50): Promise<AIReservationReviewItem[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    return this.request<AIReservationReviewItem[]>(
+      `${API_ENDPOINTS.admin.aiBilling.reservationsForReview}?${params}`,
+      { method: "GET" },
+    );
+  }
+
+  writeOffAIReservation(
+    id: string,
+    payload: { reason: string },
+  ): Promise<AIReservationReviewItem> {
+    return this.request<AIReservationReviewItem>(
+      API_ENDPOINTS.admin.aiBilling.writeOffReservation(id),
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  }
 
   listAdminUsers(params?: { limit?: number; offset?: number }): Promise<AdminUserListResponse> {
     const qs = new URLSearchParams();
