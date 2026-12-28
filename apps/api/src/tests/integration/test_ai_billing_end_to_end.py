@@ -397,7 +397,9 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
             await cleanup_session.execute(
-                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == embedding_policy_id)
+                update(AITaskRoutingPolicy)
+                .where(AITaskRoutingPolicy.id == embedding_policy_id)
+                .values(enabled=False)
             )
             await cleanup_session.execute(
                 update(AIModelCatalog)
