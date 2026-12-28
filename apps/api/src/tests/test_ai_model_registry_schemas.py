@@ -27,7 +27,7 @@ def test_model_catalog_schema_accepts_allowlisted_provider_and_task() -> None:
 def test_model_catalog_rejects_arbitrary_provider_and_endpoint() -> None:
     with pytest.raises(ValidationError):
         AIModelCreateRequest(
-            provider_key="custom",
+            provider_key=cast(Any, "custom"),
             model_key="https://provider.invalid/model",
             display_name="Untrusted model",
             supported_tasks=["chat"],
@@ -66,7 +66,7 @@ def test_routing_policy_rejects_duplicate_fallback_models() -> None:
 def test_routing_policy_rejects_unknown_task() -> None:
     with pytest.raises(ValidationError):
         AITaskRoutingPolicyUpsertRequest(
-            task_type="arbitrary_task",
+            task_type=cast(Any, "arbitrary_task"),
             primary_model_id=uuid.uuid4(),
         )
 
