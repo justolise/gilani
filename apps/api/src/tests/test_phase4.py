@@ -314,7 +314,7 @@ class TestTeacherLookup:
     def test_lookup_accepts_active_verified_teacher(self):
         from types import SimpleNamespace
 
-        client = _make_client()
+        client = _make_client(teacher_profile_status="verified")
         user = SimpleNamespace(
             id=USER_ID,
             email="teacher@gilaniai.com",
