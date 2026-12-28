@@ -62,12 +62,12 @@ service_file="$tmp_dir/pg_service.conf"
 plain_dump="$tmp_dir/restore.dump"
 
 echo "Preparing private disposable-database connection settings..."
-SCHEMA_SNAPSHOT_DATABASE_URL="$RESTORE_DATABASE_URL" \
+GILANI_PG_SERVICE_DATABASE_URL="$RESTORE_DATABASE_URL" \
 GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE=1 \
 GILANI_PG_SERVICE_EXPECTED_HOST="$RESTORE_TARGET_ALLOWED_HOST" \
 GILANI_PG_SERVICE_EXPECTED_DATABASE="$RESTORE_TARGET_ALLOWED_DATABASE" \
   python3 "$service_helper" "$service_file"
-unset RESTORE_DATABASE_URL SCHEMA_SNAPSHOT_DATABASE_URL
+unset RESTORE_DATABASE_URL GILANI_PG_SERVICE_DATABASE_URL
 
 echo "Checking that the approved restore target is empty..."
 existing_objects="$(
