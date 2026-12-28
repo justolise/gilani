@@ -38,7 +38,9 @@ def _nonnegative_int(value: object) -> int:
         parsed = int(value) if value is not None else 0
     except (TypeError, ValueError, OverflowError):
         return 0
-    return max(parsed, 0)
+    if parsed < 0:
+        raise ValueError("Provider token usage cannot be negative.")
+    return parsed
 
 
 def normalize_provider_usage(
