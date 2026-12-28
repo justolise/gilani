@@ -186,18 +186,22 @@ async def test_school_roster_isolated_by_verified_membership():
             await set_rls_user_context(teacher_session, teacher_id)
 
             visible_memberships = (
-                await teacher_session.execute(
-                    text(
-                        """
-                        SELECT user_id
-                        FROM identity.school_memberships
-                        WHERE school_id = :school_id
-                          AND member_role = 'student'
-                        """
-                    ),
-                    {"school_id": school_a_id},
+                (
+                    await teacher_session.execute(
+                        text(
+                            """
+                            SELECT user_id
+                            FROM identity.school_memberships
+                            WHERE school_id = :school_id
+                              AND member_role = 'student'
+                            """
+                        ),
+                        {"school_id": school_a_id},
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert set(visible_memberships) == {active_student_id}
 
             roster_rows = (
