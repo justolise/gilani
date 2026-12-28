@@ -180,7 +180,6 @@ class FallbackChainProvider(LLMProvider):
                             "latency_ms": int((time.perf_counter() - attempt_started_at) * 1000),
                         }
                     )
-
         logger.error("All providers in fallback chain failed. Last error: %s", last_error)
         if isinstance(last_error, (RateLimitError, AppError)):
             raise last_error
