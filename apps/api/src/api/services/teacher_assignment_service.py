@@ -50,11 +50,7 @@ class TeacherAssignmentService:
             select(User).where(func.lower(User.email) == str(payload.student_email).lower())
         )
         student = student_result.scalar_one_or_none()
-        if (
-            not student
-            or student.status != "active"
-            or student.email_verified_at is None
-        ):
+        if not student or student.status != "active" or student.email_verified_at is None:
             raise NotFoundError("No active, verified student account was found for that email.")
 
         if student.id == principal.user_id:
@@ -128,9 +124,7 @@ class TeacherAssignmentService:
             await self._db.commit()
         except IntegrityError as exc:
             await self._db.rollback()
-            raise ConflictError(
-                "A pending or active teacher relationship already exists."
-            ) from exc
+            raise ConflictError("A pending or active teacher relationship already exists.") from exc
 
         return await self._get_item(assignment.id)
 
@@ -338,9 +332,7 @@ class TeacherAssignmentService:
         await self._db.commit()
         return await self._get_item(assignment.id)
 
-    async def _get_verified_teacher(
-        self, principal: AuthenticatedPrincipal
-    ) -> TeacherProfile:
+    async def _get_verified_teacher(self, principal: AuthenticatedPrincipal) -> TeacherProfile:
         if "teacher" not in principal.roles:
             raise ForbiddenError("A verified teacher account is required.")
         result = await self._db.execute(
@@ -447,9 +439,7 @@ class TeacherAssignmentService:
                     ),
                     else_=None,
                 ),
-                func.identity.assigned_teacher_display_name(
-                    TeacherStudentAssignment.teacher_id
-                ),
+                func.identity.assigned_teacher_display_name(TeacherStudentAssignment.teacher_id),
                 TeacherProfile.subjects,
                 TeacherProfile.professional_bio,
                 School.name,
