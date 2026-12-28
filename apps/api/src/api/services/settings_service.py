@@ -15,15 +15,41 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.auth.provisioning import AuthenticatedPrincipal
+from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
 from api.core.cache import CacheService
-from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, request_id_ctx
+from api.core.errors import (
+    BadRequestError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    request_id_ctx,
+)
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent, Subscription, WalletAccount
+from api.db.models.communications import Notification, NotificationLog
+from api.db.models.identity import (
+    GuardianConsent,
+    TeacherApplication,
+    TeacherProfile,
+    User,
+    UserIdentity,
+    UserProfile,
+    UserRole,
+    UserSettings,
+    SchoolMembership,
+    TeacherStudentAssignment,
+)
 from api.db.models.knowledge import Note
-from api.db.models.learning import Conversation, Message, Quiz, StudyPlan
+from api.db.models.learning import (
+    Conversation,
+    Message,
+    Quiz,
+    RevisionSchedule,
+    StudyPlan,
+)
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.session import set_rls_user_context
 from api.schemas.settings import (
@@ -43,8 +69,9 @@ logger = logging.getLogger(__name__)
 
 # Account deletion OTP TTL: 10 minutes
 DELETION_OTP_TTL_SECONDS = 600
-# In-memory fallback if Redis is unavailable
-_IN_MEMORY_DELETION_OTPS: dict[uuid.UUID, tuple[str, float]] = {}
+# In-memory OTP storage is retained only for local/test environments.
+_IN_MEMORY_DELETION_OTPS: dict[uuid.UUID, tuple[str, float, int]] = {}
+MAX_DELETION_OTP_ATTEMPTS = 5
 
 
 class SettingsService:
@@ -327,19 +354,21 @@ class SettingsService:
         otp = str(otp_number)
         otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
 
-        # Cache hashed OTP in Redis or in-memory fallback
+        # Production deletion challenges must be shared across API instances.
         cache_key = f"deletion_otp:{principal.user_id}"
+        expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
         if self._cache is not None:
             await self._cache.set_json(
                 cache_key,
-                {"hash": otp_hash},
+                {"hash": otp_hash, "attempts": 0},
                 ttl_seconds=DELETION_OTP_TTL_SECONDS,
             )
-        else:
-            _IN_MEMORY_DELETION_OTPS[principal.user_id] = (
-                otp_hash,
-                datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS,
+        elif settings.environment.lower() in {"production", "prod"}:
+            raise ServiceUnavailableError(
+                "Account deletion verification is temporarily unavailable."
             )
+        else:
+            _IN_MEMORY_DELETION_OTPS[principal.user_id] = (otp_hash, expires_at, 0)
 
         # Send email via EmailService
         html_content = (
@@ -360,13 +389,21 @@ class SettingsService:
             f"This code expires in 10 minutes. If you did not make this request, ignore this email."
         )
 
-        await self._email_service.send_email(
+        delivered = await self._email_service.send_email(
             to=user.email,
             subject="GilaniAI: Confirm Account Deletion",
             html_content=html_content,
             plain_text=plain_text,
             user_id=principal.user_id,
         )
+        if not delivered:
+            if self._cache is not None:
+                await self._cache.delete(cache_key)
+            else:
+                _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+            raise ServiceUnavailableError(
+                "The verification email could not be delivered. Please try again later."
+            )
 
         logger.info("Account deletion OTP sent to user %s", principal.user_id)
         return {
@@ -378,63 +415,177 @@ class SettingsService:
         self, principal: AuthenticatedPrincipal, otp: str
     ) -> AccountDeletionResponse:
         """
-        Verify the deletion OTP, permanently delete the user account and all cascaded data.
+        Verify the deletion OTP, erase private learning data, and retain only
+        pseudonymized financial/audit records required for reconciliation.
         """
         if "admin" in set(principal.roles):
             raise ForbiddenError("Admin accounts cannot be deleted.")
 
         cache_key = f"deletion_otp:{principal.user_id}"
         expected_hash: str | None = None
+        attempts = 0
+        expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
 
         if self._cache is not None:
             cached_data = await self._cache.get_json(cache_key)
             if isinstance(cached_data, dict):
                 expected_hash = cached_data.get("hash")
+                attempts = int(cached_data.get("attempts", 0))
         else:
             in_mem = _IN_MEMORY_DELETION_OTPS.get(principal.user_id)
             if in_mem:
-                h, exp = in_mem
-                if datetime.now(UTC).timestamp() <= exp:
-                    expected_hash = h
-                else:
+                expected_hash, expires_at, attempts = in_mem
+                if datetime.now(UTC).timestamp() > expires_at:
                     _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+                    expected_hash = None
 
         if not expected_hash:
             raise BadRequestError("Verification code has expired or was not requested.")
+        if attempts >= MAX_DELETION_OTP_ATTEMPTS:
+            raise BadRequestError("Too many incorrect codes. Request a new verification code.")
 
         candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
         if not secrets.compare_digest(candidate_hash, expected_hash):
+            attempts += 1
+            if self._cache is not None:
+                remaining_ttl = max(1, int(expires_at - datetime.now(UTC).timestamp()))
+                await self._cache.set_json(
+                    cache_key,
+                    {"hash": expected_hash, "attempts": attempts},
+                    ttl_seconds=remaining_ttl,
+                )
+            else:
+                _IN_MEMORY_DELETION_OTPS[principal.user_id] = (
+                    expected_hash,
+                    expires_at,
+                    attempts,
+                )
+            if attempts >= MAX_DELETION_OTP_ATTEMPTS:
+                if self._cache is not None:
+                    await self._cache.delete(cache_key)
+                else:
+                    _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+                raise BadRequestError("Too many incorrect codes. Request a new verification code.")
             raise BadRequestError("Invalid verification code. Please check your email.")
 
-        # Invalidate the OTP after single use
+        user = await self._identity_repo.get_user_by_id(principal.user_id)
+        if user is None or user.status != "active":
+            raise NotFoundError("Active account not found.")
+
+        identities_result = await self._s.execute(
+            select(UserIdentity).where(UserIdentity.user_id == principal.user_id)
+        )
+        identities = list(identities_result.scalars().all())
+        now = datetime.now(UTC)
+
+        # Keep the identity row as a tombstone because payment/subscription and
+        # wallet ledgers intentionally RESTRICT physical user deletion. This
+        # also ensures old provider subjects cannot provision a fresh account.
+        user.status = "deleted"
+        user.email = None
+        user.email_verified_at = None
+        user.tokens_valid_after = now
+        for identity in identities:
+            identity.email = None
+
+        profile = await self._identity_repo.get_profile(principal.user_id)
+        if profile is not None:
+            await self._s.delete(profile)
+
+        # Remove user-owned educational and operational data. Cascades remove
+        # message/quiz/plan children and vector chunks; global curriculum data
+        # is never touched.
+        for model in (
+            Conversation,
+            Note,
+            Quiz,
+            StudyPlan,
+            RevisionSchedule,
+            Notification,
+            GuardianConsent,
+            TeacherApplication,
+            TeacherProfile,
+            SchoolMembership,
+            TeacherStudentAssignment,
+            UserSettings,
+        ):
+            await self._s.execute(delete(model).where(model.user_id == principal.user_id))
+
+        # Preserve role history but revoke every active privilege.
+        await self._s.execute(
+            update(UserRole)
+            .where(UserRole.user_id == principal.user_id, UserRole.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        # Delivery logs retain aggregate operational value without identifying
+        # the deleted account. Financial records remain linked to the tombstone.
+        await self._s.execute(
+            update(NotificationLog)
+            .where(NotificationLog.user_id == principal.user_id)
+            .values(user_id=None)
+        )
+        await self._s.execute(
+            update(WalletAccount)
+            .where(WalletAccount.user_id == principal.user_id)
+            .values(balance_tokens=0)
+        )
+        await self._s.execute(
+            update(Subscription)
+            .where(
+                Subscription.user_id == principal.user_id,
+                Subscription.status == "active",
+            )
+            .values(status="cancelled")
+        )
+
+        # The Auth provider deletion is retried by the transactional outbox.
+        # It runs after this transaction commits, so provider downtime cannot
+        # restore app access or cause the personal-data purge to be rolled back.
+        self._s.add(
+            OutboxEvent(
+                id=uuid.uuid4(),
+                event_type="identity.delete_auth_user",
+                payload={
+                    "user_id": str(principal.user_id),
+                    "identities": [
+                        {"issuer": item.issuer, "subject": item.subject}
+                        for item in identities
+                    ],
+                },
+                status="pending",
+                attempts=0,
+                next_attempt_at=now,
+            )
+        )
+        self._s.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=None,
+                action="account.deleted",
+                subject_id=principal.user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "reason": "user_confirmed_via_email_otp",
+                    "financial_records_retained": True,
+                },
+                created_at=now,
+            )
+        )
+
+        await self._s.commit()
         if self._cache is not None:
             await self._cache.delete(cache_key)
         else:
             _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+        invalidate_principal_cache(principal.user_id)
 
-        # Log audit entry before deletion
-        self._s.add(
-            AuditLog(
-                id=uuid.uuid4(),
-                actor_id=principal.user_id,
-                action="account.deleted",
-                subject_id=principal.user_id,
-                request_id=request_id_ctx.get() or None,
-                metadata_={"reason": "user_confirmed_via_email_otp"},
-                created_at=datetime.now(UTC),
-            )
-        )
-
-        # Delete user record (ForeignKeys cascade to profiles, settings, etc.)
-        user = await self._identity_repo.get_user_by_id(principal.user_id)
-        if user is not None:
-            await self._s.delete(user)
-
-        await self._s.commit()
-        logger.info("Account %s successfully deleted via OTP", principal.user_id)
-
+        logger.info("Account %s privacy deletion completed", principal.user_id)
         return AccountDeletionResponse(
             deleted=True,
             user_id=principal.user_id,
-            message="Your account and all associated personal data have been permanently removed.",
+            message=(
+                "Your account is deactivated and personal learning data has been deleted. "
+                "Financial and security records are retained only where required; "
+                "authentication-provider deletion is queued for retry."
+            ),
         )
