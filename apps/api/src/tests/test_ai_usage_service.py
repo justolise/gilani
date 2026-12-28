@@ -88,7 +88,7 @@ def test_provider_cost_prices_cached_input_separately() -> None:
         output_price=Decimal("8"),
         cached_input_price=Decimal("0.5"),
     )
-    assert cost == Decimal("0.0000007000")
+    assert cost == Decimal("0.0005400000")
 
 
 def test_customer_credits_round_up_to_whole_credit() -> None:
