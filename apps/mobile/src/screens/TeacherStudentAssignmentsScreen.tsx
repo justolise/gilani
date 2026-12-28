@@ -211,7 +211,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
       return;
     }
     setExpandedProgressId(assignment.id);
-    if (progressByStudent[assignment.student_id]) return;
+    if (progress) return;
 
     setProgressLoadingId(assignment.id);
     try {
@@ -380,7 +380,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                 ]
                   .filter(Boolean)
                   .join(" · ");
-          const progress = progressByStudent[assignment.student_id];
+          const progress = progress;
 
           return (
             <View key={assignment.id} style={styles.assignmentCard}>
