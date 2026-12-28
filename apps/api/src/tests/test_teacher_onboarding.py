@@ -676,6 +676,7 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     assert any(item.user_id == assignment.student_id for item in notifications)
     db.commit.assert_awaited_once()
 
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "needs_information"])
 async def test_admin_teacher_application_review_requires_a_note(status: str):
