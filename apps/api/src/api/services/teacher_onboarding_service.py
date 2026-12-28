@@ -175,6 +175,10 @@ class TeacherOnboardingService:
                     .limit(1)
                 )
                 school = existing_school_result.scalar_one_or_none()
+                if school and school.status == "verified":
+                    raise BadRequestError(
+                        "This school is already verified. Select it from the verified school list."
+                    )
                 if school and school.status in {"rejected", "suspended"}:
                     raise BadRequestError(
                         "This school is not accepting affiliation requests. Contact support."
