@@ -31,7 +31,9 @@ class MpesaInitiateRequest(BaseModel):
         default=None,
         ge=1,
         le=2_147_483_647,
-        description="Amount in KES; the active server-owned top-up minimum is enforced at checkout.",
+        description=(
+            "Amount in KES; the active server-owned top-up minimum is enforced at checkout."
+        ),
     )
 
     @field_validator("phone")
