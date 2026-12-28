@@ -833,6 +833,12 @@ class KnowledgeService:
                 billing_task_type=billing_task_type,
             )
 
+        client = genai.Client(api_key=api_key)
+        config = genai_types.EmbedContentConfig(
+            task_type=task_type,
+            output_dimensionality=768,
+        )
+
         reservation = None
         if db is not None and user_id is not None:
             from api.services.ai_credit_billing_service import AICreditBillingService
@@ -843,12 +849,6 @@ class KnowledgeService:
                 task_type=billing_task_type,
                 provider_models=targets,
             )
-
-        client = genai.Client(api_key=api_key)
-        config = genai_types.EmbedContentConfig(
-            task_type=task_type,
-            output_dimensionality=768,
-        )
         call_index = 0
         quota_exhausted = False
 
