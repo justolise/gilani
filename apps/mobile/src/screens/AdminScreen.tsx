@@ -274,7 +274,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Role change audit reason</Text>
               <Text style={styles.cardSub}>
-                Required when changing an account role. This is saved in the administrator audit history.
+                Required when changing an account role. This is saved in the
+                administrator audit history.
               </Text>
               <TextInput
                 value={roleChangeReason}
