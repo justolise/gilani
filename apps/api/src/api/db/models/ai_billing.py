@@ -156,6 +156,15 @@ class AIUsageEvent(Base):
     __table_args__ = (
         UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),
         CheckConstraint("provider_call_index >= 0", name="provider_call_index_nonnegative"),
+        CheckConstraint(
+            "billing_scope IN ('user', 'platform')",
+            name="valid_billing_scope",
+        ),
+        CheckConstraint(
+            "(billing_scope = 'user' AND user_id IS NOT NULL) OR "
+            "(billing_scope = 'platform' AND user_id IS NULL)",
+            name="billing_scope_user_consistency",
+        ),
         CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
         CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
         CheckConstraint("cached_input_tokens >= 0", name="cached_input_tokens_nonnegative"),
@@ -181,11 +190,12 @@ class AIUsageEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     provider_call_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    user_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("identity.users.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
+    billing_scope: Mapped[str] = mapped_column(String(16), nullable=False, default="user")
     assistant_message_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )
