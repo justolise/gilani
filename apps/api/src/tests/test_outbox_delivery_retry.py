@@ -41,7 +41,6 @@ def _subscription_event(attempts: int = 0) -> OutboxEvent:
         processed_at=None,
     )
 
-
 @pytest.mark.asyncio
 async def test_outbox_retries_when_email_provider_returns_failure(monkeypatch):
     event = _subscription_event()
@@ -62,7 +61,6 @@ async def test_outbox_retries_when_email_provider_returns_failure(monkeypatch):
     email_service.send_email.assert_awaited_once()
     session.commit.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_outbox_marks_event_processed_after_successful_delivery(monkeypatch):
     event = _subscription_event()
@@ -81,7 +79,6 @@ async def test_outbox_marks_event_processed_after_successful_delivery(monkeypatc
     assert event.processed_at is not None
     session.commit.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_outbox_stops_retrying_after_eighth_failed_attempt(monkeypatch):
     event = _subscription_event(attempts=7)
@@ -99,7 +96,6 @@ async def test_outbox_stops_retrying_after_eighth_failed_attempt(monkeypatch):
     assert event.next_attempt_at is None
     assert event.processed_at is None
     session.commit.assert_awaited_once()
-
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -151,7 +147,6 @@ async def test_payment_outbox_events_create_in_app_notifications(
     assert body_fragment in notification.body
     email_service.send_email.assert_not_awaited()
 
-
 @pytest.mark.asyncio
 async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeypatch):
     event = OutboxEvent(
@@ -176,7 +171,6 @@ async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeyp
     assert event.next_attempt_at is not None
     assert event.processed_at is None
     email_service.send_email.assert_not_awaited()
-
 
 @pytest.mark.asyncio
 async def test_account_deletion_outbox_removes_owned_files_and_auth_identity(monkeypatch):
@@ -216,7 +210,6 @@ async def test_account_deletion_outbox_removes_owned_files_and_auth_identity(mon
     storage.delete_object.assert_awaited_once_with(key="private-notes/user-123/note-1.pdf")
     auth_client.delete_user.assert_awaited_once_with("provider-user-123")
     session.commit.assert_awaited_once()
-
 
 @pytest.mark.asyncio
 async def test_account_deletion_outbox_retries_when_auth_issuer_does_not_match(monkeypatch):
