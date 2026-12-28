@@ -81,6 +81,10 @@ class AIUsageService:
             billing_scope == "platform" and user_id is not None
         ):
             raise ValueError("AI usage user_id must match its billing scope.")
+        if provider_call_index < 0:
+            raise ValueError("Provider call index cannot be negative.")
+        if billing_scope == "platform" and task_type != "global_resource_embedding":
+            raise ValueError("Platform usage is restricted to global curriculum ingestion.")
         if billing_scope == "platform":
             from api.db.session import set_rls_service_context
 
@@ -153,4 +157,12 @@ class AIUsageService:
         existing = existing_result.scalar_one_or_none()
         if existing is None:
             raise RuntimeError("AI usage idempotency conflict could not be resolved.")
+        if (
+            existing.user_id != user_id
+            or existing.billing_scope != billing_scope
+            or existing.provider_key != provider
+            or existing.model_key != model_key
+            or existing.task_type != task_type
+        ):
+            raise RuntimeError("AI usage operation ID was reused across different billing scopes.")
         return existing
