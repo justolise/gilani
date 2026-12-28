@@ -150,6 +150,27 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
             self.assertIn("does not match the approved restore target", result.stderr)
             self.assertFalse(output_path.exists())
 
+    def test_refuses_restore_database_outside_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "pg_service.conf"
+            environment = os.environ.copy()
+            environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
+                "postgresql://restore_user:secret@restore-staging.example.test/gilani_restore"
+            )
+            environment["GILANI_PG_SERVICE_EXPECTED_HOST"] = "restore-staging.example.test"
+            environment["GILANI_PG_SERVICE_EXPECTED_DATABASE"] = "gilani_restore_disposable"
+            result = subprocess.run(
+                [sys.executable, str(HELPER), str(output_path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not match the approved restore target", result.stderr)
+            self.assertFalse(output_path.exists())
+
     def test_refuses_to_overwrite_existing_service_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
