@@ -281,7 +281,7 @@ def upgrade() -> None:
         sa.CheckConstraint("cached_input_tokens >= 0", name="ck_ai_usage_events_cached_input_tokens_nonnegative"),
         sa.CheckConstraint(
             "cache_write_input_tokens >= 0",
-            name="ck_ai_usage_events_cache_write_input_tokens_nonnegative"
+            name="ck_ai_usage_events_cache_write_input_tokens_nonnegative",
         ),
         sa.CheckConstraint("reasoning_tokens >= 0", name="ck_ai_usage_events_reasoning_tokens_nonnegative"),
         sa.CheckConstraint("total_tokens >= 0", name="ck_ai_usage_events_total_tokens_nonnegative"),
