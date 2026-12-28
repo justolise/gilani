@@ -165,7 +165,7 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
     def test_refuses_restore_port_outside_allowlist(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
-            environment = os.environ.copy()
+            environment = self.clean_environment()
             environment["SCHEMA_SNAPSHOT_DATABASE_URL"] = (
                 "postgresql://restore_user:secret@restore-staging.example.test:5433/gilani_restore"
             )
