@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -266,6 +266,81 @@ class AIReservationReviewItem(BaseModel):
 
 class AIReservationWriteOffRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
+
+
+class AIProviderInvoiceLineImport(BaseModel):
+    model_key: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9._:/-]+$")
+    line_reference: str | None = Field(default=None, max_length=160)
+    reported_cost_usd: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
+
+
+class AIProviderInvoiceImportRequest(BaseModel):
+    provider_key: AIProviderKey
+    invoice_reference: str = Field(min_length=1, max_length=160)
+    period_start: date
+    period_end: date
+    source_reference: str | None = Field(default=None, max_length=500)
+    lines: list[AIProviderInvoiceLineImport] = Field(min_length=1, max_length=200)
+
+    @field_validator("invoice_reference")
+    @classmethod
+    def validate_invoice_reference(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("invoice_reference cannot be blank.")
+        return normalized
+
+    @field_validator("source_reference")
+    @classmethod
+    def validate_source_reference(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized.startswith("https://"):
+            raise ValueError("Invoice source reference must use HTTPS.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_invoice_lines(self) -> AIProviderInvoiceImportRequest:
+        if self.period_end < self.period_start:
+            raise ValueError("period_end cannot be earlier than period_start.")
+        model_keys = [line.model_key for line in self.lines]
+        if len(model_keys) != len(set(model_keys)):
+            raise ValueError("An invoice may contain only one aggregate line per model.")
+        return self
+
+
+class AIProviderInvoiceResponse(BaseModel):
+    id: uuid.UUID
+    provider_key: str
+    invoice_reference: str
+    period_start: date
+    period_end: date
+    currency: str
+    total_reported_cost_usd: Decimal
+    line_count: int
+    source_reference: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AIProviderInvoiceReconciliationLine(BaseModel):
+    model_key: str
+    reported_cost_usd: Decimal
+    metered_cost_usd: Decimal
+    variance_usd: Decimal | None
+    usage_event_count: int
+    unpriced_usage_event_count: int
+    status: Literal["matched", "variance", "incomplete"]
+
+
+class AIProviderInvoiceReconciliationResponse(BaseModel):
+    invoice: AIProviderInvoiceResponse
+    lines: list[AIProviderInvoiceReconciliationLine]
+    metered_total_usd: Decimal
+    unpriced_usage_event_count: int
+    status: Literal["matched", "variance", "incomplete"]
 
 
 class AIReservationReleaseRequest(BaseModel):
