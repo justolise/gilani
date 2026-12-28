@@ -27,6 +27,12 @@ const StudentDashboard = lazy(() =>
 const TeacherDashboard = lazy(() =>
   import("./pages/TeacherDashboard").then((m) => ({ default: m.TeacherDashboard })),
 );
+const TeacherApplicationPage = lazy(() =>
+  import("./pages/TeacherApplicationPage").then((m) => ({ default: m.TeacherApplicationPage })),
+);
+const AdminTeachersPage = lazy(() =>
+  import("./pages/AdminTeachersPage").then((m) => ({ default: m.AdminTeachersPage })),
+);
 const AdminDashboard = lazy(() =>
   import("./pages/AdminDashboard").then((m) => ({ default: m.AdminDashboard })),
 );
@@ -138,6 +144,7 @@ export const App: React.FC = () => {
                     <Route path="billing" element={<BillingPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                     <Route path="settings" element={<SettingsPage />} />
+                    <Route path="teacher-application" element={<TeacherApplicationPage />} />
                   </Route>
 
                   {/* ─── Teacher Routes (/teacher/*) ──────────────────────────── */}
@@ -155,6 +162,7 @@ export const App: React.FC = () => {
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                     <Route path="settings" element={<SettingsPage />} />
+                    <Route path="affiliation" element={<TeacherApplicationPage />} />
                   </Route>
 
                   {/* ─── Admin Routes (/admin/*) ──────────────────────────────── */}
@@ -169,6 +177,7 @@ export const App: React.FC = () => {
                     <Route index element={<AdminDashboard />} />
                     <Route path="users" element={<AdminUsersPage />} />
                     <Route path="roles" element={<AdminUsersPage />} />
+                    <Route path="teachers" element={<AdminTeachersPage />} />
                     <Route path="escalations" element={<AdminEscalationsPage />} />
                     <Route path="payments" element={<AdminPaymentsPage />} />
                     <Route path="communications" element={<AdminCommunicationsPage />} />
