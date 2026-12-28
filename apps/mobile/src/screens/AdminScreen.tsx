@@ -317,7 +317,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               ))}
             </View>
             <Text style={styles.cardSub}>
-              {notificationHealth.processed_outbox_events_24h} events processed in the last 24 hours.
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24
+              hours.
             </Text>
             {notificationHealth.oldest_pending_at ? (
               <Text style={styles.cardSub}>
