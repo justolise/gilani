@@ -29,6 +29,7 @@ import {
   WalletBalanceResponse,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { TeacherApplicationScreen } from "./TeacherApplicationScreen";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -41,7 +42,14 @@ import { ThemeColors } from "../theme/colors";
 import { ThemeMode, useTheme } from "../theme/ThemeContext";
 
 export type MoreSection =
-  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher" | "support";
+  | "menu"
+  | "billing"
+  | "notifications"
+  | "settings"
+  | "studentEscalations"
+  | "teacher"
+  | "teacherApplication"
+  | "support";
 
 function formatNotificationDate(value?: string | null): string {
   if (!value) return "";
@@ -500,6 +508,18 @@ export function MoreScreen({
       setSendingSupport(false);
     }
   };
+
+  if (section === "teacherApplication") {
+    return (
+      <View style={styles.root}>
+        <Pressable onPress={() => setSection("menu")} style={styles.backBar}>
+          <Ionicons name="arrow-back" size={18} color={colors.primary} />
+          <Text style={styles.backText}>Back to More</Text>
+        </Pressable>
+        <TeacherApplicationScreen accessToken={accessToken} />
+      </View>
+    );
+  }
 
   if (section !== "menu") {
     const pendingCount = escalations.filter((e) => e.status === "pending").length;
@@ -1467,6 +1487,11 @@ export function MoreScreen({
                 icon: "school-outline",
                 label: "Ask a Teacher",
               },
+              {
+                key: "teacherApplication",
+                icon: "school",
+                label: "Become a Teacher",
+              },
             ]
           : []),
         {
@@ -1481,6 +1506,15 @@ export function MoreScreen({
         },
         ...(isTeacherOrAdmin
           ? [
+              ...(profile?.roles?.includes("teacher")
+                ? [
+                    {
+                      key: "teacherApplication",
+                      icon: "school",
+                      label: "Teacher Affiliation",
+                    },
+                  ]
+                : []),
               {
                 key: "teacher",
                 icon: "school-outline",
