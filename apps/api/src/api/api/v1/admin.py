@@ -1021,12 +1021,12 @@ async def get_admin_activity_report(
     }
 
     metric_queries = (
-        ("new_users", User, User.created_at),
-        ("conversations", Conversation, Conversation.created_at),
-        ("messages", Message, Message.created_at),
-        ("quiz_attempts", QuizAttempt, QuizAttempt.created_at),
+        ("new_users", User.created_at),
+        ("conversations", Conversation.created_at),
+        ("messages", Message.created_at),
+        ("quiz_attempts", QuizAttempt.created_at),
     )
-    for metric, model, timestamp_column in metric_queries:
+    for metric, timestamp_column in metric_queries:
         rows = (
             await db.execute(
                 select(func.date(timestamp_column), func.count())
