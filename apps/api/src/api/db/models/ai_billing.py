@@ -232,6 +232,11 @@ class AIUsageEvent(Base):
             name=conv("ck_ai_usage_events_customer_charge_nonnegative"),
         ),
         CheckConstraint(
+            "quoted_customer_charge_credits_exact IS NULL OR "
+            "quoted_customer_charge_credits_exact >= 0",
+            name=conv("ck_ai_usage_events_customer_charge_exact_nonnegative"),
+        ),
+        CheckConstraint(
             "status IN ('completed', 'interrupted', 'failed', 'partial')",
             name=conv("ck_ai_usage_events_valid_status"),
         ),
