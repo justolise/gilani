@@ -15,6 +15,19 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Accounts already suspended/disabled when this migration is deployed must
+    # also lose any previously-issued sessions before a later reactivation.
+    op.execute(
+        """
+        UPDATE identity.users
+        SET tokens_valid_after = GREATEST(
+            COALESCE(tokens_valid_after, '-infinity'::pg_catalog.timestamptz),
+            pg_catalog.clock_timestamp()
+        )
+        WHERE status <> 'active';
+        """
+    )
+
     # Revoke existing access tokens whenever an account is deactivated. Keeping
     # the cutoff after reactivation prevents old, unexpired tokens from becoming
     # valid again when status returns to active.
