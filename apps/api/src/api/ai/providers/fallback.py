@@ -149,16 +149,17 @@ class FallbackChainProvider(LLMProvider):
                 self._active_provider_name = name
                 self._active_provider = provider
                 logger.info("Attempting AI generation with provider: %s", name)
-                async for chunk in provider.stream(
-                    messages,
-                    model=provider_model,
-                    system_prompt=system_prompt,
-                    temperature=temperature,
-                    max_steps=max_steps,
-                    max_output_tokens=effective_max_output_tokens,
-                    tools=tools,
-                    response_schema=response_schema,
-                ):
+                stream_kwargs: dict[str, Any] = {
+                    "model": provider_model,
+                    "system_prompt": system_prompt,
+                    "temperature": temperature,
+                    "max_steps": max_steps,
+                    "tools": tools,
+                    "response_schema": response_schema,
+                }
+                if effective_max_output_tokens is not None:
+                    stream_kwargs["max_output_tokens"] = effective_max_output_tokens
+                async for chunk in provider.stream(messages, **stream_kwargs):
                     yielded_any = True
                     if chunk.is_final:
                         attempt_record["raw_usage"] = dict(chunk.usage)
