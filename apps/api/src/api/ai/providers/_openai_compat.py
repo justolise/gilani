@@ -415,9 +415,7 @@ async def stream_openai_compatible(
                 if isinstance(value, dict):
                     previous = cumulative_usage.get(metric, {})
                     cumulative_usage[metric] = {
-                        key: previous.get(key, 0) + item
-                        if isinstance(item, (int, float))
-                        else item
+                        key: previous.get(key, 0) + item if isinstance(item, (int, float)) else item
                         for key, item in value.items()
                     }
                 else:
