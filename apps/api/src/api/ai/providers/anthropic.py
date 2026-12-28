@@ -245,9 +245,9 @@ class AnthropicProvider(LLMProvider):
                 cumulative_tokens += step_tokens
                 for metric, value in step_usage.items():
                     cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
-                cumulative_usage["total_tokens"] = cumulative_usage.get(
-                    "total_tokens", 0
-                ) + step_tokens
+                cumulative_usage["total_tokens"] = (
+                    cumulative_usage.get("total_tokens", 0) + step_tokens
+                )
                 tool_blocks = [
                     blocks_by_idx[i]
                     for i in sorted(blocks_by_idx)
