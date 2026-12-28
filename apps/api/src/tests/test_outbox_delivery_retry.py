@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.db.models.commerce import OutboxEvent
+from api.db.models.communications import Notification
 from api.jobs.tasks import outbox_worker
 
 
@@ -98,3 +99,80 @@ async def test_outbox_stops_retrying_after_eighth_failed_attempt(monkeypatch):
     assert event.next_attempt_at is None
     assert event.processed_at is None
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event_type", "payload", "expected_title", "body_fragment"),
+    [
+        (
+            "subscription.activated",
+            {"user_id": str(uuid.uuid4()), "plan": "pro"},
+            "Subscription activated",
+            "subscription is now active",
+        ),
+        (
+            "wallet.tokens_credited",
+            {"user_id": str(uuid.uuid4()), "tokens": 15000},
+            "Wallet credited",
+            "15,000 tokens",
+        ),
+    ],
+)
+async def test_payment_outbox_events_create_in_app_notifications(
+    monkeypatch,
+    event_type,
+    payload,
+    expected_title,
+    body_fragment,
+):
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type=event_type,
+        payload=payload,
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    added = [call.args[0] for call in session.add.call_args_list]
+    notification = next(item for item in added if isinstance(item, Notification))
+    assert notification.user_id == uuid.UUID(payload["user_id"])
+    assert notification.title == expected_title
+    assert body_fragment in notification.body
+    email_service.send_email.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeypatch):
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="notification.unsupported",
+        payload={},
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 0
+    assert event.attempts == 1
+    assert event.status == "pending"
+    assert event.next_attempt_at is not None
+    assert event.processed_at is None
+    email_service.send_email.assert_not_awaited()
