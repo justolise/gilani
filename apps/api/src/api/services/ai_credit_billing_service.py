@@ -765,9 +765,13 @@ class AICreditBillingService:
             raise NotFoundError("AI credit reservation not found.")
         if reservation.status == "released":
             return reservation
-        if reservation.status != "needs_review" or reservation.unpaid_credits > 0:
+        if (
+            reservation.status != "needs_review"
+            or reservation.unpaid_credits > 0
+            or reservation.settled_credits > 0
+        ):
             raise ConflictError(
-                "Only a reviewed reservation without an outstanding shortfall can be released."
+                "Only an unused reviewed reservation without a settled charge or shortfall can be released."
             )
 
         usage_result = await self._db.execute(
