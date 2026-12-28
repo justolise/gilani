@@ -138,6 +138,14 @@ class QuizService:
             preferred_model=settings.gemini_model,
         )
         provider_model = getattr(provider, "resolved_model", None) or settings.gemini_model
+        system_prompt = (
+            "You are a strict JSON quiz generator. "
+            "You only output valid JSON with no markdown formatting. "
+            "Every mathematical expression in the question, each option, and each explanation "
+            "must be wrapped in $...$ or $...$. "
+            "Matrices must be complete LaTeX environments inside delimiters; "
+            "never return bare matrix commands."
+        )
         operation_id = uuid.uuid4()
         from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -152,6 +160,8 @@ class QuizService:
                 settings.gemini_model,
                 getattr(provider, "provider_name", None) or settings.llm_provider,
             ),
+            prompt_text=f"{system_prompt}\n{prompt}",
+            max_tool_steps=1,
         )
         provider_started_at = time.perf_counter()
         provider_usage: dict[str, Any] | None = None
@@ -196,14 +206,6 @@ class QuizService:
                 )
             await self._s.commit()
 
-        system_prompt = (
-            "You are a strict JSON quiz generator. "
-            "You only output valid JSON with no markdown formatting. "
-            "Every mathematical expression in the question, each option, and each explanation "
-            "must be wrapped in $...$ or $...$. "
-            "Matrices must be complete LaTeX environments inside delimiters; "
-            "never return bare matrix commands."
-        )
         try:
             async for chunk in provider.stream(
                 messages,
