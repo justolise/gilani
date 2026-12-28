@@ -467,7 +467,7 @@ export const BillingPage: React.FC = () => {
                     onChange={(e) => setTopupAmount(e.target.value)}
                   />
                   <p className="text-[11px] text-foreground-muted">
-                    Rate: {(plans.find((plan) => plan.id === "pro")?.topup_tokens_per_kes ?? 0).toLocaleString()} tokens per
+                    Rate: {plans.find((plan) => plan.id === "pro")?.topup_tokens_per_kes?.toLocaleString() ?? "—"} tokens per
                     KES. Unused top-up tokens never expire and are non-refundable.
                   </p>
                 </div>
