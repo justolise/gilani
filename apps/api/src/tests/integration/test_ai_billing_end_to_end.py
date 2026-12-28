@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text, update
+from api.core.errors import AppError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import (
@@ -77,6 +78,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         plan_key=plan_key,
                         monthly_included_credits=500,
                         max_operation_credits=500,
+                        monthly_credit_spend_cap=600,
                         enabled=True,
                         billing_enabled=True,
                         updated_by=admin_id,
@@ -96,7 +98,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         supported_tasks=["chat"],
                         capabilities={},
                         context_window_tokens=32768,
-                        max_output_tokens=4096,
+                        max_output_tokens=64,
                         enabled=True,
                         routing_priority=10,
                         metadata_={"integration_test": True},
@@ -142,15 +144,16 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 provider_key="openai",
                 model_key=model_key,
                 provider_models=[("openai", model_key)],
-                requested_credits=200,
+                prompt_text="Synthetic integration prompt for bounded reservation.",
+                max_tool_steps=1,
             )
             if reservation is None:
                 pytest.fail("The billing-enabled learner plan did not create a reservation.")
             assert reservation.status == "reserved"
-            assert reservation.reserved_credits == 200
-            assert reservation.max_operation_credits is not None
-            assert reservation.reserved_credits < reservation.max_operation_credits
-            assert reservation.included_credits == 200
+            assert 0 < reservation.reserved_credits < 500
+            assert reservation.max_operation_credits == 500
+            assert reservation.monthly_credit_spend_cap == 600
+            assert reservation.included_credits == reservation.reserved_credits
             assert reservation.purchased_credits == 0
 
             # Reservation commits its own transaction; restore transaction-local RLS context.
@@ -212,6 +215,19 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
             )
             assert reservation_result.scalar_one().status == "settled"
+
+            # The 125-credit settlement is now counted against the 600-credit monthly cap.
+            # A further 476-credit reservation would exceed that cap and must be rejected.
+            with pytest.raises(AppError, match="monthly AI credit spending limit"):
+                await billing.reserve(
+                    user_id=learner_id,
+                    operation_id=uuid.uuid4(),
+                    requested_credits=476,
+                    task_type="chat",
+                    provider_key="openai",
+                    model_key=model_key,
+                    provider_models=[("openai", model_key)],
+                )
 
         payload = AIProviderInvoiceImportRequest.model_validate(
             {
