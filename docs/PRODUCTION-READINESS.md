@@ -95,7 +95,41 @@ locust -f tests/load/locustfile.py \
 
 Use at least 1,000 distinct synthetic student accounts/JWTs for a 1,000-user run; keep the token file outside the repository with restrictive file permissions. Use sufficient test quotas and an AI provider budget approved for load testing. Do not run this against production. Before calling the soak gate passed, retain the Locust report and correlate API p95/p99 latency, time-to-first-token, error rate, DB pool saturation, Redis latency, queue depth and provider throttling. Agree the pass thresholds before execution.
 
-### 2. Encrypted PostgreSQL backup and restore drill
+### 2. Guarded student, teacher and admin staging smoke checks
+
+File:
+
+- `scripts/staging-smoke.sh`
+
+The smoke runner performs read-only checks against the isolated staging API. It verifies liveness/readiness, PostgreSQL and Redis availability, student workspace endpoints, teacher assignment endpoints, admin operations, role resolution, and cross-role 403 boundaries. It does not create accounts, mutate records, trigger payments, or send notifications.
+
+Required environment:
+
+- `GILANI_STAGING_CONFIRM=STAGING`
+- `GILANI_STAGING_API_ORIGIN` — HTTPS API origin with no path or credentials.
+- `GILANI_STAGING_ALLOWED_ORIGIN` — exact approved staging origin; must match the API origin.
+- `GILANI_STAGING_STUDENT_TOKEN` — synthetic staging student JWT.
+- `GILANI_STAGING_TEACHER_TOKEN` — verified synthetic staging teacher JWT.
+- `GILANI_STAGING_ADMIN_TOKEN` — synthetic staging administrator JWT.
+
+Supply tokens through a protected secret manager or an owner-controlled shell environment. Do not put real learner tokens or production tokens in the repository, command history, CI logs, or chat. The script rejects known production GilaniAI domains and refuses an origin that does not exactly match the approved allowlist.
+
+Example:
+
+```bash
+export GILANI_STAGING_CONFIRM=STAGING
+export GILANI_STAGING_API_ORIGIN=https://<staging-api-origin>
+export GILANI_STAGING_ALLOWED_ORIGIN=https://<staging-api-origin>
+export GILANI_STAGING_STUDENT_TOKEN='<synthetic-student-jwt>'
+export GILANI_STAGING_TEACHER_TOKEN='<verified-synthetic-teacher-jwt>'
+export GILANI_STAGING_ADMIN_TOKEN='<synthetic-admin-jwt>'
+
+scripts/staging-smoke.sh
+```
+
+CI validates shell syntax and tests the production-domain and origin-allowlist refusal paths. A successful CI guard test is not evidence that a live staging environment has passed. Retain the smoke output with the staging release evidence and separately complete the device, payment sandbox, load, backup/restore and rollback gates below.
+
+### 3. Encrypted PostgreSQL backup and restore drill
 
 Files:
 
@@ -132,7 +166,7 @@ RESTORE_TARGET_CONFIRM=EMPTY_DISPOSABLE_DATABASE \
 
 The restore script refuses to run without explicit confirmation, a matching checksum and an empty target database. It does not restore cluster-wide roles or passwords; provision least-privilege roles and grants through the approved infrastructure process. Record restore duration, recovery point, table counts, extensions, RLS checks and application smoke-test results. Do not mark backup readiness complete until both scheduled backup and restore rehearsal succeed.
 
-### 3. Daraja callback IP configuration
+### 4. Daraja callback IP configuration
 
 The callback handler already supports source allowlisting and trusted-proxy parsing. Configure the values only after obtaining the current official Safaricom callback ranges and the actual hosting reverse-proxy peer ranges:
 
