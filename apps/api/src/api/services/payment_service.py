@@ -194,37 +194,16 @@ class PaymentService:
         The client idempotency key is scoped to the authenticated user. A retry
         returns the existing payment and never sends a second STK Push.
         """
-        price = await self._repo.get_active_payment_price(req.plan)
-        if price is None:
-            raise ServiceUnavailableError(
-                f"Payment pricing is not configured for the {req.plan} plan."
-            )
-        if req.plan == "pro":
-            if price.amount_kes is None:
-                raise ServiceUnavailableError("The Pro subscription price is not configured.")
-            amount_kes = price.amount_kes
-            topup_credits = 0
-        elif req.plan == "topup":
-            minimum_amount = price.minimum_amount_kes
-            tokens_per_kes = price.tokens_per_kes
-            if minimum_amount is None or tokens_per_kes is None or tokens_per_kes <= 0:
-                raise ServiceUnavailableError("Wallet top-up pricing is not configured.")
-            if req.amount is None or req.amount < minimum_amount:
-                raise BadRequestError(
-                    f"Minimum top-up amount is KES {minimum_amount}."
-                )
-            amount_kes = req.amount
-            topup_credits = amount_kes * tokens_per_kes
-        else:
-            raise BadRequestError(f"Unsupported plan key: {req.plan}")
-
         idempotency_key = f"{user_id}:{req.idempotency_key}"
         existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
         if existing is not None:
             if (
-                existing.amount_kes != amount_kes
-                or existing.plan_key != req.plan
+                existing.plan_key != req.plan
                 or existing.phone_number != req.phone
+                or (
+                    req.plan == "topup"
+                    and (req.amount is None or existing.amount_kes != req.amount)
+                )
             ):
                 raise ConflictError(
                     "This idempotency key was already used for a different payment."
@@ -253,6 +232,28 @@ class PaymentService:
                 amount_kes=existing.amount_kes,
                 plan=existing.plan_key or req.plan,
             )
+
+        price = await self._repo.get_active_payment_price(req.plan)
+        if price is None:
+            raise ServiceUnavailableError(
+                f"Payment pricing is not configured for the {req.plan} plan."
+            )
+        if req.plan == "pro":
+            if price.amount_kes is None:
+                raise ServiceUnavailableError("The Pro subscription price is not configured.")
+            amount_kes = price.amount_kes
+            topup_credits = 0
+        elif req.plan == "topup":
+            minimum_amount = price.minimum_amount_kes
+            tokens_per_kes = price.tokens_per_kes
+            if minimum_amount is None or tokens_per_kes is None or tokens_per_kes <= 0:
+                raise ServiceUnavailableError("Wallet top-up pricing is not configured.")
+            if req.amount is None or req.amount < minimum_amount:
+                raise BadRequestError(f"Minimum top-up amount is KES {minimum_amount}.")
+            amount_kes = req.amount
+            topup_credits = amount_kes * tokens_per_kes
+        else:
+            raise BadRequestError(f"Unsupported plan key: {req.plan}")
 
         payment_id = uuid.uuid4()
         try:
