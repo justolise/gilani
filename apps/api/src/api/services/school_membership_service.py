@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import cast, Literal
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -285,7 +285,7 @@ class SchoolMembershipService:
                     school_id=membership.school_id,
                     school_name=school_name,
                     student_id=user_id,
-                    student_email=email or "",
+                    student_email=email,
                     student_display_name=display_name or (email or "").split("@")[0],
                     grade_level=grade_level,
                     curriculum=curriculum,
@@ -406,7 +406,7 @@ class SchoolMembershipService:
             school_id=school.id,
             school_name=school.name,
             student_id=student.id,
-            student_email=student.email or "",
+            student_email=student.email,
             student_display_name=(
                 profile.display_name
                 if profile and profile.display_name
