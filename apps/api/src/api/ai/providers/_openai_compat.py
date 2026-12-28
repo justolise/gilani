@@ -290,6 +290,7 @@ async def stream_openai_compatible(
 
     steps_limit = max(1, max_steps)
     cumulative_tokens = 0
+    cumulative_usage: dict[str, int] = {}
     final_step = 1
     last_finish_reason = "stop"
 
@@ -302,6 +303,7 @@ async def stream_openai_compatible(
                 "max_tokens": 8192,
                 "temperature": temperature,
                 "stream": True,
+                "stream_options": {"include_usage": True},
             }
             if response_schema is not None:
                 body["response_format"] = {"type": "json_object"}
@@ -311,6 +313,7 @@ async def stream_openai_compatible(
 
             step_text = ""
             step_tokens = 0
+            step_usage: dict[str, int] = {}
             step_finish_reason = "stop"
             tool_acc: dict[int, dict[str, str]] = {}
 
@@ -347,8 +350,23 @@ async def stream_openai_compatible(
                             continue
 
                         usage_obj = chunk_data.get("usage")
-                        if isinstance(usage_obj, dict) and usage_obj.get("total_tokens"):
-                            step_tokens = int(usage_obj["total_tokens"])
+                        if isinstance(usage_obj, dict):
+                            prompt_tokens = int(usage_obj.get("prompt_tokens") or 0)
+                            completion_tokens = int(usage_obj.get("completion_tokens") or 0)
+                            prompt_details = usage_obj.get("prompt_tokens_details") or {}
+                            completion_details = usage_obj.get("completion_tokens_details") or {}
+                            normalized = {
+                                "prompt_token_count": prompt_tokens,
+                                "candidates_token_count": completion_tokens,
+                                "cached_content_token_count": int(prompt_details.get("cached_tokens") or 0),
+                                "thoughts_token_count": int(completion_details.get("reasoning_tokens") or 0),
+                                "total_token_count": int(
+                                    usage_obj.get("total_tokens") or prompt_tokens + completion_tokens
+                                ),
+                            }
+                            for metric, value in normalized.items():
+                                step_usage[metric] = max(step_usage.get(metric, 0), value)
+                            step_tokens = max(step_tokens, normalized["total_token_count"])
 
                         choices = chunk_data.get("choices", [])
                         if not choices:
@@ -393,6 +411,8 @@ async def stream_openai_compatible(
                 ) from exc
 
             cumulative_tokens += step_tokens
+            for metric, value in step_usage.items():
+                cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
 
             if tool_acc and tools and step < steps_limit:
                 ordered = [tool_acc[i] for i in sorted(tool_acc)]
@@ -461,5 +481,6 @@ async def stream_openai_compatible(
         is_final=True,
         finish_reason=last_finish_reason,
         total_tokens=cumulative_tokens,
+        usage=cumulative_usage,
         step=final_step,
     )
