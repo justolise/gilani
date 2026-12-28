@@ -17,11 +17,19 @@ from api.db.models.identity import (
     SchoolMembership,
     TeacherApplication,
     TeacherProfile,
+    TeacherStudentAssignment,
     UserRoleHistory,
 )
 from api.main import app
-from api.schemas.admin_teachers import AdminTeacherApplicationReviewRequest
-from api.schemas.teacher import TeacherApplicationCreateRequest, TeacherApplicationResponse
+from api.schemas.admin_teachers import (
+    AdminSchoolReviewRequest,
+    AdminTeacherApplicationReviewRequest,
+)
+from api.schemas.teacher import (
+    TeacherApplicationCreateRequest,
+    TeacherApplicationResponse,
+    TeacherApplicationUpdateRequest,
+)
 from api.services.teacher_admin_service import TeacherAdminService
 from api.services.teacher_onboarding_service import TeacherOnboardingService
 
@@ -308,3 +316,174 @@ async def test_teacher_application_route_is_registered_and_authenticated():
         finally:
             app.dependency_overrides.clear()
             app.dependency_overrides.update(previous)
+
+
+
+@pytest.mark.asyncio
+async def test_applicant_can_withdraw_and_revoke_pending_school_membership():
+    principal, _ = _student()
+    school_id = uuid.uuid4()
+    application = TeacherApplication(
+        id=uuid.uuid4(),
+        user_id=principal.user_id,
+        application_type="school",
+        school_id=school_id,
+        school_name="Example School",
+        subjects=["Mathematics"],
+        qualifications=["BEd"],
+        years_experience=2,
+        professional_bio="An experienced mathematics teacher focused on learner growth.",
+        status="pending",
+        submitted_at=datetime.now(UTC),
+    )
+    membership = SchoolMembership(
+        id=uuid.uuid4(),
+        school_id=school_id,
+        user_id=principal.user_id,
+        member_role="teacher",
+        status="pending",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[_result(application), _result(membership)])
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    response = await TeacherOnboardingService(db).withdraw_application(
+        principal, application.id
+    )
+
+    assert response.status == "withdrawn"
+    assert application.status == "withdrawn"
+    assert membership.status == "revoked"
+    assert membership.reviewed_at is None
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_applicant_can_answer_information_request():
+    principal, _ = _student()
+    application = TeacherApplication(
+        id=uuid.uuid4(),
+        user_id=principal.user_id,
+        application_type="independent",
+        subjects=["Mathematics"],
+        qualifications=["BEd"],
+        years_experience=2,
+        professional_bio="An experienced mathematics teacher focused on learner growth.",
+        status="needs_information",
+        submitted_at=datetime.now(UTC),
+        reviewed_by=uuid.uuid4(),
+        reviewed_at=datetime.now(UTC),
+        review_note="Please provide more detail about your experience.",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=_result(application))
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    response = await TeacherOnboardingService(db).update_application(
+        principal,
+        application.id,
+        TeacherApplicationUpdateRequest(
+            subjects=["Mathematics", "Physics"],
+            qualifications=["BEd Science"],
+            years_experience=4,
+            professional_bio=(
+                "I teach secondary mathematics and physics with a focus on clear "
+                "explanations, practical examples, and learner confidence."
+            ),
+        ),
+    )
+
+    assert response.status == "pending"
+    assert application.status == "pending"
+    assert application.review_note is None
+    assert application.reviewed_by is None
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_school_suspension_revokes_teacher_access_and_assignments():
+    admin = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+    school = School(
+        id=uuid.uuid4(),
+        name="Example School",
+        slug="example-school",
+        country="KE",
+        status="verified",
+        created_by=admin.user_id,
+    )
+    teacher_profile = TeacherProfile(
+        user_id=uuid.uuid4(),
+        application_type="school",
+        school_id=school.id,
+        subjects=["Mathematics"],
+        qualifications=["BEd"],
+        years_experience=3,
+        professional_bio="A verified teacher with experience in secondary mathematics.",
+        verification_status="verified",
+        approved_at=datetime.now(UTC),
+    )
+    approved_application = TeacherApplication(
+        id=uuid.uuid4(),
+        user_id=teacher_profile.user_id,
+        application_type="school",
+        school_id=school.id,
+        school_name=school.name,
+        subjects=["Mathematics"],
+        qualifications=["BEd"],
+        years_experience=3,
+        professional_bio=teacher_profile.professional_bio,
+        status="approved",
+        submitted_at=datetime.now(UTC),
+    )
+    membership = SchoolMembership(
+        id=uuid.uuid4(),
+        school_id=school.id,
+        user_id=teacher_profile.user_id,
+        member_role="teacher",
+        status="active",
+    )
+    assignment = TeacherStudentAssignment(
+        id=uuid.uuid4(),
+        teacher_id=teacher_profile.user_id,
+        student_id=uuid.uuid4(),
+        school_id=school.id,
+        requested_by=teacher_profile.user_id,
+        status="active",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(school),
+            _result(rows=[teacher_profile]),
+            _result(rows=[approved_application]),
+            _result(rows=[membership]),
+            _result(rows=[assignment]),
+            _result(rows=[]),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    response = await TeacherAdminService(db).review_school(
+        admin,
+        school.id,
+        AdminSchoolReviewRequest(
+            status="suspended",
+            review_note="The school registration requires further verification.",
+        ),
+    )
+
+    assert response.status == "suspended"
+    assert teacher_profile.verification_status == "suspended"
+    assert approved_application.status == "needs_information"
+    assert membership.status == "revoked"
+    assert assignment.status == "revoked"
+    assert assignment.ended_at is not None
+    db.commit.assert_awaited_once()
