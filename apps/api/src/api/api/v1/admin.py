@@ -246,8 +246,10 @@ async def update_user_role(
             )
 
     now = datetime.now(UTC)
-    audit_reason = payload.reason.strip() if payload.reason and payload.reason.strip() else (
-        "Administrator role change."
+    audit_reason = (
+        payload.reason.strip()
+        if payload.reason and payload.reason.strip()
+        else "Administrator role change."
     )
     if "teacher" in active_role_keys and payload.role != "teacher":
         teacher_profile_result = await db.execute(
