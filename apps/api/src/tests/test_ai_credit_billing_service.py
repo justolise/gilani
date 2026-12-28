@@ -189,7 +189,7 @@ async def test_monthly_credit_spend_cap_blocks_new_reservations(
 
 
 @pytest.mark.asyncio
-async def test_monthly_credit_spend_cap_holds_settlement_shortfall(
+async def test_monthly_credit_spend_cap_holds_settlement_overrun(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user_id = uuid.uuid4()
