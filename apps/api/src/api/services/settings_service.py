@@ -44,6 +44,7 @@ from api.db.models.identity import (
     TeacherProfile,
     TeacherStudentAssignment,
     UserIdentity,
+    UserProfile,
     UserRole,
     UserSettings,
 )
@@ -705,6 +706,7 @@ class SettingsService:
             TeacherApplication,
             TeacherProfile,
             SchoolMembership,
+            UserProfile,
             UserSettings,
         ):
             await self._s.execute(delete(model).where(model.user_id == principal.user_id))
