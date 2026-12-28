@@ -292,6 +292,117 @@ export interface TeacherLookupResponse {
   display_name: string;
 }
 
+export type TeacherApplicationType = "independent" | "school";
+export type TeacherApplicationStatus =
+  | "pending"
+  | "needs_information"
+  | "approved"
+  | "rejected"
+  | "withdrawn";
+
+export interface TeacherApplicationPayload {
+  application_type: TeacherApplicationType;
+  school_id?: string;
+  school_name?: string;
+  school_contact_email?: string;
+  school_website?: string;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherApplicationUpdatePayload {
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherSchoolOption {
+  id: string;
+  name: string;
+  slug: string;
+  website?: string | null;
+}
+
+export interface TeacherSchoolListResponse {
+  items: TeacherSchoolOption[];
+  total: number;
+}
+
+export interface TeacherApplication {
+  id: string;
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  school_name?: string | null;
+  school_status?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  status: TeacherApplicationStatus;
+  submitted_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface TeacherProfileSummary {
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  verification_status: "pending" | "verified" | "suspended";
+  approved_at?: string | null;
+}
+
+export interface TeacherApplicationStatusResponse {
+  application?: TeacherApplication | null;
+  teacher_profile?: TeacherProfileSummary | null;
+}
+
+export interface AdminTeacherApplication extends TeacherApplication {
+  user_id: string;
+  user_email?: string | null;
+  user_display_name?: string | null;
+}
+
+export interface AdminTeacherApplicationListResponse {
+  items: AdminTeacherApplication[];
+  total: number;
+}
+
+export interface AdminTeacherApplicationReviewPayload {
+  status: "approved" | "rejected" | "needs_information";
+  review_note?: string;
+}
+
+export interface AdminSchool {
+  id: string;
+  name: string;
+  slug: string;
+  contact_email?: string | null;
+  website?: string | null;
+  address?: string | null;
+  country: string;
+  status: "pending" | "verified" | "rejected" | "suspended";
+  created_by?: string | null;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminSchoolListResponse {
+  items: AdminSchool[];
+  total: number;
+}
+
+export interface AdminSchoolReviewPayload {
+  status: "verified" | "rejected" | "suspended";
+  review_note?: string;
+}
+
 export interface TeacherEscalationItem {
   id: string;
   conversation_id: string;
