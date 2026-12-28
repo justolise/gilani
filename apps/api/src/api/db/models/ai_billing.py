@@ -33,6 +33,26 @@ class AIModelCatalog(TimestampMixin, Base):
     __tablename__ = "ai_model_catalog"
     __table_args__ = (
         UniqueConstraint("provider_key", "model_key", name="uq_ai_model_provider_model"),
+        CheckConstraint(
+            "provider_key IN ('gemini', 'openai', 'anthropic', 'groq')",
+            name=conv("ck_ai_model_catalog_supported_provider"),
+        ),
+        CheckConstraint(
+            "context_window_tokens IS NULL OR context_window_tokens > 0",
+            name=conv("ck_ai_model_catalog_context_window_positive"),
+        ),
+        CheckConstraint(
+            "max_output_tokens IS NULL OR max_output_tokens > 0",
+            name=conv("ck_ai_model_catalog_max_output_positive"),
+        ),
+        CheckConstraint(
+            "routing_priority >= 0",
+            name=conv("ck_ai_model_catalog_routing_priority_nonnegative"),
+        ),
+        CheckConstraint(
+            "jsonb_typeof(supported_tasks) = 'array'",
+            name=conv("ck_ai_model_catalog_supported_tasks_array"),
+        ),
         {"schema": "commerce"},
     )
 
@@ -95,6 +115,22 @@ class AIModelPriceVersion(Base):
         CheckConstraint(
             "audio_credits_per_minute IS NULL OR audio_credits_per_minute >= 0",
             name=conv("ck_ai_model_price_versions_audio_minute_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_input_usd_per_minute IS NULL OR audio_input_usd_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_input_price_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_output_usd_per_minute IS NULL OR audio_output_usd_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_output_price_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_input_credits_per_minute IS NULL OR audio_input_credits_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_input_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_output_credits_per_minute IS NULL OR audio_output_credits_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_output_credits_nonnegative"),
         ),
         CheckConstraint(
             "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
@@ -163,6 +199,18 @@ class AIModelPriceVersion(Base):
     audio_credits_per_minute: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 6), nullable=True, default=None
     )
+    audio_input_usd_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
+    )
+    audio_output_usd_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
+    )
+    audio_input_credits_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True, default=None
+    )
+    audio_output_credits_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True, default=None
+    )
     input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     output_credits_per_million: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 6), nullable=True
@@ -181,6 +229,81 @@ class AIModelPriceVersion(Base):
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AITaskRoutingPolicy(TimestampMixin, Base):
+    """Admin-controlled model and budget policy for one task and subscription plan."""
+
+    __tablename__ = "ai_task_routing_policies"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_type",
+            "plan_key",
+            name="uq_ai_task_routing_policy_task_plan",
+        ),
+        CheckConstraint("version > 0", name=conv("ck_ai_task_routing_policies_version_positive")),
+        CheckConstraint(
+            "max_input_tokens IS NULL OR max_input_tokens > 0",
+            name=conv("ck_ai_task_routing_policies_input_tokens_positive"),
+        ),
+        CheckConstraint(
+            "max_output_tokens IS NULL OR max_output_tokens > 0",
+            name=conv("ck_ai_task_routing_policies_output_tokens_positive"),
+        ),
+        CheckConstraint(
+            "max_operation_cost_usd IS NULL OR max_operation_cost_usd >= 0",
+            name=conv("ck_ai_task_routing_policies_cost_nonnegative"),
+        ),
+        CheckConstraint(
+            "max_operation_credits IS NULL OR max_operation_credits >= 0",
+            name=conv("ck_ai_task_routing_policies_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "jsonb_typeof(fallback_model_ids) = 'array'",
+            name=conv("ck_ai_task_routing_policies_fallbacks_array"),
+        ),
+        CheckConstraint(
+            "task_type IN ("
+            "'chat', 'quiz_generation', 'study_plan_generation', 'thread_title', "
+            "'rag_query_embedding', 'quiz_rag_embedding', 'note_embedding', "
+            "'global_resource_embedding', 'audio_transcription')",
+            name=conv("ck_ai_task_routing_policies_supported_task"),
+        ),
+        Index(
+            "ix_ai_task_routing_policy_task_plan_enabled",
+            "task_type",
+            "plan_key",
+            "enabled",
+        ),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    plan_key: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="*", server_default="*"
+    )
+    primary_model_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_model_catalog.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    fallback_model_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    allow_fallback: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
+    max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class PlanEntitlement(TimestampMixin, Base):
