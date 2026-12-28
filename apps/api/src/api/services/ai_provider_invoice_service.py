@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
@@ -147,7 +148,7 @@ class AIProviderInvoiceService:
             line.model_key: Decimal(line.reported_cost_usd) for line in invoice_lines
         }
         reconciliation_lines: list[AIProviderInvoiceReconciliationLine] = []
-        overall_status = "matched"
+        overall_status: Literal["matched", "variance", "incomplete"] = "matched"
         for model_key in sorted(set(reported_by_model) | set(usage_by_model)):
             reported_cost = reported_by_model.get(model_key, Decimal("0"))
             metered_cost, event_count, unpriced_count = usage_by_model.get(
@@ -155,7 +156,7 @@ class AIProviderInvoiceService:
             )
             if unpriced_count:
                 variance = None
-                status = "incomplete"
+                status: Literal["matched", "variance", "incomplete"] = "incomplete"
                 overall_status = "incomplete"
             else:
                 variance = reported_cost - metered_cost
