@@ -1564,6 +1564,7 @@ async def _stream_chat(
         credit_reservation = await AICreditBillingService(db).reserve(
             user_id=principal.user_id,
             operation_id=operation_id,
+            task_type="chat",
         )
         yield _sse_message_id(str(assistant_msg.id))
         provider = get_llm_provider(redis_client=redis)
