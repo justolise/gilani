@@ -745,7 +745,8 @@ export function MoreScreen({
                               );
                           },
                         },
-                      ]);
+                        ],
+                      );
                     }}
                   >
                     <Text style={[styles.linkText, { color: colors.danger }]}>Clear all</Text>
@@ -1118,7 +1119,10 @@ export function MoreScreen({
                   )}
                   <Pressable
                     onPress={() =>
-                      Alert.alert("Delete Account", "Deactivate your account and delete personal learning data? Financial and security records may be retained where required.", [
+                      Alert.alert(
+                        "Delete Account",
+                        "Deactivate your account and delete personal learning data? Financial and security records may be retained where required.",
+                        [
                         { text: "Cancel", style: "cancel" },
                         {
                           text: "Request Deletion",
@@ -1128,7 +1132,9 @@ export function MoreScreen({
                               await mobileApi.requestAccountDeletion(accessToken);
                               setDeleteOtp("");
                               setDeleteOtpOpen(true);
-                              toast.info("Enter the 6-digit code sent to your registered email address.");
+                              toast.info(
+                                "Enter the 6-digit code sent to your registered email address.",
+                              );
                             } catch (err) {
                               Alert.alert("Error", getFriendlyErrorMessage(err));
                             }
