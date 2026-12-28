@@ -1,0 +1,100 @@
+"""Transactional outbox retries provider-reported email delivery failures."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from api.db.models.commerce import OutboxEvent
+from api.jobs.tasks import outbox_worker
+
+
+def _session_with_event(event: OutboxEvent) -> MagicMock:
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [event]
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=result)
+    session.commit = AsyncMock()
+    return session
+
+
+def _subscription_event(attempts: int = 0) -> OutboxEvent:
+    return OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="commerce.subscription_activated",
+        payload={
+            "email": "learner@example.test",
+            "user_id": str(uuid.uuid4()),
+            "user_name": "Learner",
+            "plan_label": "GilaniAI Pro",
+            "amount_kes": 500,
+            "mpesa_receipt": "RCP123",
+            "phone": "254700000000",
+        },
+        status="pending",
+        attempts=attempts,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+
+
+@pytest.mark.asyncio
+async def test_outbox_retries_when_email_provider_returns_failure(monkeypatch):
+    event = _subscription_event()
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=False)
+    email_service.last_error_category = "PROVIDER_UNREACHABLE"
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 0
+    assert event.attempts == 1
+    assert event.status == "pending"
+    assert event.next_attempt_at is not None
+    assert event.next_attempt_at > datetime.now(UTC)
+    assert event.processed_at is None
+    email_service.send_email.assert_awaited_once()
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_outbox_marks_event_processed_after_successful_delivery(monkeypatch):
+    event = _subscription_event()
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    email_service.last_error_category = None
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 1
+    assert event.attempts == 1
+    assert event.status == "processed"
+    assert event.next_attempt_at is None
+    assert event.processed_at is not None
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_outbox_stops_retrying_after_eighth_failed_attempt(monkeypatch):
+    event = _subscription_event(attempts=7)
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=False)
+    email_service.last_error_category = "RESEND_HTTP_503"
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 0
+    assert event.attempts == 8
+    assert event.status == "failed"
+    assert event.next_attempt_at is None
+    assert event.processed_at is None
+    session.commit.assert_awaited_once()
