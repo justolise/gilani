@@ -21,6 +21,7 @@ from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
 from api.db.models.identity import User, UserProfile, UserRole
 from api.db.repositories.learning_repository import LearningRepository
+from api.services.teacher_scope import ensure_teacher_student_scope
 from api.schemas.learning import (
     CreateThreadRequest,
     EditMessageRequest,
@@ -295,6 +296,12 @@ class LearningService:
         reviewer_id = payload.reviewer_id
         if reviewer_id and reviewer_id == principal.user_id:
             raise ConflictError("Cannot assign an escalation to yourself.")
+        if reviewer_id:
+            await ensure_teacher_student_scope(
+                self._s,
+                teacher_id=reviewer_id,
+                student_id=principal.user_id,
+            )
 
         esc = await self._repo.create_escalation(
             thread_id=thread_id,
@@ -317,7 +324,7 @@ class LearningService:
             )
         )
 
-        # Notify assigned teacher (or active teachers/admins if unassigned) in-app and via email
+        # Assigned reviewers are notified directly; unassigned escalations are admin-only.
         try:
             student_profile = (
                 await self._s.execute(
@@ -337,7 +344,7 @@ class LearningService:
                     select(User)
                     .join(UserRole, UserRole.user_id == User.id)
                     .where(
-                        UserRole.role_key.in_(["teacher", "admin"]),
+                        UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
                         User.status == "active",
                         User.id != principal.user_id,
