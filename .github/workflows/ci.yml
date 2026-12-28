@@ -264,6 +264,11 @@ jobs:
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
+      - name: Verify teacher school roster RLS isolation
+        run: uv run --locked pytest src/tests/integration/test_teacher_school_roster_rls.py -q --tb=short
+        env:
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+
   # ─── Pending checks (documented, not yet active) ─────────────────────────
   # The following checks remain planned:
   #
