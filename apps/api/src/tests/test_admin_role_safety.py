@@ -265,8 +265,6 @@ async def test_teacher_admin_review_rejects_actor_demoted_while_waiting_for_lock
     assert "email_verified_at IS NOT NULL" in authority_sql
     assert "FOR UPDATE" in authority_sql
 
-
-
 @pytest.mark.asyncio
 async def test_school_membership_review_rejects_demoted_admin():
     actor_id = uuid.uuid4()
