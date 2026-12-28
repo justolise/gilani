@@ -83,6 +83,7 @@ async def generate_thread_title(
 
     provider = None
     operation_id = uuid.uuid4()
+    credit_reservation = None
     provider_usage: dict[str, object] | None = None
     provider_total_tokens = 0
     provider_started_at = time.perf_counter()
@@ -110,6 +111,13 @@ async def generate_thread_title(
 
     try:
         provider = get_llm_provider(redis_client=redis_client)
+        if db is not None and user_id is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            credit_reservation = await AICreditBillingService(db).reserve(
+                user_id=user_id,
+                operation_id=operation_id,
+            )
         messages = [
             ChatMessage(
                 role="user",
@@ -131,6 +139,13 @@ async def generate_thread_title(
                 provider_total_tokens = chunk.total_tokens
 
         await persist_usage("completed")
+        if credit_reservation is not None and db is not None and user_id is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            await AICreditBillingService(db).settle_from_usage(
+                user_id=user_id,
+                operation_id=operation_id,
+            )
         cleaned = clean_generated_title(full_text)
         if len(cleaned) >= 2:
             return cleaned
@@ -139,6 +154,13 @@ async def generate_thread_title(
         logger.warning("[title_generator] AI title generation error: %s", exc)
         try:
             await persist_usage("failed", getattr(exc, "code", "AI_GENERATION_FAILED"))
+            if credit_reservation is not None and db is not None and user_id is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                await AICreditBillingService(db).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
         except Exception:
             logger.exception("[title_generator] Could not persist provider usage")
 
