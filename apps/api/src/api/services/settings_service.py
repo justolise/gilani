@@ -556,11 +556,17 @@ class SettingsService:
         cache_key = f"deletion_otp:{principal.user_id}"
         expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
         if self._cache is not None:
-            await self._cache.set_json(
-                cache_key,
-                {"hash": otp_hash, "attempts": 0},
-                ttl_seconds=DELETION_OTP_TTL_SECONDS,
-            )
+            try:
+                await self._cache.set_json_required(
+                    cache_key,
+                    {"hash": otp_hash, "attempts": 0},
+                    ttl_seconds=DELETION_OTP_TTL_SECONDS,
+                )
+            except Exception as exc:
+                logger.exception("Could not persist account deletion challenge")
+                raise ServiceUnavailableError(
+                    "Account deletion verification is temporarily unavailable."
+                ) from exc
         elif settings.environment.lower() in {"production", "prod"}:
             raise ServiceUnavailableError(
                 "Account deletion verification is temporarily unavailable."
@@ -625,7 +631,13 @@ class SettingsService:
         expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
 
         if self._cache is not None:
-            cached_data = await self._cache.get_json(cache_key)
+            try:
+                cached_data = await self._cache.get_json_required(cache_key)
+            except Exception as exc:
+                logger.exception("Could not load account deletion challenge")
+                raise ServiceUnavailableError(
+                    "Account deletion verification is temporarily unavailable."
+                ) from exc
             if isinstance(cached_data, dict):
                 expected_hash = cached_data.get("hash")
                 attempts = int(cached_data.get("attempts", 0))
@@ -647,11 +659,17 @@ class SettingsService:
             attempts += 1
             if self._cache is not None:
                 remaining_ttl = max(1, int(expires_at - datetime.now(UTC).timestamp()))
-                await self._cache.set_json(
-                    cache_key,
-                    {"hash": expected_hash, "attempts": attempts},
-                    ttl_seconds=remaining_ttl,
-                )
+                try:
+                    await self._cache.set_json_required(
+                        cache_key,
+                        {"hash": expected_hash, "attempts": attempts},
+                        ttl_seconds=remaining_ttl,
+                    )
+                except Exception as exc:
+                    logger.exception("Could not update account deletion challenge attempts")
+                    raise ServiceUnavailableError(
+                        "Account deletion verification is temporarily unavailable."
+                    ) from exc
             else:
                 _IN_MEMORY_DELETION_OTPS[principal.user_id] = (
                     expected_hash,
