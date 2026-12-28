@@ -12,7 +12,7 @@ class AdminUserProfile(BaseModel):
     curriculum: str | None = None
     grade_level: str | None = None
     role: str
-    status: Literal["active", "suspended"] | str = "active"
+    status: str = "active"
     plan_key: str = "free"
     conversation_count: int = 0
     created_at: datetime
