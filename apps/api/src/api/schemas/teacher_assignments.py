@@ -20,7 +20,7 @@ class TeacherAssignmentCreateRequest(BaseModel):
         if value is None:
             return None
         cleaned = value.strip().lower()
-        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", cleaned):
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", cleaned):
             raise ValueError("Enter a valid student account email.")
         return cleaned
 
