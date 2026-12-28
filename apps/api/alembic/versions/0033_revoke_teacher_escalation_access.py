@@ -1,6 +1,6 @@
 """Remove teacher access to escalation history when a relationship ends.
 
-Revision ID: 0033_revoke_teacher_escalation_access
+Revision ID: 0033_assignment_escalation_scope
 Revises: 0032_active_account_rls
 """
 
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0033_revoke_teacher_escalation_access"
+revision: str = "0033_assignment_escalation_scope"
 down_revision: str | Sequence[str] | None = "0032_active_account_rls"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
