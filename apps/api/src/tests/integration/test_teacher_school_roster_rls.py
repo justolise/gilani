@@ -278,9 +278,7 @@ async def test_school_roster_isolated_by_verified_membership():
             await set_rls_user_context(student_session, active_student_id)
             student_side_scope = (
                 await student_session.execute(
-                    text(
-                        "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
-                    ),
+                    text("SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"),
                     {"teacher_id": teacher_id, "student_id": active_student_id},
                 )
             ).scalar_one()
