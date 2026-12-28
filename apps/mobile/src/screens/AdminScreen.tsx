@@ -495,9 +495,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               auditLogs.map((item) => (
                 <View key={item.id} style={styles.card}>
                   <Text style={styles.cardTitle}>{item.action}</Text>
-                  <Text style={styles.cardSub}>
-                    {new Date(item.created_at).toLocaleString()}
-                  </Text>
+                  <Text style={styles.cardSub}>{new Date(item.created_at).toLocaleString()}</Text>
                   <Text style={styles.cardSub}>Actor: {item.actor_id || "System"}</Text>
                   <Text style={styles.cardSub}>Subject: {item.subject_id || "—"}</Text>
                   {Object.keys(item.metadata).length > 0 ? (
