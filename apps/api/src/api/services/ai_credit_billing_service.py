@@ -604,17 +604,23 @@ class AICreditBillingService:
         total_input_tokens = 0
         total_output_tokens = 0
         for event in events:
-            if event.provider_cost_usd is None:
+            event_provider_cost = getattr(event, "provider_cost_usd", None)
+            if event_provider_cost is None:
                 provider_cost_unknown = True
             else:
-                provider_cost_total += Decimal(event.provider_cost_usd)
-            total_input_tokens += event.input_tokens + event.cached_input_tokens
-            total_output_tokens += event.output_tokens + event.reasoning_tokens
+                provider_cost_total += Decimal(event_provider_cost)
+            total_input_tokens += int(getattr(event, "input_tokens", 0)) + int(
+                getattr(event, "cached_input_tokens", 0)
+            )
+            total_output_tokens += int(getattr(event, "output_tokens", 0)) + int(
+                getattr(event, "reasoning_tokens", 0)
+            )
 
         policy_version_mismatch = bool(
             reservation.routing_policy_version
             and any(
-                event.routing_policy_version != reservation.routing_policy_version
+                getattr(event, "routing_policy_version", None)
+                != reservation.routing_policy_version
                 for event in events
             )
         )
