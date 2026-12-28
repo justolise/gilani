@@ -80,6 +80,7 @@ _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
         "revision_reminders",
         "guardian_consent",
         "curriculum_ingestion",
+        "billing_reconciliation",
     }
 )
 
