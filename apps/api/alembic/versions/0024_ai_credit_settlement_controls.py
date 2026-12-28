@@ -1,6 +1,6 @@
 """Add explicit billing activation and auditable AI credit settlement state.
 
-Revision ID: 0024_ai_credit_settlement_controls
+Revision ID: 0024_ai_credit_settle
 Revises: 0023_ai_usage_billing_foundation
 """
 
@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0024_ai_credit_settlement_controls"
+revision: str = "0024_ai_credit_settle"
 down_revision: str | Sequence[str] | None = "0023_ai_usage_billing_foundation"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
