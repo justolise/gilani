@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.core.errors import BadRequestError, ConflictError, NotFoundError
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIUsageEvent,
@@ -108,9 +109,9 @@ class AICreditService:
     ) -> AICreditReservation:
         """Reserve included credits first, then purchased credits, exactly once."""
         if estimated_credits <= 0:
-            raise ValueError("A positive server-calculated credit estimate is required.")
+            raise BadRequestError("A positive server-calculated credit estimate is required.")
         if ttl_seconds < 60 or ttl_seconds > 3600:
-            raise ValueError("Reservation lifetime must be between 60 and 3600 seconds.")
+            raise BadRequestError("Reservation lifetime must be between 60 and 3600 seconds.")
 
         existing_result = await self._db.execute(
             select(AICreditReservation)
@@ -120,10 +121,23 @@ class AICreditService:
         existing = existing_result.scalar_one_or_none()
         if existing is not None:
             if existing.user_id != user_id or existing.reserved_credits != estimated_credits:
-                raise RuntimeError("AI billing operation ID was reused with different inputs.")
+                raise ConflictError("AI billing operation ID was reused with different inputs.")
             return existing
 
         wallet = await self._lock_wallet(user_id)
+        # Recheck after taking the wallet lock: another request using this
+        # operation ID may have committed while this request waited.
+        existing_result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        existing = existing_result.scalar_one_or_none()
+        if existing is not None:
+            if existing.user_id != user_id or existing.reserved_credits != estimated_credits:
+                raise ConflictError("AI billing operation ID was reused with different inputs.")
+            return existing
+
         today = datetime.now(UTC).date()
         period_start, period_end, included_available = await self._refresh_included_credits(
             wallet, user_id, today
@@ -137,14 +151,14 @@ class AICreditService:
         )
         entitlement = entitlement_result.scalar_one_or_none()
         if entitlement is None or entitlement.max_operation_credits <= 0:
-            raise ValueError("AI credit spending is not enabled for this plan.")
+            raise BadRequestError("AI credit spending is not enabled for this plan.")
         if estimated_credits > entitlement.max_operation_credits:
-            raise ValueError("This AI operation exceeds the plan's per-operation credit limit.")
+            raise BadRequestError("This AI operation exceeds the plan's per-operation credit limit.")
 
         included_reserved = min(included_available, estimated_credits)
         purchased_reserved = estimated_credits - included_reserved
         if wallet.balance_tokens < purchased_reserved:
-            raise ValueError("Insufficient AI credits. Please top up or try a lower-cost task.")
+            raise BadRequestError("Insufficient AI credits. Please top up or try a lower-cost task.")
 
         wallet.included_credits_remaining -= included_reserved
         wallet.balance_tokens -= purchased_reserved
@@ -196,22 +210,19 @@ class AICreditService:
         )
         reservation = result.scalar_one_or_none()
         if reservation is None:
-            raise LookupError("AI credit reservation was not found.")
+            raise NotFoundError("AI credit reservation was not found.")
         if reservation.status == "settled":
             return reservation
         if reservation.status != "reserved":
-            raise RuntimeError(f"Cannot settle a reservation in '{reservation.status}' state.")
-        if reservation.expires_at <= datetime.now(UTC):
-            reservation.status = "expired"
-            await self._db.flush()
-            raise RuntimeError("AI credit reservation expired before settlement.")
-
+            raise ConflictError(f"Cannot settle a reservation in '{reservation.status}' state.")
         usage_result = await self._db.execute(
-            select(AIUsageEvent).where(
+            select(AIUsageEvent)
+            .where(
                 AIUsageEvent.operation_id == operation_id,
                 AIUsageEvent.user_id == user_id,
                 AIUsageEvent.billing_scope == "user",
             )
+            .order_by(AIUsageEvent.provider_call_index)
         )
         events = list(usage_result.scalars().all())
         if not events:
@@ -315,8 +326,8 @@ class AICreditService:
             raise LookupError("AI credit reservation was not found.")
         if reservation.status == "released":
             return reservation
-        if reservation.status != "reserved":
-            raise RuntimeError(f"Cannot release a reservation in '{reservation.status}' state.")
+        if reservation.status not in {"reserved", "expired"}:
+            raise ConflictError(f"Cannot release a reservation in '{reservation.status}' state.")
 
         wallet = await self._lock_wallet(user_id)
         now = datetime.now(UTC)
