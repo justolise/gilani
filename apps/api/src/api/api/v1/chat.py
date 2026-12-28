@@ -1926,6 +1926,7 @@ async def _stream_chat(
             "INSUFFICIENT_AI_CREDITS",
             "AI_BILLING_REVIEW_REQUIRED",
             "AI_BILLING_NOT_CONFIGURED",
+            "AI_AUDIO_BILLING_NOT_CONFIGURED",
             "AI_OPERATION_LIMIT",
             "AI_PLAN_UNAVAILABLE",
         }:
