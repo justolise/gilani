@@ -15,6 +15,39 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Revoke existing access tokens whenever an account is deactivated. Keeping
+    # the cutoff after reactivation prevents old, unexpired tokens from becoming
+    # valid again when status returns to active.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION identity.revoke_sessions_on_deactivation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog
+        AS $function$
+        BEGIN
+            IF OLD.status = 'active' AND NEW.status <> 'active' THEN
+                NEW.tokens_valid_after := GREATEST(
+                    COALESCE(
+                        NEW.tokens_valid_after,
+                        '-infinity'::pg_catalog.timestamptz
+                    ),
+                    pg_catalog.clock_timestamp()
+                );
+            END IF;
+            RETURN NEW;
+        END;
+        $function$;
+
+        DROP TRIGGER IF EXISTS trg_revoke_sessions_on_deactivation
+            ON identity.users;
+        CREATE TRIGGER trg_revoke_sessions_on_deactivation
+        BEFORE UPDATE OF status ON identity.users
+        FOR EACH ROW
+        EXECUTE FUNCTION identity.revoke_sessions_on_deactivation();
+        """
+    )
+
     # All existing user-owned and role-scoped policies use this function.
     # Returning NULL for a suspended/disabled account makes those policies
     # deny access even if a stale app.user_id remains on the DB connection.
@@ -41,6 +74,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute(
         """
+        DROP TRIGGER IF EXISTS trg_revoke_sessions_on_deactivation
+            ON identity.users;
+        DROP FUNCTION IF EXISTS identity.revoke_sessions_on_deactivation();
+
         CREATE OR REPLACE FUNCTION app.current_user_id()
         RETURNS uuid
         LANGUAGE sql
