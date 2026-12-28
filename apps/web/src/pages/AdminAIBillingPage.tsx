@@ -57,6 +57,10 @@ export const AdminAIBillingPage: React.FC = () => {
   const [cachedCredits, setCachedCredits] = useState("");
   const [reasoningCredits, setReasoningCredits] = useState("");
   const [cacheWriteCredits, setCacheWriteCredits] = useState("");
+  const [audioInputUsd, setAudioInputUsd] = useState("");
+  const [audioInputCredits, setAudioInputCredits] = useState("");
+  const [audioMinuteUsd, setAudioMinuteUsd] = useState("");
+  const [audioMinuteCredits, setAudioMinuteCredits] = useState("");
   const [monthlyCredits, setMonthlyCredits] = useState("0");
   const [operationCap, setOperationCap] = useState("0");
   const [planEnabled, setPlanEnabled] = useState(true);
@@ -195,6 +199,10 @@ export const AdminAIBillingPage: React.FC = () => {
         cached_input_usd_per_million: cachedUsd || null,
         reasoning_usd_per_million: reasoningUsd || null,
         cache_write_usd_per_million: cacheWriteUsd || null,
+        audio_input_usd_per_million: audioInputUsd || null,
+        audio_input_credits_per_million: audioInputCredits || null,
+        audio_usd_per_minute: audioMinuteUsd || null,
+        audio_credits_per_minute: audioMinuteCredits || null,
         input_credits_per_million: inputCredits,
         output_credits_per_million: outputCredits,
         cached_input_credits_per_million: cachedCredits || null,
@@ -213,6 +221,10 @@ export const AdminAIBillingPage: React.FC = () => {
       setCachedCredits("");
       setReasoningCredits("");
       setCacheWriteCredits("");
+      setAudioInputUsd("");
+      setAudioInputCredits("");
+      setAudioMinuteUsd("");
+      setAudioMinuteCredits("");
       toast.success("A new immutable price version was published.");
       await loadAll();
     } catch (err: unknown) {
@@ -408,6 +420,10 @@ export const AdminAIBillingPage: React.FC = () => {
                 <label><span className={labelClass}>Cached input credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cachedCredits} onChange={(e) => setCachedCredits(e.target.value)} /></label>
                 <label><span className={labelClass}>Reasoning credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={reasoningCredits} onChange={(e) => setReasoningCredits(e.target.value)} /></label>
                 <label><span className={labelClass}>Cache write credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cacheWriteCredits} onChange={(e) => setCacheWriteCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio input USD / 1M audio tokens</span><input className={fieldClass} type="number" min="0" step="any" value={audioInputUsd} onChange={(e) => setAudioInputUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio input credits / 1M audio tokens</span><input className={fieldClass} type="number" min="0" step="any" value={audioInputCredits} onChange={(e) => setAudioInputCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio USD / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteUsd} onChange={(e) => setAudioMinuteUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio credits / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteCredits} onChange={(e) => setAudioMinuteCredits(e.target.value)} /></label>
               </div>
             </details>
             <Button type="submit" disabled={saving || !selectedModelId}>Publish new price version</Button>
