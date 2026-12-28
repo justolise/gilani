@@ -215,7 +215,7 @@ jobs:
             ../../scripts/backup-postgres.sh \
             ../../scripts/restore-postgres-drill.sh \
             ../../scripts/staging-smoke.sh \
-            ../../scripts/test-staging-smoke-guards.sh
+            bash ../../scripts/test-staging-smoke-guards.sh
           ../../scripts/test-staging-smoke-guards.sh
 
       - name: Lint — ruff
