@@ -35,6 +35,14 @@ class PaymentPriceVersionCreateRequest(BaseModel):
             raise ValueError("source_reference must be an HTTPS pricing reference.")
         return normalized
 
+    @field_validator("change_reason")
+    @classmethod
+    def validate_change_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("change_reason must contain at least 10 non-whitespace characters.")
+        return normalized
+
     @model_validator(mode="after")
     def validate_plan_price_shape(self) -> PaymentPriceVersionCreateRequest:
         if self.plan_key == "pro":
