@@ -1,0 +1,123 @@
+"""Provider invoice import and aggregate reconciliation tests."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from pydantic import ValidationError
+
+from api.schemas.ai_billing import AIProviderInvoiceImportRequest
+from api.services.ai_provider_invoice_service import AIProviderInvoiceService
+
+
+def _result(*, scalar: object | None = None, rows: list[object] | None = None) -> MagicMock:
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = scalar
+    result.scalars.return_value.all.return_value = rows or []
+    result.all.return_value = rows or []
+    return result
+
+
+def _invoice_payload() -> AIProviderInvoiceImportRequest:
+    return AIProviderInvoiceImportRequest(
+        provider_key="gemini",
+        invoice_reference="INV-2026-12",
+        period_start=date(2026, 12, 1),
+        period_end=date(2026, 12, 31),
+        source_reference="https://provider.example/invoices/INV-2026-12",
+        lines=[
+            {"model_key": "gemini-2.5-flash", "reported_cost_usd": "1.01"},
+            {"model_key": "gemini-2.5-pro", "reported_cost_usd": "0.60"},
+        ],
+    )
+
+
+def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
+    payload = _invoice_payload().model_dump()
+    payload["lines"] = [
+        {"model_key": "gemini-2.5-flash", "reported_cost_usd": "1.00"},
+        {"model_key": "gemini-2.5-flash", "reported_cost_usd": "2.00"},
+    ]
+
+    with pytest.raises(ValidationError, match="one aggregate line per model"):
+        AIProviderInvoiceImportRequest.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_provider_invoice_import_sums_lines_and_writes_audit(
+) -> None:
+    db = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.add = MagicMock()
+
+    invoice = await AIProviderInvoiceService(db).import_invoice(
+        _invoice_payload(),
+        admin_actor_id=uuid.uuid4(),
+    )
+
+    assert invoice.total_reported_cost_usd == Decimal("1.61")
+    assert invoice.line_count == 2
+    assert db.add.call_count == 4
+    db.flush.assert_awaited_once()
+    db.commit.assert_awaited_once()
+    db.refresh.assert_awaited_once_with(invoice)
+
+
+@pytest.mark.asyncio
+async def test_provider_invoice_reconciliation_reports_variances_and_unpriced_usage() -> None:
+    invoice_id = uuid.uuid4()
+    invoice = SimpleNamespace(
+        id=invoice_id,
+        provider_key="gemini",
+        invoice_reference="INV-2026-12",
+        period_start=date(2026, 12, 1),
+        period_end=date(2026, 12, 31),
+        currency="USD",
+        total_reported_cost_usd=Decimal("1.61"),
+        line_count=2,
+        source_reference=None,
+        created_at=datetime.now(UTC),
+    )
+    lines = [
+        SimpleNamespace(
+            model_key="gemini-2.5-flash",
+            reported_cost_usd=Decimal("1.01"),
+        ),
+        SimpleNamespace(
+            model_key="gemini-2.5-pro",
+            reported_cost_usd=Decimal("0.60"),
+        ),
+    ]
+    usage_rows = [
+        ("gemini-2.5-flash", Decimal("1.00"), 3, 0),
+        ("gemini-2.5-pro", Decimal("0.50"), 2, 1),
+        ("gemini-embedding-001", Decimal("0.25"), 1, 0),
+    ]
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(scalar=invoice),
+            _result(rows=lines),
+            _result(rows=usage_rows),
+        ]
+    )
+
+    report = await AIProviderInvoiceService(db).reconcile_invoice(invoice_id)
+
+    assert report.status == "incomplete"
+    assert report.metered_total_usd == Decimal("1.75")
+    assert report.unpriced_usage_event_count == 1
+    by_model = {line.model_key: line for line in report.lines}
+    assert by_model["gemini-2.5-flash"].status == "matched"
+    assert by_model["gemini-2.5-flash"].variance_usd == Decimal("0.01")
+    assert by_model["gemini-2.5-pro"].status == "incomplete"
+    assert by_model["gemini-2.5-pro"].variance_usd is None
+    assert by_model["gemini-embedding-001"].status == "variance"
+    assert by_model["gemini-embedding-001"].reported_cost_usd == Decimal("0")
