@@ -471,6 +471,7 @@ async def get_ai_usage_cost_report(
         select(func.count(AIUsageEvent.id)).where(
             AIUsageEvent.created_at >= start_at,
             AIUsageEvent.created_at < end_at,
+            AIUsageEvent.billing_scope == "user",
             AIUsageEvent.quoted_customer_charge_credits_exact.is_(None),
         )
     )
