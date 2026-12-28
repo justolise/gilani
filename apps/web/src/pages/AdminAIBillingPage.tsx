@@ -585,6 +585,173 @@ export const AdminAIBillingPage: React.FC = () => {
       </section>
 
       <section>
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Task routing policies</h2>
+              <p className="text-xs text-foreground-muted">
+                Configure a primary model, ordered fallbacks and per-operation limits for each plan/task.
+              </p>
+            </div>
+            <Badge variant="warning">Runtime flag off by default</Badge>
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {routingPolicies.map((policy) => {
+              const primary = models.find((model) => model.id === policy.primary_model_id);
+              const key = policy.task_type + ":" + policy.plan_key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => selectRoutingPolicy(policy)}
+                  className={selectedPolicyKey === key ? "rounded-lg border border-primary bg-primary/5 p-3 text-left" : "rounded-lg border border-border p-3 text-left"}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{policy.task_type} · {policy.plan_key}</span>
+                    <Badge variant={policy.enabled ? "success" : "neutral"}>
+                      {policy.enabled ? "Enabled" : "Disabled"}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-foreground-muted">
+                    Primary: {primary?.display_name ?? policy.primary_model_id}
+                    {" · "}Fallbacks: {policy.allow_fallback ? policy.fallback_model_ids.length : 0}
+                    {" · "}v{policy.version}
+                  </p>
+                  <p className="mt-1 text-xs text-foreground-muted">
+                    Max cost: {policy.max_operation_cost_usd ?? "Not set"} USD
+                    {" · "}Max credits: {policy.max_operation_credits ?? "Plan cap"}
+                  </p>
+                </button>
+              );
+            })}
+            {routingPolicies.length === 0 && (
+              <p className="text-sm text-foreground-muted">No task routing policies configured yet.</p>
+            )}
+          </div>
+          <form onSubmit={saveRoutingPolicy} className="space-y-4 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">
+                {selectedPolicyKey ? "Edit routing policy" : "Create routing policy"}
+              </h3>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSelectedPolicyKey("");
+                  setPolicyTaskType("chat");
+                  setPolicyPlanKey("*");
+                  setPolicyPrimaryModelId("");
+                  setPolicyFallbackModelIds([]);
+                  setPolicyAllowFallback(true);
+                  setPolicyMaxInputTokens("8192");
+                  setPolicyMaxOutputTokens("2048");
+                  setPolicyMaxCostUsd("0.05");
+                  setPolicyMaxCredits("");
+                  setPolicyEnabled(false);
+                }}
+              >
+                New policy
+              </Button>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <label>
+                <span className={labelClass}>Task</span>
+                <select
+                  className={fieldClass}
+                  value={policyTaskType}
+                  onChange={(event) => {
+                    setPolicyTaskType(event.target.value as AIRoutingTaskType);
+                    setPolicyPrimaryModelId("");
+                    setPolicyFallbackModelIds([]);
+                  }}
+                >
+                  {ROUTING_TASK_OPTIONS.map((task) => <option key={task} value={task}>{task}</option>)}
+                </select>
+              </label>
+              <label>
+                <span className={labelClass}>Plan</span>
+                <select className={fieldClass} value={policyPlanKey} onChange={(event) => setPolicyPlanKey(event.target.value)}>
+                  <option value="*">All plans (*)</option>
+                  {plans.map((plan) => <option key={plan.plan_key} value={plan.plan_key}>{plan.plan_key}</option>)}
+                </select>
+              </label>
+              <label>
+                <span className={labelClass}>Primary model</span>
+                <select
+                  className={fieldClass}
+                  value={policyPrimaryModelId}
+                  onChange={(event) => setPolicyPrimaryModelId(event.target.value)}
+                  required
+                >
+                  <option value="">Select eligible model</option>
+                  {eligibleRoutingModels.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.display_name} ({model.provider_key})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div>
+              <span className={labelClass}>Fallback models (in order)</span>
+              {eligibleRoutingModels.filter((model) => model.id !== policyPrimaryModelId).length === 0 ? (
+                <p className="text-xs text-foreground-muted">No other enabled, priced models support this task.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {eligibleRoutingModels.filter((model) => model.id !== policyPrimaryModelId).map((model) => (
+                    <label key={model.id} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={policyFallbackModelIds.includes(model.id)}
+                        disabled={!policyAllowFallback}
+                        onChange={(event) => setPolicyFallbackModelIds((current) =>
+                          event.target.checked
+                            ? [...current, model.id]
+                            : current.filter((id) => id !== model.id),
+                        )}
+                      />
+                      {model.display_name} ({model.provider_key})
+                    </label>
+                  ))}
+                </div>
+              )}
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={policyAllowFallback}
+                  onChange={(event) => {
+                    setPolicyAllowFallback(event.target.checked);
+                    if (!event.target.checked) setPolicyFallbackModelIds([]);
+                  }}
+                />
+                Allow fallback models
+              </label>
+            </div>
+            <div className="grid gap-3 md:grid-cols-4">
+              <label><span className={labelClass}>Max input tokens</span><input className={fieldClass} type="number" min="1" value={policyMaxInputTokens} onChange={(event) => setPolicyMaxInputTokens(event.target.value)} /></label>
+              <label><span className={labelClass}>Max output tokens</span><input className={fieldClass} type="number" min="1" value={policyMaxOutputTokens} onChange={(event) => setPolicyMaxOutputTokens(event.target.value)} /></label>
+              <label><span className={labelClass}>Max provider cost (USD)</span><input className={fieldClass} type="number" min="0" step="any" value={policyMaxCostUsd} onChange={(event) => setPolicyMaxCostUsd(event.target.value)} /></label>
+              <label><span className={labelClass}>Max customer credits</span><input className={fieldClass} type="number" min="0" value={policyMaxCredits} placeholder="Use plan cap" onChange={(event) => setPolicyMaxCredits(event.target.value)} /></label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={policyEnabled} onChange={(event) => setPolicyEnabled(event.target.checked)} />
+                Enable this policy
+              </label>
+              <Button type="submit" disabled={saving || !policyPrimaryModelId || (policyEnabled && !policyMaxCostUsd.trim())}>
+                Save policy
+              </Button>
+            </div>
+            <p className="text-xs text-foreground-muted">
+              Runtime routing also requires AI_MODEL_ROUTING_ENABLED=true. Budget violations are held for review;
+              input and provider-cost caps are checked against measured usage.
+            </p>
+          </form>
+        </Card>
+      </section>
+
+      <section>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Provider usage and cost report</h2>
           <div className="overflow-x-auto">
