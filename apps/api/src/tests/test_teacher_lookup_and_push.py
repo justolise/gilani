@@ -130,9 +130,7 @@ async def test_teacher_lookup_rejects_suspended_teacher():
     app.dependency_overrides[get_db] = lambda: mock_db
 
     try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert response.status_code == 404
     finally:
