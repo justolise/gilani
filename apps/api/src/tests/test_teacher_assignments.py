@@ -42,6 +42,26 @@ def _result(value=None, *, scalar=None, rows=None):
     return result
 
 
+def test_assignment_request_accepts_student_id_for_school_roster():
+    student_id = uuid.uuid4()
+
+    request = TeacherAssignmentCreateRequest(student_id=student_id)
+
+    assert request.student_id == student_id
+    assert request.student_email is None
+
+
+def test_assignment_request_requires_exactly_one_student_identifier():
+    with pytest.raises(ValueError, match="exactly one"):
+        TeacherAssignmentCreateRequest()
+
+    with pytest.raises(ValueError, match="exactly one"):
+        TeacherAssignmentCreateRequest(
+            student_id=uuid.uuid4(),
+            student_email="learner@example.test",
+        )
+
+
 def _teacher_profile(user_id: uuid.UUID, *, school_id=None, application_type="independent"):
     return SimpleNamespace(
         user_id=user_id,
