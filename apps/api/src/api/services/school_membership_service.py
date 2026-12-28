@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import cast, Literal
+from typing import Literal, cast
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
