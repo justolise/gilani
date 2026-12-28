@@ -91,17 +91,23 @@ def test_enabled_routing_policy_requires_token_and_cost_budgets() -> None:
         )
 
 
-def test_model_catalog_can_support_embeddings_but_policy_requires_runtime_adapter() -> None:
+def test_model_catalog_and_policy_schema_accept_embedding_tasks() -> None:
     model = AIModelCreateRequest(
-        provider_key="openai",
-        model_key="text-embedding-3-small",
-        display_name="Embedding Small",
+        provider_key="gemini",
+        model_key="gemini-embedding-001",
+        display_name="Gemini Embedding",
         supported_tasks=["rag_query_embedding"],
+        capabilities={"embedding_dimensions": 768},
+        context_window_tokens=2048,
     )
     assert model.supported_tasks == ["rag_query_embedding"]
 
-    with pytest.raises(ValidationError):
-        AITaskRoutingPolicyUpsertRequest(
-            task_type=cast(Any, "rag_query_embedding"),
-            primary_model_id=uuid.uuid4(),
-        )
+    policy = AITaskRoutingPolicyUpsertRequest(
+        task_type="rag_query_embedding",
+        primary_model_id=uuid.uuid4(),
+        max_input_tokens=2048,
+        max_output_tokens=None,
+        max_operation_cost_usd=Decimal("0.01"),
+        enabled=True,
+    )
+    assert policy.max_output_tokens is None
