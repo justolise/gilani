@@ -70,6 +70,10 @@ class FallbackChainProvider(LLMProvider):
                 name,
                 requested_model
                 if name == preferred
+                and (
+                    self._allow_unlisted_model
+                    or requested_model == getattr(provider, "resolved_model", None)
+                )
                 else str(getattr(provider, "resolved_model", "") or ""),
             )
             for name, provider in self._providers
@@ -100,7 +104,15 @@ class FallbackChainProvider(LLMProvider):
             yielded_any = False
             saw_final_usage = False
             attempt_started_at = time.perf_counter()
-            provider_model = model if name == preferred else ""
+            provider_model = (
+                model
+                if name == preferred
+                and (
+                    self._allow_unlisted_model
+                    or model == getattr(provider, "resolved_model", None)
+                )
+                else ""
+            )
             attempt_record: dict[str, Any] = {
                 "provider_key": name,
                 "model_key": provider_model or getattr(provider, "resolved_model", None) or "",
