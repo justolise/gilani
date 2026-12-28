@@ -80,6 +80,14 @@ class AIModelPriceVersion(Base):
     reasoning_usd_per_million: Mapped[Decimal] = mapped_column(
         Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
     )
+    input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    output_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    cached_input_credits_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True
+    )
+    reasoning_credits_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True
+    )
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
