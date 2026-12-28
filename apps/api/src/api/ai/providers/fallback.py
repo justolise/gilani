@@ -108,8 +108,7 @@ class FallbackChainProvider(LLMProvider):
                 model
                 if name == preferred
                 and (
-                    self._allow_unlisted_model
-                    or model == getattr(provider, "resolved_model", None)
+                    self._allow_unlisted_model or model == getattr(provider, "resolved_model", None)
                 )
                 else ""
             )
@@ -183,9 +182,7 @@ class FallbackChainProvider(LLMProvider):
                     )
 
 
-        logger.error(
-            "All providers in fallback chain failed. Last error: %s", last_error
-        )
+        logger.error("All providers in fallback chain failed. Last error: %s", last_error)
         if isinstance(last_error, (RateLimitError, AppError)):
             raise last_error
         raise AppError(
