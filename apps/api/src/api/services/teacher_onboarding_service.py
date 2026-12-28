@@ -122,8 +122,10 @@ class TeacherOnboardingService:
                 )
             )
             teacher_status = profile_result.scalar_one_or_none()
-            if teacher_status == "verified":
-                raise BadRequestError("This account already has verified teacher access.")
+            if teacher_status != "suspended":
+                raise BadRequestError(
+                    "Only a suspended teacher profile can submit a new teacher application."
+                )
         if "student" not in roles:
             raise BadRequestError("Complete student onboarding before applying to teach.")
 
