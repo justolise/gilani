@@ -381,8 +381,8 @@ export interface PlanDetailsResponse {
   daily_planners: number;
   daily_notes: number;
   features: string[];
-  topup_tokens_per_kes?: number;
-  topup_min_kes?: number;
+  topup_tokens_per_kes: number;
+  topup_min_kes: number;
   topup_non_expiring?: boolean;
   topup_non_refundable?: boolean;
 }
