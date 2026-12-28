@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
@@ -17,6 +17,7 @@ from api.core.errors import request_id_ctx
 from api.db.models.ai_billing import (
     AIModelCatalog,
     AIModelPriceVersion,
+    AICreditReservation,
     AIUsageEvent,
     PlanEntitlement,
 )
@@ -441,11 +442,40 @@ async def get_ai_usage_cost_report(
                     else None
                 ),
                 quoted_customer_credits=(
-                    int(Decimal(exact_customer_credits).to_integral_value(rounding=ROUND_CEILING))
+                    Decimal(exact_customer_credits)
                     if int(priced_customer_count or 0) == int(count or 0)
                     else None
                 ),
             )
         )
 
-    return AIUsageCostReportResponse(start_at=start_at, end_at=end_at, groups=groups)
+    settled_result = await db.execute(
+        select(func.coalesce(func.sum(AICreditReservation.settled_credits), 0)).where(
+            AICreditReservation.status == "settled",
+            AICreditReservation.settled_at >= start_at,
+            AICreditReservation.settled_at < end_at,
+        )
+    )
+    review_result = await db.execute(
+        select(func.count(AICreditReservation.id)).where(
+            AICreditReservation.status == "needs_review",
+            AICreditReservation.created_at >= start_at,
+            AICreditReservation.created_at < end_at,
+        )
+    )
+    unpriced_result = await db.execute(
+        select(func.count(AIUsageEvent.id)).where(
+            AIUsageEvent.created_at >= start_at,
+            AIUsageEvent.created_at < end_at,
+            AIUsageEvent.quoted_customer_charge_credits_exact.is_(None),
+        )
+    )
+
+    return AIUsageCostReportResponse(
+        start_at=start_at,
+        end_at=end_at,
+        groups=groups,
+        settled_customer_credits=int(settled_result.scalar_one() or 0),
+        operations_needing_review=int(review_result.scalar_one() or 0),
+        unpriced_provider_calls=int(unpriced_result.scalar_one() or 0),
+    )
