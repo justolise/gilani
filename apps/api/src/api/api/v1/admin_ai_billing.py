@@ -22,7 +22,6 @@ from api.db.models.ai_billing import (
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.session import set_rls_user_context
-from api.services.ai_model_registry_service import AIModelRegistryService
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
     AIModelPriceCreateRequest,
@@ -35,6 +34,7 @@ from api.schemas.ai_billing import (
     PlanEntitlementResponse,
     PlanEntitlementUpdateRequest,
 )
+from api.services.ai_model_registry_service import AIModelRegistryService
 
 router = APIRouter(
     prefix="/admin/ai-billing",
