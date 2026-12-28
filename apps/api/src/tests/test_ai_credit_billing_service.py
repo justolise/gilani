@@ -717,6 +717,8 @@ async def test_admin_can_release_reviewed_reservation_only_when_no_usage_exists(
         included_period_end=period_end,
         billing_hold=True,
     )
+    other_reviews = MagicMock()
+    other_reviews.scalar_one.return_value = 0
     db = _db(
         monkeypatch,
         [
@@ -724,7 +726,7 @@ async def test_admin_can_release_reviewed_reservation_only_when_no_usage_exists(
             _scalar_result(None),
             MagicMock(),
             _scalar_result(wallet),
-            _scalar_result(0),
+            other_reviews,
         ],
     )
 
