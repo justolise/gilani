@@ -28,6 +28,7 @@ from api.email.templates import (
     newsletter_welcome_email,
 )
 from api.services.email_service import EmailService
+from api.storage.factory import get_storage_adapter
 
 logger = logging.getLogger(__name__)
 
@@ -210,9 +211,19 @@ async def process_outbox_events(
                 if not expected_issuer:
                     raise RuntimeError("AUTH_ISSUER must be configured for account deletion.")
 
+                storage_keys = payload.get("storage_keys", [])
+                if not isinstance(storage_keys, list):
+                    raise ValueError("Account deletion event storage_keys must be a list.")
+                if storage_keys:
+                    storage = get_storage_adapter()
+                    for storage_key in storage_keys:
+                        if not isinstance(storage_key, str) or not storage_key:
+                            raise ValueError("Account deletion event contains an invalid storage key.")
+                        await storage.delete_object(key=storage_key)
+
                 identities = payload.get("identities", [])
-                if not isinstance(identities, list):
-                    raise ValueError("Account deletion event identities must be a list.")
+                if not isinstance(identities, list) or not identities:
+                    raise ValueError("Account deletion event has no external identities.")
 
                 auth_client = SupabaseAuthClient()
                 for identity in identities:
