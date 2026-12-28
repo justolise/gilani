@@ -16,7 +16,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import ChatMessage
-from api.ai.factory import get_llm_provider
+from api.ai.factory import get_llm_provider, get_task_llm_provider
 from api.db.session import set_rls_user_context
 
 logger = logging.getLogger(__name__)
@@ -110,7 +110,7 @@ async def generate_thread_title(
                 user_id=user_id,
                 task_type="thread_title",
                 provider_key=getattr(provider, "provider_name", None) or "gemini",
-                model_key=getattr(provider, "resolved_model", None) or model,
+                model_key=provider_model,
                 raw_usage=provider_usage,
                 fallback_total_tokens=provider_total_tokens,
                 status=status,
@@ -120,7 +120,17 @@ async def generate_thread_title(
         await db.commit()
 
     try:
-        provider = get_llm_provider(redis_client=redis_client)
+        if db is not None and user_id is not None:
+            provider = await get_task_llm_provider(
+                db,
+                task_type="thread_title",
+                user_id=user_id,
+                redis_client=redis_client,
+                preferred_model=model,
+            )
+        else:
+            provider = get_llm_provider(redis_client=redis_client)
+        provider_model = getattr(provider, "resolved_model", None) or model
         if db is not None and user_id is not None:
             from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -131,12 +141,12 @@ async def generate_thread_title(
                 provider_key=getattr(provider, "provider_name", None) or "gemini",
                 model_key=getattr(provider, "resolved_model", None) or model,
                 provider_models=(
-                    provider.get_provider_models(model)
+                    provider.get_provider_models(provider_model)
                     if callable(getattr(provider, "get_provider_models", None))
                     else [
                         (
                             getattr(provider, "provider_name", None) or "gemini",
-                            getattr(provider, "resolved_model", None) or model,
+                            provider_model,
                         )
                     ]
                 ),
@@ -151,7 +161,7 @@ async def generate_thread_title(
         full_text = ""
         async for chunk in provider.stream(
             messages,
-            model=model,
+            model=provider_model,
             system_prompt=_TITLE_SYSTEM_PROMPT,
             temperature=0.2,
         ):
