@@ -68,6 +68,7 @@ from api.schemas.learning import (
     EscalationRequest,
     SendMessageRequest,
 )
+from api.services.ai_usage_service import AIUsageService
 from api.services.audio_transcription_service import (
     SUPPORTED_AUDIO_MIME_TYPES,
     has_valid_audio_signature,
@@ -878,6 +879,35 @@ async def _enqueue_thread_title(
             await pool.aclose()
 
 
+async def _record_chat_provider_usage(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    assistant_message_id: uuid.UUID,
+    calls: list[dict[str, Any]],
+) -> None:
+    """Persist each provider invocation in the same transaction as its message."""
+    service = AIUsageService(db)
+    for call in calls:
+        await service.record_provider_call(
+            operation_id=assistant_message_id,
+            provider_call_index=int(call["provider_call_index"]),
+            user_id=user_id,
+            assistant_message_id=assistant_message_id,
+            request_id=call.get("request_id"),
+            task_type="chat",
+            provider_key=str(call["provider_key"]),
+            model_key=str(call["model_key"]),
+            raw_usage=call.get("raw_usage"),
+            fallback_total_tokens=int(call.get("fallback_total_tokens", 0)),
+            status=str(call.get("status", "completed")),
+            latency_ms=call.get("latency_ms"),
+            error_code=call.get("error_code"),
+            routing_policy_version="task-router-v1",
+            metadata={"finish_reason": call.get("finish_reason")},
+        )
+
+
 async def _stream_chat(
     *,
     principal: AuthenticatedPrincipal,
@@ -1536,6 +1566,8 @@ async def _stream_chat(
     try:
         yield _sse_message_id(str(assistant_msg.id))
         provider = get_llm_provider(redis_client=redis)
+        provider_call_started_at = time.perf_counter()
+        provider_call_completed = False
         async with chat_bulkhead.acquire():
             async for chunk in _stream_with_keepalives(
                 provider.stream(
@@ -1661,6 +1693,29 @@ async def _stream_chat(
                     )
                     active_step = None
                 if chunk.is_final:
+                    call_provider = getattr(provider, "provider_name", None)
+                    if not isinstance(call_provider, str):
+                        call_provider = settings.llm_provider
+                    call_model = getattr(provider, "resolved_model", None)
+                    if not isinstance(call_model, str) or not call_model:
+                        call_model = model
+                    provider_call_records.append(
+                        {
+                            "provider_call_index": provider_call_index,
+                            "provider_key": call_provider,
+                            "model_key": call_model,
+                            "raw_usage": dict(chunk.usage),
+                            "fallback_total_tokens": chunk.total_tokens,
+                            "status": "completed",
+                            "latency_ms": int(
+                                (time.perf_counter() - provider_call_started_at) * 1000
+                            ),
+                            "finish_reason": chunk.finish_reason or "stop",
+                            "request_id": request_id_ctx.get() or None,
+                        }
+                    )
+                    provider_call_index += 1
+                    provider_call_completed = True
                     total_tokens = chunk.total_tokens
                     provider_call_usage.append(
                         {
@@ -1699,6 +1754,8 @@ async def _stream_chat(
                         ),
                     ),
                 ]
+                provider_call_started_at = time.perf_counter()
+                provider_call_completed = False
                 async for cont_chunk in _stream_with_keepalives(
                     provider.stream(
                         cont_messages,
@@ -1722,6 +1779,29 @@ async def _stream_chat(
                             last_checkpoint_length = len(full_text)
                         yield _sse_text_delta(cont_chunk.text)
                     if cont_chunk.is_final:
+                        call_provider = getattr(provider, "provider_name", None)
+                        if not isinstance(call_provider, str):
+                            call_provider = settings.llm_provider
+                        call_model = getattr(provider, "resolved_model", None)
+                        if not isinstance(call_model, str) or not call_model:
+                            call_model = model
+                        provider_call_records.append(
+                            {
+                                "provider_call_index": provider_call_index,
+                                "provider_key": call_provider,
+                                "model_key": call_model,
+                                "raw_usage": dict(cont_chunk.usage),
+                                "fallback_total_tokens": cont_chunk.total_tokens,
+                                "status": "completed",
+                                "latency_ms": int(
+                                    (time.perf_counter() - provider_call_started_at) * 1000
+                                ),
+                                "finish_reason": cont_chunk.finish_reason or "stop",
+                                "request_id": request_id_ctx.get() or None,
+                            }
+                        )
+                        provider_call_index += 1
+                        provider_call_completed = True
                         total_tokens += cont_chunk.total_tokens
                         provider_call_usage.append(
                             {
@@ -1749,6 +1829,27 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
+            if provider is not None and not provider_call_completed:
+                call_provider = getattr(provider, "provider_name", None)
+                if not isinstance(call_provider, str):
+                    call_provider = settings.llm_provider
+                call_model = getattr(provider, "resolved_model", None)
+                if not isinstance(call_model, str) or not call_model:
+                    call_model = model
+                provider_call_records.append(
+                    {
+                        "provider_call_index": provider_call_index,
+                        "provider_key": call_provider,
+                        "model_key": call_model,
+                        "raw_usage": None,
+                        "status": "interrupted",
+                        "latency_ms": int(
+                            (time.perf_counter() - provider_call_started_at) * 1000
+                        ),
+                        "finish_reason": "cancelled",
+                        "request_id": request_id_ctx.get() or None,
+                    }
+                )
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
@@ -1775,6 +1876,25 @@ async def _stream_chat(
             provider_name = getattr(provider, "provider_name", None)
             if not isinstance(provider_name, str):
                 provider_name = settings.llm_provider
+            if provider is not None and not provider_call_completed:
+                call_model = getattr(provider, "resolved_model", None)
+                if not isinstance(call_model, str) or not call_model:
+                    call_model = model
+                provider_call_records.append(
+                    {
+                        "provider_call_index": provider_call_index,
+                        "provider_key": provider_name,
+                        "model_key": call_model,
+                        "raw_usage": None,
+                        "status": "failed",
+                        "latency_ms": int(
+                            (time.perf_counter() - provider_call_started_at) * 1000
+                        ),
+                        "finish_reason": "error",
+                        "error_code": getattr(exc, "code", "AI_PROVIDER_ERROR"),
+                        "request_id": request_id_ctx.get() or None,
+                    }
+                )
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
