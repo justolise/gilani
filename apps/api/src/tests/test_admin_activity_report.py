@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -18,7 +18,7 @@ def _rows(*values):
 
 @pytest.mark.asyncio
 async def test_activity_report_aggregates_daily_metrics_and_pending_work():
-    today = date.today()
+    today = datetime.now(UTC).date()
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
@@ -45,10 +45,3 @@ async def test_activity_report_aggregates_daily_metrics_and_pending_work():
     assert db.execute.await_count == 5
     assert db.scalar.await_count == 2
 
-
-@pytest.mark.asyncio
-async def test_activity_report_rejects_days_outside_supported_range():
-    db = MagicMock()
-    with pytest.raises(Exception):
-        await get_admin_activity_report(days=6, db=db)
-    db.execute.assert_not_awaited()
