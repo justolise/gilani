@@ -60,9 +60,7 @@ async def test_reconciliation_settles_expired_reservations_from_recorded_usage(
 
     class FakeBillingService:
         def __init__(self, _session: FakeSession) -> None:
-            self.settle_from_usage = AsyncMock(
-                return_value=SimpleNamespace(status="settled")
-            )
+            self.settle_from_usage = AsyncMock(return_value=SimpleNamespace(status="settled"))
 
     monkeypatch.setattr(worker, "async_session_factory", factory)
     monkeypatch.setattr(worker, "set_rls_service_context", set_service_context)
@@ -72,9 +70,7 @@ async def test_reconciliation_settles_expired_reservations_from_recorded_usage(
     reconciled = await worker.reconcile_expired_ai_reservations({})
 
     assert reconciled == 1
-    set_service_context.assert_awaited_once_with(
-        scan_session, "billing_reconciliation"
-    )
+    set_service_context.assert_awaited_once_with(scan_session, "billing_reconciliation")
     set_user_context.assert_awaited_once_with(user_session, user_id)
     user_session.add.assert_called_once()
     user_session.commit.assert_awaited_once()
@@ -115,9 +111,7 @@ async def test_reconciliation_holds_expired_reservation_when_usage_is_missing(
 
     class FakeBillingService:
         def __init__(self, _session: FakeSession) -> None:
-            self.settle_from_usage = AsyncMock(
-                return_value=SimpleNamespace(status="needs_review")
-            )
+            self.settle_from_usage = AsyncMock(return_value=SimpleNamespace(status="needs_review"))
 
     monkeypatch.setattr(worker, "async_session_factory", factory)
     monkeypatch.setattr(worker, "set_rls_service_context", set_service_context)
