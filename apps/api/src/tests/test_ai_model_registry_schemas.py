@@ -89,3 +89,19 @@ def test_enabled_routing_policy_requires_token_and_cost_budgets() -> None:
             primary_model_id=uuid.uuid4(),
             enabled=True,
         )
+
+
+def test_model_catalog_can_support_embeddings_but_policy_requires_runtime_adapter() -> None:
+    model = AIModelCreateRequest(
+        provider_key="openai",
+        model_key="text-embedding-3-small",
+        display_name="Embedding Small",
+        supported_tasks=["rag_query_embedding"],
+    )
+    assert model.supported_tasks == ["rag_query_embedding"]
+
+    with pytest.raises(ValidationError):
+        AITaskRoutingPolicyUpsertRequest(
+            task_type=cast(Any, "rag_query_embedding"),
+            primary_model_id=uuid.uuid4(),
+        )
