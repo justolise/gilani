@@ -452,6 +452,14 @@ class SchoolMembershipService:
         if "teacher" not in principal.roles:
             raise ForbiddenError("Only verified teachers can view a school roster.")
 
+        authority_result = await self._db.execute(
+            select(func.identity.is_verified_teacher(principal.user_id))
+        )
+        if not authority_result.scalar_one():
+            raise ForbiddenError(
+                "A verified, active teacher affiliation is required to view a school roster."
+            )
+
         profile_result = await self._db.execute(
             select(TeacherProfile).where(
                 TeacherProfile.user_id == principal.user_id,
