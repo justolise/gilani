@@ -120,6 +120,14 @@ async def generate_thread_title(
                 task_type="thread_title",
                 provider_key=getattr(provider, "provider_name", None) or "gemini",
                 model_key=getattr(provider, "resolved_model", None) or model,
+                provider_models=(
+                    provider.get_provider_models(model)
+                    if callable(getattr(provider, "get_provider_models", None))
+                    else [(
+                        getattr(provider, "provider_name", None) or "gemini",
+                        getattr(provider, "resolved_model", None) or model,
+                    )]
+                ),
             )
         messages = [
             ChatMessage(
