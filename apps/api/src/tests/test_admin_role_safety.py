@@ -34,6 +34,7 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     db.execute = AsyncMock(
         side_effect=[
             _result(value=target_user),
+            MagicMock(),
             _result(rows=[target_admin_role]),
             _result(rows=[target_admin_role]),
         ]
@@ -58,7 +59,7 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
             db=db,
         )
 
-    admin_lock_statement = db.execute.await_args_list[2].args[0]
+    admin_lock_statement = db.execute.await_args_list[3].args[0]
     compiled = str(
         admin_lock_statement.compile(
             dialect=postgresql.dialect(),
@@ -69,6 +70,14 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     assert "role_key = 'admin'" in compiled
     assert "revoked_at IS NULL" in compiled
     assert "FOR UPDATE" in compiled
+    role_lock_statement = db.execute.await_args_list[1].args[0]
+    role_lock_sql = str(
+        role_lock_statement.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    assert "pg_advisory_xact_lock" in role_lock_sql
     db.commit.assert_not_awaited()
 
 
@@ -82,6 +91,7 @@ async def test_role_change_always_persists_a_nonempty_audit_reason():
     db.execute = AsyncMock(
         side_effect=[
             _result(value=target_user),
+            MagicMock(),
             _result(rows=[]),
             MagicMock(),
             MagicMock(),
