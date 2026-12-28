@@ -14,6 +14,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import {
   AdminAuditLogItem,
+  AdminNotificationHealthResponse,
   AdminContactMessage,
   AdminFeedbackItem,
   AdminPaymentItem,
@@ -57,6 +58,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [notificationHealth, setNotificationHealth] =
+    useState<AdminNotificationHealthResponse | null>(null);
   const [statusTarget, setStatusTarget] = useState<AdminUserItem | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
@@ -87,8 +90,12 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
       setLoading(true);
       try {
         if (target === "overview") {
-          const s = await mobileApi.getAdminStats(accessToken);
-          setStats(s);
+          const [statsResult, healthResult] = await Promise.allSettled([
+            mobileApi.getAdminStats(accessToken),
+            mobileApi.getAdminNotificationHealth(accessToken),
+          ]);
+          if (statsResult.status === "fulfilled") setStats(statsResult.value);
+          if (healthResult.status === "fulfilled") setNotificationHealth(healthResult.value);
         } else if (target === "users") {
           const res = await mobileApi.listAdminUsers(accessToken, search, 50, offset);
           setUsers(res.users);
@@ -292,6 +299,33 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             ))}
           </View>
         )}
+
+        {section === "overview" && notificationHealth ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Notification delivery health</Text>
+            <View style={styles.grid}>
+              {[
+                ["Pending", notificationHealth.pending_outbox_events],
+                ["Due to retry", notificationHealth.due_outbox_events],
+                ["Failed outbox", notificationHealth.failed_outbox_events],
+                ["Failed email (24h)", notificationHealth.failed_email_deliveries_24h],
+              ].map(([label, value]) => (
+                <View key={String(label)} style={styles.statCard}>
+                  <Text style={styles.statVal}>{String(value)}</Text>
+                  <Text style={styles.statLabel}>{String(label)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.cardSub}>
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24 hours.
+            </Text>
+            {notificationHealth.oldest_pending_at ? (
+              <Text style={styles.cardSub}>
+                Oldest pending: {new Date(notificationHealth.oldest_pending_at).toLocaleString()}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {section === "users" && (
           <>
