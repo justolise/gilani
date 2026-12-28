@@ -131,34 +131,46 @@ async def test_concurrent_admin_demotions_cannot_use_a_stale_admin_principal():
 
         async with AsyncSession(engine, expire_on_commit=False) as verify:
             active_admin_ids = (
-                await verify.execute(
-                    select(UserRole.user_id).where(
+                (
+                    await verify.execute(
+                        select(UserRole.user_id).where(
                         UserRole.user_id.in_(admin_ids),
                         UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
                     )
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert len(active_admin_ids) == 1
 
             history_count = (
-                await verify.execute(
-                    select(UserRoleHistory.id).where(
+                (
+                    await verify.execute(
+                        select(UserRoleHistory.id).where(
                         UserRoleHistory.user_id.in_(admin_ids),
                     )
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert len(history_count) == 1
 
             audit_count = (
-                await verify.execute(
-                    select(AuditLog.id).where(
+                (
+                    await verify.execute(
+                        select(AuditLog.id).where(
                         AuditLog.actor_id.in_(admin_ids),
                         AuditLog.subject_id.in_(admin_ids),
                         AuditLog.action == "admin.role.update",
                     )
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert len(audit_count) == 1
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
