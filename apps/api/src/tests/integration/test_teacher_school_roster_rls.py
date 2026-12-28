@@ -217,18 +217,22 @@ async def test_school_roster_isolated_by_verified_membership():
             assert set(visible_memberships) == {active_student_id}
 
             roster_rows = (
-                await teacher_session.execute(
-                    text(
-                        """
-                        SELECT student_id, display_name, grade_level, curriculum
-                        FROM identity.list_school_student_roster(
-                            :school_id, NULL, 100, 0
-                        )
-                        """
-                    ),
-                    {"school_id": school_a_id},
+                (
+                    await teacher_session.execute(
+                        text(
+                            """
+                            SELECT student_id, display_name, grade_level, curriculum
+                            FROM identity.list_school_student_roster(
+                                :school_id, NULL, 100, 0
+                            )
+                            """
+                        ),
+                        {"school_id": school_a_id},
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
             assert [row["student_id"] for row in roster_rows] == [active_student_id]
             assert roster_rows[0]["display_name"] == "Active School Student"
             assert roster_rows[0]["grade_level"] == "Form 2"
@@ -380,8 +384,7 @@ async def test_school_roster_isolated_by_verified_membership():
                     )
                     await cleanup.execute(
                         text(
-                            "DELETE FROM identity.schools "
-                            "WHERE id IN (:school_a_id, :school_b_id)"
+                            "DELETE FROM identity.schools WHERE id IN (:school_a_id, :school_b_id)"
                         ),
                         {"school_a_id": school_a_id, "school_b_id": school_b_id},
                     )
