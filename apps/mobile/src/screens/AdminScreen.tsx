@@ -631,7 +631,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
 
         {section === "escalations" && (
           escalations.length === 0 ? (
-            <Text style={styles.emptyText}>There are no platform escalations to review.</Text>
+            <Text style={styles.cardSub}>There are no platform escalations to review.</Text>
           ) : (
             escalations.map((esc) => (
               <View key={esc.id} style={styles.card}>
