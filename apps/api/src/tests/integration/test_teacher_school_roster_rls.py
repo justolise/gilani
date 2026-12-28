@@ -1,0 +1,413 @@
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from api.db.models.identity import (
+    School,
+    SchoolMembership,
+    TeacherProfile,
+    User,
+    UserProfile,
+    UserRole,
+)
+from api.db.session import set_rls_user_context
+
+pytestmark = pytest.mark.integration
+
+
+def _live_database_url() -> str | None:
+    url = os.getenv("INTEGRATION_DATABASE_URL")
+    if not url:
+        return None
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return url
+
+
+@pytest.mark.asyncio
+async def test_school_roster_isolated_by_verified_membership():
+    db_url = _live_database_url()
+    if not db_url:
+        pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live school RLS test.")
+
+    engine = create_async_engine(db_url, pool_pre_ping=True)
+    school_a_id = uuid.uuid4()
+    school_b_id = uuid.uuid4()
+    teacher_id = uuid.uuid4()
+    independent_teacher_id = uuid.uuid4()
+    active_student_id = uuid.uuid4()
+    pending_student_id = uuid.uuid4()
+    other_school_student_id = uuid.uuid4()
+    database_ready = False
+
+    try:
+        try:
+            async with engine.connect() as conn:
+                can_set_runtime_role = (
+                    await conn.execute(
+                        text("SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')")
+                    )
+                ).scalar_one()
+                if not can_set_runtime_role:
+                    pytest.skip(
+                        "Connected database role cannot SET ROLE gilani_runtime; "
+                        "school RLS integration test requires an appropriately configured "
+                        "test role."
+                    )
+                database_ready = True
+        except pytest.skip.Exception:
+            raise
+        except Exception as exc:
+            pytest.skip(f"PostgreSQL not reachable: {exc}")
+
+        async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add_all(
+                [
+                    User(id=teacher_id, email=f"{teacher_id}@school-test.local", status="active"),
+                    User(
+                        id=independent_teacher_id,
+                        email=f"{independent_teacher_id}@school-test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=active_student_id,
+                        email=f"{active_student_id}@school-test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=pending_student_id,
+                        email=f"{pending_student_id}@school-test.local",
+                        status="active",
+                    ),
+                    User(
+                        id=other_school_student_id,
+                        email=f"{other_school_student_id}@school-test.local",
+                        status="active",
+                    ),
+                    School(
+                        id=school_a_id,
+                        name="School RLS A",
+                        slug=f"school-rls-{school_a_id.hex}",
+                        country="KE",
+                        status="verified",
+                    ),
+                    School(
+                        id=school_b_id,
+                        name="School RLS B",
+                        slug=f"school-rls-{school_b_id.hex}",
+                        country="KE",
+                        status="verified",
+                    ),
+                ]
+            )
+            await setup.flush()
+
+            setup.add_all(
+                [
+                    UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
+                    UserRole(
+                        id=uuid.uuid4(),
+                        user_id=independent_teacher_id,
+                        role_key="teacher",
+                    ),
+                    UserRole(id=uuid.uuid4(), user_id=active_student_id, role_key="student"),
+                    UserRole(id=uuid.uuid4(), user_id=pending_student_id, role_key="student"),
+                    UserRole(
+                        id=uuid.uuid4(),
+                        user_id=other_school_student_id,
+                        role_key="student",
+                    ),
+                    TeacherProfile(
+                        user_id=teacher_id,
+                        application_type="school",
+                        school_id=school_a_id,
+                        professional_bio="Verified school teacher for RLS integration tests.",
+                        verification_status="verified",
+                    ),
+                    TeacherProfile(
+                        user_id=independent_teacher_id,
+                        application_type="independent",
+                        school_id=None,
+                        professional_bio="Verified independent teacher for RLS integration tests.",
+                        verification_status="verified",
+                    ),
+                    UserProfile(
+                        user_id=active_student_id,
+                        display_name="Active School Student",
+                        grade_level="Form 2",
+                        curriculum="KCSE",
+                    ),
+                    UserProfile(
+                        user_id=pending_student_id,
+                        display_name="Pending School Student",
+                        grade_level="Form 3",
+                        curriculum="KCSE",
+                    ),
+                    UserProfile(
+                        user_id=other_school_student_id,
+                        display_name="Other School Student",
+                        grade_level="Form 4",
+                        curriculum="KCSE",
+                    ),
+                ]
+            )
+            await setup.flush()
+
+            setup.add_all(
+                [
+                    SchoolMembership(
+                        id=uuid.uuid4(),
+                        school_id=school_a_id,
+                        user_id=teacher_id,
+                        member_role="teacher",
+                        status="active",
+                    ),
+                    SchoolMembership(
+                        id=uuid.uuid4(),
+                        school_id=school_a_id,
+                        user_id=active_student_id,
+                        member_role="student",
+                        status="active",
+                    ),
+                    SchoolMembership(
+                        id=uuid.uuid4(),
+                        school_id=school_a_id,
+                        user_id=pending_student_id,
+                        member_role="student",
+                        status="pending",
+                    ),
+                    SchoolMembership(
+                        id=uuid.uuid4(),
+                        school_id=school_b_id,
+                        user_id=other_school_student_id,
+                        member_role="student",
+                        status="active",
+                    ),
+                ]
+            )
+            await setup.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as teacher_session:
+            await teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(teacher_session, teacher_id)
+
+            visible_memberships = (
+                (
+                    await teacher_session.execute(
+                        text(
+                            """
+                            SELECT user_id
+                            FROM identity.school_memberships
+                            WHERE school_id = :school_id
+                              AND member_role = 'student'
+                            """
+                        ),
+                        {"school_id": school_a_id},
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert visible_memberships == []
+
+            roster_rows = (
+                (
+                    await teacher_session.execute(
+                        text(
+                            """
+                            SELECT student_id, display_name, grade_level, curriculum
+                            FROM identity.list_school_student_roster(
+                                :school_id, NULL, 100, 0
+                            )
+                            """
+                        ),
+                        {"school_id": school_a_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            assert [row["student_id"] for row in roster_rows] == [active_student_id]
+            assert roster_rows[0]["display_name"] == "Active School Student"
+            assert roster_rows[0]["grade_level"] == "Form 2"
+
+            other_school_rows = (
+                await teacher_session.execute(
+                    text(
+                        """
+                        SELECT student_id
+                        FROM identity.list_school_student_roster(
+                            :school_id, NULL, 100, 0
+                        )
+                        """
+                    ),
+                    {"school_id": school_b_id},
+                )
+            ).all()
+            assert other_school_rows == []
+
+        async with AsyncSession(engine, expire_on_commit=False) as independent_session:
+            await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(independent_session, independent_teacher_id)
+            independent_rows = (
+                await independent_session.execute(
+                    text(
+                        """
+                        SELECT student_id
+                        FROM identity.list_school_student_roster(
+                            :school_id, NULL, 100, 0
+                        )
+                        """
+                    ),
+                    {"school_id": school_a_id},
+                )
+            ).all()
+            assert independent_rows == []
+
+        async with AsyncSession(engine, expire_on_commit=False) as student_session:
+            await student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(student_session, pending_student_id)
+            with pytest.raises(DBAPIError):
+                await student_session.execute(
+                    text(
+                        """
+                        UPDATE identity.school_memberships
+                        SET status = 'active'
+                        WHERE school_id = :school_id
+                          AND user_id = :student_id
+                          AND member_role = 'student'
+                        """
+                    ),
+                    {"school_id": school_a_id, "student_id": pending_student_id},
+                )
+            await student_session.rollback()
+
+        async with AsyncSession(engine, expire_on_commit=False) as verify_session:
+            pending_status = (
+                await verify_session.execute(
+                    text(
+                        """
+                        SELECT status
+                        FROM identity.school_memberships
+                        WHERE school_id = :school_id
+                          AND user_id = :student_id
+                          AND member_role = 'student'
+                        """
+                    ),
+                    {"school_id": school_a_id, "student_id": pending_student_id},
+                )
+            ).scalar_one()
+            assert pending_status == "pending"
+    finally:
+        try:
+            if database_ready:
+                async with engine.begin() as cleanup:
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.school_memberships
+                            WHERE user_id IN (
+                                :teacher_id,
+                                :independent_teacher_id,
+                                :active_student_id,
+                                :pending_student_id,
+                                :other_school_student_id
+                            )
+                            OR school_id IN (:school_a_id, :school_b_id)
+                            """
+                        ),
+                        {
+                            "teacher_id": teacher_id,
+                            "independent_teacher_id": independent_teacher_id,
+                            "active_student_id": active_student_id,
+                            "pending_student_id": pending_student_id,
+                            "other_school_student_id": other_school_student_id,
+                            "school_a_id": school_a_id,
+                            "school_b_id": school_b_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.teacher_profiles
+                            WHERE user_id IN (:teacher_id, :independent_teacher_id)
+                            """
+                        ),
+                        {
+                            "teacher_id": teacher_id,
+                            "independent_teacher_id": independent_teacher_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.user_profiles
+                            WHERE user_id IN (
+                                :active_student_id,
+                                :pending_student_id,
+                                :other_school_student_id
+                            )
+                            """
+                        ),
+                        {
+                            "active_student_id": active_student_id,
+                            "pending_student_id": pending_student_id,
+                            "other_school_student_id": other_school_student_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.user_roles
+                            WHERE user_id IN (
+                                :teacher_id,
+                                :independent_teacher_id,
+                                :active_student_id,
+                                :pending_student_id,
+                                :other_school_student_id
+                            )
+                            """
+                        ),
+                        {
+                            "teacher_id": teacher_id,
+                            "independent_teacher_id": independent_teacher_id,
+                            "active_student_id": active_student_id,
+                            "pending_student_id": pending_student_id,
+                            "other_school_student_id": other_school_student_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            "DELETE FROM identity.schools WHERE id IN (:school_a_id, :school_b_id)"
+                        ),
+                        {"school_a_id": school_a_id, "school_b_id": school_b_id},
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.users
+                            WHERE id IN (
+                                :teacher_id,
+                                :independent_teacher_id,
+                                :active_student_id,
+                                :pending_student_id,
+                                :other_school_student_id
+                            )
+                            """
+                        ),
+                        {
+                            "teacher_id": teacher_id,
+                            "independent_teacher_id": independent_teacher_id,
+                            "active_student_id": active_student_id,
+                            "pending_student_id": pending_student_id,
+                            "other_school_student_id": other_school_student_id,
+                        },
+                    )
+        finally:
+            await engine.dispose()
