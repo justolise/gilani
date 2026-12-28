@@ -280,7 +280,8 @@ export const AdminTeachersPage: React.FC = () => {
                       Reject
                     </Button>
                   </div>
-              </>
+                </>
+              ) : null}
             </Card>
           ))}
         </>
