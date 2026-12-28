@@ -172,7 +172,6 @@ class AIUsageService:
             raise RuntimeError("AI usage operation ID was reused across different billing scopes.")
         return existing
 
-
     async def record_provider_attempts(
         self,
         *,
