@@ -168,7 +168,8 @@ class AICreditBillingService:
         if task_type == "audio_transcription":
             raise AppError(
                 "AI_AUDIO_BILLING_NOT_CONFIGURED",
-                "Audio pricing is not configured. Audio generation remains unavailable on paid metering plans.",
+                "Audio pricing is not configured. Audio generation remains unavailable "
+                "on paid metering plans.",
                 503,
             )
 
@@ -257,7 +258,8 @@ class AICreditBillingService:
             await self._db.rollback()
             raise AppError(
                 "INSUFFICIENT_AI_CREDITS",
-                "There are not enough AI credits for this operation. Top up your wallet or wait for the monthly allowance to renew.",
+                "There are not enough AI credits for this operation. Top up your wallet "
+                "or wait for the monthly allowance to renew.",
                 402,
             )
 
