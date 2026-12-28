@@ -165,10 +165,7 @@ class AICreditBillingService:
 
         estimated_input_tokens = max(1, (len(prompt_text.encode("utf-8")) + 1) // 2)
         total_input_tokens = estimated_input_tokens * len(priced_candidates)
-        if (
-            policy_max_input_tokens is not None
-            and total_input_tokens > policy_max_input_tokens
-        ):
+        if policy_max_input_tokens is not None and total_input_tokens > policy_max_input_tokens:
             raise AppError(
                 "AI_OPERATION_LIMIT",
                 "The estimated embedding input exceeds the configured task policy limit.",
@@ -208,9 +205,7 @@ class AICreditBillingService:
             )
 
         buffered_credits = (
-            total_customer_credits
-            * cls._RESERVATION_SAFETY_FACTOR
-            / cls._CREDITS_PER_MILLION
+            total_customer_credits * cls._RESERVATION_SAFETY_FACTOR / cls._CREDITS_PER_MILLION
         ).to_integral_value(rounding=ROUND_CEILING)
         return max(1, int(buffered_credits))
 
