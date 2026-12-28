@@ -590,7 +590,7 @@ def upgrade() -> None:
     """)
 
     op.execute("""
-        DO $
+        DO $$
         BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_runtime') THEN
                 GRANT SELECT, INSERT, UPDATE, DELETE
