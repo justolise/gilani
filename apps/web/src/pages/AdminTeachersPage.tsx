@@ -33,31 +33,59 @@ export const AdminTeachersPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      if (tab === "applications") {
-        const result = await api.listAdminTeacherApplications({
+    if (tab === "applications") {
+      return {
+        kind: "applications" as const,
+        result: await api.listAdminTeacherApplications({
           ...(applicationStatus === "all" ? {} : { status: applicationStatus }),
           limit: 100,
-        });
-        setApplications(result.items);
-      } else {
-        const result = await api.listAdminTeacherSchools({
-          ...(schoolStatus === "all" ? {} : { status: schoolStatus }),
-          limit: 100,
-        });
-        setSchools(result.items);
-      }
-      setError(null);
+        }),
+      };
+    }
+    return {
+      kind: "schools" as const,
+      result: await api.listAdminTeacherSchools({
+        ...(schoolStatus === "all" ? {} : { status: schoolStatus }),
+        limit: 100,
+      }),
+    };
+  }, [api, tab, applicationStatus, schoolStatus]);
+
+  const applyLoadedData = useCallback((data: Awaited<ReturnType<typeof load>>) => {
+    if (data.kind === "applications") setApplications(data.result.items);
+    else setSchools(data.result.items);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      applyLoadedData(await load());
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Could not load teacher administration records."));
     } finally {
       setLoading(false);
     }
-  }, [api, tab, applicationStatus, schoolStatus]);
+  }, [applyLoadedData, load]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    void load()
+      .then((data) => {
+        if (!active) return;
+        applyLoadedData(data);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(getFriendlyErrorMessage(err, "Could not load teacher administration records."));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyLoadedData, load]);
 
   const reviewApplication = async (
     application: AdminTeacherApplication,
@@ -143,7 +171,7 @@ export const AdminTeachersPage: React.FC = () => {
             Review teacher applications, verify schools, and control teacher onboarding approval.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }} disabled={loading}>
+        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
           <RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
@@ -252,8 +280,7 @@ export const AdminTeachersPage: React.FC = () => {
                       Reject
                     </Button>
                   </div>
-                </>
-              ) : null}
+              </>
             </Card>
           ))}
         </>
