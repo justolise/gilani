@@ -314,8 +314,7 @@ export const AdminTeachersPage: React.FC = () => {
                 <Badge variant={badgeVariant(school.status)}>{school.status}</Badge>
               </div>
               {school.review_note ? <p className="rounded-lg bg-background p-3 text-sm text-foreground-muted">{school.review_note}</p> : null}
-              <>
-                  <textarea
+              <textarea
                     value={schoolNotes[school.id] ?? ""}
                     onChange={(event) => setSchoolNotes((current) => ({ ...current, [school.id]: event.target.value }))}
                     rows={2}
