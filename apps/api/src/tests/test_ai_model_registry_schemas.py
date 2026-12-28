@@ -78,3 +78,13 @@ def test_price_schema_requires_https_source_reference() -> None:
             output_usd_per_million=Decimal("2"),
             source_reference="unverified spreadsheet",
         )
+
+
+def test_enabled_routing_policy_requires_token_and_cost_budgets() -> None:
+    with pytest.raises(ValidationError, match="require input, output and provider-cost budgets"):
+        AITaskRoutingPolicyUpsertRequest(
+            task_type="chat",
+            plan_key="free",
+            primary_model_id=uuid.uuid4(),
+            enabled=True,
+        )
