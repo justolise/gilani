@@ -178,6 +178,7 @@ async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
 
     db.commit.assert_not_awaited()
 
+
 @pytest.mark.asyncio
 async def test_suspended_admin_role_does_not_count_as_an_active_admin():
     actor_id = uuid.uuid4()
