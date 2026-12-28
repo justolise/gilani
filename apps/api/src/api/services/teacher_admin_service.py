@@ -1,0 +1,418 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
+from api.core.errors import BadRequestError, NotFoundError, request_id_ctx
+from api.db.models.audit import AuditLog
+from api.db.models.identity import (
+    Role,
+    School,
+    SchoolMembership,
+    TeacherApplication,
+    TeacherProfile,
+    User,
+    UserProfile,
+    UserRole,
+    UserRoleHistory,
+)
+from api.schemas.admin_teachers import (
+    AdminSchoolItem,
+    AdminSchoolListResponse,
+    AdminTeacherApplicationItem,
+    AdminTeacherApplicationListResponse,
+    AdminTeacherApplicationReviewRequest,
+    AdminSchoolReviewRequest,
+)
+
+
+class TeacherAdminService:
+    def __init__(self, db: AsyncSession):
+        self._db = db
+
+    async def list_applications(
+        self, status_filter: str | None = "pending", limit: int = 50, offset: int = 0
+    ) -> AdminTeacherApplicationListResponse:
+        filters = []
+        if status_filter:
+            filters.append(TeacherApplication.status == status_filter)
+        count_query = select(func.count()).select_from(TeacherApplication)
+        query = (
+            select(
+                TeacherApplication,
+                User.email,
+                UserProfile.display_name,
+                School.name,
+                School.status,
+            )
+            .join(User, User.id == TeacherApplication.user_id)
+            .outerjoin(UserProfile, UserProfile.user_id == TeacherApplication.user_id)
+            .outerjoin(School, School.id == TeacherApplication.school_id)
+            .order_by(TeacherApplication.submitted_at.desc())
+            .limit(min(max(limit, 1), 100))
+            .offset(max(offset, 0))
+        )
+        if filters:
+            query = query.where(*filters)
+            count_query = count_query.where(*filters)
+
+        total = int((await self._db.execute(count_query)).scalar_one())
+        rows = (await self._db.execute(query)).all()
+        return AdminTeacherApplicationListResponse(
+            items=[
+                AdminTeacherApplicationItem(
+                    id=application.id,
+                    user_id=application.user_id,
+                    user_email=email,
+                    user_display_name=display_name,
+                    application_type=application.application_type,
+                    school_id=application.school_id,
+                    school_name=school_name or application.school_name,
+                    school_status=school_status,
+                    subjects=application.subjects or [],
+                    qualifications=application.qualifications or [],
+                    years_experience=application.years_experience,
+                    professional_bio=application.professional_bio,
+                    status=application.status,
+                    submitted_at=application.submitted_at,
+                    reviewed_at=application.reviewed_at,
+                    review_note=application.review_note,
+                )
+                for application, email, display_name, school_name, school_status in rows
+            ],
+            total=total,
+        )
+
+    async def list_schools(
+        self, status_filter: str | None = "pending", limit: int = 50, offset: int = 0
+    ) -> AdminSchoolListResponse:
+        query = select(School).order_by(School.created_at.desc())
+        count_query = select(func.count()).select_from(School)
+        if status_filter:
+            query = query.where(School.status == status_filter)
+            count_query = count_query.where(School.status == status_filter)
+
+        total = int((await self._db.execute(count_query)).scalar_one())
+        schools = (
+            await self._db.execute(
+                query.limit(min(max(limit, 1), 100)).offset(max(offset, 0))
+            )
+        ).scalars().all()
+        return AdminSchoolListResponse(
+            items=[
+                AdminSchoolItem(
+                    id=school.id,
+                    name=school.name,
+                    slug=school.slug,
+                    contact_email=school.contact_email,
+                    website=school.website,
+                    address=school.address,
+                    country=school.country,
+                    status=school.status,
+                    created_by=school.created_by,
+                    reviewed_at=school.reviewed_at,
+                    review_note=school.review_note,
+                )
+                for school in schools
+            ],
+            total=total,
+        )
+
+    async def review_application(
+        self,
+        principal: AuthenticatedPrincipal,
+        application_id: uuid.UUID,
+        payload: AdminTeacherApplicationReviewRequest,
+    ) -> AdminTeacherApplicationItem:
+        result = await self._db.execute(
+            select(TeacherApplication)
+            .where(TeacherApplication.id == application_id)
+            .with_for_update()
+        )
+        application = result.scalar_one_or_none()
+        if not application:
+            raise NotFoundError("Teacher application not found.")
+        if application.status not in {"pending", "needs_information"}:
+            raise BadRequestError("This teacher application has already been closed.")
+
+        now = datetime.now(UTC)
+        school: School | None = None
+        if application.application_type == "school":
+            school_result = await self._db.execute(
+                select(School)
+                .where(School.id == application.school_id)
+                .with_for_update()
+            )
+            school = school_result.scalar_one_or_none()
+            if payload.status == "approved" and (
+                not school or school.status != "verified"
+            ):
+                raise BadRequestError(
+                    "Verify the school before approving this teacher application."
+                )
+
+        application.status = payload.status
+        application.reviewed_by = principal.user_id
+        application.reviewed_at = now
+        application.review_note = (
+            payload.review_note.strip() if payload.review_note else None
+        )
+
+        if payload.status == "approved":
+            profile_result = await self._db.execute(
+                select(TeacherProfile)
+                .where(TeacherProfile.user_id == application.user_id)
+                .with_for_update()
+            )
+            teacher_profile = profile_result.scalar_one_or_none()
+            profile_values = {
+                "application_type": application.application_type,
+                "school_id": application.school_id,
+                "subjects": application.subjects,
+                "qualifications": application.qualifications,
+                "years_experience": application.years_experience,
+                "professional_bio": application.professional_bio,
+                "verification_status": "verified",
+                "approved_at": now,
+            }
+            if teacher_profile:
+                for key, value in profile_values.items():
+                    setattr(teacher_profile, key, value)
+            else:
+                self._db.add(
+                    TeacherProfile(user_id=application.user_id, **profile_values)
+                )
+
+            if application.application_type == "school" and school:
+                membership_result = await self._db.execute(
+                    select(SchoolMembership)
+                    .where(
+                        SchoolMembership.school_id == school.id,
+                        SchoolMembership.user_id == application.user_id,
+                    )
+                    .with_for_update()
+                )
+                membership = membership_result.scalar_one_or_none()
+                if membership:
+                    membership.status = "active"
+                    membership.member_role = "teacher"
+                    membership.reviewed_by = principal.user_id
+                    membership.reviewed_at = now
+                else:
+                    self._db.add(
+                        SchoolMembership(
+                            id=uuid.uuid4(),
+                            school_id=school.id,
+                            user_id=application.user_id,
+                            member_role="teacher",
+                            status="active",
+                            reviewed_by=principal.user_id,
+                            reviewed_at=now,
+                        )
+                    )
+
+            active_roles_result = await self._db.execute(
+                select(UserRole.role_key).where(
+                    UserRole.user_id == application.user_id,
+                    UserRole.revoked_at.is_(None),
+                )
+            )
+            active_roles = sorted(active_roles_result.scalars().all())
+            teacher_role_active = "teacher" in active_roles
+            await self._db.execute(
+                pg_insert(Role)
+                .values(
+                    key="teacher",
+                    description="Verified teacher with assigned learner access.",
+                )
+                .on_conflict_do_nothing(index_elements=[Role.key])
+            )
+            if not teacher_role_active:
+                await self._db.execute(
+                    pg_insert(UserRole)
+                    .values(
+                        id=uuid.uuid4(),
+                        user_id=application.user_id,
+                        role_key="teacher",
+                        revoked_at=None,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    .on_conflict_do_update(
+                        constraint="uq_user_roles_user_role",
+                        set_={"revoked_at": None, "updated_at": now},
+                    )
+                )
+                self._db.add(
+                    UserRoleHistory(
+                        id=uuid.uuid4(),
+                        user_id=application.user_id,
+                        actor_id=principal.user_id,
+                        previous_role=",".join(active_roles) or None,
+                        new_role="teacher",
+                        reason=payload.review_note
+                        or "Teacher application approved by an administrator.",
+                        created_at=now,
+                    )
+                )
+            invalidate_principal_cache(application.user_id)
+
+        elif payload.status == "rejected" and application.school_id:
+            membership_result = await self._db.execute(
+                select(SchoolMembership)
+                .where(
+                    SchoolMembership.school_id == application.school_id,
+                    SchoolMembership.user_id == application.user_id,
+                    SchoolMembership.status == "pending",
+                )
+                .with_for_update()
+            )
+            membership = membership_result.scalar_one_or_none()
+            if membership:
+                membership.status = "rejected"
+                membership.reviewed_by = principal.user_id
+                membership.reviewed_at = now
+
+        self._db.add(
+            AuditLog(
+                actor_id=principal.user_id,
+                action="admin.teacher_application.reviewed",
+                subject_id=application.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "user_id": str(application.user_id),
+                    "application_type": application.application_type,
+                    "decision": payload.status,
+                    "school_id": str(application.school_id)
+                    if application.school_id
+                    else None,
+                    "review_note": payload.review_note,
+                },
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        return await self._get_application_item(application.id)
+
+    async def review_school(
+        self,
+        principal: AuthenticatedPrincipal,
+        school_id: uuid.UUID,
+        payload: AdminSchoolReviewRequest,
+    ) -> AdminSchoolItem:
+        result = await self._db.execute(
+            select(School).where(School.id == school_id).with_for_update()
+        )
+        school = result.scalar_one_or_none()
+        if not school:
+            raise NotFoundError("School not found.")
+        if school.status == "verified" and payload.status == "verified":
+            raise BadRequestError("This school is already verified.")
+
+        now = datetime.now(UTC)
+        school.status = payload.status
+        school.reviewed_by = principal.user_id
+        school.reviewed_at = now
+        school.review_note = payload.review_note.strip() if payload.review_note else None
+
+        if payload.status in {"rejected", "suspended"}:
+            membership_result = await self._db.execute(
+                select(SchoolMembership)
+                .where(
+                    SchoolMembership.school_id == school.id,
+                    SchoolMembership.status == "pending",
+                )
+                .with_for_update()
+            )
+            for membership in membership_result.scalars().all():
+                membership.status = "rejected"
+                membership.reviewed_by = principal.user_id
+                membership.reviewed_at = now
+
+            application_result = await self._db.execute(
+                select(TeacherApplication)
+                .where(
+                    TeacherApplication.school_id == school.id,
+                    TeacherApplication.status == "pending",
+                )
+                .with_for_update()
+            )
+            for application in application_result.scalars().all():
+                application.status = "needs_information"
+                application.reviewed_by = principal.user_id
+                application.reviewed_at = now
+                application.review_note = (
+                    "The school affiliation is not currently verified. "
+                    + (school.review_note or "Contact support for assistance.")
+                )
+
+        self._db.add(
+            AuditLog(
+                actor_id=principal.user_id,
+                action="admin.school.reviewed",
+                subject_id=school.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "decision": payload.status,
+                    "school_name": school.name,
+                    "review_note": payload.review_note,
+                },
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        return AdminSchoolItem(
+            id=school.id,
+            name=school.name,
+            slug=school.slug,
+            contact_email=school.contact_email,
+            website=school.website,
+            address=school.address,
+            country=school.country,
+            status=school.status,
+            created_by=school.created_by,
+            reviewed_at=school.reviewed_at,
+            review_note=school.review_note,
+        )
+
+    async def _get_application_item(
+        self, application_id: uuid.UUID
+    ) -> AdminTeacherApplicationItem:
+        result = await self._db.execute(
+            select(
+                TeacherApplication,
+                User.email,
+                UserProfile.display_name,
+                School.name,
+                School.status,
+            )
+            .join(User, User.id == TeacherApplication.user_id)
+            .outerjoin(UserProfile, UserProfile.user_id == TeacherApplication.user_id)
+            .outerjoin(School, School.id == TeacherApplication.school_id)
+            .where(TeacherApplication.id == application_id)
+        )
+        row = result.one()
+        application, email, display_name, school_name, school_status = row
+        return AdminTeacherApplicationItem(
+            id=application.id,
+            user_id=application.user_id,
+            user_email=email,
+            user_display_name=display_name,
+            application_type=application.application_type,
+            school_id=application.school_id,
+            school_name=school_name or application.school_name,
+            school_status=school_status,
+            subjects=application.subjects or [],
+            qualifications=application.qualifications or [],
+            years_experience=application.years_experience,
+            professional_bio=application.professional_bio,
+            status=application.status,
+            submitted_at=application.submitted_at,
+            reviewed_at=application.reviewed_at,
+            review_note=application.review_note,
+        )
