@@ -6,6 +6,7 @@ Revises: 0020_teacher_assign_lifecycle
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0021_student_school_membership"
@@ -15,6 +16,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.add_column(
+        "school_memberships",
+        sa.Column("review_note", sa.Text(), nullable=True),
+        schema="identity",
+    )
+
     op.execute("""
         CREATE OR REPLACE FUNCTION identity.prevent_school_membership_identity_change()
         RETURNS trigger
