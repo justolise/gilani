@@ -415,6 +415,41 @@ export interface TeacherEscalationItem {
   resolved_at?: string | null;
 }
 
+export type TeacherAssignmentStatus = "pending" | "active" | "declined" | "revoked";
+
+export interface TeacherAssignmentItem {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  school_id?: string | null;
+  requested_by: string;
+  status: TeacherAssignmentStatus;
+  accepted_at?: string | null;
+  ended_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  student_display_name?: string | null;
+  student_grade_level?: string | null;
+  student_curriculum?: string | null;
+  teacher_display_name?: string | null;
+  teacher_subjects: string[];
+  teacher_professional_bio?: string | null;
+  school_name?: string | null;
+}
+
+export interface TeacherAssignmentListResponse {
+  items: TeacherAssignmentItem[];
+  total: number;
+}
+
+export interface TeacherAssignmentCreatePayload {
+  student_email: string;
+}
+
+export interface TeacherAssignmentRespondPayload {
+  status: "active" | "declined";
+}
+
 export interface AdminUserProfile {
   user_id: string;
   display_name?: string | null;
@@ -1466,6 +1501,86 @@ export class GilaniApiClient {
     payload: { resolution_note?: string; status: "in_review" | "resolved" | "closed" },
   ): Promise<TeacherEscalationItem> {
     return this.request<TeacherEscalationItem>(API_ENDPOINTS.teacher.reviewEscalation(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getTeacherEscalationMessages(
+    id: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<MessageListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<MessageListResponse>(
+      `${API_ENDPOINTS.teacher.escalationMessages(id)}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  listTeacherAssignments(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.teacher.assignments}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  listTeacherLearners(params?: { limit?: number; offset?: number }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.teacher.learners}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  createTeacherAssignment(payload: TeacherAssignmentCreatePayload): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.teacher.assignments, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  revokeTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.teacher.revokeAssignment(id), {
+      method: "POST",
+    });
+  }
+
+  listStudentTeacherAssignments(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.student.teacherAssignments}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  respondToTeacherAssignment(
+    id: string,
+    payload: TeacherAssignmentRespondPayload,
+  ): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.student.teacherAssignment(id), {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
