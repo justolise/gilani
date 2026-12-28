@@ -187,14 +187,70 @@ def normalize_provider_usage(
     )
 
 
-def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
+def calculate_usage_cost(
+    usage: NormalizedUsage,
+    price: Any,
+    *,
+    task_type: str | None = None,
+) -> UsageCost:
     """Calculate provider USD cost and customer credits using immutable price data.
 
     A missing customer rate means customer billing is not configured for this model.
     Cached/reasoning rates inherit their normal token rate only when omitted (NULL).
     An explicit zero rate remains free, which supports provider-specific price schedules.
     """
-    if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
+    if price is None:
+        return UsageCost(
+            provider_cost_usd=None,
+            customer_charge_credits=None,
+            customer_charge_exact=None,
+        )
+
+    if task_type == "audio_transcription":
+        try:
+            audio_seconds = Decimal(str((usage.modality_usage or {}).get("audio_seconds")))
+        except (InvalidOperation, TypeError, ValueError):
+            return UsageCost(
+                provider_cost_usd=None,
+                customer_charge_credits=None,
+                customer_charge_exact=None,
+            )
+        if not audio_seconds.is_finite() or audio_seconds <= 0:
+            return UsageCost(
+                provider_cost_usd=None,
+                customer_charge_credits=None,
+                customer_charge_exact=None,
+            )
+
+        minutes = audio_seconds / Decimal(60)
+        provider_rate = price.audio_input_usd_per_minute
+        if provider_rate is None:
+            provider_rate = price.audio_usd_per_minute
+        customer_rate = price.audio_input_credits_per_minute
+        if customer_rate is None:
+            customer_rate = price.audio_credits_per_minute
+        provider_cost = (
+            (minutes * Decimal(provider_rate)).quantize(Decimal("0.0000000001"))
+            if provider_rate is not None
+            else None
+        )
+        customer_charge_exact = (
+            (minutes * Decimal(customer_rate)).quantize(Decimal("0.0000000001"))
+            if customer_rate is not None
+            else None
+        )
+        customer_charge = (
+            int(customer_charge_exact.to_integral_value(rounding=ROUND_CEILING))
+            if customer_charge_exact is not None
+            else None
+        )
+        return UsageCost(
+            provider_cost_usd=provider_cost,
+            customer_charge_credits=customer_charge,
+            customer_charge_exact=customer_charge_exact,
+        )
+
+    if usage.usage_source != "provider" or usage.total_tokens <= 0:
         return UsageCost(
             provider_cost_usd=None,
             customer_charge_credits=None,
