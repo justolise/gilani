@@ -727,9 +727,7 @@ class KnowledgeService:
                     contents=batch,
                     config=config,
                 )
-                if db is not None and (
-                    user_id is not None or billing_scope == "platform"
-                ):
+                if db is not None and (user_id is not None or billing_scope == "platform"):
                     from api.db.session import set_rls_user_context
                     from api.services.ai_usage_service import AIUsageService
 
@@ -766,9 +764,7 @@ class KnowledgeService:
                     continue
                 out[start : start + len(batch)] = vectors
             except Exception as exc:
-                if db is not None and (
-                    user_id is not None or billing_scope == "platform"
-                ):
+                if db is not None and (user_id is not None or billing_scope == "platform"):
                     try:
                         from api.db.session import set_rls_user_context
                         from api.services.ai_usage_service import AIUsageService
