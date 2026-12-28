@@ -124,11 +124,11 @@ class TeacherOnboardingService:
                 )
             )
             teacher_status = profile_result.scalar_one_or_none()
-            if teacher_status != "suspended":
+            if teacher_status not in {"verified", "suspended"}:
                 raise BadRequestError(
-                    "Only a suspended teacher profile can submit a new teacher application."
+                    "A verified teacher profile is required to change teacher affiliation."
                 )
-        if "student" not in roles:
+        elif "student" not in roles:
             raise BadRequestError("Complete student onboarding before applying to teach.")
 
         profile_result = await self._db.execute(
