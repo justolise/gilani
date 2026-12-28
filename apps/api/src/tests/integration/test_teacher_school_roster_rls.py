@@ -263,6 +263,37 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             await setup.commit()
 
+        async with AsyncSession(
+            engine, expire_on_commit=False
+        ) as student_notification_session:
+            await student_notification_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(student_notification_session, active_student_id)
+            student_notification_session.add_all(
+                [
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=teacher_id,
+                        title="New Student Escalation",
+                        body="A student requested review.",
+                        type="escalation",
+                        link="/teacher/escalations",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=admin_id,
+                        title="New Student Escalation",
+                        body="An unassigned student escalation needs review.",
+                        type="escalation",
+                        link="/admin/escalations",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                ]
+            )
+            await student_notification_session.commit()
+
         async with AsyncSession(engine, expire_on_commit=False) as teacher_session:
             await teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(teacher_session, teacher_id)
@@ -457,31 +488,6 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert student_side_scope is True
-            student_session.add_all(
-                [
-                    Notification(
-                        id=uuid.uuid4(),
-                        user_id=teacher_id,
-                        title="New Student Escalation",
-                        body="A student requested review.",
-                        type="escalation",
-                        link="/teacher/escalations",
-                        read=False,
-                        created_at=datetime.now(UTC),
-                    ),
-                    Notification(
-                        id=uuid.uuid4(),
-                        user_id=admin_id,
-                        title="New Student Escalation",
-                        body="An unassigned student escalation needs review.",
-                        type="escalation",
-                        link="/admin/escalations",
-                        read=False,
-                        created_at=datetime.now(UTC),
-                    ),
-                ]
-            )
-            await student_session.commit()
 
         async with AsyncSession(
             engine, expire_on_commit=False
