@@ -277,6 +277,9 @@ class LearningService:
         thread_id: uuid.UUID,
         payload: EscalationRequest,
     ) -> EscalationResponse:
+        if "student" not in principal.roles:
+            raise ForbiddenError("Only student accounts can create teacher-review escalations.")
+
         thread = await self._repo.get_thread(thread_id, principal.user_id)
         if thread is None:
             raise NotFoundError(f"Thread {thread_id} not found.")
