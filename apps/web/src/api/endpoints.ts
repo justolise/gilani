@@ -93,6 +93,7 @@ export const API_ENDPOINTS = {
   student: {
     teacherAssignments: "/v1/student/teacher-assignments",
     teacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}`,
+    endTeacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}/end`,
   },
   payments: {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
