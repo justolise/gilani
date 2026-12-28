@@ -70,7 +70,7 @@ export const TeacherEscalationsPage: React.FC = () => {
     : null;
 
   useEffect(() => {
-    const currentEscalationId = escalationId;
+    const currentEscalationId = escalationId ?? "";
     if (!currentEscalationId || !selected || selected.status === "pending") return;
     let ignore = false;
     async function loadMessages() {
