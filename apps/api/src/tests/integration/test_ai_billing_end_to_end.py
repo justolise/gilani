@@ -1,0 +1,162 @@
+"""PostgreSQL end-to-end coverage for AI credit reservation, settlement and invoicing."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from api.db.models.ai_billing import AICreditReservation, AIUsageEvent, PlanEntitlement
+from api.db.models.commerce import WalletAccount, WalletLedgerEntry
+from api.db.models.identity import User, UserRole
+from api.db.session import set_rls_user_context
+from api.schemas.ai_billing import AIProviderInvoiceImportRequest
+from api.services.ai_credit_billing_service import AICreditBillingService
+from api.services.ai_provider_invoice_service import AIProviderInvoiceService
+
+
+def _integration_database_url() -> str | None:
+    if os.getenv("RUN_AI_BILLING_E2E_INTEGRATION") != "1":
+        return None
+    return os.getenv("INTEGRATION_DATABASE_URL")
+
+
+@pytest.mark.asyncio
+async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() -> None:
+    database_url = _integration_database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    admin_id = uuid.uuid4()
+    learner_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
+    invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
+    now = datetime.now(UTC)
+    period_day = now.date()
+
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup_session:
+            setup_session.add_all(
+                [
+                    User(id=admin_id, email=f"{admin_id}@billing-e2e.test", status="active"),
+                    User(id=learner_id, email=f"{learner_id}@billing-e2e.test", status="active"),
+                    UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
+                    PlanEntitlement(
+                        plan_key="free",
+                        monthly_included_credits=500,
+                        max_operation_credits=500,
+                        enabled=True,
+                        billing_enabled=True,
+                        updated_by=admin_id,
+                    ),
+                ]
+            )
+            await setup_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as learner_session:
+            await learner_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_user_context(learner_session, learner_id)
+            billing = AICreditBillingService(learner_session)
+            reservation = await billing.reserve(
+                user_id=learner_id,
+                operation_id=operation_id,
+                task_type="chat",
+                provider_key="gemini",
+                model_key=model_key,
+                provider_models=[("gemini", model_key)],
+            )
+            assert reservation.status == "reserved"
+            assert reservation.reserved_credits == 500
+
+            learner_session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=operation_id,
+                    provider_call_index=0,
+                    user_id=learner_id,
+                    billing_scope="user",
+                    request_id=f"billing-e2e-{uuid.uuid4().hex}",
+                    task_type="chat",
+                    provider_key="gemini",
+                    model_key=model_key,
+                    status="completed",
+                    usage_source="provider",
+                    input_tokens=100,
+                    output_tokens=50,
+                    total_tokens=150,
+                    modality_usage={},
+                    provider_usage={"integration_test": True},
+                    provider_cost_usd=Decimal("0.25"),
+                    quoted_customer_charge_credits=125,
+                    quoted_customer_charge_exact=Decimal("125"),
+                    created_at=now,
+                )
+            )
+            await learner_session.commit()
+
+            settled = await billing.settle_from_usage(
+                user_id=learner_id,
+                operation_id=operation_id,
+            )
+            assert settled.status == "settled"
+            assert settled.settled_credits == 125
+
+            wallet_result = await learner_session.execute(
+                select(WalletAccount).where(WalletAccount.user_id == learner_id)
+            )
+            wallet = wallet_result.scalar_one()
+            ledger_result = await learner_session.execute(
+                select(WalletLedgerEntry).where(WalletLedgerEntry.user_id == learner_id)
+            )
+            ledger_entries = list(ledger_result.scalars().all())
+            assert wallet.included_credits_remaining == 375
+            assert wallet.balance_tokens == 0
+            assert wallet.billing_hold is False
+            assert sum(entry.delta_tokens for entry in ledger_entries) == -125
+
+            reservation_result = await learner_session.execute(
+                select(AICreditReservation).where(
+                    AICreditReservation.operation_id == operation_id
+                )
+            )
+            assert reservation_result.scalar_one().status == "settled"
+
+        payload = AIProviderInvoiceImportRequest.model_validate(
+            {
+                "provider_key": "gemini",
+                "invoice_reference": invoice_reference,
+                "period_start": period_day,
+                "period_end": period_day,
+                "lines": [{"model_key": model_key, "reported_cost_usd": "0.25"}],
+            }
+        )
+        async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+            await admin_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_user_context(admin_session, admin_id)
+            invoice = await AIProviderInvoiceService(admin_session).import_invoice(
+                payload,
+                admin_actor_id=admin_id,
+            )
+            report = await AIProviderInvoiceService(admin_session).reconcile_invoice(
+                invoice.id
+            )
+            assert report.status == "matched"
+            assert report.metered_total_usd == Decimal("0.25")
+            assert report.lines[0].variance_usd == Decimal("0")
+
+        async with AsyncSession(engine, expire_on_commit=False) as learner_session:
+            await learner_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_user_context(learner_session, learner_id)
+            visible_invoices = (
+                (await learner_session.execute(select(AIProviderInvoice))).scalars().all()
+            )
+            assert visible_invoices == []
+    finally:
+        await engine.dispose()
