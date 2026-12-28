@@ -451,7 +451,6 @@ async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
     assert any(item.action == "teacher.assignment.revoked" for item in audit_entries)
     db.commit.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_teacher_assignment_requires_live_verified_teacher_authority():
     teacher = _principal("teacher")
