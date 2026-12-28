@@ -79,12 +79,20 @@ export const API_ENDPOINTS = {
       return `/v1/teacher/escalations${str ? `?${str}` : ""}`;
     },
     reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
+    escalationMessages: (id: string) => `/v1/teacher/escalations/${id}/messages`,
+    assignments: "/v1/teacher/assignments",
+    learners: "/v1/teacher/learners",
+    revokeAssignment: (id: string) => `/v1/teacher/assignments/${id}/revoke`,
     application: "/v1/teacher/application",
     schools: (search?: string) =>
       `/v1/teacher/schools${search ? `?search=${encodeURIComponent(search)}` : ""}`,
     applications: "/v1/teacher/applications",
     updateApplication: (id: string) => `/v1/teacher/applications/${id}`,
     withdrawApplication: (id: string) => `/v1/teacher/applications/${id}/withdraw`,
+  },
+  student: {
+    teacherAssignments: "/v1/student/teacher-assignments",
+    teacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}`,
   },
   payments: {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
