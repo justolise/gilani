@@ -1,3 +1,10 @@
+from api.db.models.ai_billing import (
+    AICreditReservation,
+    AIModelCatalog,
+    AIModelPriceVersion,
+    AIUsageEvent,
+    PlanEntitlement,
+)
 from api.db.models.analytics import AnalyticsEvent
 from api.db.models.audit import AuditLog
 from api.db.models.base import Base
@@ -47,6 +54,10 @@ from api.db.models.learning import (
 )
 
 __all__ = [
+    "AICreditReservation",
+    "AIModelCatalog",
+    "AIModelPriceVersion",
+    "AIUsageEvent",
     "AnalyticsEvent",
     "AuditLog",
     "Base",
@@ -66,6 +77,7 @@ __all__ = [
     "OutboxEvent",
     "Payment",
     "PaymentFulfilment",
+    "PlanEntitlement",
     "Permission",
     "Quiz",
     "QuizAttempt",
