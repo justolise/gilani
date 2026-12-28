@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy.dialects import postgresql
 
 from api.core.errors import NotFoundError
 from api.db.repositories.learning_repository import LearningRepository
+from api.schemas.learning import EscalationRequest
+from api.services.learning_service import LearningService
 from api.services.teacher_scope import (
     ensure_teacher_student_scope,
     get_authorized_teacher_student_ids,
@@ -172,3 +174,56 @@ async def test_admin_can_review_without_teacher_assignment_scope():
     authorized = await get_authorized_teacher_student_ids(session, admin_id)
 
     assert authorized is None
+
+
+
+@pytest.mark.asyncio
+async def test_student_cannot_create_escalation_for_teacher_outside_scope():
+    student_id = uuid.uuid4()
+    teacher_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    principal = AuthenticatedPrincipal(
+        user_id=student_id,
+        email="student@example.test",
+        roles=("student",),
+        status="active",
+    )
+    session = AsyncMock()
+    service = LearningService(session)
+
+    with (
+        patch.object(
+            service._repo,
+            "get_thread",
+            new_callable=AsyncMock,
+            return_value=SimpleNamespace(id=thread_id),
+        ),
+        patch.object(
+            service._repo,
+            "get_open_escalation",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch(
+            "api.services.learning_service.ensure_teacher_student_scope",
+            new_callable=AsyncMock,
+            side_effect=NotFoundError("No active teacher relationship."),
+        ) as check_scope,
+        patch.object(service._repo, "create_escalation", new_callable=AsyncMock) as create,
+    ):
+        with pytest.raises(NotFoundError, match="No active teacher relationship"):
+            await service.create_escalation(
+                principal,
+                thread_id,
+                EscalationRequest(
+                    reason="Please review this study session.",
+                    reviewer_id=teacher_id,
+                ),
+            )
+
+    check_scope.assert_awaited_once_with(
+        session,
+        teacher_id=teacher_id,
+        student_id=student_id,
+    )
+    create.assert_not_awaited()
