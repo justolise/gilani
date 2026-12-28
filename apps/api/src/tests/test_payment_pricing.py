@@ -36,6 +36,15 @@ def test_topup_price_requires_conversion_and_minimum_amount() -> None:
     assert payload.minimum_amount_kes == 20
 
 
+def test_price_schema_rejects_whitespace_only_audit_reason() -> None:
+    with pytest.raises(ValidationError, match="non-whitespace characters"):
+        PaymentPriceVersionCreateRequest(
+            plan_key="pro",
+            amount_kes=650,
+            change_reason="          ",
+        )
+
+
 def test_price_schema_rejects_mixed_plan_price_shapes() -> None:
     with pytest.raises(ValidationError):
         PaymentPriceVersionCreateRequest(
