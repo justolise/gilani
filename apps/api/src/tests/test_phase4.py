@@ -51,7 +51,7 @@ _MSG = MessageResponse(
 )
 
 
-def _make_client() -> TestClient:
+def _make_client(teacher_profile_status: str | None = None) -> TestClient:
     from api.auth.dependencies import get_current_principal
     from api.core.dependencies import get_db
 
@@ -61,7 +61,7 @@ def _make_client() -> TestClient:
         session.flush = AsyncMock()
         session.add = MagicMock()
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none.return_value = None
+        mock_result.scalar_one_or_none.return_value = teacher_profile_status
         mock_result.scalars.return_value.all.return_value = []
         session.execute = AsyncMock(return_value=mock_result)
         yield session
@@ -293,7 +293,7 @@ class TestTeacherLookup:
     def test_lookup_rejects_unverified_teacher(self):
         from types import SimpleNamespace
 
-        client = _make_client()
+        client = _make_client(teacher_profile_status="verified")
         user = SimpleNamespace(
             id=USER_ID,
             email="teacher@gilaniai.com",
