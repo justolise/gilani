@@ -233,3 +233,43 @@ def test_total_only_usage_is_not_priced_as_zero_cost() -> None:
     )
     assert cost.provider_cost_usd is None
     assert cost.customer_charge_credits is None
+
+
+def test_audio_transcription_cost_uses_duration_tariff_not_text_token_rates() -> None:
+    usage = NormalizedUsage(
+        modality_usage={"audio_seconds": 90.0},
+        usage_source="unknown",
+    )
+    price = SimpleNamespace(
+        audio_input_usd_per_minute=Decimal("0.006"),
+        audio_input_credits_per_minute=Decimal("1000"),
+    )
+    cost = calculate_usage_cost(usage, price, task_type="audio_transcription")
+    assert cost.provider_cost_usd == Decimal("0.0090000000")
+    assert cost.customer_charge_credits == 1500
+    assert cost.customer_charge_exact == Decimal("1500.0000000000")
+
+
+def test_audio_transcription_without_duration_or_audio_tariff_is_unpriced() -> None:
+    usage = NormalizedUsage(modality_usage={"audio_bytes": 4096})
+    no_duration = calculate_usage_cost(
+        usage,
+        SimpleNamespace(
+            audio_input_usd_per_minute=Decimal("0.006"),
+            audio_input_credits_per_minute=Decimal("1000"),
+        ),
+        task_type="audio_transcription",
+    )
+    no_tariff = calculate_usage_cost(
+        NormalizedUsage(modality_usage={"audio_seconds": 90.0}),
+        SimpleNamespace(
+            audio_input_usd_per_minute=None,
+            audio_input_credits_per_minute=None,
+        ),
+        task_type="audio_transcription",
+    )
+    assert no_duration.provider_cost_usd is None
+    assert no_duration.customer_charge_credits is None
+    assert no_tariff.provider_cost_usd is None
+    assert no_tariff.customer_charge_credits is None
+
