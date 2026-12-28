@@ -47,6 +47,24 @@ class FakeRepository:
         self.payment: SimpleNamespace | None = None
         self.fulfilment_calls = 0
         self.created: list[dict[str, object]] = []
+        self.active_prices = {
+            "pro": SimpleNamespace(
+                id=uuid.uuid4(),
+                amount_kes=500,
+                tokens_per_kes=None,
+                minimum_amount_kes=None,
+            ),
+            "topup": SimpleNamespace(
+                id=uuid.uuid4(),
+                amount_kes=None,
+                tokens_per_kes=1000,
+                minimum_amount_kes=10,
+            ),
+        }
+        self.credited_tokens: list[int] = []
+
+    async def get_active_payment_price(self, plan_key: str):
+        return self.active_prices.get(plan_key)
 
     async def get_payment_by_idempotency_key(self, key: str):
         if self.payment and self.payment.idempotency_key == key:
@@ -62,6 +80,8 @@ class FakeRepository:
             phone_number=kwargs.get("phone_number"),
             amount_kes=kwargs["amount_kes"],
             plan_key=kwargs["plan_key"],
+            payment_price_version_id=kwargs["payment_price_version_id"],
+            topup_credits=kwargs["topup_credits"],
             checkout_request_id=kwargs.get("checkout_request_id"),
             status=kwargs.get("status", "pending"),
             provider_receipt=None,
@@ -76,6 +96,9 @@ class FakeRepository:
     async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
         self.fulfilment_calls += 1
         return True
+
+    async def credit_wallet_tokens(self, *, tokens_to_add: int, **_: object):
+        self.credited_tokens.append(tokens_to_add)
 
     async def activate_subscription(self, **_: object):
         return None
@@ -328,3 +351,49 @@ def test_untrusted_peer_cannot_spoof_forwarded_client_ip():
 def test_forwarded_chain_is_used_only_behind_configured_trusted_proxy():
     request = _request("10.0.0.5", "203.0.113.25, 10.0.0.4")
     assert _extract_client_ip(request, ["10.0.0.0/8"]) == "203.0.113.25"
+
+
+
+@pytest.mark.asyncio
+async def test_topup_credit_amount_is_snapshotted_at_checkout_and_not_repriced():
+    user_id = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    mpesa = FakeMpesa(session)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+    request = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="topup",
+        amount=25,
+        idempotency_key=uuid.uuid4(),
+    )
+
+    initiated = await service.initiate_payment(user_id, request)
+    assert repository.payment is not None
+    assert repository.payment.topup_credits == 25_000
+    assert repository.payment.payment_price_version_id == repository.active_prices["topup"].id
+
+    # A price change after checkout must not change the amount owed to the customer.
+    repository.active_prices["topup"].tokens_per_kes = 500
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": initiated.checkout_request_id,
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 25},
+                        {"Name": "MpesaReceiptNumber", "Value": "TOPUP123"},
+                        {"Name": "PhoneNumber", "Value": 254712345678},
+                    ]
+                },
+            }
+        }
+    )
+
+    await service.process_callback(payload)
+
+    assert repository.credited_tokens == [25_000]
