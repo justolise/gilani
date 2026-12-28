@@ -5,7 +5,7 @@ import { useAuth } from "../context/useAuth";
 import { Card, Badge, Button, EmptyState, Loader } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { TeacherEscalationItem } from "../api/client";
+import type { MessageResponse, TeacherEscalationItem } from "../api/client";
 
 type StatusFilter = "all" | "pending" | "in_review" | "reviewed";
 
@@ -33,6 +33,8 @@ export const TeacherEscalationsPage: React.FC = () => {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [resolutionNote, setResolutionNote] = useState("");
   const [refreshIndex, setRefreshIndex] = useState(0);
+  const [messages, setMessages] = useState<MessageResponse[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(true);
 
   useEffect(() => {
     let ignore = false;
@@ -66,6 +68,29 @@ export const TeacherEscalationsPage: React.FC = () => {
   const selected = escalationId
     ? escalations.find((item) => item.id === escalationId) || null
     : null;
+
+  useEffect(() => {
+    if (!escalationId) return;
+    let ignore = false;
+    async function loadMessages() {
+      try {
+        const result = await api.getTeacherEscalationMessages(escalationId, { limit: 100 });
+        if (!ignore) setMessages(result.messages);
+      } catch (err: unknown) {
+        if (!ignore) {
+          const msg = getFriendlyErrorMessage(err, "Unable to load the student conversation.");
+          setError(msg);
+          toast.error(msg);
+        }
+      } finally {
+        if (!ignore) setMessagesLoading(false);
+      }
+    }
+    void loadMessages();
+    return () => {
+      ignore = true;
+    };
+  }, [api, escalationId, refreshIndex, toast]);
 
   const handleReview = async (
     id: string,
@@ -187,6 +212,56 @@ export const TeacherEscalationsPage: React.FC = () => {
               <div className="rounded-xl border border-border bg-surface-muted/60 p-4 text-sm text-foreground leading-relaxed whitespace-pre-wrap">
                 {selected.reason || "Student requested instructor guidance on this study session."}
               </div>
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Conversation history</h2>
+                  <p className="text-xs text-foreground-muted">
+                    Review the actual student and tutor messages before writing guidance.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={messagesLoading}
+                  onClick={() => setRefreshIndex((prev) => prev + 1)}
+                >
+                  Refresh
+                </Button>
+              </div>
+              {messagesLoading ? (
+                <Loader text="Loading conversation..." />
+              ) : messages.length === 0 ? (
+                <p className="rounded-xl border border-border bg-surface-muted/60 p-4 text-sm text-foreground-muted">
+                  No conversation messages are available for this escalation.
+                </p>
+              ) : (
+                <div className="max-h-[32rem] space-y-3 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-3">
+                  {messages.map((message) => (
+                    <div key={message.id} className="rounded-lg border border-border bg-surface p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                          {message.role === "assistant"
+                            ? "AI Tutor"
+                            : message.role === "user"
+                              ? "Student"
+                              : message.role}
+                        </span>
+                        {message.created_at ? (
+                          <span className="text-[11px] text-foreground-muted">
+                            {new Date(message.created_at).toLocaleString()}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                        {message.content}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {selected.resolved_at && (
