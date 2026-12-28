@@ -622,6 +622,166 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             await student_session.commit()
 
+        # Ending the accepted relationship must unassign every existing case
+        # from this teacher without deleting the student's escalation history.
+        async with AsyncSession(engine, expire_on_commit=False) as revoke_session:
+            await revoke_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(revoke_session, active_student_id)
+            await revoke_session.execute(
+                text(
+                    "UPDATE identity.teacher_student_assignments "
+                    "SET status = 'revoked', ended_at = now() "
+                    "WHERE id = :assignment_id"
+                ),
+                {"assignment_id": teacher_assignment_id},
+            )
+            await revoke_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as former_teacher_session:
+            await former_teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(former_teacher_session, teacher_id)
+
+            hidden_escalations = (
+                await former_teacher_session.execute(
+                    text(
+                        "SELECT id FROM learning.escalations "
+                        "WHERE id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_escalation_id,
+                        "created_id": created_escalation_id,
+                    },
+                )
+            ).scalars().all()
+            hidden_conversations = (
+                await former_teacher_session.execute(
+                    text(
+                        "SELECT id FROM learning.conversations "
+                        "WHERE id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "created_id": student_created_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            hidden_messages = (
+                await former_teacher_session.execute(
+                    text(
+                        "SELECT id FROM learning.messages "
+                        "WHERE conversation_id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "created_id": student_created_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            hidden_profile = (
+                await former_teacher_session.execute(
+                    text(
+                        "SELECT user_id FROM identity.user_profiles "
+                        "WHERE user_id = :student_id"
+                    ),
+                    {"student_id": active_student_id},
+                )
+            ).scalars().all()
+            revoked_progress = (
+                await former_teacher_session.execute(
+                    text(
+                        "SELECT identity.teacher_student_progress_summary(:student_id)"
+                    ),
+                    {"student_id": active_student_id},
+                )
+            ).scalar_one()
+
+            assert hidden_escalations == []
+            assert hidden_conversations == []
+            assert hidden_messages == []
+            assert hidden_profile == []
+            assert revoked_progress is None
+
+        # Student ownership and administrator audit access remain intact.
+        async with AsyncSession(engine, expire_on_commit=False) as retained_student_session:
+            await retained_student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(retained_student_session, active_student_id)
+            retained_escalations = (
+                await retained_student_session.execute(
+                    text(
+                        "SELECT id FROM learning.escalations "
+                        "WHERE id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_escalation_id,
+                        "created_id": created_escalation_id,
+                    },
+                )
+            ).scalars().all()
+            retained_conversations = (
+                await retained_student_session.execute(
+                    text(
+                        "SELECT id FROM learning.conversations "
+                        "WHERE id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "created_id": student_created_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            retained_messages = (
+                await retained_student_session.execute(
+                    text(
+                        "SELECT id FROM learning.messages "
+                        "WHERE conversation_id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "created_id": student_created_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            assert set(retained_escalations) == {
+                assigned_escalation_id,
+                created_escalation_id,
+            }
+            assert set(retained_conversations) == {
+                assigned_conversation_id,
+                student_created_conversation_id,
+            }
+            assert len(retained_messages) == 2
+
+        async with AsyncSession(engine, expire_on_commit=False) as admin_audit_session:
+            await admin_audit_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(admin_audit_session, admin_id)
+            retained_admin_cases = (
+                await admin_audit_session.execute(
+                    text(
+                        "SELECT id, reviewer_id FROM learning.escalations "
+                        "WHERE id IN (:assigned_id, :created_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_escalation_id,
+                        "created_id": created_escalation_id,
+                    },
+                )
+            ).all()
+            retained_assignment = (
+                await admin_audit_session.execute(
+                    text(
+                        "SELECT status FROM identity.teacher_student_assignments "
+                        "WHERE id = :assignment_id"
+                    ),
+                    {"assignment_id": teacher_assignment_id},
+                )
+            ).scalar_one()
+            assert {row.id for row in retained_admin_cases} == {
+                assigned_escalation_id,
+                created_escalation_id,
+            }
+            assert all(row.reviewer_id is None for row in retained_admin_cases)
+            assert retained_assignment == "revoked"
+
         async with AsyncSession(
             engine, expire_on_commit=False
         ) as invalid_status_escalation_session:
