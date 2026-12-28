@@ -456,9 +456,7 @@ async def write_off_ai_reservation_shortfall(
         raise ConflictError("This reservation has no outstanding shortfall to write off.")
 
     wallet_result = await db.execute(
-        select(WalletAccount)
-        .where(WalletAccount.user_id == reservation.user_id)
-        .with_for_update()
+        select(WalletAccount).where(WalletAccount.user_id == reservation.user_id).with_for_update()
     )
     wallet = wallet_result.scalar_one_or_none()
     if wallet is None:
