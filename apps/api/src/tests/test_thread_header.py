@@ -120,6 +120,12 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
     mock_redis.decrby = AsyncMock(return_value=1)
     app.dependency_overrides[get_redis] = lambda: mock_redis
 
+    mock_knowledge = MagicMock()
+    mock_knowledge.has_user_notes = AsyncMock(return_value=False)
+    mock_knowledge.retrieve_context = AsyncMock(
+        return_value=SimpleNamespace(formatted="", citations=[])
+    )
+
     async def _mock_stream(*args, **kwargs):
         yield StreamChunk(text="Enzymes ")
         yield StreamChunk(text="are biological catalysts.", is_final=True, total_tokens=15)
@@ -133,6 +139,11 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
         patch(
             "api.api.v1.chat.get_task_llm_provider",
             new=AsyncMock(return_value=mock_provider),
+        ),
+        patch("api.api.v1.chat.KnowledgeService", return_value=mock_knowledge),
+        patch(
+            "api.services.ai_credit_billing_service.AICreditBillingService.reserve",
+            new=AsyncMock(return_value=None),
         ),
         patch(
             "api.api.v1.chat._enqueue_thread_title",
