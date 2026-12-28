@@ -133,10 +133,12 @@ async def generate_thread_title(
                 provider_models=(
                     provider.get_provider_models(model)
                     if callable(getattr(provider, "get_provider_models", None))
-                    else [(
-                        getattr(provider, "provider_name", None) or "gemini",
-                        getattr(provider, "resolved_model", None) or model,
-                    )]
+                    else [
+                        (
+                            getattr(provider, "provider_name", None) or "gemini",
+                            getattr(provider, "resolved_model", None) or model,
+                        )
+                    ]
                 ),
             )
         messages = [
