@@ -24,6 +24,7 @@ import {
   Mail,
   LibraryBig,
   School,
+  Activity,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { useTheme } from "../context/useTheme";
