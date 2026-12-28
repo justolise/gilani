@@ -35,11 +35,17 @@ def _integration_database_url() -> str | None:
 
 
 @pytest.mark.asyncio
-async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() -> None:
+async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     database_url = _integration_database_url()
     if not database_url:
         pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
 
+    monkeypatch.setattr(
+        "api.services.ai_credit_billing_service.settings.ai_billing_enabled",
+        True,
+    )
     engine = create_async_engine(database_url, pool_pre_ping=True)
     admin_id = uuid.uuid4()
     learner_id = uuid.uuid4()
