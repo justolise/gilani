@@ -510,14 +510,7 @@ function createStyles(colors: ThemeColors) {
       borderTopColor: colors.border,
       paddingVertical: 10,
     },
-    secondaryButton: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 9,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    secondaryButtonText: { color: colors.text, fontSize: 11, fontWeight: "800" },
+    actionRow: { flexDirection: "row", gap: 8 },
     assignmentCard: {
       padding: 14,
       borderRadius: 14,
