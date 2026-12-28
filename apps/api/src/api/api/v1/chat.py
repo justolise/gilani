@@ -660,7 +660,13 @@ async def _transcribe_chat_audio_attachments(
 
         if mime not in SUPPORTED_AUDIO_MIME_TYPES:
             raise UnprocessableEntityError("Unsupported audio attachment type.")
-        transcripts[identity] = await transcribe_audio_attachment(data, mime, filename)
+        transcripts[identity] = await transcribe_audio_attachment(
+            data,
+            mime,
+            filename,
+            db=db,
+            user_id=principal.user_id,
+        )
 
     return transcripts
 
