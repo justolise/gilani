@@ -62,6 +62,23 @@ class AdminNotificationHealthResponse(BaseModel):
     last_email_failure_at: datetime | None = None
 
 
+class AdminDailyActivityItem(BaseModel):
+    date: str
+    new_users: int = 0
+    conversations: int = 0
+    messages: int = 0
+    quiz_attempts: int = 0
+    completed_study_items: int = 0
+
+
+class AdminPlatformReportResponse(BaseModel):
+    period_days: int
+    totals: AdminDailyActivityItem
+    daily: list[AdminDailyActivityItem]
+    pending_teacher_applications: int
+    pending_school_memberships: int
+
+
 class UpdateUserRoleRequest(BaseModel):
     role: str = Field(..., pattern="^(student|teacher|admin)$")
     reason: str | None = Field(default=None, max_length=500)
