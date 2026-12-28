@@ -74,7 +74,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
-    {"payments_callback", "weekly_digest", "revision_reminders", "guardian_consent", "contact_form"}
+    {"payments_callback", "weekly_digest", "revision_reminders", "guardian_consent", "contact_form", "chat_completion"}
 )
 
 
