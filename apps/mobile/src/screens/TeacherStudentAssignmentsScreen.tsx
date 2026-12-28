@@ -34,6 +34,14 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleDateString();
 }
 
+function formatPercent(value: number): string {
+  return `${value.toFixed(1)}%`;
+}
+
+function formatActivityDate(value?: string | null): string {
+  return value ? new Date(value).toLocaleString() : "No activity recorded";
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -428,33 +436,24 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                     <ActivityIndicator color={colors.primary} />
                   ) : progress ? (
                     <>
+                      <Text style={styles.helper}>Quiz attempts: {progress.quiz_attempts}</Text>
                       <Text style={styles.helper}>
-                        Quiz attempts: {progress.quiz_attempts}
-                        {" · "}Average accuracy:{" "}
-                        {progress.quiz_average_accuracy_percent.toFixed(1)}%
+                        Average quiz accuracy: {formatPercent(progress.quiz_average_accuracy_percent)}
                       </Text>
                       <Text style={styles.helper}>
-                        Study tasks:{" "}
-                        {progress.study_tasks_completed}/
-                        {progress.study_tasks_total} completed
-                        {" · "}
-                        {progress.study_tasks_completion_percent.toFixed(1)}%
+                        Study tasks completed: {progress.study_tasks_completed} of {progress.study_tasks_total}
                       </Text>
                       <Text style={styles.helper}>
-                        Upcoming study tasks:{" "}
-                        {progress.upcoming_study_tasks}
+                        Study-task completion: {formatPercent(progress.study_tasks_completion_percent)}
                       </Text>
                       <Text style={styles.helper}>
-                        Last activity:{" "}
-                        {progress.last_activity_at
-                          ? new Date(
-                              progress.last_activity_at!,
-                            ).toLocaleString()
-                          : "No activity recorded"}
+                        Upcoming study tasks: {progress.upcoming_study_tasks}
                       </Text>
                       <Text style={styles.helper}>
-                        Aggregate metrics only. Chat messages and conversation content remain
-                        private.
+                        Last activity: {formatActivityDate(progress.last_activity_at)}
+                      </Text>
+                      <Text style={styles.helper}>
+                        Aggregate metrics only. Chat messages and conversation content remain private.
                       </Text>
                     </>
                   ) : null}
