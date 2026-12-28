@@ -259,7 +259,8 @@ export const AdminTeachersPage: React.FC = () => {
                 </p>
               ) : null}
               {["pending", "needs_information"].includes(application.status) ? (
-                <textarea
+                <>
+                  <textarea
                     value={applicationNotes[application.id] ?? ""}
                     onChange={(event) => setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))}
                     rows={2}
