@@ -16,7 +16,7 @@ When model routing is enabled, the API resolves an active subscription plan (or 
 
 If neither policy exists, the operation fails closed with a service-unavailable response. The caller cannot override the policy with a preferred model.
 
-Embedding operations continue to use their dedicated embedding-provider path. Routing policies for embedding tasks are intentionally rejected until those runtime adapters are integrated.
+Learner note-ingestion and RAG query embeddings now resolve dedicated embedding-task policies; platform curriculum ingestion remains separately attributed.
 
 The primary model is attempted first. Configured fallback models are included only when \`allow_fallback\` is true. Disabled models, models that do not support the task, and providers without configured credentials are excluded. Policy order is preserved even when the client supplies a different preferred-model hint.
 
