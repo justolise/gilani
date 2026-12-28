@@ -45,9 +45,7 @@ async def test_rls_user_context_does_not_leak_between_pooled_connection_borrower
                 text("SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')")
             )
             if not can_set_runtime_role:
-                pytest.skip(
-                    "The integration database role cannot SET ROLE gilani_runtime."
-                )
+                pytest.skip("The integration database role cannot SET ROLE gilani_runtime.")
 
         async with AsyncSession(engine, expire_on_commit=False) as setup_session:
             setup_session.add_all(
