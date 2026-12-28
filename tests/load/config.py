@@ -75,8 +75,8 @@ def load_synthetic_tokens(token_file: str) -> tuple[str, ...]:
     return tokens
 
 def validate_staging_origin(configured_host: str, allowed_host: str) -> str:
-    configured = configured_host.rstrip("/")
-    allowed = allowed_host.rstrip("/")
+    configured = configured_host[:-1] if configured_host.endswith("/") else configured_host
+    allowed = allowed_host[:-1] if allowed_host.endswith("/") else allowed_host
     if not configured or configured != allowed:
         raise LoadTestConfigurationError(
             "The --host value must exactly match GILANI_LOAD_TEST_ALLOWED_HOST."
@@ -101,7 +101,7 @@ def validate_staging_origin(configured_host: str, allowed_host: str) -> str:
         raise LoadTestConfigurationError(
             "The load-test host must be a bare HTTPS origin without credentials or a path."
         )
-    if hostname.lower() in PRODUCTION_HOSTS:
+    if hostname.lower().rstrip(".") in PRODUCTION_HOSTS:
         raise LoadTestConfigurationError("Refusing to run the load test against production.")
     if port is not None and not 1 <= port <= 65535:
         raise LoadTestConfigurationError("The staging API origin has an invalid port.")
