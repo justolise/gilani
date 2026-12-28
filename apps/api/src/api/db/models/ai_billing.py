@@ -552,6 +552,10 @@ class AIProviderInvoice(Base):
             name=conv("ck_ai_provider_invoices_cost_nonnegative"),
         ),
         CheckConstraint(
+            "line_count > 0",
+            name=conv("ck_ai_provider_invoices_line_count_positive"),
+        ),
+        CheckConstraint(
             "currency = 'USD'",
             name=conv("ck_ai_provider_invoices_currency_usd"),
         ),
@@ -565,6 +569,7 @@ class AIProviderInvoice(Base):
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     total_reported_cost_usd: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    line_count: Mapped[int] = mapped_column(Integer, nullable=False)
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
     imported_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
