@@ -102,14 +102,14 @@ async def list_admin_users(
     user_ids = [u.id for u, _ in results]
 
     # Batch query roles
-    roles_map: dict[uuid.UUID, str] = {}
+    roles_map: dict[uuid.UUID, set[str]] = {}
     if user_ids:
         roles_stmt = select(UserRole.user_id, UserRole.role_key).where(
             UserRole.user_id.in_(user_ids),
             UserRole.revoked_at.is_(None),
         )
         for uid, rkey in (await db.execute(roles_stmt)).all():
-            roles_map[uid] = rkey
+            roles_map.setdefault(uid, set()).add(rkey)
 
     # Batch query conversation counts
     convo_counts: dict[uuid.UUID, int] = {}
@@ -145,7 +145,13 @@ async def list_admin_users(
                 email=user.email,
                 curriculum=profile.curriculum if profile else None,
                 grade_level=profile.grade_level if profile else None,
-                role=", ".join(sorted(roles_map.get(user.id, ["student"]))),
+                role=(
+                    "admin"
+                    if "admin" in roles_map.get(user.id, {"student"})
+                    else "teacher"
+                    if "teacher" in roles_map.get(user.id, {"student"})
+                    else "student"
+                ),
                 plan_key=plans_map.get(user.id, "free"),
                 conversation_count=convo_counts.get(user.id, 0),
                 created_at=user.created_at,
