@@ -11,7 +11,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.core.errors import AppError, ConflictError
-from api.db.models.ai_billing import AICreditReservation, AIModelCatalog, PlanEntitlement
+from api.db.models.ai_billing import (
+    AICreditReservation,
+    AIModelCatalog,
+    AIModelPriceVersion,
+    PlanEntitlement,
+)
 from api.services.ai_credit_billing_service import AICreditBillingService
 
 
@@ -39,14 +44,126 @@ def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     return session
 
 
-def _entitlement(*, billing_enabled: bool = True) -> PlanEntitlement:
+def _entitlement(
+    *,
+    billing_enabled: bool = True,
+    monthly_credit_spend_cap: int | None = None,
+) -> PlanEntitlement:
     return PlanEntitlement(
         plan_key="free",
         monthly_included_credits=50,
         max_operation_credits=100,
+        monthly_credit_spend_cap=monthly_credit_spend_cap,
         enabled=True,
         billing_enabled=billing_enabled,
     )
+
+
+def test_reservation_estimator_accounts_for_tool_steps_and_fallback_models() -> None:
+    primary = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    fallback = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="openai",
+        model_key="gpt-fallback",
+        display_name="Fallback",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=2,
+        metadata_={},
+    )
+    primary_price = AIModelPriceVersion(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("2000000"),
+    )
+    fallback_price = AIModelPriceVersion(
+        input_credits_per_million=Decimal("2000000"),
+        output_credits_per_million=Decimal("1000000"),
+    )
+
+    estimate = AICreditBillingService._estimate_operation_credits(
+        "x" * 200,
+        [(primary, primary_price), (fallback, fallback_price)],
+        max_tool_steps=2,
+        policy_max_input_tokens=600,
+        policy_max_output_tokens=400,
+    )
+
+    # 100 estimated prompt tokens + 100/200 per step, for each fallback candidate.
+    # Raw estimate is 1,500 credits; the 20% safety buffer reserves 1,800.
+    assert estimate == 1800
+
+
+def test_reservation_estimator_rejects_policy_budget_overflow() -> None:
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    price = AIModelPriceVersion(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("1000000"),
+    )
+
+    with pytest.raises(AppError, match="input-token budget"):
+        AICreditBillingService._estimate_operation_credits(
+            "x" * 200,
+            [(model, price)],
+            max_tool_steps=2,
+            policy_max_input_tokens=299,
+            policy_max_output_tokens=200,
+        )
+
+
+def test_reservation_estimator_rejects_context_window_overflow() -> None:
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=150,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=1,
+        metadata_={},
+    )
+    price = AIModelPriceVersion(
+        input_credits_per_million=Decimal("1000000"),
+        output_credits_per_million=Decimal("1000000"),
+    )
+
+    with pytest.raises(AppError, match="context window"):
+        AICreditBillingService._estimate_operation_credits(
+            "x" * 200,
+            [(model, price)],
+            max_tool_steps=1,
+            policy_max_input_tokens=None,
+            policy_max_output_tokens=None,
+        )
 
 
 @pytest.mark.asyncio
@@ -121,6 +238,76 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
         "ai_reserve_purchased",
     }
     assert sum(entry.delta_tokens for entry in entries) == -50
+
+
+@pytest.mark.asyncio
+async def test_text_reservation_uses_preflight_estimate_instead_of_full_operation_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=120,
+        included_credits_remaining=50,
+        included_period_start=date(2026, 12, 1),
+        included_period_end=date(2027, 1, 1),
+        billing_hold=False,
+    )
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=100,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
+        input_credits_per_million=Decimal("100000"),
+        output_credits_per_million=Decimal("200000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(False),
+            _scalar_result(None),
+            _scalar_result(_entitlement()),
+            _scalar_result(model),
+            _scalar_result(price),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(None),
+        ],
+    )
+
+    reservation = await AICreditBillingService(db).reserve(
+        user_id=user_id,
+        operation_id=uuid.uuid4(),
+        task_type="chat",
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        prompt_text="x" * 200,
+        max_tool_steps=1,
+    )
+
+    assert reservation is not None
+    assert reservation.reserved_credits == 36
+    assert reservation.reserved_credits < _entitlement().max_operation_credits
+    assert reservation.included_credits == 36
+    assert reservation.purchased_credits == 0
+    assert wallet.included_credits_remaining == 14
+    assert wallet.balance_tokens == 120
+    db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -831,3 +1018,115 @@ async def test_admin_cannot_release_reservation_when_provider_usage_exists(
         )
 
     db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_monthly_credit_spend_cap_blocks_new_reservations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=100,
+        included_credits_remaining=100,
+        included_period_start=date(2026, 12, 1),
+        included_period_end=date(2027, 1, 1),
+        billing_hold=False,
+    )
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        enabled=True,
+        routing_priority=100,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
+        input_credits_per_million=Decimal("10"),
+        output_credits_per_million=Decimal("20"),
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(False),
+            _scalar_result(None),
+            _scalar_result(_entitlement(monthly_credit_spend_cap=50)),
+            _scalar_result(model),
+            _scalar_result(price),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(None),
+            _scalar_result(45),
+        ],
+    )
+
+    with pytest.raises(AppError, match="monthly AI credit spending limit"):
+        await AICreditBillingService(db).reserve(
+            user_id=user_id,
+            operation_id=uuid.uuid4(),
+            requested_credits=10,
+            task_type="chat",
+            provider_key="gemini",
+            model_key="gemini-2.5-flash",
+        )
+
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_monthly_credit_spend_cap_holds_settlement_overrun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=10,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=10,
+        purchased_credits=0,
+        monthly_credit_spend_cap=50,
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=100,
+        included_credits_remaining=40,
+        included_period_start=date(2026, 12, 1),
+        included_period_end=date(2027, 1, 1),
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(reservation),
+            _scalar_result(_entitlement()),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(45),
+        ],
+    )
+
+    result = await AICreditBillingService(db).settle(
+        user_id=user_id,
+        operation_id=operation_id,
+        actual_credits=10,
+    )
+
+    assert result.status == "needs_review"
+    assert result.settled_credits == 0
+    assert wallet.billing_hold is True
+    db.commit.assert_awaited_once()
