@@ -1561,13 +1561,17 @@ async def _stream_chat(
     try:
         from api.services.ai_credit_billing_service import AICreditBillingService
 
+        provider = get_llm_provider(redis_client=redis)
+        selected_provider = getattr(provider, "provider_name", None) or settings.llm_provider
+        selected_model = getattr(provider, "resolved_model", None) or model
         credit_reservation = await AICreditBillingService(db).reserve(
             user_id=principal.user_id,
             operation_id=operation_id,
             task_type="chat",
+            provider_key=selected_provider,
+            model_key=selected_model,
         )
         yield _sse_message_id(str(assistant_msg.id))
-        provider = get_llm_provider(redis_client=redis)
         provider_call_started_at = time.perf_counter()
         provider_call_completed = False
         async with chat_bulkhead.acquire():
