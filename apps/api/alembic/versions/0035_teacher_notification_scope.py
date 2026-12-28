@@ -28,11 +28,66 @@ def upgrade() -> None:
         CREATE INDEX ix_notifications_student_id
             ON communications.notifications(student_id);
 
+        -- Extend the existing revocation helper so the notification copy is
+        -- detached at the same irreversible boundary as the escalation itself.
+        -- Reactivating a relationship must never make an old inbox item visible.
+        CREATE OR REPLACE FUNCTION identity.clear_teacher_escalations(
+            p_teacher_id uuid,
+            p_student_id uuid DEFAULT NULL
+        )
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning, communications
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF identity.is_active_administrator(p_teacher_id) THEN
+                RETURN;
+            END IF;
+
+            UPDATE learning.escalations
+            SET reviewer_id = NULL,
+                updated_at = pg_catalog.clock_timestamp()
+            WHERE reviewer_id = p_teacher_id
+              AND (p_student_id IS NULL OR user_id = p_student_id)
+              AND NOT identity.teacher_can_review_student(p_teacher_id, user_id);
+
+            UPDATE communications.notifications
+            SET student_id = NULL,
+                updated_at = pg_catalog.clock_timestamp()
+            WHERE user_id = p_teacher_id
+              AND (p_student_id IS NULL OR student_id = p_student_id)
+              AND type = 'escalation'
+              AND student_id IS NOT NULL
+              AND NOT identity.teacher_can_review_student(p_teacher_id, student_id);
+        END;
+        $function$;
+
+        REVOKE ALL ON FUNCTION
+            identity.clear_teacher_escalations(uuid, uuid)
+            FROM PUBLIC;
+
+        -- A student may attach only their own learner ID to an escalation
+        -- notification sent to a teacher/admin. Other notification workflows
+        -- continue to use NULL for this relationship-specific field.
+        CREATE POLICY notifications_escalation_student_binding
+        ON communications.notifications
+        AS RESTRICTIVE
+        FOR INSERT
+        WITH CHECK (
+            type <> 'escalation'
+            OR student_id IS NULL
+            OR student_id = app.current_user_id()
+        );
+
         -- A teacher's escalation inbox entry is a derived copy of learner
         -- information. Keep it visible only while the live relationship is
         -- valid. Administrators retain their independent access. Older
         -- escalation notifications lack a student reference, so hide those
         -- from accounts with teacher-role history rather than leak them.
+        DROP POLICY IF EXISTS notifications_escalation_student_binding
+            ON communications.notifications;
         DROP POLICY IF EXISTS notifications_owner_select
             ON communications.notifications;
 
