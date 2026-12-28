@@ -397,7 +397,7 @@ def upgrade() -> None:
             status = 'verified' OR created_by = app.current_user_id() OR ({admin_check})
         )
     """)
-    op.execute(f"""
+    op.execute("""
         CREATE POLICY schools_create_pending ON identity.schools
         FOR INSERT WITH CHECK (created_by = app.current_user_id() AND status = 'pending')
     """)
@@ -589,8 +589,8 @@ def upgrade() -> None:
         FOR ALL USING ({admin_check}) WITH CHECK ({admin_check})
     """)
 
-    op.execute(f"""
-        DO $$
+    op.execute("""
+        DO $
         BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_runtime') THEN
                 GRANT SELECT, INSERT, UPDATE, DELETE
@@ -882,7 +882,13 @@ def downgrade() -> None:
                   AND ur.revoked_at IS NULL
                   AND (
                       ur.role_key = 'admin'
-                      OR (ur.role_key = 'teacher' AND (reviewer_id IS NULL OR reviewer_id = app.current_user_id()))
+                      OR (
+                          ur.role_key = 'teacher'
+                          AND (
+                              reviewer_id IS NULL
+                              OR reviewer_id = app.current_user_id()
+                          )
+                      )
                   )
             )
         )
@@ -895,7 +901,16 @@ def downgrade() -> None:
                 SELECT 1 FROM identity.user_roles ur
                 WHERE ur.user_id = app.current_user_id()
                   AND ur.revoked_at IS NULL
-                  AND (ur.role_key = 'admin' OR (ur.role_key = 'teacher' AND (reviewer_id IS NULL OR reviewer_id = app.current_user_id())))
+                  AND (
+                      ur.role_key = 'admin'
+                      OR (
+                          ur.role_key = 'teacher'
+                          AND (
+                              reviewer_id IS NULL
+                              OR reviewer_id = app.current_user_id()
+                          )
+                      )
+                  )
             )
         )
         WITH CHECK (
@@ -903,7 +918,13 @@ def downgrade() -> None:
                 SELECT 1 FROM identity.user_roles ur
                 WHERE ur.user_id = app.current_user_id()
                   AND ur.revoked_at IS NULL
-                  AND (ur.role_key = 'admin' OR (ur.role_key = 'teacher' AND reviewer_id = app.current_user_id()))
+                  AND (
+                      ur.role_key = 'admin'
+                      OR (
+                          ur.role_key = 'teacher'
+                          AND reviewer_id = app.current_user_id()
+                      )
+                  )
             )
         )
     """)
@@ -915,7 +936,11 @@ def downgrade() -> None:
                 JOIN identity.user_roles ur ON ur.user_id = app.current_user_id()
                 WHERE e.conversation_id = conversations.id
                   AND ur.role_key IN ('teacher', 'admin') AND ur.revoked_at IS NULL
-                  AND (ur.role_key = 'admin' OR e.reviewer_id IS NULL OR e.reviewer_id = app.current_user_id())
+                  AND (
+                      ur.role_key = 'admin'
+                      OR e.reviewer_id IS NULL
+                      OR e.reviewer_id = app.current_user_id()
+                  )
             )
         )
     """)
