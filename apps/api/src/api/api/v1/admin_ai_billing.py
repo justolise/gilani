@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -21,7 +20,7 @@ from api.db.models.ai_billing import (
     PlanEntitlement,
 )
 from api.db.models.audit import AuditLog
-from api.db.models.commerce import WalletAccount
+from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.session import set_rls_user_context
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
@@ -248,6 +247,8 @@ async def create_ai_model_price(
         .with_for_update()
     )
     current = current_result.scalar_one_or_none()
+    if payload.currency.upper() != "USD":
+        raise BadRequestError("Provider model prices must be recorded in USD.")
     if current is not None and effective_from <= current.effective_from:
         raise ConflictError("A new price version must start after the current version.")
     if current is not None:
@@ -451,6 +452,17 @@ async def write_off_ai_reservation_shortfall(
         raise NotFoundError("Learner wallet not found.")
 
     amount = reservation.unpaid_credits
+    db.add(
+        WalletLedgerEntry(
+            id=uuid.uuid4(),
+            user_id=reservation.user_id,
+            ai_credit_reservation_id=reservation.id,
+            idempotency_key=f"ai-writeoff:{reservation.operation_id}",
+            delta_tokens=0,
+            entry_type="ai_shortfall_writeoff",
+            created_at=datetime.now(UTC),
+        )
+    )
     reservation.unpaid_credits = 0
     reservation.status = "settled"
     reservation.settled_at = datetime.now(UTC)
