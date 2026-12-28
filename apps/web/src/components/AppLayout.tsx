@@ -91,6 +91,7 @@ export const AppLayout: React.FC = () => {
     { label: "Quizzes", to: "/app/quizzes", icon: BookOpen, section: "Study tools" },
     { label: "Study Planner", to: "/app/planner", icon: Calendar, section: "Study tools" },
     { label: "Teacher Review", to: "/app/escalations", icon: GraduationCap, section: "Account" },
+    { label: "Become a teacher", to: "/app/teacher-application", icon: GraduationCap, section: "Account" },
     { label: "Notifications", to: "/app/notifications", icon: Bell, section: "Account" },
     { label: "Subscription", to: "/app/billing", icon: CreditCard, section: "Account" },
     { label: "Profile", to: "/app/profile", icon: User, section: "Account" },
@@ -100,6 +101,7 @@ export const AppLayout: React.FC = () => {
   const teacherLinks = [
     { label: "Overview", to: "/teacher", icon: LayoutDashboard, section: "Workspace" },
     { label: "Escalations", to: "/teacher/escalations", icon: GraduationCap, section: "Workspace" },
+    { label: "Affiliation", to: "/teacher/affiliation", icon: GraduationCap, section: "Workspace" },
     { label: "Notifications", to: "/teacher/notifications", icon: Bell, section: "Workspace" },
     { label: "Profile", to: "/teacher/profile", icon: User, section: "Account" },
     { label: "Settings", to: "/teacher/settings", icon: Settings, section: "Account" },
@@ -108,6 +110,7 @@ export const AppLayout: React.FC = () => {
   const adminLinks = [
     { label: "Dashboard", to: "/admin", icon: LayoutDashboard, section: "Overview" },
     { label: "Users & Roles", to: "/admin/users", icon: ShieldCheck, section: "People" },
+    { label: "Teacher Applications", to: "/admin/teachers", icon: GraduationCap, section: "People" },
     { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Operations" },
     { label: "Payments", to: "/admin/payments", icon: CreditCard, section: "Operations" },
     { label: "Communications", to: "/admin/communications", icon: Mail, section: "Operations" },
