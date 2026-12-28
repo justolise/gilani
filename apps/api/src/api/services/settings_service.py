@@ -674,6 +674,13 @@ class SettingsService:
             select(UserIdentity).where(UserIdentity.user_id == principal.user_id)
         )
         identities = list(identities_result.scalars().all())
+        storage_result = await self._s.execute(
+            select(Note.storage_key).where(
+                Note.user_id == principal.user_id,
+                Note.storage_key.is_not(None),
+            )
+        )
+        storage_keys = [key for key in storage_result.scalars().all() if key]
         now = datetime.now(UTC)
 
         # Keep the identity row as a tombstone because payment/subscription and
@@ -728,6 +735,19 @@ class SettingsService:
             .values(user_id=None)
         )
         await self._s.execute(
+            update(Payment)
+            .where(Payment.user_id == principal.user_id)
+            .values(phone_number=None)
+        )
+        await self._s.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.status == "pending",
+                OutboxEvent.payload["user_id"].astext == str(principal.user_id),
+            )
+            .values(status="cancelled", payload={"cancelled_reason": "account_deleted"})
+        )
+        await self._s.execute(
             update(WalletAccount)
             .where(WalletAccount.user_id == principal.user_id)
             .values(balance_tokens=0)
@@ -754,6 +774,7 @@ class SettingsService:
                         {"issuer": item.issuer, "subject": item.subject}
                         for item in identities
                     ],
+                    "storage_keys": storage_keys,
                 },
                 status="pending",
                 attempts=0,
