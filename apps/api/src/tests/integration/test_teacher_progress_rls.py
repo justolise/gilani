@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     School,
     SchoolMembership,
@@ -53,6 +54,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
     quiz_id = uuid.uuid4()
     plan_id = uuid.uuid4()
     active_assignment_id = uuid.uuid4()
+    escalation_notification_id = uuid.uuid4()
 
     user_ids = [
         teacher_id,
@@ -248,12 +250,33 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     ),
                 ]
             )
+            setup.add(
+                Notification(
+                    id=escalation_notification_id,
+                    user_id=teacher_id,
+                    student_id=student_id,
+                    title="New Student Escalation",
+                    body="A student requested help.",
+                    type="escalation",
+                )
+            )
             await setup.commit()
 
         try:
             async with AsyncSession(engine, expire_on_commit=False) as teacher_session:
                 await teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_user_context(teacher_session, teacher_id)
+
+                initial_notice = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {"notification_id": escalation_notification_id},
+                    )
+                ).scalar_one_or_none()
+                assert initial_notice == escalation_notification_id
 
                 raw_attempts = (
                     (
@@ -387,6 +410,16 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert revoked_summary is None
+                revoked_notice = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {"notification_id": escalation_notification_id},
+                    )
+                ).scalar_one_or_none()
+                assert revoked_notice is None
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
