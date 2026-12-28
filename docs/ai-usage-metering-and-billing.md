@@ -158,8 +158,8 @@ write-offs remain separately audited.
 3. Ensure learner RAG and note embeddings are covered by their own reservations
    or explicitly designated as platform overhead; do not leave unreserved
    user-scoped costs.
-4. Add scheduled reconciliation for stale reservations and provider invoice
-   comparisons, pricing drift alerts, spending caps and margin reporting.
+4. Add provider invoice comparison ingestion, pricing drift alerts, spending
+   caps and margin reporting.
 5. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
