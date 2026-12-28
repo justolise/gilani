@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal, cast
 
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
@@ -462,7 +463,10 @@ class TeacherAssignmentService:
                 student_id=assignment.student_id,
                 school_id=assignment.school_id,
                 requested_by=assignment.requested_by,
-                status=assignment.status,
+                status=cast(
+                    Literal["pending", "active", "declined", "revoked"],
+                    assignment.status,
+                ),
                 accepted_at=assignment.accepted_at,
                 ended_at=assignment.ended_at,
                 created_at=assignment.created_at,
