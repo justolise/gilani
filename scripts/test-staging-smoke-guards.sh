@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 smoke_script="$script_dir/staging-smoke.sh"
 
 expect_refusal() {
@@ -20,7 +20,7 @@ expect_refusal() {
   fi
 }
 
-expect_refusal   "Refusing to run against a known production GilaniAI domain."   env \
+expect_refusal "Refusing to run against a known production GilaniAI domain." env \
   GILANI_STAGING_CONFIRM=STAGING \
   GILANI_STAGING_API_ORIGIN=https://gilaniai.site \
   GILANI_STAGING_ALLOWED_ORIGIN=https://gilaniai.site \
@@ -28,7 +28,7 @@ expect_refusal   "Refusing to run against a known production GilaniAI domain."  
   GILANI_STAGING_TEACHER_TOKEN=synthetic-teacher-token \
   GILANI_STAGING_ADMIN_TOKEN=synthetic-admin-token
 
-expect_refusal   "API origin does not match the approved staging origin."   env \
+expect_refusal "API origin does not match the approved staging origin." env \
   GILANI_STAGING_CONFIRM=STAGING \
   GILANI_STAGING_API_ORIGIN=https://staging-api.example.test \
   GILANI_STAGING_ALLOWED_ORIGIN=https://different-api.example.test \
