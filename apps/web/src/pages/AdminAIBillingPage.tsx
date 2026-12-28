@@ -379,6 +379,23 @@ export const AdminAIBillingPage: React.FC = () => {
     }
   };
 
+  const releaseUnused = async (reservation: AIReservationReviewItem) => {
+    const reason = window.prompt(
+      "Explain why this reservation is confirmed unused (at least 10 characters).",
+    );
+    if (!reason || reason.trim().length < 10) return;
+    setSaving(true);
+    try {
+      await api.releaseUnusedAIReservation(reservation.id, { reason: reason.trim() });
+      toast.success("Unused reservation released and audited.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to release unused reservation."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const eligibleRoutingModels = models.filter(
     (model) =>
@@ -789,6 +806,11 @@ export const AdminAIBillingPage: React.FC = () => {
               {reservation.unpaid_credits > 0 && (
                 <Button size="sm" variant="secondary" disabled={saving} onClick={() => void writeOff(reservation)}>
                   Write off shortfall
+                </Button>
+              )}
+              {reservation.unpaid_credits === 0 && reservation.status === "needs_review" && (
+                <Button size="sm" variant="secondary" disabled={saving} onClick={() => void releaseUnused(reservation)}>
+                  Release unused credits
                 </Button>
               )}
             </div>
