@@ -23,6 +23,9 @@ from api.db.models.audit import AuditLog
 from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.session import set_rls_user_context
 from api.schemas.ai_billing import (
+    AIProviderInvoiceImportRequest,
+    AIProviderInvoiceResponse,
+    AIProviderInvoiceReconciliationResponse,
     AIModelCreateRequest,
     AIModelPriceCreateRequest,
     AIModelPriceResponse,
@@ -37,6 +40,7 @@ from api.schemas.ai_billing import (
 )
 from api.services.ai_credit_billing_service import AICreditBillingService
 from api.services.ai_model_registry_service import AIModelRegistryService
+from api.services.ai_provider_invoice_service import AIProviderInvoiceService
 
 router = APIRouter(
     prefix="/admin/ai-billing",
@@ -427,3 +431,48 @@ async def write_off_ai_reservation_shortfall(
     await db.commit()
     await db.refresh(reservation)
     return reservation
+
+
+@router.post(
+    "/provider-invoices",
+    response_model=AIProviderInvoiceResponse,
+    status_code=201,
+)
+async def import_provider_invoice(
+    payload: AIProviderInvoiceImportRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AIProviderInvoiceResponse:
+    await _admin_context(db, principal)
+    invoice = await AIProviderInvoiceService(db).import_invoice(
+        payload,
+        admin_actor_id=principal.user_id,
+    )
+    return AIProviderInvoiceResponse.model_validate(invoice)
+
+
+@router.get(
+    "/provider-invoices",
+    response_model=list[AIProviderInvoiceResponse],
+)
+async def list_provider_invoices(
+    limit: int = Query(default=50, ge=1, le=100),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> list[AIProviderInvoiceResponse]:
+    await _admin_context(db, principal)
+    invoices = await AIProviderInvoiceService(db).list_invoices(limit=limit)
+    return [AIProviderInvoiceResponse.model_validate(invoice) for invoice in invoices]
+
+
+@router.get(
+    "/provider-invoices/{invoice_id}/reconciliation",
+    response_model=AIProviderInvoiceReconciliationResponse,
+)
+async def reconcile_provider_invoice(
+    invoice_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AIProviderInvoiceReconciliationResponse:
+    await _admin_context(db, principal)
+    return await AIProviderInvoiceService(db).reconcile_invoice(invoice_id)
