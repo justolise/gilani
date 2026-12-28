@@ -141,7 +141,6 @@ def test_role_change_request_rejects_missing_or_blank_reason():
 async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
     actor_id = uuid.uuid4()
     target_id = uuid.uuid4()
-    target_user = SimpleNamespace(id=target_id)
 
     db = MagicMock()
     db.execute = AsyncMock(
