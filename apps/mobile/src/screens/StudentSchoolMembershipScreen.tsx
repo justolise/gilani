@@ -10,11 +10,7 @@ import {
   View,
 } from "react-native";
 
-import {
-  mobileApi,
-  type StudentSchoolMembership,
-  type VerifiedSchool,
-} from "../api/client";
+import { mobileApi, type StudentSchoolMembership, type VerifiedSchool } from "../api/client";
 import { useTheme } from "../theme/ThemeContext";
 import type { ThemeColors } from "../theme/colors";
 
@@ -106,12 +102,14 @@ export function StudentSchoolMembershipScreen({ accessToken, onBack }: Props) {
         <Text style={styles.eyebrow}>SCHOOL COMMUNITY</Text>
         <Text style={styles.title}>My School</Text>
         <Text style={styles.description}>
-          Request to join your verified school. An administrator reviews the request before you appear in its student roster.
+          Request to join your verified school. An administrator reviews the request before you
+          appear in its student roster.
         </Text>
 
         <View style={styles.notice}>
           <Text style={styles.noticeText}>
-            School membership does not give teachers access to your learning activity. A teacher still needs your separate acceptance.
+            School membership does not give teachers access to your learning activity. A teacher
+            still needs your separate acceptance.
           </Text>
         </View>
 
@@ -219,17 +217,49 @@ function createStyles(colors: ThemeColors) {
     notice: { backgroundColor: colors.surface, borderRadius: 12, padding: 12 },
     noticeText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
     sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "800", marginTop: 10 },
-    card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
-    row: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+    card: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 14,
+      padding: 14,
+      gap: 10,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
     flex: { flex: 1 },
     cardTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
     muted: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
     status: { fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
     verified: { color: colors.success, fontSize: 11, fontWeight: "800" },
-    input: { borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: colors.surface },
-    primaryButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 11 },
+    input: {
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    primaryButton: {
+      alignItems: "center",
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      paddingVertical: 11,
+    },
     primaryButtonText: { color: colors.bg, fontSize: 12, fontWeight: "800" },
-    secondaryButton: { alignSelf: "flex-start", borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    secondaryButton: {
+      alignSelf: "flex-start",
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
     secondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     disabledButton: { opacity: 0.55 },
   });
