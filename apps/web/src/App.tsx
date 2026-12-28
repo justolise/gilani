@@ -74,6 +74,9 @@ const StudentSchoolPage = lazy(() =>
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
 );
+const AdminAuditLogsPage = lazy(() =>
+  import("./pages/AdminAuditLogsPage").then((m) => ({ default: m.AdminAuditLogsPage })),
+);
 const AdminEscalationsPage = lazy(() =>
   import("./pages/AdminEscalationsPage").then((m) => ({ default: m.AdminEscalationsPage })),
 );
@@ -188,6 +191,7 @@ export const App: React.FC = () => {
                   >
                     <Route index element={<AdminDashboard />} />
                     <Route path="users" element={<AdminUsersPage />} />
+                    <Route path="audit" element={<AdminAuditLogsPage />} />
                     <Route path="roles" element={<AdminUsersPage />} />
                     <Route path="teachers" element={<AdminTeachersPage />} />
                     <Route path="escalations" element={<AdminEscalationsPage />} />
