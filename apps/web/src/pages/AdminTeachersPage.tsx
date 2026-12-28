@@ -33,8 +33,6 @@ export const AdminTeachersPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       if (tab === "applications") {
         const result = await api.listAdminTeacherApplications({
@@ -49,6 +47,7 @@ export const AdminTeachersPage: React.FC = () => {
         });
         setSchools(result.items);
       }
+      setError(null);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, "Could not load teacher administration records."));
     } finally {
@@ -144,7 +143,7 @@ export const AdminTeachersPage: React.FC = () => {
             Review teacher applications, verify schools, and control teacher onboarding approval.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+        <Button variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }} disabled={loading}>
           <RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
