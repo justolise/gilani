@@ -42,6 +42,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 
+
 async def _admin_context(db: AsyncSession, principal: AuthenticatedPrincipal) -> None:
     await set_rls_user_context(db, principal.user_id)
 
