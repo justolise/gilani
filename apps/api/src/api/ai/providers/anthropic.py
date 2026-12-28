@@ -129,7 +129,7 @@ class AnthropicProvider(LLMProvider):
                 body: dict[str, Any] = {
                     "model": resolved_model,
                     "messages": formatted_messages,
-                    "max_tokens": 8192,
+                    "max_tokens": max_output_tokens or 8192,
                     "temperature": temperature,
                     "stream": True,
                 }
