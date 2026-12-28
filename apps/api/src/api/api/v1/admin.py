@@ -30,9 +30,11 @@ from api.db.models.identity import (
     Role,
     User,
     UserProfile,
+    TeacherProfile,
+    User,
+    UserProfile,
     UserRole,
     UserRoleHistory,
-    TeacherProfile,
     UserSettings,
 )
 from api.db.models.knowledge import Note

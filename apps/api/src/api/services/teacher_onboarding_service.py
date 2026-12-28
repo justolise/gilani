@@ -113,8 +113,17 @@ class TeacherOnboardingService:
         payload: TeacherApplicationCreateRequest,
     ) -> TeacherApplicationResponse:
         roles = set(principal.roles)
-        if "admin" in roles or "teacher" in roles:
-            raise BadRequestError("This account cannot submit another teacher application.")
+        if "admin" in roles:
+            raise BadRequestError("Administrator accounts cannot submit teacher applications.")
+        if "teacher" in roles:
+            profile_result = await self._db.execute(
+                select(TeacherProfile.verification_status).where(
+                    TeacherProfile.user_id == principal.user_id
+                )
+            )
+            teacher_status = profile_result.scalar_one_or_none()
+            if teacher_status == "verified":
+                raise BadRequestError("This account already has verified teacher access.")
         if "student" not in roles:
             raise BadRequestError("Complete student onboarding before applying to teach.")
 
@@ -188,10 +197,9 @@ class TeacherOnboardingService:
             )
             membership = membership_result.scalar_one_or_none()
             if membership and membership.status in {"rejected", "revoked"}:
-                raise BadRequestError(
-                    "Your membership request for this school was previously declined. "
-                    "Contact the school administrator."
-                )
+                membership.status = "pending"
+                membership.reviewed_by = None
+                membership.reviewed_at = None
             if not membership:
                 membership = SchoolMembership(
                     id=uuid.uuid4(),

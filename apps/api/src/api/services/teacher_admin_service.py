@@ -321,6 +321,35 @@ class TeacherAdminService:
         school.review_note = payload.review_note.strip() if payload.review_note else None
 
         if payload.status in {"rejected", "suspended"}:
+            teacher_profiles = (
+                await self._db.execute(
+                    select(TeacherProfile)
+                    .where(TeacherProfile.school_id == school.id)
+                    .with_for_update()
+                )
+            ).scalars().all()
+            for teacher_profile in teacher_profiles:
+                teacher_profile.verification_status = "suspended"
+
+            approved_applications = (
+                await self._db.execute(
+                    select(TeacherApplication)
+                    .where(
+                        TeacherApplication.school_id == school.id,
+                        TeacherApplication.status == "approved",
+                    )
+                    .with_for_update()
+                )
+            ).scalars().all()
+            for application in approved_applications:
+                application.status = "needs_information"
+                application.reviewed_by = principal.user_id
+                application.reviewed_at = now
+                application.review_note = (
+                    "The school affiliation is suspended. Contact the administrator "
+                    "before teacher access can be restored."
+                )
+
             membership_result = await self._db.execute(
                 select(SchoolMembership)
                 .where(
