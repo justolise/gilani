@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.core.errors import AppError
@@ -22,7 +22,6 @@ from api.db.models.ai_billing import (
 from api.db.models.commerce import (
     Subscription,
     WalletAccount,
-    WalletLedgerEntry,
 )
 from api.db.models.identity import User
 from api.db.session import set_rls_user_context
