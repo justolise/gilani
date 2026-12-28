@@ -26,7 +26,7 @@ The workflow log still reports upstream Node.js 20 deprecation warnings from old
 | FE-MIG-02 — student, teacher and admin UI | Role-protected React Router routes, lazy-loaded pages, PWA assets, Capacitor config and `docs/frontend/` checklists exist | Ported; staging and Android regression still required |
 | SITE-01 — Astro content and SEO | Astro content collections, `SEOHead.astro`, canonical URL helpers, JSON-LD and sitemap validation are present | Ported; verify deployed domain/redirects after staging |
 | PROD-SEC-01 — Daraja callback IP controls | API callback supports `MPESA_ALLOWED_IPS` and `MPESA_TRUSTED_PROXY_IPS`; no CIDR values should be guessed | Code support present; proxy/provider configuration blocked |
-| PROD-SOAK — 1,000-user SSE load test | Staging-only Locust harness is added in this branch | Harness added; execution pending staging and synthetic accounts |
+| PROD-SOAK — 1,000-user SSE load test | Staging-only Locust harness is implemented and guarded in CI | Harness validated; live execution pending staging and synthetic accounts |
 | PROD-BACKUP — scheduled backups | Encrypted PostgreSQL backup and guarded restore-drill scripts are added in this branch | Scripts added; scheduler, bucket lifecycle and successful restore drill pending |
 | PROD-DB-SNAPSHOT — live Supabase schema reconciliation | Local Alembic baseline and RLS checks exist; this PR adds a read-only catalog snapshot runner and SQL inventory | Blocked on owner-run snapshot and reconciliation against live production DB |
 | PROD-DARAJA — live Safaricom certification | Sandbox/mock tests exist; no live certification evidence is available | Blocked on Safaricom approval and production credentials |
