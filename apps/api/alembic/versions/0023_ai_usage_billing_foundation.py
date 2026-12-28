@@ -145,11 +145,11 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "reasoning_usd_per_million >= 0",
-            name="ck_ai_model_price_versions_reasoning_price_nonnegative"
+            name="ck_ai_model_price_versions_reasoning_price_nonnegative",
         ),
         sa.CheckConstraint(
             "cache_write_usd_per_million >= 0",
-            name="ck_ai_model_price_versions_cache_write_price_nonnegative"
+            name="ck_ai_model_price_versions_cache_write_price_nonnegative",
         ),
         sa.CheckConstraint(
             "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
@@ -200,18 +200,8 @@ def upgrade() -> None:
         sa.Column("max_operation_credits", sa.BigInteger(), nullable=False, server_default="0"),
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("updated_by", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now()
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now()
-        ),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint(
             "monthly_included_credits >= 0",
             name="ck_plan_entitlements_monthly_credits_nonnegative"
