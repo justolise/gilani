@@ -47,7 +47,7 @@ _ALLOWED_TASKS = frozenset(
 )
 _EMBEDDING_ROUTING_TASKS = frozenset(
     {"rag_query_embedding", "quiz_rag_embedding", "note_embedding"}
- )
+)
 _ALLOWED_ROUTING_TASKS = frozenset(
     {
         "chat",
