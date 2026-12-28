@@ -16,7 +16,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import AppError, ConflictError, NotFoundError, request_id_ctx
+from api.core.errors import (
+    AppError,
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    request_id_ctx,
+)
 from api.db.models.audit import AuditLog
 from api.db.models.ai_billing import (
     AICreditReservation,
@@ -752,7 +758,7 @@ class AICreditBillingService:
         """Release a reviewed reservation only when no provider usage was recorded."""
         normalized_reason = reason.strip()
         if len(normalized_reason) < 10:
-            raise ValueError("A meaningful review reason is required to release unused credits.")
+            raise BadRequestError("A meaningful review reason is required to release unused credits.")
 
         await self._set_user_context(user_id)
         result = await self._db.execute(
