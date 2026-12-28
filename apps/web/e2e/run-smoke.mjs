@@ -37,7 +37,14 @@ try {
   await page.locator("form").first().waitFor({ state: "visible" });
   console.log("PASS: unauthenticated app route redirects to login.");
 
-  for (const path of ["/", "/pricing", "/contact", "/privacy", "/terms", "/data-rights"]) {
+  for (const path of [
+    "/",
+    "/pricing/",
+    "/contact/",
+    "/privacy/",
+    "/terms/",
+    "/legal/data-rights/",
+  ]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     const response = await page.goto(`${siteUrl}${path}`, { waitUntil: "domcontentloaded" });
     assert.ok(response && response.ok(), `Public page ${path} returned a non-success response.`);
