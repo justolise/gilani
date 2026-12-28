@@ -118,6 +118,8 @@ async def generate_thread_title(
                 user_id=user_id,
                 operation_id=operation_id,
                 task_type="thread_title",
+                provider_key=getattr(provider, "provider_name", None) or "gemini",
+                model_key=getattr(provider, "resolved_model", None) or model,
             )
         messages = [
             ChatMessage(
