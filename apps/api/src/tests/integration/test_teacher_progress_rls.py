@@ -85,7 +85,12 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add_all(
                 [
-                    User(id=teacher_id, email=f"{teacher_id}@test.local", status="active"),
+                    User(
+                        id=teacher_id,
+                        email=f"{teacher_id}@test.local",
+                        status="active",
+                        email_verified_at=now,
+                    ),
                     User(id=student_id, email=f"{student_id}@test.local", status="active"),
                     User(
                         id=pending_student_id,
@@ -96,11 +101,13 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         id=other_teacher_id,
                         email=f"{other_teacher_id}@test.local",
                         status="active",
+                        email_verified_at=now,
                     ),
                     User(
                         id=school_teacher_id,
                         email=f"{school_teacher_id}@test.local",
                         status="active",
+                        email_verified_at=now,
                     ),
                     User(
                         id=school_student_id,
@@ -274,6 +281,25 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 assert float(summary["study_tasks_completion_percent"]) == 50.0
                 assert summary["upcoming_study_tasks"] == 1
                 assert summary["last_activity_at"] is not None
+
+                active_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": teacher_id, "student_id": student_id},
+                    )
+                ).scalar_one()
+                pending_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": teacher_id, "student_id": pending_student_id},
+                    )
+                ).scalar_one()
+                assert active_scope is True
+                assert pending_scope is False
                 assert "answers" not in summary
                 assert "topics" not in summary
                 assert "goal" not in summary
@@ -294,6 +320,15 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert unrelated_summary is None
+                unrelated_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": other_teacher_id, "student_id": student_id},
+                    )
+                ).scalar_one()
+                assert unrelated_scope is False
 
                 await set_rls_user_context(teacher_session, school_teacher_id)
                 suspended_school_summary = (
@@ -303,6 +338,15 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert suspended_school_summary is None
+                suspended_school_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": school_teacher_id, "student_id": school_student_id},
+                    )
+                ).scalar_one()
+                assert suspended_school_scope is False
 
                 # Revoking the student's consent must immediately remove teacher
                 # access to aggregate progress, even though learning data remains.
@@ -323,6 +367,15 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                             "assignment_id": active_assignment_id,
                         },
                     )
+                    after_revoke_scope = (
+                        await admin_session.execute(
+                            text(
+                                "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                            ),
+                            {"teacher_id": teacher_id, "student_id": student_id},
+                        )
+                    ).scalar_one()
+                    assert after_revoke_scope is False
                     await admin_session.commit()
 
                 await set_rls_user_context(teacher_session, teacher_id)
