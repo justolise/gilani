@@ -1,7 +1,7 @@
 """Store exact decimal customer credit quotes for operation-level rounding.
 
 Revision ID: 0025_exact_ai_credit_quotes
-Revises: 0024_ai_credit_settlement_controls
+Revises: 0024_ai_credit_settle
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0025_exact_ai_credit_quotes"
-down_revision: str | Sequence[str] | None = "0024_ai_credit_settlement_controls"
+down_revision: str | Sequence[str] | None = "0024_ai_credit_settle"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
