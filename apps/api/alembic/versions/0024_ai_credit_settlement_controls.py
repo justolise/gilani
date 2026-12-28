@@ -61,7 +61,7 @@ def upgrade() -> None:
         """
     )
     op.create_foreign_key(
-        "fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations",
+        "fk_wallet_ledger_ai_reservation",
         "wallet_ledger_entries",
         "ai_credit_reservations",
         ["ai_credit_reservation_id"],
@@ -85,7 +85,7 @@ def downgrade() -> None:
         schema="commerce",
     )
     op.drop_constraint(
-        "fk_wallet_ledger_entries_ai_credit_reservation_id_ai_credit_reservations",
+        "fk_wallet_ledger_ai_reservation",
         "wallet_ledger_entries",
         schema="commerce",
         type_="foreignkey",
