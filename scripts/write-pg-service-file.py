@@ -130,6 +130,9 @@ def main() -> int:
             database_uri,
             allow_local_insecure=os.environ.get("GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE") == "1",
         )
+        expected_host = os.environ.get("GILANI_PG_SERVICE_EXPECTED_HOST")
+        if expected_host and values["host"].lower() != expected_host.lower():
+            raise ValueError("PostgreSQL host does not match the approved restore target.")
         write_service_file(Path(sys.argv[1]), values)
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
