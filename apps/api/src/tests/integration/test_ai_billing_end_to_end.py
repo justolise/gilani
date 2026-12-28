@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import (
@@ -239,9 +239,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert visible_invoices == []
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-            await cleanup_session.execute(
-                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == policy_id)
-            )
             await cleanup_session.execute(
                 update(AIModelCatalog)
                 .where(AIModelCatalog.id == model_id)
