@@ -220,8 +220,7 @@ def downgrade() -> None:
         "ON commerce.payment_price_versions"
     )
     op.execute(
-        "DROP POLICY IF EXISTS payment_price_versions_admin_read "
-        "ON commerce.payment_price_versions"
+        "DROP POLICY IF EXISTS payment_price_versions_admin_read ON commerce.payment_price_versions"
     )
     op.execute(
         "DROP POLICY IF EXISTS payment_price_versions_runtime_read "
