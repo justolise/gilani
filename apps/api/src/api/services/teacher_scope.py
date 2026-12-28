@@ -65,10 +65,11 @@ async def get_authorized_teacher_student_ids(
                 text(
                     "SELECT student_id, total_count "
                     "FROM identity.list_school_student_roster("
-                    ":school_id, NULL, :limit, :offset)"
+                    ":school_id, :search, :limit, :offset)"
                 ),
                 {
                     "school_id": profile.school_id,
+                    "search": None,
                     "limit": page_size,
                     "offset": offset,
                 },
