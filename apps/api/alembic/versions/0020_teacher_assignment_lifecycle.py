@@ -51,13 +51,36 @@ def upgrade() -> None:
         )
     """)
     op.execute("""
-        CREATE POLICY student_assigned_teacher_user_profile_read
+        DROP POLICY IF EXISTS student_assigned_teacher_user_profile_read
         ON identity.user_profiles
-        FOR SELECT USING (
-            identity.has_teacher_assignment_relationship(
-                user_profiles.user_id, app.current_user_id()
-            )
+    """)
+    op.execute("""
+        CREATE OR REPLACE FUNCTION identity.assigned_teacher_display_name(
+            teacher_user_id uuid
         )
+        RETURNS text
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity
+        SET row_security = off
+        AS $function$
+            SELECT user_profile.display_name
+            FROM identity.user_profiles AS user_profile
+            WHERE user_profile.user_id = teacher_user_id
+              AND EXISTS (
+                  SELECT 1
+                  FROM identity.teacher_student_assignments AS assignment
+                  WHERE assignment.teacher_id = teacher_user_id
+                    AND assignment.student_id = app.current_user_id()
+                    AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
+              )
+            LIMIT 1
+        $function$;
+        REVOKE ALL ON FUNCTION
+            identity.assigned_teacher_display_name(uuid) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION
+            identity.assigned_teacher_display_name(uuid) TO gilani_runtime;
     """)
 
     op.execute("""
@@ -82,37 +105,42 @@ def upgrade() -> None:
                   AND student_role.role_key = 'student'
                   AND student_role.revoked_at IS NULL
             )
-            AND EXISTS (
-                SELECT 1
-                FROM identity.user_roles teacher_role
-                WHERE teacher_role.user_id = teacher_student_assignments.teacher_id
-                  AND teacher_role.role_key = 'teacher'
-                  AND teacher_role.revoked_at IS NULL
-            )
-            AND EXISTS (
-                SELECT 1
-                FROM identity.teacher_profiles teacher_profile
-                WHERE teacher_profile.user_id = teacher_student_assignments.teacher_id
-                  AND teacher_profile.verification_status = 'verified'
-            )
             AND (
-                teacher_student_assignments.school_id IS NULL
+                status = 'declined'
                 OR (
                     EXISTS (
                         SELECT 1
-                        FROM identity.schools school
-                        WHERE school.id = teacher_student_assignments.school_id
-                          AND school.status = 'verified'
+                        FROM identity.user_roles teacher_role
+                        WHERE teacher_role.user_id = teacher_student_assignments.teacher_id
+                          AND teacher_role.role_key = 'teacher'
+                          AND teacher_role.revoked_at IS NULL
                     )
-                    AND identity.has_active_school_membership(
-                        teacher_student_assignments.school_id,
-                        teacher_student_assignments.teacher_id,
-                        'teacher'
+                    AND EXISTS (
+                        SELECT 1
+                        FROM identity.teacher_profiles teacher_profile
+                        WHERE teacher_profile.user_id = teacher_student_assignments.teacher_id
+                          AND teacher_profile.verification_status = 'verified'
                     )
-                    AND identity.has_active_school_membership(
-                        teacher_student_assignments.school_id,
-                        teacher_student_assignments.student_id,
-                        'student'
+                    AND (
+                        teacher_student_assignments.school_id IS NULL
+                        OR (
+                            EXISTS (
+                                SELECT 1
+                                FROM identity.schools school
+                                WHERE school.id = teacher_student_assignments.school_id
+                                  AND school.status = 'verified'
+                            )
+                            AND identity.has_active_school_membership(
+                                teacher_student_assignments.school_id,
+                                teacher_student_assignments.teacher_id,
+                                'teacher'
+                            )
+                            AND identity.has_active_school_membership(
+                                teacher_student_assignments.school_id,
+                                teacher_student_assignments.student_id,
+                                'student'
+                            )
+                        )
                     )
                 )
             )
@@ -261,6 +289,9 @@ def downgrade() -> None:
     op.execute("""
         DROP POLICY IF EXISTS student_assigned_teacher_profile_read
         ON identity.teacher_profiles
+    """)
+    op.execute("""
+        DROP FUNCTION IF EXISTS identity.assigned_teacher_display_name(uuid)
     """)
     op.execute("""
         DROP FUNCTION IF EXISTS identity.has_teacher_assignment_relationship(uuid, uuid)
