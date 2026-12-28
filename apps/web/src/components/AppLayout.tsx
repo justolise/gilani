@@ -93,6 +93,7 @@ export const AppLayout: React.FC = () => {
     { label: "Study Planner", to: "/app/planner", icon: Calendar, section: "Study tools" },
     { label: "Teacher Review", to: "/app/escalations", icon: GraduationCap, section: "Account" },
     { label: "My Teachers", to: "/app/teachers", icon: GraduationCap, section: "Account" },
+    { label: "My School", to: "/app/school", icon: School, section: "Account" },
     { label: "Become a teacher", to: "/app/teacher-application", icon: GraduationCap, section: "Account" },
     { label: "Notifications", to: "/app/notifications", icon: Bell, section: "Account" },
     { label: "Subscription", to: "/app/billing", icon: CreditCard, section: "Account" },
