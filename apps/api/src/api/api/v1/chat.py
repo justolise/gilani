@@ -1512,7 +1512,10 @@ async def _stream_chat(
     total_tokens = 0
     usage_metrics: dict[str, int] = {}
     operation_id = uuid.uuid4()
-    provider_call_usage: list[dict[str, Any]] = []
+    provider_call_records: list[dict[str, Any]] = []
+    provider_call_index = 0
+    provider_call_started_at = time.perf_counter()
+    provider_call_completed = False
     active_step: int | None = None
     final_finish_reason = "stop"
     continuation_count = 0
@@ -1544,23 +1547,33 @@ async def _stream_chat(
         resolved_model = getattr(provider, "resolved_model", None)
         if not isinstance(resolved_model, str) or not resolved_model:
             resolved_model = model
-        calls = provider_call_usage or [{"usage": {}, "total_tokens": 0, "latency_ms": None}]
+        calls = provider_call_records or [
+            {
+                "provider_call_index": 0,
+                "provider_key": provider_key,
+                "model_key": resolved_model,
+                "raw_usage": None,
+                "fallback_total_tokens": 0,
+                "latency_ms": None,
+                "status": status,
+            }
+        ]
         usage_service = AIUsageService(db)
-        for call_index, call_usage in enumerate(calls):
+        for call in calls:
             await usage_service.record_provider_call(
                 operation_id=operation_id,
-                provider_call_index=call_index,
+                provider_call_index=call["provider_call_index"],
                 user_id=principal.user_id,
                 assistant_message_id=assistant_msg.id,
-                request_id=request_id_ctx.get() or None,
+                request_id=call.get("request_id") or request_id_ctx.get() or None,
                 task_type="chat",
-                provider_key=provider_key,
-                model_key=resolved_model,
-                raw_usage=call_usage["usage"],
-                fallback_total_tokens=call_usage["total_tokens"],
-                status=status,
-                latency_ms=call_usage["latency_ms"],
-                error_code=error_code,
+                provider_key=call["provider_key"],
+                model_key=call["model_key"],
+                raw_usage=call.get("raw_usage"),
+                fallback_total_tokens=call.get("fallback_total_tokens", 0),
+                status=call.get("status", status),
+                latency_ms=call.get("latency_ms"),
+                error_code=call.get("error_code") or error_code,
             )
 
     try:
@@ -1717,13 +1730,6 @@ async def _stream_chat(
                     provider_call_index += 1
                     provider_call_completed = True
                     total_tokens = chunk.total_tokens
-                    provider_call_usage.append(
-                        {
-                            "usage": dict(chunk.usage),
-                            "total_tokens": chunk.total_tokens,
-                            "latency_ms": int((time.perf_counter() - llm_started_at) * 1000),
-                        }
-                    )
                     for metric, value in chunk.usage.items():
                         usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                     final_finish_reason = chunk.finish_reason or "stop"
@@ -1803,13 +1809,6 @@ async def _stream_chat(
                         provider_call_index += 1
                         provider_call_completed = True
                         total_tokens += cont_chunk.total_tokens
-                        provider_call_usage.append(
-                            {
-                                "usage": dict(cont_chunk.usage),
-                                "total_tokens": cont_chunk.total_tokens,
-                                "latency_ms": int((time.perf_counter() - llm_started_at) * 1000),
-                            }
-                        )
                         for metric, value in cont_chunk.usage.items():
                             usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                         final_finish_reason = cont_chunk.finish_reason or "stop"
