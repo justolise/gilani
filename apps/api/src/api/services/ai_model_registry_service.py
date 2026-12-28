@@ -110,6 +110,12 @@ class AIModelRegistryService:
         self, payload: AIModelCreateRequest, actor_id: uuid.UUID
     ) -> AIModelCatalog:
         tasks = self._validate_tasks(payload.supported_tasks)
+        if (
+            payload.context_window_tokens is not None
+            and payload.max_output_tokens is not None
+            and payload.max_output_tokens > payload.context_window_tokens
+        ):
+            raise BadRequestError("Model output limit cannot exceed its context window.")
         model = AIModelCatalog(
             id=uuid.uuid4(),
             provider_key=payload.provider_key,
@@ -187,6 +193,12 @@ class AIModelRegistryService:
 
         if not changes:
             raise BadRequestError("Provide at least one model field to update.")
+        if (
+            model.context_window_tokens is not None
+            and model.max_output_tokens is not None
+            and model.max_output_tokens > model.context_window_tokens
+        ):
+            raise BadRequestError("Model output limit cannot exceed its context window.")
         if any(
             field in changes
             for field in (
@@ -325,6 +337,14 @@ class AIModelRegistryService:
         if payload.fallback_model_ids and not payload.allow_fallback:
             raise BadRequestError("Fallback models require allow_fallback=true.")
 
+        if payload.enabled and (
+            payload.max_input_tokens is None
+            or payload.max_output_tokens is None
+            or payload.max_operation_cost_usd is None
+        ):
+            raise BadRequestError(
+                "Enabled routing policies require input, output and provider-cost budgets."
+            )
         model_ids = [payload.primary_model_id, *payload.fallback_model_ids]
         models = (
             (
@@ -351,12 +371,14 @@ class AIModelRegistryService:
             if not model.enabled:
                 raise BadRequestError(f"Model {model.model_key} is disabled.")
             if (
-                payload.max_input_tokens is not None
-                and model.context_window_tokens is not None
-                and payload.max_input_tokens > model.context_window_tokens
+                model.context_window_tokens is not None
+                and payload.max_input_tokens is not None
+                and payload.max_output_tokens is not None
+                and payload.max_input_tokens + payload.max_output_tokens
+                > model.context_window_tokens
             ):
                 raise BadRequestError(
-                    f"Input budget exceeds the context window for {model.model_key}."
+                    f"Combined input/output budget exceeds the context window for {model.model_key}."
                 )
             if (
                 payload.max_output_tokens is not None
