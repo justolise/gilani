@@ -225,11 +225,7 @@ async def list_admin_audit_logs(
         filters.append(AuditLog.created_at <= end_at)
 
     total = int(
-        (
-            await db.execute(
-                select(func.count()).select_from(AuditLog).where(*filters)
-            )
-        ).scalar_one()
+        (await db.execute(select(func.count()).select_from(AuditLog).where(*filters))).scalar_one()
     )
     rows = (
         (
@@ -251,8 +247,7 @@ async def list_admin_audit_logs(
         safe_metadata = {
             key: value
             for key, value in raw_metadata.items()
-            if key in _SAFE_AUDIT_METADATA_KEYS
-            and isinstance(value, (str, int, float, bool))
+            if key in _SAFE_AUDIT_METADATA_KEYS and isinstance(value, (str, int, float, bool))
         }
         items.append(
             AdminAuditLogItem(
