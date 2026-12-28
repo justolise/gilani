@@ -107,9 +107,7 @@ async def test_teacher_lookup_handles_missing_display_name():
         "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
         new_callable=AsyncMock,
     ):
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
