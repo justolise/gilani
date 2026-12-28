@@ -263,6 +263,7 @@ async def update_user_role(
         teacher_profile = teacher_profile_result.scalar_one_or_none()
         if teacher_profile:
             teacher_profile.verification_status = "suspended"
+            teacher_profile.updated_at = now
 
         assignment_result = await db.execute(
             select(TeacherStudentAssignment)
@@ -276,6 +277,7 @@ async def update_user_role(
         for assignment in affected_assignments:
             assignment.status = "revoked"
             assignment.ended_at = now
+            assignment.updated_at = now
             db.add(
                 Notification(
                     id=uuid.uuid4(),
@@ -302,6 +304,7 @@ async def update_user_role(
             membership.status = "revoked"
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
+            membership.updated_at = now
 
         db.add(
             AuditLog(
@@ -331,6 +334,7 @@ async def update_user_role(
         for assignment in student_assignments:
             assignment.status = "revoked"
             assignment.ended_at = now
+            assignment.updated_at = now
             db.add(
                 Notification(
                     id=uuid.uuid4(),
@@ -357,6 +361,7 @@ async def update_user_role(
             membership.status = "revoked"
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
+            membership.updated_at = now
 
         db.add(
             AuditLog(
@@ -375,6 +380,7 @@ async def update_user_role(
 
     for role in current_roles:
         role.revoked_at = now
+        role.updated_at = now
 
     await db.execute(
         pg_insert(Role)
