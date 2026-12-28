@@ -120,8 +120,6 @@ async def test_independent_teacher_scope_requires_active_assignment():
 async def test_independent_teacher_cannot_access_student_without_active_assignment():
     teacher_id = uuid.uuid4()
     student_id = uuid.uuid4()
-    teacher_user = SimpleNamespace(status="active", email_verified_at=object())
-    teacher_profile = SimpleNamespace(application_type="independent", school_id=None)
     session = AsyncMock()
     session.execute = AsyncMock(return_value=_scope_result(value=False))
 
