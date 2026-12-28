@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import AIProviderInvoice, AIProviderInvoiceLine, AIUsageEvent
 from api.db.models.identity import User, UserRole
-from api.db.session import set_rls_user_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.ai_billing import AIProviderInvoiceImportRequest
 from api.services.ai_provider_invoice_service import AIProviderInvoiceService
 
@@ -51,9 +51,12 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
                 ]
             )
-            await setup_session.flush()
+            await setup_session.commit()
 
-            setup_session.add_all(
+        async with AsyncSession(engine, expire_on_commit=False) as learner_event_session:
+            await learner_event_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_user_context(learner_event_session, learner_id)
+            learner_event_session.add_all(
                 [
                     AIUsageEvent(
                         id=uuid.uuid4(),
@@ -97,29 +100,36 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                         provider_cost_usd=None,
                         created_at=now,
                     ),
-                    AIUsageEvent(
-                        id=uuid.uuid4(),
-                        operation_id=uuid.uuid4(),
-                        provider_call_index=0,
-                        user_id=None,
-                        billing_scope="platform",
-                        request_id=f"invoice-test-{uuid.uuid4().hex}",
-                        task_type="global_resource_embedding",
-                        provider_key="gemini",
-                        model_key=platform_model,
-                        status="completed",
-                        usage_source="provider",
-                        input_tokens=200,
-                        output_tokens=0,
-                        total_tokens=200,
-                        modality_usage={},
-                        provider_usage={"integration_test": True},
-                        provider_cost_usd=Decimal("0.25"),
-                        created_at=now,
-                    ),
                 ]
             )
-            await setup_session.commit()
+            await learner_event_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as platform_event_session:
+            await platform_event_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_service_context(platform_event_session, "curriculum_ingestion")
+            platform_event_session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=uuid.uuid4(),
+                    provider_call_index=0,
+                    user_id=None,
+                    billing_scope="platform",
+                    request_id=f"invoice-test-{uuid.uuid4().hex}",
+                    task_type="global_resource_embedding",
+                    provider_key="gemini",
+                    model_key=platform_model,
+                    status="completed",
+                    usage_source="provider",
+                    input_tokens=200,
+                    output_tokens=0,
+                    total_tokens=200,
+                    modality_usage={},
+                    provider_usage={"integration_test": True},
+                    provider_cost_usd=Decimal("0.25"),
+                    created_at=now,
+                )
+            )
+            await platform_event_session.commit()
 
         payload_data: dict[str, Any] = {
             "provider_key": "gemini",
