@@ -269,6 +269,14 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
         member_role="teacher",
         status="pending",
     )
+    old_assignment = TeacherStudentAssignment(
+        id=uuid.uuid4(),
+        teacher_id=applicant_id,
+        student_id=uuid.uuid4(),
+        school_id=uuid.uuid4(),
+        requested_by=applicant_id,
+        status="active",
+    )
     final_row = (
         application,
         "teacher@example.test",
@@ -283,7 +291,7 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
             _result(school),
             _result(None),
             _result(rows=[]),
-            _result(rows=[]),
+            _result(rows=[old_assignment]),
             _result(membership),
             _result(rows=["student"]),
             MagicMock(),
@@ -307,6 +315,8 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
     assert response.status == "approved"
     assert application.status == "approved"
     assert membership.status == "active"
+    assert old_assignment.status == "revoked"
+    assert old_assignment.ended_at is not None
     assert teacher_profile.verification_status == "verified"
     assert history.previous_role == "student"
     assert history.new_role == "teacher"
