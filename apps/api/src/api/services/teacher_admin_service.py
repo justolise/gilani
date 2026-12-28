@@ -130,6 +130,9 @@ class TeacherAdminService:
         application_id: uuid.UUID,
         payload: AdminTeacherApplicationReviewRequest,
     ) -> AdminTeacherApplicationItem:
+        # Acquire the shared role-transition lock before any row locks so this
+        # approval cannot deadlock against an administrator role change.
+        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
         result = await self._db.execute(
             select(TeacherApplication)
             .where(TeacherApplication.id == application_id)
@@ -263,9 +266,6 @@ class TeacherAdminService:
                         )
                     )
 
-            # Use the same transaction-level lock as the admin role endpoint so
-            # teacher approval cannot race with another privileged role transition.
-            await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
             active_roles_result = await self._db.execute(
                 select(UserRole)
                 .where(
