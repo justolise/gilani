@@ -629,6 +629,7 @@ def _collect_stored_chat_audio_transcripts(stored_messages: Sequence[Any]) -> di
 async def _transcribe_chat_audio_attachments(
     records: Sequence[Mapping[str, str]],
     user_id: uuid.UUID,
+    db: AsyncSession,
     existing_transcripts: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Transcribe audio for hidden chat context without indexing it into personal RAG."""
@@ -665,7 +666,7 @@ async def _transcribe_chat_audio_attachments(
             mime,
             filename,
             db=db,
-            user_id=principal.user_id,
+            user_id=user_id,
         )
 
     return transcripts
@@ -973,6 +974,7 @@ async def _stream_chat(
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
                 attachment_records,
                 principal.user_id,
+                db,
                 existing_audio_transcripts,
             )
             raw_image_transcripts = await _recognize_chat_image_attachments(
