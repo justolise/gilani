@@ -23,11 +23,8 @@ allowed_origin="${GILANI_STAGING_ALLOWED_ORIGIN%/}"
 
 api_host="${api_origin#https://}"
 api_host="${api_host%%:*}"
-case "$api_host" in
-  gilaniai.site|www.gilaniai.site|api.gilaniai.site|gilaniai.vercel.app)
-    fail "Refusing to run against a known production GilaniAI domain."
-    ;;
-esac
+[[ "$api_host" =~ (^|[.-])(staging|stage|preview)([.-]|$) ]] \
+  || fail "API hostname must contain a staging, stage, or preview label."
 
 for command in curl jq mktemp chmod; do
   command -v "$command" >/dev/null 2>&1 || fail "Required command not found: $command"
