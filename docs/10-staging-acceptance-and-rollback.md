@@ -137,7 +137,9 @@ bash scripts/backup-postgres.sh
 
 Verify that the encrypted dump and checksum are present in the private staging backup location. Do not copy the encryption key into the backup bucket or release evidence.
 
-Download one backup into a protected temporary directory and restore it into a newly created, empty, disposable staging PostgreSQL database:
+Download one backup into a protected temporary directory and restore it into a newly created, empty, disposable staging PostgreSQL database.
+
+**Important:** `pg_dump` is a database-level dump. The backup script deliberately uses `--no-owner --no-acl`; it does not back up PostgreSQL cluster roles, role passwords, ownership, or grants. Before running the restore script, provision the required database roles (`gilani_owner`, `gilani_migrator`, and `gilani_runtime`) and any required cluster-level settings using the approved database bootstrap procedure. Ensure the disposable database has the required PostgreSQL version and can install `vector`. Do not copy production role credentials into staging.
 
 ```bash
 BACKUP_FILE='/secure/restore-drill/gilani-postgres-YYYYMMDDTHHMMSSZ.dump.gpg' \
