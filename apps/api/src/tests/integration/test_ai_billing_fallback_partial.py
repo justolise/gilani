@@ -206,6 +206,7 @@ async def test_failed_primary_and_partial_fallback_settle_only_measured_usage(
                     ("gemini", fallback_model_key),
                 ],
                 prompt_text="Explain one short concept with a concise answer.",
+                max_tool_steps=0,
             )
             if reservation is None:
                 pytest.fail("The billing-enabled fallback operation did not reserve credits.")
