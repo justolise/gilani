@@ -177,6 +177,7 @@ async def test_rejection_requires_an_administrator_note():
     )
     db = MagicMock()
     db.execute = AsyncMock(return_value=_result(membership))
+    db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="review note is required"):
         await SchoolMembershipService(db).review_student_membership(
@@ -191,8 +192,9 @@ async def test_rejection_requires_an_administrator_note():
 @pytest.mark.asyncio
 async def test_independent_teacher_cannot_read_school_roster():
     teacher = _principal("teacher")
+    teacher_profile = SimpleNamespace(application_type="independent", school_id=None)
     db = MagicMock()
-    db.execute = AsyncMock()
+    db.execute = AsyncMock(return_value=_result(teacher_profile))
 
     with pytest.raises(ForbiddenError, match="verified school affiliation"):
         await SchoolMembershipService(db).list_teacher_school_roster(teacher)
