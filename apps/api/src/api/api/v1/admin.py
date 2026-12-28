@@ -107,6 +107,13 @@ _SAFE_AUDIT_METADATA_KEYS = frozenset(
         "finish_reason",
         "continuation_count",
         "response_length",
+        "user_id",
+        "operation_id",
+        "usage_event_count",
+        "reservation_status",
+        "reserved_credits",
+        "included_refunded",
+        "purchased_refunded",
     }
 )
 
