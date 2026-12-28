@@ -243,7 +243,7 @@ async def create_ai_model_price(
     if model is None:
         raise NotFoundError("AI model not found.")
 
-    effective_from = payload.effective_from
+    effective_from = payload.effective_from or datetime.now(UTC)
     if effective_from.tzinfo is None:
         raise BadRequestError("Price effective_from must include a timezone.")
     current_result = await db.execute(
