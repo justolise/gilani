@@ -8,8 +8,7 @@ credits; all wallet movements use the customer-credit rates captured on usage ev
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -164,6 +163,24 @@ class AICreditBillingService:
             )
 
         wallet = await self._wallet_for_update(user_id)
+        # The wallet row serializes concurrent reservations for the same learner.
+        # Recheck the operation key after acquiring it to close the read-before-write race.
+        concurrent_result = await self._db.execute(
+            select(AICreditReservation).where(
+                AICreditReservation.operation_id == operation_id
+            )
+        )
+        concurrent_reservation = concurrent_result.scalar_one_or_none()
+        if concurrent_reservation is not None:
+            if concurrent_reservation.user_id != user_id:
+                raise ConflictError("This AI operation is already reserved for another account.")
+            if concurrent_reservation.status == "reserved":
+                if requested_credits is not None and (
+                    requested_credits != concurrent_reservation.reserved_credits
+                ):
+                    raise ConflictError("The AI operation reservation amount cannot be changed.")
+                return concurrent_reservation
+            raise ConflictError("This AI operation has already been settled or released.")
         if wallet.billing_hold:
             raise AppError(
                 "AI_BILLING_REVIEW_REQUIRED",
