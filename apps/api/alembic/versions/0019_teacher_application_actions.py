@@ -69,9 +69,20 @@ def upgrade() -> None:
         BEGIN
             IF NEW.school_id IS DISTINCT FROM OLD.school_id
                 OR NEW.user_id IS DISTINCT FROM OLD.user_id
-                OR NEW.member_role IS DISTINCT FROM OLD.member_role
             THEN
                 RAISE EXCEPTION 'School membership identity is immutable'
+                    USING ERRCODE = '42501';
+            END IF;
+            IF NEW.member_role IS DISTINCT FROM OLD.member_role
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM identity.user_roles AS user_role
+                    WHERE user_role.user_id = app.current_user_id()
+                      AND user_role.role_key = 'admin'
+                      AND user_role.revoked_at IS NULL
+                )
+            THEN
+                RAISE EXCEPTION 'Only an administrator can change a school membership role'
                     USING ERRCODE = '42501';
             END IF;
             RETURN NEW;
