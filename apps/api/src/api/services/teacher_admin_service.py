@@ -25,10 +25,10 @@ from api.db.models.identity import (
 from api.schemas.admin_teachers import (
     AdminSchoolItem,
     AdminSchoolListResponse,
+    AdminSchoolReviewRequest,
     AdminTeacherApplicationItem,
     AdminTeacherApplicationListResponse,
     AdminTeacherApplicationReviewRequest,
-    AdminSchoolReviewRequest,
 )
 
 
