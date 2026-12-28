@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -679,7 +680,7 @@ def test_embedding_reservation_estimate_uses_input_only_rates_and_safety_buffer(
 
     estimate = AICreditBillingService._estimate_embedding_operation_credits(
         "0123456789",
-        [(model, price)],
+        cast(Any, [(model, price)]),
         policy_max_input_tokens=100,
     )
 
@@ -698,7 +699,7 @@ def test_embedding_reservation_estimate_rejects_input_over_policy_budget() -> No
     with pytest.raises(AppError, match="embedding input exceeds the configured task policy limit"):
         AICreditBillingService._estimate_embedding_operation_credits(
             "0123456789",
-            [(model, price), (model, price)],
+            cast(Any, [(model, price), (model, price)]),
             policy_max_input_tokens=9,
         )
 
