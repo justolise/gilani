@@ -81,3 +81,32 @@ async def test_admin_can_read_ai_model_registry(monkeypatch: pytest.MonkeyPatch)
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous_overrides)
+
+
+@pytest.mark.asyncio
+async def test_legacy_billing_model_list_uses_shared_registry_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    principal = _principal("admin")
+    db = MagicMock()
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: principal
+    app.dependency_overrides[get_db] = lambda: db
+    list_models = AsyncMock(return_value=([], 0))
+    monkeypatch.setattr(AIModelRegistryService, "list_models", list_models)
+    monkeypatch.setattr(
+        "api.api.v1.admin_ai_billing.set_rls_user_context",
+        AsyncMock(),
+    )
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/v1/admin/ai-billing/models")
+        assert response.status_code == 200
+        assert response.json() == []
+        list_models.assert_awaited_once()
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
