@@ -79,25 +79,25 @@ def upgrade() -> None:
         schema="commerce",
     )
     op.create_check_constraint(
-        "ck_ai_model_price_versions_audio_input_price_nonnegative",
+        "ck_ai_model_price_versions_audio_input_minute_price_nonnegative",
         "ai_model_price_versions",
         "audio_input_usd_per_minute IS NULL OR audio_input_usd_per_minute >= 0",
         schema="commerce",
     )
     op.create_check_constraint(
-        "ck_ai_model_price_versions_audio_output_price_nonnegative",
+        "ck_ai_model_price_versions_audio_output_minute_price_nonnegative",
         "ai_model_price_versions",
         "audio_output_usd_per_minute IS NULL OR audio_output_usd_per_minute >= 0",
         schema="commerce",
     )
     op.create_check_constraint(
-        "ck_ai_model_price_versions_audio_input_credits_nonnegative",
+        "ck_ai_model_price_versions_audio_input_minute_credits_nonnegative",
         "ai_model_price_versions",
         "audio_input_credits_per_minute IS NULL OR audio_input_credits_per_minute >= 0",
         schema="commerce",
     )
     op.create_check_constraint(
-        "ck_ai_model_price_versions_audio_output_credits_nonnegative",
+        "ck_ai_model_price_versions_audio_output_minute_credits_nonnegative",
         "ai_model_price_versions",
         "audio_output_credits_per_minute IS NULL OR audio_output_credits_per_minute >= 0",
         schema="commerce",
@@ -246,25 +246,25 @@ def downgrade() -> None:
             cache_write_usd_per_million = COALESCE(cache_write_usd_per_million, 0)
     """)
     op.drop_constraint(
-        "ck_ai_model_price_versions_audio_output_credits_nonnegative",
+        "ck_ai_model_price_versions_audio_output_minute_credits_nonnegative",
         "ai_model_price_versions",
         schema="commerce",
         type_="check",
     )
     op.drop_constraint(
-        "ck_ai_model_price_versions_audio_input_credits_nonnegative",
+        "ck_ai_model_price_versions_audio_input_minute_credits_nonnegative",
         "ai_model_price_versions",
         schema="commerce",
         type_="check",
     )
     op.drop_constraint(
-        "ck_ai_model_price_versions_audio_output_price_nonnegative",
+        "ck_ai_model_price_versions_audio_output_minute_price_nonnegative",
         "ai_model_price_versions",
         schema="commerce",
         type_="check",
     )
     op.drop_constraint(
-        "ck_ai_model_price_versions_audio_input_price_nonnegative",
+        "ck_ai_model_price_versions_audio_input_minute_price_nonnegative",
         "ai_model_price_versions",
         schema="commerce",
         type_="check",
