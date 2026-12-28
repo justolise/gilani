@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.identity import School, SchoolMembership, TeacherProfile, User, UserRole
+from api.db.models.communications import Notification
 from api.db.models.learning import Conversation, Escalation, Message
 from api.db.session import set_rls_user_context
 
@@ -46,6 +47,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
     membership_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
     escalation_ids = [membership_case_id, role_case_id]
     conversation_ids = [membership_conversation_id, role_conversation_id]
+    notification_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
     database_ready = False
 
     try:
@@ -199,6 +201,41 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                     ),
                 ]
             )
+            setup.add_all(
+                [
+                    Notification(
+                        id=notification_ids[0],
+                        user_id=membership_teacher_id,
+                        student_id=student_id,
+                        title="New Student Escalation",
+                        body="A student requested help.",
+                        type="escalation",
+                    ),
+                    Notification(
+                        id=notification_ids[1],
+                        user_id=role_teacher_id,
+                        student_id=student_id,
+                        title="New Student Escalation",
+                        body="A student requested help.",
+                        type="escalation",
+                    ),
+                    Notification(
+                        id=notification_ids[2],
+                        user_id=student_id,
+                        title="Teacher Review Available",
+                        body="Your teacher responded.",
+                        type="escalation",
+                    ),
+                    Notification(
+                        id=notification_ids[3],
+                        user_id=admin_id,
+                        student_id=student_id,
+                        title="Admin escalation notice",
+                        body="Administrator review notice.",
+                        type="escalation",
+                    ),
+                ]
+            )
             await setup.commit()
 
         # Both teachers can initially read only their own assigned case.
@@ -216,6 +253,22 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                     )
                 ).scalar_one_or_none()
                 assert visible == case_id
+                notice_visible = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {
+                            "notification_id": (
+                                notification_ids[0]
+                                if teacher_id == membership_teacher_id
+                                else notification_ids[1]
+                            )
+                        },
+                    )
+                ).scalar_one_or_none()
+                assert notice_visible is not None
 
         # Revoke and later reactivate the first teacher's school membership.
         async with AsyncSession(engine, expire_on_commit=False) as revoke_session:
@@ -289,6 +342,22 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                     )
                 ).scalar_one_or_none()
                 assert visible_conversation is None
+                hidden_notice = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {
+                            "notification_id": (
+                                notification_ids[0]
+                                if teacher_id == membership_teacher_id
+                                else notification_ids[1]
+                            )
+                        },
+                    )
+                ).scalar_one_or_none()
+                assert hidden_notice is None
 
         # Student and administrator retain the complete historical records.
         for owner_id in (student_id, admin_id):
@@ -334,10 +403,44 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                 assert all(row.reviewer_id is None for row in retained_cases)
                 assert set(retained_conversations) == set(conversation_ids)
                 assert len(retained_messages) == 2
+                if owner_id == student_id:
+                    student_notice = (
+                        await retained_session.execute(
+                            text(
+                                "SELECT id FROM communications.notifications "
+                                "WHERE id = :notification_id"
+                            ),
+                            {"notification_id": notification_ids[2]},
+                        )
+                    ).scalar_one_or_none()
+                    assert student_notice == notification_ids[2]
+                else:
+                    admin_notice = (
+                        await retained_session.execute(
+                            text(
+                                "SELECT id FROM communications.notifications "
+                                "WHERE id = :notification_id"
+                            ),
+                            {"notification_id": notification_ids[3]},
+                        )
+                    ).scalar_one_or_none()
+                    assert admin_notice == notification_ids[3]
 
     finally:
         if database_ready:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM communications.notifications "
+                        "WHERE id IN (:n1, :n2, :n3, :n4)"
+                    ),
+                    {
+                        "n1": notification_ids[0],
+                        "n2": notification_ids[1],
+                        "n3": notification_ids[2],
+                        "n4": notification_ids[3],
+                    },
+                )
                 await cleanup.execute(
                     text(
                         """
