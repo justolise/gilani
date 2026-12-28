@@ -164,6 +164,7 @@ class QuizService:
         messages = [ChatMessage(role="user", content=prompt)]
 
         collected_text = ""
+
         async def persist_provider_usage(
             status: str,
             error_code: str | None = None,
