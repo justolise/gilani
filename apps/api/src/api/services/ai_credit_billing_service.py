@@ -245,9 +245,7 @@ class AICreditBillingService:
         # The wallet row serializes concurrent reservations for the same learner.
         # Recheck the operation key after acquiring it to close the read-before-write race.
         concurrent_result = await self._db.execute(
-            select(AICreditReservation).where(
-                AICreditReservation.operation_id == operation_id
-            )
+            select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
         )
         concurrent_reservation = concurrent_result.scalar_one_or_none()
         if concurrent_reservation is not None:
