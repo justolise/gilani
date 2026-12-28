@@ -155,7 +155,7 @@ async def test_concurrent_admin_demotions_cannot_use_a_stale_admin_principal():
                     select(AuditLog.id).where(
                         AuditLog.actor_id.in_(admin_ids),
                         AuditLog.subject_id.in_(admin_ids),
-                        AuditLog.action == "admin.user.role_changed",
+                        AuditLog.action == "admin.role.update",
                     )
                 )
             ).scalars().all()
