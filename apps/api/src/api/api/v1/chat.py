@@ -1717,6 +1717,7 @@ async def _stream_chat(
                     "finish_reason": "cancelled",
                 },
             )
+            await persist_provider_usage(status="interrupted", error_code="client_disconnected")
             await db.commit()
         except Exception:
             logger.exception("[chat] Could not persist cancelled partial response")
@@ -1738,6 +1739,7 @@ async def _stream_chat(
                     "finish_reason": "error",
                 },
             )
+            await persist_provider_usage(status="failed", error_code="provider_error")
             await db.commit()
         except Exception:
             logger.exception("[chat] Could not persist failed partial response")
@@ -1800,6 +1802,7 @@ async def _stream_chat(
         )
         if msg is None:
             raise RuntimeError("Assistant message disappeared before completion could be saved.")
+        await persist_provider_usage(status="completed")
         db.add(
             AuditLog(
                 id=uuid.uuid4(),
