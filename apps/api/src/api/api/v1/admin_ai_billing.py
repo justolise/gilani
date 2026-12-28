@@ -100,8 +100,10 @@ async def _active_price(
 
 @router.get("/models", response_model=list[AIModelResponse])
 async def list_ai_models(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> list[AIModelCatalog]:
+    await _admin_context(db, principal)
     result = await db.execute(
         select(AIModelCatalog).order_by(
             AIModelCatalog.routing_priority,
@@ -203,8 +205,10 @@ async def update_ai_model(
 @router.get("/models/{model_id}/prices", response_model=list[AIModelPriceResponse])
 async def list_ai_model_prices(
     model_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> list[AIModelPriceVersion]:
+    await _admin_context(db, principal)
     model_result = await db.execute(
         select(AIModelCatalog.id).where(AIModelCatalog.id == model_id)
     )
@@ -303,8 +307,10 @@ async def create_ai_model_price(
 
 @router.get("/plans", response_model=list[PlanEntitlementResponse])
 async def list_ai_plan_entitlements(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> list[PlanEntitlement]:
+    await _admin_context(db, principal)
     result = await db.execute(select(PlanEntitlement).order_by(PlanEntitlement.plan_key))
     return list(result.scalars().all())
 
@@ -380,8 +386,10 @@ async def update_ai_plan_entitlement(
 async def get_ai_usage_report(
     start_at: datetime | None = None,
     end_at: datetime | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> list[AIUsageReportRow]:
+    await _admin_context(db, principal)
     filters = []
     if start_at is not None:
         filters.append(AIUsageEvent.created_at >= start_at)
@@ -415,8 +423,10 @@ async def get_ai_usage_report(
 @router.get("/reservations/review", response_model=list[AIReservationReviewItem])
 async def list_ai_reservations_for_review(
     limit: int = Query(default=50, ge=1, le=200),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> list[AICreditReservation]:
+    await _admin_context(db, principal)
     result = await db.execute(
         select(AICreditReservation)
         .where(AICreditReservation.status == "needs_review")
