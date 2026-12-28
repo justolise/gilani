@@ -45,6 +45,14 @@ class LoadTestConfigurationTests(unittest.TestCase):
             ):
                 load_config.load_synthetic_tokens(str(link))
 
+    def test_rejects_empty_jwt_segments(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write_tokens(directory, ["header..signature"])
+            with self.assertRaisesRegex(
+                load_config.LoadTestConfigurationError, "valid-shaped JWT"
+            ):
+                load_config.load_synthetic_tokens(str(path))
+
     def test_rejects_duplicate_tokens(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_tokens(
