@@ -397,3 +397,46 @@ async def test_topup_credit_amount_is_snapshotted_at_checkout_and_not_repriced()
     await service.process_callback(payload)
 
     assert repository.credited_tokens == [25_000]
+
+
+@pytest.mark.asyncio
+async def test_public_plan_pricing_uses_active_database_price_versions():
+    repository = FakeRepository()
+    repository.active_prices["pro"].amount_kes = 650
+    repository.active_prices["topup"].tokens_per_kes = 900
+    repository.active_prices["topup"].minimum_amount_kes = 20
+    service = PaymentService(
+        cast(Any, FakeSession()),
+        commerce_repo=cast(Any, repository),
+    )
+
+    pricing = await service.get_public_pricing()
+
+    assert pricing == {
+        "pro_price_kes": 650,
+        "topup_tokens_per_kes": 900,
+        "topup_min_kes": 20,
+    }
+
+
+@pytest.mark.asyncio
+async def test_topup_checkout_enforces_active_database_minimum():
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.active_prices["topup"].minimum_amount_kes = 20
+    mpesa = FakeMpesa(session)
+    service = PaymentService(
+        cast(Any, session), mpesa_client=cast(Any, mpesa), commerce_repo=cast(Any, repository)
+    )
+    request = MpesaInitiateRequest(
+        phone="0712345678",
+        plan="topup",
+        amount=10,
+        idempotency_key=uuid.uuid4(),
+    )
+
+    with pytest.raises(BadRequestError, match="Minimum top-up amount is KES 20"):
+        await service.initiate_payment(uuid.uuid4(), request)
+
+    assert mpesa.calls == 0
+    assert repository.created == []
