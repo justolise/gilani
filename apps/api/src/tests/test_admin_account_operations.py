@@ -326,6 +326,7 @@ async def test_teacher_cannot_read_admin_audit_logs():
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
 
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -355,4 +356,3 @@ async def test_non_admin_cannot_access_admin_operational_reports(path):
     assert response.status_code == 403
     db.execute.assert_not_awaited()
     db.scalar.assert_not_awaited()
-
