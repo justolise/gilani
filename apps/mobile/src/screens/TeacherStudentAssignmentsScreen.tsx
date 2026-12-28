@@ -431,18 +431,14 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                       <Text style={styles.helper}>
                         Quiz attempts: {progress.quiz_attempts}
                         {" · "}Average accuracy:{" "}
-                        {progressByStudent[
-                          assignment.student_id
-                        ].quiz_average_accuracy_percent.toFixed(1)}%
+                        {progress.quiz_average_accuracy_percent.toFixed(1)}%
                       </Text>
                       <Text style={styles.helper}>
                         Study tasks:{" "}
                         {progress.study_tasks_completed}/
                         {progress.study_tasks_total} completed
                         {" · "}
-                        {progressByStudent[
-                          assignment.student_id
-                        ].study_tasks_completion_percent.toFixed(1)}%
+                        {progress.study_tasks_completion_percent.toFixed(1)}%
                       </Text>
                       <Text style={styles.helper}>
                         Upcoming study tasks:{" "}
