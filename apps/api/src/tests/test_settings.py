@@ -303,6 +303,7 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         assert "Invalid verification code" in bad_resp.text
 
         # Repeated guesses are bounded; the challenge is invalidated after five failures.
+        locked_resp = bad_resp
         for _ in range(4):
             locked_resp = await client.post(
                 "/v1/settings/confirm-deletion",
