@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal, ROUND_CEILING
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -420,7 +421,11 @@ class AICreditBillingService:
             )
         )
         events = list(result.scalars().all())
-        if not events or any(event.quoted_customer_charge_credits is None for event in events):
+        if not events or any(
+            event.quoted_customer_charge_exact is None
+            and event.quoted_customer_charge_credits is None
+            for event in events
+        ):
             reservation_result = await self._db.execute(
                 select(AICreditReservation)
                 .where(AICreditReservation.operation_id == operation_id)
@@ -436,7 +441,15 @@ class AICreditBillingService:
                 await self._db.commit()
             return reservation
 
-        actual_credits = sum(event.quoted_customer_charge_credits or 0 for event in events)
+        exact_total = sum(
+            (
+                Decimal(event.quoted_customer_charge_exact)
+                if event.quoted_customer_charge_exact is not None
+                else Decimal(event.quoted_customer_charge_credits or 0)
+            )
+            for event in events
+        )
+        actual_credits = int(exact_total.to_integral_value(rounding=ROUND_CEILING))
         return await self.settle(
             user_id=user_id,
             operation_id=operation_id,
