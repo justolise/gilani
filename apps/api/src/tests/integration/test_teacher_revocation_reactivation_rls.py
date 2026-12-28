@@ -274,9 +274,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                 assert visible is None
                 visible_conversation = (
                     await teacher_session.execute(
-                        text(
-                            "SELECT id FROM learning.conversations WHERE id = :conversation_id"
-                        ),
+                        text("SELECT id FROM learning.conversations WHERE id = :conversation_id"),
                         {
                             "conversation_id": (
                                 membership_conversation_id
@@ -305,31 +303,29 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                         },
                     )
                 ).all()
-                retained_conversations = (
-                    await retained_session.execute(
-                        text(
-                            "SELECT id FROM learning.conversations "
-                            "WHERE id IN (:membership_conversation, :role_conversation)"
-                        ),
-                        {
-                            "membership_conversation": membership_conversation_id,
-                            "role_conversation": role_conversation_id,
-                        },
-                    )
-                ).scalars().all()
-                retained_messages = (
-                    await retained_session.execute(
-                        text(
-                            "SELECT id FROM learning.messages "
-                            "WHERE conversation_id IN "
-                            "(:membership_conversation, :role_conversation)"
-                        ),
-                        {
-                            "membership_conversation": membership_conversation_id,
-                            "role_conversation": role_conversation_id,
-                        },
-                    )
-                ).scalars().all()
+                retained_conversations_result = await retained_session.execute(
+                    text(
+                        "SELECT id FROM learning.conversations "
+                        "WHERE id IN (:membership_conversation, :role_conversation)"
+                    ),
+                    {
+                        "membership_conversation": membership_conversation_id,
+                        "role_conversation": role_conversation_id,
+                    },
+                )
+                retained_conversations = retained_conversations_result.scalars().all()
+                retained_messages_result = await retained_session.execute(
+                    text(
+                        "SELECT id FROM learning.messages "
+                        "WHERE conversation_id IN "
+                        "(:membership_conversation, :role_conversation)"
+                    ),
+                    {
+                        "membership_conversation": membership_conversation_id,
+                        "role_conversation": role_conversation_id,
+                    },
+                )
+                retained_messages = retained_messages_result.scalars().all()
                 assert {row.id for row in retained_cases} == set(escalation_ids)
                 assert all(row.reviewer_id is None for row in retained_cases)
                 assert set(retained_conversations) == set(conversation_ids)
@@ -338,10 +334,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
             await cleanup.execute(
-                text(
-                    "DELETE FROM learning.escalations WHERE id IN "
-                    "(:membership_case, :role_case)"
-                ),
+                text("DELETE FROM learning.escalations WHERE id IN (:membership_case, :role_case)"),
                 {
                     "membership_case": membership_case_id,
                     "role_case": role_case_id,
