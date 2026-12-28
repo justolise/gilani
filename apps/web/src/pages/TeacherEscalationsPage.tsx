@@ -68,10 +68,11 @@ export const TeacherEscalationsPage: React.FC = () => {
   const selected = escalationId
     ? escalations.find((item) => item.id === escalationId) || null
     : null;
+  const selectedStatus = selected?.status;
 
   useEffect(() => {
     const currentEscalationId = escalationId ?? "";
-    if (!currentEscalationId || !selected || selected.status === "pending") return;
+    if (!currentEscalationId || !selectedStatus || selectedStatus === "pending") return;
     let ignore = false;
     async function loadMessages() {
       try {
@@ -91,7 +92,7 @@ export const TeacherEscalationsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, escalationId, refreshIndex, selected?.status, toast]);
+  }, [api, escalationId, refreshIndex, selectedStatus, toast]);
 
   const handleReview = async (
     id: string,
