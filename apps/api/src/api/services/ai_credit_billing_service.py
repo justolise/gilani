@@ -213,7 +213,10 @@ class AICreditBillingService:
                 )
             )
             price = price_result.scalar_one_or_none()
-            if task_type == "audio_transcription":
+            if price is None:
+                has_customer_price = False
+                has_provider_price = False
+            elif task_type == "audio_transcription":
                 audio_provider_rate = price.audio_input_usd_per_minute
                 if audio_provider_rate is None:
                     audio_provider_rate = price.audio_usd_per_minute
@@ -224,11 +227,10 @@ class AICreditBillingService:
                 has_provider_price = audio_provider_rate is not None
             else:
                 has_customer_price = (
-                    price is not None
-                    and price.input_credits_per_million is not None
+                    price.input_credits_per_million is not None
                     and price.output_credits_per_million is not None
                 )
-                has_provider_price = price is not None
+                has_provider_price = True
             if price is None or not has_customer_price or not has_provider_price:
                 raise AppError(
                     "AI_BILLING_NOT_CONFIGURED",
