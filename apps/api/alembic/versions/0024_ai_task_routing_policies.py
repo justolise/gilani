@@ -247,7 +247,7 @@ def upgrade() -> None:
         WITH CHECK ({_ADMIN_CHECK})
     """)
     op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON commerce.ai_task_routing_policies TO gilani_runtime"
+        "GRANT SELECT, INSERT, UPDATE ON commerce.ai_task_routing_policies TO gilani_runtime",
     )
 
 
