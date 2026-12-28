@@ -324,6 +324,8 @@ def test_get_wallet_balance():
     mock_service.get_wallet_balance = AsyncMock(
         return_value=WalletBalanceResponse(
             balance_tokens=25000,
+            purchased_credits=25000,
+            included_credits_remaining=0,
             active_plan="pro",
             plan_expires_at=_NOW + timedelta(days=30),
         )
