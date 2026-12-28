@@ -175,3 +175,55 @@ def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
     cost = calculate_usage_cost(usage, price)
     assert cost.provider_cost_usd == Decimal("0.0002000000")
     assert cost.customer_charge_credits == 1
+
+
+def test_modality_only_usage_is_retained_but_not_mispriced_as_text_tokens() -> None:
+    normalized = normalize_provider_usage(
+        "openai",
+        {"audio_bytes": 4096, "audio_mime_type": "audio/mpeg"},
+    )
+    assert normalized.usage_source == "unknown"
+    assert normalized.modality_usage == {
+        "audio_bytes": 4096,
+        "audio_mime_type": "audio/mpeg",
+    }
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("2"),
+        output_usd_per_million=Decimal("8"),
+        cached_input_usd_per_million=Decimal("1"),
+        reasoning_usd_per_million=Decimal("1"),
+        cache_write_usd_per_million=Decimal("1"),
+        input_credits_per_million=Decimal("10000"),
+        output_credits_per_million=Decimal("20000"),
+        cached_input_credits_per_million=Decimal("5000"),
+        reasoning_credits_per_million=Decimal("5000"),
+        cache_write_credits_per_million=Decimal("5000"),
+    )
+    cost = calculate_usage_cost(normalized, price)
+    assert cost.provider_cost_usd is None
+    assert cost.customer_charge_credits is None
+
+
+def test_total_only_usage_is_not_priced_as_zero_cost() -> None:
+    normalized = normalize_provider_usage(
+        "openai",
+        {"total_tokens": 123},
+    )
+    assert normalized.usage_source == "provider_total_only"
+    cost = calculate_usage_cost(
+        normalized,
+        SimpleNamespace(
+            input_usd_per_million=Decimal("2"),
+            output_usd_per_million=Decimal("8"),
+            cached_input_usd_per_million=Decimal("1"),
+            reasoning_usd_per_million=Decimal("1"),
+            cache_write_usd_per_million=Decimal("1"),
+            input_credits_per_million=Decimal("10000"),
+            output_credits_per_million=Decimal("20000"),
+            cached_input_credits_per_million=Decimal("5000"),
+            reasoning_credits_per_million=Decimal("5000"),
+            cache_write_credits_per_million=Decimal("5000"),
+        ),
+    )
+    assert cost.provider_cost_usd is None
+    assert cost.customer_charge_credits is None
