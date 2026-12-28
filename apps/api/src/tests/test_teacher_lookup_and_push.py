@@ -56,10 +56,10 @@ async def test_teacher_lookup_success():
 
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, "verified", mock_profile]),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
+        ]
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student
@@ -136,7 +136,11 @@ async def test_teacher_lookup_rejects_suspended_teacher():
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
             MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"])))),
-            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+            MagicMock(
+                scalar_one_or_none=MagicMock(
+                    return_value=SimpleNamespace(verification_status="suspended")
+                )
+            ),
         ]
     )
 
