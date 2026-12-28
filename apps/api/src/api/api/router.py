@@ -1,9 +1,4 @@
-"""
-Centralized FastAPI Router Registry for GilaniAI Beta.
-
-All versioned business routers and health endpoints are mounted here in one
-single file for easy routing management, middleware attachment, and auditing.
-"""
+"""Centralized FastAPI router registry for GilaniAI."""
 
 from __future__ import annotations
 
