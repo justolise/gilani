@@ -10,6 +10,8 @@ from sqlalchemy.dialects import postgresql
 from api.api.v1.admin import update_user_role
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import BadRequestError
+from api.db.models.audit import AuditLog
+from api.db.models.identity import UserRoleHistory
 from api.schemas.admin import UpdateUserRoleRequest
 
 
@@ -68,3 +70,47 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     assert "revoked_at IS NULL" in compiled
     assert "FOR UPDATE" in compiled
     db.commit.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_role_change_always_persists_a_nonempty_audit_reason():
+    actor_id = uuid.uuid4()
+    target_id = uuid.uuid4()
+    target_user = SimpleNamespace(id=target_id)
+
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(value=target_user),
+            _result(rows=[]),
+            MagicMock(),
+            MagicMock(),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    actor = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    from unittest.mock import patch
+
+    with patch("api.api.v1.admin.invalidate_principal_cache"):
+        await update_user_role(
+            target_id,
+            UpdateUserRoleRequest(role="admin"),
+            principal=actor,
+            db=db,
+        )
+
+    added = [call.args[0] for call in db.add.call_args_list]
+    history = next(item for item in added if isinstance(item, UserRoleHistory))
+    audit = next(item for item in added if isinstance(item, AuditLog))
+    assert history.reason == "Administrator role change."
+    assert audit.metadata_["reason"] == "Administrator role change."
+    db.commit.assert_awaited_once()
