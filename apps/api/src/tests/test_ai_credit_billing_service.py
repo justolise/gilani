@@ -494,3 +494,80 @@ async def test_actual_usage_above_plan_operation_cap_requires_review(
     assert wallet.included_credits_remaining == 10
     assert wallet.billing_hold is True
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("provider_cost", "input_tokens", "output_tokens", "event_policy_version"),
+    [
+        (Decimal("0.02"), 10, 10, "7"),
+        (Decimal("0.005"), 101, 10, "7"),
+        (Decimal("0.005"), 10, 51, "7"),
+        (Decimal("0.005"), 10, 10, "6"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_policy_budget_or_version_violation_requires_review(
+    monkeypatch: pytest.MonkeyPatch,
+    provider_cost: Decimal,
+    input_tokens: int,
+    output_tokens: int,
+    event_policy_version: str,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="pro",
+        reserved_credits=100,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=100,
+        purchased_credits=0,
+        included_period_start=None,
+        included_period_end=date.today() + timedelta(days=10),
+        routing_policy_version="7",
+        max_operation_cost_usd=Decimal("0.01"),
+        max_operation_credits=100,
+        max_input_tokens=100,
+        max_output_tokens=50,
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        created_at=datetime.now(UTC),
+    )
+    event = SimpleNamespace(
+        id=uuid.uuid4(),
+        quoted_customer_charge_exact=Decimal("1.0000000000"),
+        quoted_customer_charge_credits=1,
+        provider_cost_usd=provider_cost,
+        routing_policy_version=event_policy_version,
+        input_tokens=input_tokens,
+        cached_input_tokens=0,
+        output_tokens=output_tokens,
+        reasoning_tokens=0,
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=0,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalars_result([event]),
+            _scalar_result(reservation),
+            MagicMock(),
+            _scalar_result(wallet),
+        ],
+    )
+
+    result = await AICreditBillingService(db).settle_from_usage(
+        user_id=user_id,
+        operation_id=operation_id,
+    )
+
+    assert result.status == "needs_review"
+    assert wallet.billing_hold is True
+    db.commit.assert_awaited_once()
