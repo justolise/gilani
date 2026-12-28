@@ -30,6 +30,7 @@ import {
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
 import { TeacherApplicationScreen } from "./TeacherApplicationScreen";
+import { TeacherStudentAssignmentsScreen } from "./TeacherStudentAssignmentsScreen";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -47,7 +48,9 @@ export type MoreSection =
   | "notifications"
   | "settings"
   | "studentEscalations"
+  | "studentTeachers"
   | "teacher"
+  | "teacherAssignments"
   | "teacherApplication"
   | "support";
 
@@ -518,6 +521,16 @@ export function MoreScreen({
         </Pressable>
         <TeacherApplicationScreen accessToken={accessToken} />
       </View>
+    );
+  }
+
+  if (section === "teacherAssignments" || section === "studentTeachers") {
+    return (
+      <TeacherStudentAssignmentsScreen
+        accessToken={accessToken}
+        mode={section === "teacherAssignments" ? "teacher" : "student"}
+        onBack={() => setSection("menu")}
+      />
     );
   }
 
@@ -1488,6 +1501,11 @@ export function MoreScreen({
                 label: "Ask a Teacher",
               },
               {
+                key: "studentTeachers",
+                icon: "people-outline",
+                label: "My Teachers",
+              },
+              {
                 key: "teacherApplication",
                 icon: "school",
                 label: "Become a Teacher",
@@ -1512,6 +1530,11 @@ export function MoreScreen({
                       key: "teacherApplication",
                       icon: "school",
                       label: "Teacher Affiliation",
+                    },
+                    {
+                      key: "teacherAssignments",
+                      icon: "people-outline",
+                      label: "My Learners",
                     },
                   ]
                 : []),
