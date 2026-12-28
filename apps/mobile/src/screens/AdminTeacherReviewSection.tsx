@@ -159,7 +159,9 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
         ...(note ? { review_note: note } : {}),
       });
       toast.success(
-        status === "active" ? "Student school membership approved." : "Membership request rejected.",
+        status === "active"
+          ? "Student school membership approved."
+          : "Membership request rejected.",
       );
       await load();
     } catch (err) {
@@ -342,7 +344,9 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
                   <Text style={styles.muted}>{school.contact_email || "No contact email"}</Text>
                   {school.website ? <Text style={styles.muted}>{school.website}</Text> : null}
                   {school.address ? <Text style={styles.body}>{school.address}</Text> : null}
-                  {school.review_note ? <Text style={styles.note}>{school.review_note}</Text> : null}
+                  {school.review_note ? (
+                    <Text style={styles.note}>{school.review_note}</Text>
+                  ) : null}
                   <TextInput
                     value={schoolNotes[school.id] ?? ""}
                     onChangeText={(value) =>
