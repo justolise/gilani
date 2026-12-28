@@ -59,6 +59,7 @@ class AIModelPriceVersion(Base):
         CheckConstraint("output_usd_per_million >= 0", name="output_price_nonnegative"),
         CheckConstraint("cached_input_usd_per_million >= 0", name="cached_price_nonnegative"),
         CheckConstraint("reasoning_usd_per_million >= 0", name="reasoning_price_nonnegative"),
+        CheckConstraint("cache_write_usd_per_million >= 0", name="cache_write_price_nonnegative"),
         CheckConstraint("effective_to IS NULL OR effective_to > effective_from", name="valid_effective_range"),
         Index("ix_ai_model_price_effective", "model_id", "effective_from", "effective_to"),
         {"schema": "commerce"},
@@ -80,12 +81,18 @@ class AIModelPriceVersion(Base):
     reasoning_usd_per_million: Mapped[Decimal] = mapped_column(
         Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
     )
+    cache_write_usd_per_million: Mapped[Decimal] = mapped_column(
+        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    )
     input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     output_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     cached_input_credits_per_million: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 6), nullable=True
     )
     reasoning_credits_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True
+    )
+    cache_write_credits_per_million: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 6), nullable=True
     )
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -122,6 +129,7 @@ class AIUsageEvent(Base):
         CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
         CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
         CheckConstraint("cached_input_tokens >= 0", name="cached_input_tokens_nonnegative"),
+        CheckConstraint("cache_write_input_tokens >= 0", name="cache_write_input_tokens_nonnegative"),
         CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
         CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
         CheckConstraint("customer_charge_credits >= 0", name="customer_charge_nonnegative"),
@@ -148,9 +156,11 @@ class AIUsageEvent(Base):
     input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     cached_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    cache_write_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     reasoning_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     modality_usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     provider_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     customer_charge_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     price_version_id: Mapped[uuid.UUID | None] = mapped_column(
