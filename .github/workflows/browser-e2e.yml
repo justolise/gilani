@@ -15,7 +15,7 @@ concurrency:
 jobs:
   browser-e2e:
     name: Web and Public Site Browser Smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     steps:
