@@ -103,7 +103,12 @@ class QuizService:
             if settings.gemini_api_key:
                 from api.services.knowledge_service import KnowledgeService
 
-                embedding = await KnowledgeService._embed(topic)
+                embedding = await KnowledgeService._embed(
+                    topic,
+                    db=self._s,
+                    user_id=user_id,
+                    billing_task_type="quiz_rag_embedding",
+                )
                 if embedding:
                     search_results = await self._vector_repo.search_user_note_chunks(
                         user_id=user_id,
