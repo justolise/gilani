@@ -79,6 +79,12 @@ export const API_ENDPOINTS = {
       return `/v1/teacher/escalations${str ? `?${str}` : ""}`;
     },
     reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
+    application: "/v1/teacher/application",
+    schools: (search?: string) =>
+      `/v1/teacher/schools${search ? `?search=${encodeURIComponent(search)}` : ""}`,
+    applications: "/v1/teacher/applications",
+    updateApplication: (id: string) => `/v1/teacher/applications/${id}`,
+    withdrawApplication: (id: string) => `/v1/teacher/applications/${id}/withdraw`,
   },
   payments: {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
@@ -100,6 +106,10 @@ export const API_ENDPOINTS = {
     users: "/v1/admin/users",
     updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
     updatePlan: (userId: string) => `/v1/admin/users/${userId}/plan`,
+    teacherApplications: "/v1/admin/teachers/applications",
+    teacherApplication: (id: string) => `/v1/admin/teachers/applications/${id}`,
+    schools: "/v1/admin/teachers/schools",
+    school: (id: string) => `/v1/admin/teachers/schools/${id}`,
     escalations: "/v1/admin/escalations",
     payments: "/v1/admin/payments",
     rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
