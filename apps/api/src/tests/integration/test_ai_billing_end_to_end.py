@@ -156,10 +156,13 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 model_key=model_key,
                 provider_models=[("gemini", model_key)],
             )
-            assert reservation is not None
+            if reservation is None:
+                pytest.fail("The billing-enabled learner plan did not create a reservation.")
             assert reservation.status == "reserved"
             assert reservation.reserved_credits == 500
 
+            # Reservation commits its own transaction; restore transaction-local RLS context.
+            await set_rls_user_context(learner_session, learner_id)
             learner_session.add(
                 AIUsageEvent(
                     id=uuid.uuid4(),
@@ -195,6 +198,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert settled.status == "settled"
             assert settled.settled_credits == 125
 
+            # Settlement commits its own transaction; restore RLS context for verification reads.
+            await set_rls_user_context(learner_session, learner_id)
             wallet_result = await learner_session.execute(
                 select(WalletAccount).where(WalletAccount.user_id == learner_id)
             )
