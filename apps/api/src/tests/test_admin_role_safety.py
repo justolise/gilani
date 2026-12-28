@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -21,6 +21,8 @@ def _result(*, scalar=None, value=None, rows=None):
     result.scalar_one_or_none.return_value = value
     result.scalars.return_value.all.return_value = rows or []
     return result
+
+
 
 @pytest.mark.asyncio
 async def test_role_change_locks_active_admin_rows_before_final_admin_check():
@@ -94,8 +96,6 @@ async def test_role_change_always_persists_a_nonempty_audit_reason():
         roles=("admin",),
         status="active",
     )
-
-    from unittest.mock import patch
 
     with patch("api.api.v1.admin.invalidate_principal_cache"):
         await update_user_role(
