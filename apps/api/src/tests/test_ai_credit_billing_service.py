@@ -75,6 +75,8 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
         metadata_={},
     )
     price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
         input_credits_per_million=Decimal("10"),
         output_credits_per_million=Decimal("20"),
     )
@@ -181,6 +183,8 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
             ),
             _scalar_result(
                 SimpleNamespace(
+                    input_usd_per_million=Decimal("1.0"),
+                    output_usd_per_million=Decimal("2.0"),
                     input_credits_per_million=Decimal("10"),
                     output_credits_per_million=Decimal("20"),
                 )
