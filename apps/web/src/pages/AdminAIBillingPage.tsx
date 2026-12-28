@@ -810,6 +810,7 @@ export const AdminAIBillingPage: React.FC = () => {
               )}
               {reservation.unpaid_credits === 0 &&
                 reservation.settled_credits === 0 &&
+                reservation.usage_event_count === 0 &&
                 reservation.status === "needs_review" && (
                 <Button size="sm" variant="secondary" disabled={saving} onClick={() => void releaseUnused(reservation)}>
                   Release unused credits
