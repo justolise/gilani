@@ -435,6 +435,16 @@ def upgrade() -> None:
                 WITH CHECK (user_id = app.current_user_id() OR {_ADMIN_CHECK})
             """)
 
+    op.execute("""
+        CREATE POLICY ai_usage_events_platform_ingestion ON commerce.ai_usage_events
+        FOR INSERT
+        WITH CHECK (
+            billing_scope = 'platform'
+            AND user_id IS NULL
+            AND current_setting('app.service_context', true) = 'curriculum_ingestion'
+        )
+    """)
+
     for table in ("ai_model_catalog", "ai_model_price_versions", "plan_entitlements"):
         op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"""
@@ -572,6 +582,9 @@ def downgrade() -> None:
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_read ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_insert ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_update ON commerce.{table}")
+    op.execute(
+        "DROP POLICY IF EXISTS ai_usage_events_platform_ingestion ON commerce.ai_usage_events"
+    )
         op.execute(f"DROP POLICY IF EXISTS {table}_public_read ON commerce.{table}")
         op.execute(f"DROP POLICY IF EXISTS {table}_admin_write ON commerce.{table}")
         op.execute(f"ALTER TABLE commerce.{table} DISABLE ROW LEVEL SECURITY")
