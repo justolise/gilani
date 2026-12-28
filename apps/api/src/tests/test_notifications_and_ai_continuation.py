@@ -100,7 +100,9 @@ async def test_outbox_worker_processes_escalation_created():
     assert mock_email_instance.send_email.await_args is not None
     call_kwargs = mock_email_instance.send_email.await_args.kwargs
     assert call_kwargs["to"] == "teacher@example.com"
-    assert "Amina" in call_kwargs["subject"]
+    assert "A student" in call_kwargs["subject"]
+    assert "Amina" not in call_kwargs["subject"]
+    assert "Calculus" not in call_kwargs["subject"]
 
 
 @pytest.mark.asyncio
