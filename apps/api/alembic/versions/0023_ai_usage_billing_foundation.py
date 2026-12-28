@@ -29,12 +29,7 @@ EXISTS (
 def upgrade() -> None:
     op.add_column(
         "wallet_accounts",
-        sa.Column(
-            "included_credits_remaining",
-            sa.BigInteger(),
-            nullable=False,
-            server_default="0"
-        ),
+        sa.Column("included_credits_remaining", sa.BigInteger(), nullable=False, server_default="0"),
         schema="commerce",
     )
     op.add_column(
@@ -61,18 +56,8 @@ def upgrade() -> None:
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("routing_priority", sa.Integer(), nullable=False, server_default="100"),
         sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now()
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now()
-        ),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("provider_key", "model_key", name="uq_ai_model_provider_model"),
         schema="commerce",
     )
