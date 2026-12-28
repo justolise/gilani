@@ -24,8 +24,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_ai_usage_events_customer_charge_exact_nonnegative",
         "ai_usage_events",
-        "quoted_customer_charge_credits_exact IS NULL OR "
-        "quoted_customer_charge_credits_exact >= 0",
+        "quoted_customer_charge_credits_exact IS NULL OR quoted_customer_charge_credits_exact >= 0",
         schema="commerce",
     )
     op.add_column(
