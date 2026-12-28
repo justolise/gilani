@@ -101,6 +101,23 @@ _SAFE_AUDIT_METADATA_KEYS = frozenset(
         "finish_reason",
         "continuation_count",
         "response_length",
+        "routing_priority",
+        "supported_tasks",
+        "display_name",
+        "capabilities",
+        "effective_from",
+        "source_reference",
+        "version",
+        "input_usd_per_million",
+        "output_usd_per_million",
+        "cached_input_usd_per_million",
+        "reasoning_usd_per_million",
+        "cache_write_usd_per_million",
+        "input_credits_per_million",
+        "output_credits_per_million",
+        "monthly_included_credits",
+        "max_operation_credits",
+        "enabled",
     }
 )
 
