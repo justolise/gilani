@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AdminUserProfile(BaseModel):
@@ -24,7 +24,15 @@ class AdminUserListResponse(BaseModel):
 
 class UpdateUserRoleRequest(BaseModel):
     role: str = Field(..., pattern="^(student|teacher|admin)$")
-    reason: str | None = Field(default=None, max_length=500)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def require_nonempty_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("A reason is required for every role change.")
+        return normalized
 
 
 class UpdateUserRoleResponse(BaseModel):
