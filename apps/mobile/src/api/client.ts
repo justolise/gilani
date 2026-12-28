@@ -329,10 +329,7 @@ export interface TeacherLookupResponse {
 
 export type TeacherApplicationType = "independent" | "school";
 export type TeacherApplicationStatus =
-  | "pending"
-  | "needs_information"
-  | "approved"
-  | "rejected"
+  "pending" | "needs_information" | "approved" | "rejected"
   | "withdrawn";
 
 export interface TeacherApplicationPayload {
