@@ -286,7 +286,7 @@ export const AdminTeachersPage: React.FC = () => {
           ))}
         </>
       ) : (
-        <>
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-foreground-muted">{schools.length} schools loaded</p>
             <select value={schoolStatus} onChange={(event) => setSchoolStatus(event.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
@@ -303,42 +303,44 @@ export const AdminTeachersPage: React.FC = () => {
               <p className="mt-3 font-semibold text-foreground">No schools found</p>
               <p className="mt-1 text-sm text-foreground-muted">School registrations matching this filter will appear here.</p>
             </Card>
-          ) : schools.map((school) => (
-            <Card key={school.id} className="space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-foreground">{school.name}</h2>
-                  <p className="text-sm text-foreground-muted">{school.contact_email || "No contact email provided"}</p>
-                  {school.website ? <a href={school.website} target="_blank" rel="noreferrer" className="text-xs text-primary underline">{school.website}</a> : null}
-                  {school.address ? <p className="text-xs text-foreground-muted">{school.address}</p> : null}
-                </div>
-                <Badge variant={badgeVariant(school.status)}>{school.status}</Badge>
-              </div>
-              {school.review_note ? <p className="rounded-lg bg-background p-3 text-sm text-foreground-muted">{school.review_note}</p> : null}
-              <textarea
-                    value={schoolNotes[school.id] ?? ""}
-                    onChange={(event) => setSchoolNotes((current) => ({ ...current, [school.id]: event.target.value }))}
-                    rows={2}
-                    maxLength={2000}
-                    placeholder="Administrator note (required for rejection or suspension)"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    {school.status !== "verified" ? (
-                      <Button size="sm" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "verified")}>
-                        <CheckCircle2 className="mr-2 size-4" /> Verify school
-                      </Button>
-                    ) : null}
-                    {school.status !== "rejected" ? (
-                      <Button size="sm" variant="outline" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "rejected")}>Reject</Button>
-                    ) : null}
-                    {school.status !== "suspended" ? (
-                      <Button size="sm" variant="danger" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "suspended")}>Suspend</Button>
-                    ) : null}
+          ) : (
+            schools.map((school) => (
+              <Card key={school.id} className="space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-semibold text-foreground">{school.name}</h2>
+                    <p className="text-sm text-foreground-muted">{school.contact_email || "No contact email provided"}</p>
+                    {school.website ? <a href={school.website} target="_blank" rel="noreferrer" className="text-xs text-primary underline">{school.website}</a> : null}
+                    {school.address ? <p className="text-xs text-foreground-muted">{school.address}</p> : null}
                   </div>
-            </Card>
-          ))}
-        </>
+                  <Badge variant={badgeVariant(school.status)}>{school.status}</Badge>
+                </div>
+                {school.review_note ? <p className="rounded-lg bg-background p-3 text-sm text-foreground-muted">{school.review_note}</p> : null}
+                <textarea
+                  value={schoolNotes[school.id] ?? ""}
+                  onChange={(event) => setSchoolNotes((current) => ({ ...current, [school.id]: event.target.value }))}
+                  rows={2}
+                  maxLength={2000}
+                  placeholder="Administrator note (required for rejection or suspension)"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                />
+                <div className="flex flex-wrap gap-2">
+                  {school.status !== "verified" ? (
+                    <Button size="sm" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "verified")}>
+                      <CheckCircle2 className="mr-2 size-4" /> Verify school
+                    </Button>
+                  ) : null}
+                  {school.status !== "rejected" ? (
+                    <Button size="sm" variant="outline" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "rejected")}>Reject</Button>
+                  ) : null}
+                  {school.status !== "suspended" ? (
+                    <Button size="sm" variant="danger" disabled={busyId === school.id} onClick={() => void reviewSchool(school, "suspended")}>Suspend</Button>
+                  ) : null}
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
       )}
     </div>
   );
