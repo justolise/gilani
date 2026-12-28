@@ -11,16 +11,24 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class TeacherAssignmentCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    student_email: str = Field(min_length=3, max_length=320)
+    student_id: uuid.UUID | None = None
+    student_email: str | None = Field(default=None, min_length=3, max_length=320)
 
     @field_validator("student_email")
     @classmethod
-    def validate_student_email(cls, value: str) -> str:
+    def validate_student_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         cleaned = value.strip().lower()
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", cleaned):
+        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", cleaned):
             raise ValueError("Enter a valid student account email.")
         return cleaned
 
+    @model_validator(mode="after")
+    def require_one_student_identifier(self) -> TeacherAssignmentCreateRequest:
+        if (self.student_id is None) == (self.student_email is None):
+            raise ValueError("Provide exactly one of student_id or student_email.")
+        return self
 
 class TeacherAssignmentRespondRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
