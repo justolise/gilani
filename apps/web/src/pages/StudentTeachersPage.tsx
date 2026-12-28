@@ -89,6 +89,22 @@ export const StudentTeachersPage: React.FC = () => {
     }
   };
 
+  const endRelationship = async (assignment: TeacherAssignmentItem) => {
+    setBusyId(assignment.id);
+    setError(null);
+    try {
+      await api.endTeacherAssignment(assignment.id);
+      toast.success("You ended this teacher relationship.");
+      await refresh();
+    } catch (err) {
+      const message = getFriendlyErrorMessage(err, "Could not end this teacher relationship.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
@@ -199,10 +215,22 @@ export const StudentTeachersPage: React.FC = () => {
                   </div>
                 </>
               ) : assignment.status === "active" ? (
-                <p className="flex items-center gap-2 text-xs text-success">
-                  <CheckCircle2 className="size-4" />
-                  You accepted this teacher. They can now see the learning profile permitted by your relationship.
-                </p>
+                <>
+                  <p className="flex items-center gap-2 text-xs text-success">
+                    <CheckCircle2 className="size-4" />
+                    You accepted this teacher. They can now see the learning profile permitted by your relationship.
+                  </p>
+                  <div className="flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === assignment.id}
+                      onClick={() => void endRelationship(assignment)}
+                    >
+                      {busyId === assignment.id ? "Saving…" : "End relationship"}
+                    </Button>
+                  </div>
+                </>
               ) : null}
               <p className="text-xs text-foreground-muted">
                 Requested {new Date(assignment.created_at).toLocaleDateString()}
