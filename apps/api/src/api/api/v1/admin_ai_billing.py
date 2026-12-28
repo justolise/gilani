@@ -182,6 +182,8 @@ async def update_ai_model(
             "enabled": model.enabled,
             "routing_priority": model.routing_priority,
             "supported_tasks": model.supported_tasks,
+            "display_name": model.display_name,
+            "capabilities": model.capabilities,
         },
     )
     await db.commit()
@@ -284,6 +286,21 @@ async def create_ai_model_price(
             "version": next_version,
             "effective_from": effective_from.isoformat(),
             "source_reference": payload.source_reference,
+            "input_usd_per_million": str(payload.input_usd_per_million),
+            "output_usd_per_million": str(payload.output_usd_per_million),
+            "cached_input_usd_per_million": str(payload.cached_input_usd_per_million),
+            "reasoning_usd_per_million": str(payload.reasoning_usd_per_million),
+            "cache_write_usd_per_million": str(payload.cache_write_usd_per_million),
+            "input_credits_per_million": (
+                str(payload.input_credits_per_million)
+                if payload.input_credits_per_million is not None
+                else None
+            ),
+            "output_credits_per_million": (
+                str(payload.output_credits_per_million)
+                if payload.output_credits_per_million is not None
+                else None
+            ),
         },
     )
     await db.commit()
@@ -360,6 +377,7 @@ async def get_ai_usage_cost_report(
 
     stmt = (
         select(
+            AIUsageEvent.billing_scope,
             AIUsageEvent.provider_key,
             AIUsageEvent.model_key,
             func.count(AIUsageEvent.id),
@@ -376,12 +394,21 @@ async def get_ai_usage_cost_report(
             AIUsageEvent.created_at >= start_at,
             AIUsageEvent.created_at < end_at,
         )
-        .group_by(AIUsageEvent.provider_key, AIUsageEvent.model_key)
-        .order_by(AIUsageEvent.provider_key, AIUsageEvent.model_key)
+        .group_by(
+            AIUsageEvent.billing_scope,
+            AIUsageEvent.provider_key,
+            AIUsageEvent.model_key,
+        )
+        .order_by(
+            AIUsageEvent.billing_scope,
+            AIUsageEvent.provider_key,
+            AIUsageEvent.model_key,
+        )
     )
     rows = (await db.execute(stmt)).all()
     groups: list[AIUsageCostGroup] = []
     for (
+        billing_scope,
         provider_key,
         model_key,
         count,
@@ -396,6 +423,7 @@ async def get_ai_usage_cost_report(
     ) in rows:
         groups.append(
             AIUsageCostGroup(
+                billing_scope=billing_scope,
                 provider_key=provider_key,
                 model_key=model_key,
                 request_count=int(count or 0),
