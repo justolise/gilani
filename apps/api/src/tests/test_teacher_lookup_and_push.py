@@ -90,7 +90,7 @@ async def test_teacher_lookup_handles_missing_display_name():
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, "verified", mock_profile]),
             scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
         )
     )
