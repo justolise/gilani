@@ -56,35 +56,41 @@ class AIModelRegistryService:
         self,
     ) -> tuple[list[tuple[AIModelCatalog, AIModelPriceVersion | None]], int]:
         now = datetime.now(UTC)
-        total = int(
-            (await self._db.execute(select(func.count(AIModelCatalog.id)))).scalar_one()
-        )
+        total = int((await self._db.execute(select(func.count(AIModelCatalog.id)))).scalar_one())
         models = (
-            await self._db.execute(
-                select(AIModelCatalog).order_by(
-                    AIModelCatalog.routing_priority.asc(),
-                    AIModelCatalog.provider_key.asc(),
-                    AIModelCatalog.model_key.asc(),
+            (
+                await self._db.execute(
+                    select(AIModelCatalog).order_by(
+                        AIModelCatalog.routing_priority.asc(),
+                        AIModelCatalog.provider_key.asc(),
+                        AIModelCatalog.model_key.asc(),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not models:
             return [], total
 
         prices = (
-            await self._db.execute(
-                select(AIModelPriceVersion)
-                .where(
-                    AIModelPriceVersion.model_id.in_([model.id for model in models]),
-                    AIModelPriceVersion.effective_from <= now,
-                    or_(
-                        AIModelPriceVersion.effective_to.is_(None),
-                        AIModelPriceVersion.effective_to > now,
-                    ),
+            (
+                await self._db.execute(
+                    select(AIModelPriceVersion)
+                    .where(
+                        AIModelPriceVersion.model_id.in_([model.id for model in models]),
+                        AIModelPriceVersion.effective_from <= now,
+                        or_(
+                            AIModelPriceVersion.effective_to.is_(None),
+                            AIModelPriceVersion.effective_to > now,
+                        ),
+                    )
+                    .order_by(AIModelPriceVersion.version.desc())
                 )
-                .order_by(AIModelPriceVersion.version.desc())
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         active_prices: dict[uuid.UUID, AIModelPriceVersion] = {}
         for price in prices:
             active_prices.setdefault(price.model_id, price)
@@ -159,13 +165,17 @@ class AIModelRegistryService:
             if field not in fields:
                 continue
             value = getattr(payload, field)
-            if field in {
-                "display_name",
-                "supported_tasks",
-                "capabilities",
-                "enabled",
-                "routing_priority",
-            } and value is None:
+            if (
+                field
+                in {
+                    "display_name",
+                    "supported_tasks",
+                    "capabilities",
+                    "enabled",
+                    "routing_priority",
+                }
+                and value is None
+            ):
                 raise BadRequestError(f"{field} cannot be null.")
             if field == "supported_tasks" and value is not None:
                 value = self._validate_tasks(value)
@@ -177,18 +187,15 @@ class AIModelRegistryService:
 
         if not changes:
             raise BadRequestError("Provide at least one model field to update.")
-        if (
-            any(
-                field in changes
-                for field in (
-                    "enabled",
-                    "supported_tasks",
-                    "context_window_tokens",
-                    "max_output_tokens",
-                )
+        if any(
+            field in changes
+            for field in (
+                "enabled",
+                "supported_tasks",
+                "context_window_tokens",
+                "max_output_tokens",
             )
-            and await self._model_has_enabled_policy(model_id)
-        ):
+        ) and await self._model_has_enabled_policy(model_id):
             raise ConflictError(
                 "Disable every enabled routing policy using this model before changing its "
                 "availability, task support or token limits."
@@ -307,9 +314,7 @@ class AIModelRegistryService:
             raise BadRequestError("Unsupported AI task type.")
         if payload.plan_key != "*":
             plan_is_enabled = await self._db.scalar(
-                select(PlanEntitlement.enabled).where(
-                    PlanEntitlement.plan_key == payload.plan_key
-                )
+                select(PlanEntitlement.enabled).where(PlanEntitlement.plan_key == payload.plan_key)
             )
             if plan_is_enabled is not True:
                 raise BadRequestError(
@@ -322,12 +327,14 @@ class AIModelRegistryService:
 
         model_ids = [payload.primary_model_id, *payload.fallback_model_ids]
         models = (
-            await self._db.execute(
-                select(AIModelCatalog)
-                .where(AIModelCatalog.id.in_(model_ids))
-                .with_for_update()
+            (
+                await self._db.execute(
+                    select(AIModelCatalog).where(AIModelCatalog.id.in_(model_ids)).with_for_update()
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         model_map = {model.id: model for model in models}
         if len(model_map) != len(set(model_ids)):
             raise NotFoundError("One or more routing models do not exist.")
@@ -421,9 +428,7 @@ class AIModelRegistryService:
         await self._db.refresh(policy)
         return policy
 
-    async def _get_model(
-        self, model_id: uuid.UUID, *, lock: bool = False
-    ) -> AIModelCatalog:
+    async def _get_model(self, model_id: uuid.UUID, *, lock: bool = False) -> AIModelCatalog:
         stmt = select(AIModelCatalog).where(AIModelCatalog.id == model_id)
         if lock:
             stmt = stmt.with_for_update()
@@ -432,9 +437,7 @@ class AIModelRegistryService:
             raise NotFoundError("AI model not found.")
         return model
 
-    async def _active_price(
-        self, model_id: uuid.UUID, now: datetime
-    ) -> AIModelPriceVersion | None:
+    async def _active_price(self, model_id: uuid.UUID, now: datetime) -> AIModelPriceVersion | None:
         stmt = (
             select(AIModelPriceVersion)
             .where(
