@@ -27,6 +27,13 @@ def upgrade() -> None:
         "monthly_credit_spend_cap IS NULL OR monthly_credit_spend_cap >= 0",
         schema="commerce",
     )
+    op.create_check_constraint(
+        "ck_plan_entitlements_monthly_cap_covers_allowance",
+        "plan_entitlements",
+        "monthly_credit_spend_cap IS NULL "
+        "OR monthly_credit_spend_cap >= monthly_included_credits",
+        schema="commerce",
+    )
 
     op.add_column(
         "ai_credit_reservations",
@@ -63,6 +70,12 @@ def downgrade() -> None:
         "ai_credit_reservations",
         "monthly_credit_spend_cap",
         schema="commerce",
+    )
+    op.drop_constraint(
+        "ck_plan_entitlements_monthly_cap_covers_allowance",
+        "plan_entitlements",
+        schema="commerce",
+        type_="check",
     )
     op.drop_constraint(
         "ck_plan_entitlements_monthly_credit_spend_cap_nonnegative",
