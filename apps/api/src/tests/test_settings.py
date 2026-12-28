@@ -248,7 +248,7 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_settings)),
-            *[empty_rows for _ in range(15)],
+            *[empty_rows for _ in range(23)],
         ]
     )
 
