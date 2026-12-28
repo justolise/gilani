@@ -263,9 +263,7 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             await setup.commit()
 
-        async with AsyncSession(
-            engine, expire_on_commit=False
-        ) as student_notification_session:
+        async with AsyncSession(engine, expire_on_commit=False) as student_notification_session:
             await student_notification_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(student_notification_session, active_student_id)
             student_notification_session.add_all(
