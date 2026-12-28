@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
@@ -502,14 +502,23 @@ class SettingsService:
             StudyPlan,
             RevisionSchedule,
             Notification,
-            GuardianConsent,
             TeacherApplication,
             TeacherProfile,
             SchoolMembership,
-            TeacherStudentAssignment,
             UserSettings,
         ):
             await self._s.execute(delete(model).where(model.user_id == principal.user_id))
+        await self._s.execute(
+            delete(GuardianConsent).where(GuardianConsent.child_user_id == principal.user_id)
+        )
+        await self._s.execute(
+            delete(TeacherStudentAssignment).where(
+                or_(
+                    TeacherStudentAssignment.teacher_id == principal.user_id,
+                    TeacherStudentAssignment.student_id == principal.user_id,
+                )
+            )
+        )
 
         # Preserve role history but revoke every active privilege.
         await self._s.execute(
