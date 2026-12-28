@@ -246,6 +246,9 @@ async def update_user_role(
             )
 
     now = datetime.now(UTC)
+    audit_reason = payload.reason.strip() if payload.reason and payload.reason.strip() else (
+        "Administrator role change."
+    )
     if "teacher" in active_role_keys and payload.role != "teacher":
         teacher_profile_result = await db.execute(
             select(TeacherProfile).where(TeacherProfile.user_id == user_id).with_for_update()
@@ -301,7 +304,7 @@ async def update_user_role(
                 subject_id=user_id,
                 request_id=request_id_ctx.get() or None,
                 metadata_={
-                    "reason": payload.reason,
+                    "reason": audit_reason,
                     "revoked_assignments": len(affected_assignments),
                 },
                 created_at=now,
@@ -356,7 +359,7 @@ async def update_user_role(
                 subject_id=user_id,
                 request_id=request_id_ctx.get() or None,
                 metadata_={
-                    "reason": payload.reason,
+                    "reason": audit_reason,
                     "revoked_assignments": len(student_assignments),
                 },
                 created_at=now,
@@ -394,7 +397,7 @@ async def update_user_role(
             actor_id=principal.user_id,
             previous_role=previous_role,
             new_role=payload.role,
-            reason=payload.reason,
+            reason=audit_reason,
             created_at=now,
         )
     )
@@ -408,7 +411,7 @@ async def update_user_role(
             metadata_={
                 "previous_role": previous_role,
                 "new_role": payload.role,
-                "reason": payload.reason,
+                "reason": audit_reason,
             },
             created_at=now,
         )
