@@ -242,9 +242,7 @@ async def update_user_role(
     now = datetime.now(UTC)
     if "teacher" in active_role_keys and payload.role != "teacher":
         teacher_profile_result = await db.execute(
-            select(TeacherProfile)
-            .where(TeacherProfile.user_id == user_id)
-            .with_for_update()
+            select(TeacherProfile).where(TeacherProfile.user_id == user_id).with_for_update()
         )
         teacher_profile = teacher_profile_result.scalar_one_or_none()
         if teacher_profile:
