@@ -131,6 +131,16 @@ the wallet endpoint, and their own provider usage and quoted charges through
 `GET /v1/payments/ai-usage`. Provider cost and other learners' usage are not
 exposed in the learner history.
 
+## Audio transcription billing
+
+Audio transcription uses separately configured per-minute provider and customer
+rates; it is never priced as ordinary text tokens or inferred from upload bytes.
+The transcription adapters preserve provider-reported duration from Gemini,
+OpenAI and Groq response/usage metadata, validate that it is finite and
+positive, and record which provider field supplied it. If no valid duration or
+active audio tariff is available, the usage remains unpriced and the reservation
+goes to `needs_review` rather than receiving a guessed charge.
+
 ## Expired reservation reconciliation
 
 The background worker scans reservations that have been expired for at least
@@ -154,13 +164,12 @@ write-offs remain separately audited.
 1. Replace the full operation-cap reservation with a bounded preflight estimator
    based on the actual prompt, context window, output cap, tool steps and fallback
    budget; retain a strict server-side maximum.
-2. Add duration-based audio tariffs and safely extract/validate audio duration.
-3. Ensure learner RAG and note embeddings are covered by their own reservations
+2. Ensure learner RAG and note embeddings are covered by their own reservations
    or explicitly designated as platform overhead; do not leave unreserved
    user-scoped costs.
-4. Add provider invoice comparison ingestion, pricing drift alerts, spending
+3. Add provider invoice comparison ingestion, pricing drift alerts, spending
    caps and margin reporting.
-5. Add end-to-end tests for retries, fallback attempts, partial streams,
+4. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
 
