@@ -158,7 +158,7 @@ def test_unpriced_model_does_not_invent_provider_cost_or_customer_charge() -> No
     assert cost.customer_charge_credits is None
 
 
-def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
+def test_explicit_zero_cached_rate_is_free() -> None:
     usage = NormalizedUsage(
         input_tokens=100,
         cached_input_tokens=40,
@@ -178,7 +178,7 @@ def test_zero_cached_rate_falls_back_to_regular_input_rate() -> None:
         cache_write_credits_per_million=None,
     )
     cost = calculate_usage_cost(usage, price)
-    assert cost.provider_cost_usd == Decimal("0.0002000000")
+    assert cost.provider_cost_usd == Decimal("0.0001200000")
     assert cost.customer_charge_credits == 1
 
 
