@@ -81,6 +81,22 @@ class AIModelPriceVersion(Base):
             name=conv("ck_ai_model_price_versions_cache_write_price_nonnegative"),
         ),
         CheckConstraint(
+            "audio_input_usd_per_million IS NULL OR audio_input_usd_per_million >= 0",
+            name=conv("ck_ai_model_price_versions_audio_input_usd_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_input_credits_per_million IS NULL OR audio_input_credits_per_million >= 0",
+            name=conv("ck_ai_model_price_versions_audio_input_credits_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_usd_per_minute IS NULL OR audio_usd_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_minute_usd_nonnegative"),
+        ),
+        CheckConstraint(
+            "audio_credits_per_minute IS NULL OR audio_credits_per_minute >= 0",
+            name=conv("ck_ai_model_price_versions_audio_minute_credits_nonnegative"),
+        ),
+        CheckConstraint(
             "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
             name=conv("ck_ai_model_price_versions_input_credits_nonnegative"),
         ),
@@ -134,6 +150,18 @@ class AIModelPriceVersion(Base):
     )
     cache_write_usd_per_million: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 10), nullable=True, default=None
+    )
+    audio_input_usd_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
+    )
+    audio_input_credits_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True, default=None
+    )
+    audio_usd_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
+    )
+    audio_credits_per_minute: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 6), nullable=True, default=None
     )
     input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     output_credits_per_million: Mapped[Decimal | None] = mapped_column(
