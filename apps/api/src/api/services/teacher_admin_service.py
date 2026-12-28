@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
-from api.core.errors import BadRequestError, NotFoundError, request_id_ctx
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, request_id_ctx
 from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
 from api.db.models.identity import (
@@ -36,6 +36,24 @@ from api.schemas.admin_teachers import (
 class TeacherAdminService:
     def __init__(self, db: AsyncSession):
         self._db = db
+
+    async def _lock_and_verify_admin(self, principal: AuthenticatedPrincipal) -> None:
+        """Serialize sensitive admin changes and re-check the actor after waiting."""
+        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
+        actor_admin_role = await self._db.execute(
+            select(UserRole.id)
+            .join(User, User.id == UserRole.user_id)
+            .where(
+                UserRole.user_id == principal.user_id,
+                UserRole.role_key == "admin",
+                UserRole.revoked_at.is_(None),
+                User.status == "active",
+                User.email_verified_at.is_not(None),
+            )
+            .with_for_update(of=UserRole)
+        )
+        if actor_admin_role.scalar_one_or_none() is None:
+            raise ForbiddenError("Administrator access is no longer active.")
 
     async def list_applications(
         self, status_filter: str | None = "pending", limit: int = 50, offset: int = 0
@@ -139,9 +157,8 @@ class TeacherAdminService:
                 "A review note is required when rejecting an application or requesting information."
             )
 
-        # Acquire the shared role-transition lock before any row locks so this
-        # approval cannot deadlock against an administrator role change.
-        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
+        # Verify current authority after acquiring the shared role-transition lock.
+        await self._lock_and_verify_admin(principal)
         result = await self._db.execute(
             select(TeacherApplication)
             .where(TeacherApplication.id == application_id)
@@ -392,6 +409,7 @@ class TeacherAdminService:
         school_id: uuid.UUID,
         payload: AdminSchoolReviewRequest,
     ) -> AdminSchoolItem:
+        await self._lock_and_verify_admin(principal)
         if payload.status in {"rejected", "suspended"} and not (payload.review_note or "").strip():
             raise BadRequestError(
                 "A review note is required when rejecting or suspending a school."
