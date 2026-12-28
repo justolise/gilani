@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -32,10 +33,12 @@ def _principal(role: str) -> AuthenticatedPrincipal:
     )
 
 
-def _result(value=None, *, scalar=None):
+def _result(value=None, *, scalar=None, rows=None):
     result = MagicMock()
     result.scalar_one_or_none.return_value = value
     result.scalar_one.return_value = scalar if scalar is not None else value
+    result.all.return_value = rows or []
+    result.scalars.return_value.all.return_value = rows or []
     return result
 
 
@@ -53,7 +56,7 @@ def _teacher_profile(user_id: uuid.UUID, *, school_id=None, application_type="in
 def _assignment_response(
     teacher_id: uuid.UUID,
     student_id: uuid.UUID,
-    status: str = "pending",
+    status: Literal["pending", "active", "declined", "revoked"] = "pending",
 ) -> TeacherAssignmentItemResponse:
     now = datetime.now(UTC)
     return TeacherAssignmentItemResponse(
