@@ -177,6 +177,7 @@ class QuizService:
                     task_type="quiz_generation",
                     attempts=attempts,
                     request_id=request_id_ctx.get() or None,
+                    routing_policy_version=getattr(provider, "routing_policy_version", None),
                 )
             else:
                 await usage_service.record_provider_call(
