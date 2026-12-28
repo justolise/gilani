@@ -173,7 +173,11 @@ async def test_learning_service_create_escalation_notifies_assigned_reviewer():
     reviewer_name_res = MagicMock()
     reviewer_name_res.scalar_one_or_none.return_value = "Mr. Kamau"
 
-    mock_db.execute = AsyncMock(side_effect=[student_name_res, reviewer_res, reviewer_name_res])
+    scope_res = MagicMock()
+    scope_res.scalar_one.return_value = True
+    mock_db.execute = AsyncMock(
+        side_effect=[scope_res, student_name_res, reviewer_res, reviewer_name_res]
+    )
 
     svc = LearningService(mock_db)
     svc._repo = MagicMock()
