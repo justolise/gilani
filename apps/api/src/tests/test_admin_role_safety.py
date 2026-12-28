@@ -71,6 +71,9 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     assert "FROM identity.user_roles" in compiled or "FROM user_roles" in compiled
     assert "role_key = 'admin'" in compiled
     assert "revoked_at IS NULL" in compiled
+    assert "JOIN identity.users" in compiled
+    assert "status = 'active'" in compiled
+    assert "email_verified_at IS NOT NULL" in compiled
     assert "FOR UPDATE" in compiled
     role_lock_statement = db.execute.await_args_list[0].args[0]
     role_lock_sql = str(
