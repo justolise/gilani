@@ -611,6 +611,8 @@ async def test_reservation_snapshots_task_policy_and_uses_its_lower_credit_cap(
         max_output_tokens=300,
     )
     price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
         input_credits_per_million=Decimal("10000"),
         output_credits_per_million=Decimal("20000"),
     )
