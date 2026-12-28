@@ -87,7 +87,7 @@ async def test_student_cannot_request_school_membership_when_not_a_student():
             StudentSchoolMembershipRequest(school_id=uuid.uuid4()),
         )
 
-    db.execute.assert_not_awaited()
+    db.execute.assert_awaited_once()
     db.add.assert_not_called()
 
 
