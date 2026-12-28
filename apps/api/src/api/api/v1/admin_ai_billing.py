@@ -127,6 +127,8 @@ async def create_ai_model(
         max_output_tokens=payload.max_output_tokens,
         enabled=False,
         routing_priority=payload.routing_priority,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
     db.add(model)
     _audit(
