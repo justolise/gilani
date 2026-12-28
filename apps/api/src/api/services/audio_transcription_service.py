@@ -139,6 +139,11 @@ async def _transcribe_with_gemini(
         )
         if (value := getattr(usage_metadata, field, None)) is not None
     }
+    audio_seconds = getattr(usage_metadata, "audio_seconds", None) or getattr(
+        usage_metadata, "duration_seconds", None
+    )
+    if audio_seconds is not None:
+        raw_usage["audio_seconds"] = float(audio_seconds)
     return (getattr(response, "text", None) or "").strip(), raw_usage
 
 
@@ -162,7 +167,7 @@ async def _transcribe_with_openai_compatible(
         response = await client.post(
             endpoint,
             headers={"Authorization": f"Bearer {api_key}"},
-            data={"model": model},
+            data={"model": model, "response_format": "verbose_json"},
             files={"file": (safe_filename, data, mime_type)},
             timeout=120.0,
         )
@@ -176,7 +181,13 @@ async def _transcribe_with_openai_compatible(
             status_code=502,
         )
     usage = payload.get("usage") if isinstance(payload, dict) else None
-    return transcript.strip(), usage if isinstance(usage, dict) else {}
+    raw_usage = dict(usage) if isinstance(usage, dict) else {}
+    audio_seconds = payload.get("duration") if isinstance(payload, dict) else None
+    if audio_seconds is None:
+        audio_seconds = raw_usage.get("audio_seconds") or raw_usage.get("seconds")
+    if isinstance(audio_seconds, (int, float)) and audio_seconds > 0:
+        raw_usage["audio_seconds"] = float(audio_seconds)
+    return transcript.strip(), raw_usage
 
 
 async def transcribe_audio_attachment(
