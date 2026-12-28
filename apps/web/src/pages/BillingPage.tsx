@@ -20,12 +20,14 @@ import type {
   PlanDetailsResponse,
   RateLimitStatusResponse,
   WalletBalanceResponse,
+  AIUsageHistoryItem,
 } from "../api/client";
 
 export const BillingPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
+  const [aiUsage, setAiUsage] = useState<AIUsageHistoryItem[]>([]);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
   const [quota, setQuota] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,14 +48,16 @@ export const BillingPage: React.FC = () => {
   const loadBillingData = async () => {
     setError(null);
     try {
-      const [walletRes, plansRes, quotaRes] = await Promise.allSettled([
+      const [walletRes, plansRes, quotaRes, usageRes] = await Promise.allSettled([
         api.getWallet(),
         api.listPlans(),
         api.getRateLimitStatus(),
+        api.getAIUsageHistory(20),
       ]);
       if (walletRes.status === "fulfilled") setWallet(walletRes.value);
       if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
       if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
+      if (usageRes.status === "fulfilled") setAiUsage(usageRes.value || []);
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load subscription details.");
       setError(msg);
@@ -67,15 +71,17 @@ export const BillingPage: React.FC = () => {
     let ignore = false;
     async function init() {
       try {
-        const [walletRes, plansRes, quotaRes] = await Promise.allSettled([
+        const [walletRes, plansRes, quotaRes, usageRes] = await Promise.allSettled([
           api.getWallet(),
           api.listPlans(),
           api.getRateLimitStatus(),
+          api.getAIUsageHistory(20),
         ]);
         if (ignore) return;
         if (walletRes.status === "fulfilled") setWallet(walletRes.value);
         if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
         if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
+        if (usageRes.status === "fulfilled") setAiUsage(usageRes.value || []);
       } catch (err: unknown) {
         if (!ignore) {
           setError(getFriendlyErrorMessage(err, "Unable to load billing information."));
@@ -254,11 +260,25 @@ export const BillingPage: React.FC = () => {
 
               <dl className="space-y-2.5 text-xs">
                 <div className="flex justify-between">
-                  <dt className="text-foreground-muted">Token Balance</dt>
+                  <dt className="text-foreground-muted">Purchased credits</dt>
                   <dd className="font-semibold text-foreground">
-                    {wallet?.balance_tokens ?? 0} tokens
+                    {wallet?.purchased_credits ?? wallet?.balance_tokens ?? 0}
                   </dd>
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-foreground-muted">Monthly included credits</dt>
+                  <dd className="font-semibold text-foreground">
+                    {wallet?.included_credits_remaining ?? 0}
+                  </dd>
+                </div>
+                {wallet?.included_period_end && (
+                  <div className="flex justify-between">
+                    <dt className="text-foreground-muted">Allowance renews</dt>
+                    <dd className="font-medium text-foreground">
+                      {new Date(wallet.included_period_end).toLocaleDateString()}
+                    </dd>
+                  </div>
+                )}
                 {wallet?.plan_expires_at && (
                   <div className="flex justify-between">
                     <dt className="text-foreground-muted">Plan Renews / Expires</dt>
@@ -268,6 +288,12 @@ export const BillingPage: React.FC = () => {
                   </div>
                 )}
               </dl>
+
+              {wallet?.billing_hold && (
+                <div role="alert" className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+                  AI usage is temporarily paused while an earlier usage charge is reviewed. Contact support if this status persists.
+                </div>
+              )}
 
               <div className="pt-2 flex flex-wrap gap-2">
                 {wallet?.active_plan !== "pro" && (
@@ -323,6 +349,33 @@ export const BillingPage: React.FC = () => {
               )}
             </Card>
           </div>
+
+          <Card className="space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Recent AI usage</h2>
+              <p className="text-xs text-foreground-muted">Provider calls are grouped by operation for billing; exact quotes are shown before final credit rounding.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead><tr className="border-b border-border text-foreground-muted">
+                  <th className="p-2">When</th><th className="p-2">Task</th><th className="p-2">Model</th><th className="p-2">Tokens</th><th className="p-2">Usage status</th><th className="p-2">Exact credit quote</th>
+                </tr></thead>
+                <tbody>
+                  {aiUsage.map((item) => (
+                    <tr key={`${item.operation_id}:${item.created_at}:${item.model_key}`} className="border-b border-border/60">
+                      <td className="p-2 whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
+                      <td className="p-2">{item.task_type.replaceAll("_", " ")}</td>
+                      <td className="p-2">{item.provider_key}/{item.model_key}</td>
+                      <td className="p-2">{item.total_tokens.toLocaleString()}</td>
+                      <td className="p-2 capitalize">{item.status} · {item.usage_source.replaceAll("_", " ")}</td>
+                      <td className="p-2">{item.quoted_customer_charge_exact ?? "Not priced"}</td>
+                    </tr>
+                  ))}
+                  {aiUsage.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-foreground-muted">No AI usage events recorded yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </Card>
 
           {/* Available Plans */}
           {plans.length > 0 && (
