@@ -53,6 +53,10 @@ def upgrade() -> None:
             name="ck_payment_price_versions_supported_plan",
         ),
         sa.CheckConstraint(
+            "currency = 'KES'",
+            name="ck_payment_price_versions_currency_kes",
+        ),
+        sa.CheckConstraint(
             "(plan_key = 'pro' AND amount_kes > 0 AND tokens_per_kes IS NULL "
             "AND minimum_amount_kes IS NULL) OR "
             "(plan_key = 'topup' AND amount_kes IS NULL AND tokens_per_kes > 0 "
