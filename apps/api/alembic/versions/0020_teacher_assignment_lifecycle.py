@@ -1,6 +1,6 @@
 """Harden teacher assignment transitions and expose pending teacher details to students.
 
-Revision ID: 0020_teacher_assignment_lifecycle
+Revision ID: 0020_teacher_assign_lifecycle
 Revises: 0019_teacher_application_actions
 """
 
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0020_teacher_assignment_lifecycle"
+revision: str = "0020_teacher_assign_lifecycle"
 down_revision: str | Sequence[str] | None = "0019_teacher_application_actions"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
