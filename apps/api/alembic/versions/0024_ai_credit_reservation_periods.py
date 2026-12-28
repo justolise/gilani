@@ -3,6 +3,7 @@
 Revision ID: 0024_ai_credit_reservation_periods
 Revises: 0023_ai_usage_billing_foundation
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
