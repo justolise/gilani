@@ -23,6 +23,7 @@ import {
   mobileApi,
 } from "../api/client";
 import { SkeletonCard } from "../components/SkeletonLoader";
+import { AdminTeacherReviewSection } from "./AdminTeacherReviewSection";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { useResponsiveLayout } from "../lib/responsive";
@@ -30,7 +31,7 @@ import { ADMIN_RESOURCE_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
-type AdminSection = "overview" | "users" | "resources" | "escalations" | "payments" | "comms";
+type AdminSection = "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms";
 
 function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;
@@ -199,6 +200,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           [
             ["overview", "Overview"],
             ["users", "Users"],
+            ["teachers", "Teachers"],
             ["resources", "Resources"],
             ["escalations", "Escalations"],
             ["payments", "Payments"],
@@ -386,6 +388,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             ))}
           </>
         )}
+
+        {section === "teachers" && <AdminTeacherReviewSection accessToken={accessToken} />}
 
         {section === "resources" && (
           <>
