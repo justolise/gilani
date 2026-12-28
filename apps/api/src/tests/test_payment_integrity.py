@@ -353,7 +353,6 @@ def test_forwarded_chain_is_used_only_behind_configured_trusted_proxy():
     assert _extract_client_ip(request, ["10.0.0.0/8"]) == "203.0.113.25"
 
 
-
 @pytest.mark.asyncio
 async def test_topup_credit_amount_is_snapshotted_at_checkout_and_not_repriced():
     user_id = uuid.uuid4()
