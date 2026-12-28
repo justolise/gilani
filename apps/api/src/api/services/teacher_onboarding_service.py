@@ -279,6 +279,16 @@ class TeacherOnboardingService:
             application.review_note = None
             application.reviewed_by = None
             application.reviewed_at = None
+        self._db.add(
+            AuditLog(
+                actor_id=principal.user_id,
+                action="teacher.application.updated",
+                subject_id=application.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={"application_type": application.application_type},
+                created_at=datetime.now(UTC),
+            )
+        )
         await self._db.commit()
         return self._application_response(application)
 
@@ -301,7 +311,8 @@ class TeacherOnboardingService:
 
         now = datetime.now(UTC)
         application.status = "withdrawn"
-        application.reviewed_at = now
+        application.reviewed_by = None
+        application.reviewed_at = None
         membership_result = await self._db.execute(
             select(SchoolMembership).where(
                 SchoolMembership.user_id == principal.user_id,
@@ -314,7 +325,8 @@ class TeacherOnboardingService:
             membership = membership_result.scalar_one_or_none()
             if membership:
                 membership.status = "revoked"
-                membership.reviewed_at = now
+                membership.reviewed_by = None
+                membership.reviewed_at = None
         self._db.add(
             AuditLog(
                 actor_id=principal.user_id,

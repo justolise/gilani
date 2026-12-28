@@ -10,8 +10,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
+from api.auth.provisioning import invalidate_principal_cache
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import BadRequestError, NotFoundError, ServiceUnavailableError
+from api.core.errors import (
+    BadRequestError,
+    NotFoundError,
+    ServiceUnavailableError,
+    request_id_ctx,
+)
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import Payment, Subscription
 from api.db.models.communications import (
@@ -26,6 +32,7 @@ from api.db.models.identity import (
     UserProfile,
     UserRole,
     UserRoleHistory,
+    TeacherProfile,
     UserSettings,
 )
 from api.db.models.knowledge import Note
@@ -159,88 +166,125 @@ async def update_user_role(
     payload: UpdateUserRoleRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> Any:
-    # Prevent admin from removing their own admin role
-    if principal.user_id == user_id and payload.role != "admin":
-        raise BadRequestError("Cannot remove your own admin role.")
-
+) -> UpdateUserRoleResponse:
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if not user:
         raise NotFoundError("User not found.")
 
-    # Find current role
-    current_role_stmt = select(UserRole.role_key).where(
-        UserRole.user_id == user_id,
-        UserRole.revoked_at.is_(None),
-    )
-    current_role = (await db.execute(current_role_stmt)).scalar() or "student"
+    current_roles = (
+        await db.execute(
+            select(UserRole)
+            .where(
+                UserRole.user_id == user_id,
+                UserRole.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
+    ).scalars().all()
+    active_role_keys = sorted(role.role_key for role in current_roles)
+    previous_role = ",".join(active_role_keys) or "student"
 
-    if current_role == payload.role:
+    if active_role_keys == [payload.role]:
         return UpdateUserRoleResponse(
             user_id=user_id,
-            previous_role=current_role,
+            previous_role=previous_role,
             new_role=payload.role,
             updated_at=datetime.now(UTC),
         )
 
+    if "admin" in active_role_keys and payload.role != "admin":
+        if principal.user_id == user_id:
+            raise BadRequestError("Cannot remove your own admin role.")
+        admin_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(UserRole)
+                    .where(
+                        UserRole.role_key == "admin",
+                        UserRole.revoked_at.is_(None),
+                    )
+                )
+            ).scalar_one()
+        )
+        if admin_count <= 1:
+            raise BadRequestError("Cannot remove the final active administrator.")
+
+    if payload.role == "teacher":
+        verified_profile = (
+            await db.execute(
+                select(TeacherProfile.user_id).where(
+                    TeacherProfile.user_id == user_id,
+                    TeacherProfile.verification_status == "verified",
+                )
+            )
+        ).scalar_one_or_none()
+        if not verified_profile:
+            raise BadRequestError(
+                "Teacher access can only be granted after an approved teacher application."
+            )
+
     now = datetime.now(UTC)
+    for role in current_roles:
+        role.revoked_at = now
 
-    # Revoke existing role
-    await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
-
-    # Ensure role exists in identity.roles
     await db.execute(
         pg_insert(Role)
         .values(key=payload.role, description=f"{payload.role.capitalize()} account")
         .on_conflict_do_nothing(index_elements=[Role.key])
     )
-
-    # Insert new role
-    new_user_role = UserRole(
-        id=uuid.uuid4(),
-        user_id=user_id,
-        role_key=payload.role,
-        revoked_at=None,
+    await db.execute(
+        pg_insert(UserRole)
+        .values(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            role_key=payload.role,
+            revoked_at=None,
+            created_at=now,
+            updated_at=now,
+        )
+        .on_conflict_do_update(
+            constraint="uq_user_roles_user_role",
+            set_={"revoked_at": None, "updated_at": now},
+        )
     )
-    db.add(new_user_role)
 
-    # Record history
-    history = UserRoleHistory(
-        id=uuid.uuid4(),
-        user_id=user_id,
-        actor_id=principal.user_id,
-        previous_role=current_role,
-        new_role=payload.role,
-        reason=payload.reason,
-        created_at=now,
+    db.add(
+        UserRoleHistory(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            actor_id=principal.user_id,
+            previous_role=previous_role,
+            new_role=payload.role,
+            reason=payload.reason,
+            created_at=now,
+        )
     )
-    db.add(history)
-
-    # Write audit log
-    audit = AuditLog(
-        id=uuid.uuid4(),
-        actor_id=principal.user_id,
-        action="admin.role.update",
-        subject_id=user_id,
-        request_id=None,
-        metadata_={
-            "previous_role": current_role,
-            "new_role": payload.role,
-            "reason": payload.reason,
-        },
-        created_at=now,
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="admin.role.update",
+            subject_id=user_id,
+            request_id=request_id_ctx.get() or None,
+            metadata_={
+                "previous_role": previous_role,
+                "new_role": payload.role,
+                "reason": payload.reason,
+            },
+            created_at=now,
+        )
     )
-    db.add(audit)
 
     await db.commit()
+    invalidate_principal_cache(user_id)
 
     return UpdateUserRoleResponse(
         user_id=user_id,
-        previous_role=current_role,
+        previous_role=previous_role,
         new_role=payload.role,
         updated_at=now,
     )
-
 
 @router.patch(
     "/users/{user_id}/plan",
