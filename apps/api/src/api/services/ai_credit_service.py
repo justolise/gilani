@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -231,12 +232,21 @@ class AICreditService:
         if not events:
             return await self.release(user_id=user_id, operation_id=operation_id)
 
-        if any(event.quoted_customer_charge_credits is None for event in events):
+        if any(event.quoted_customer_charge_credits_exact is None for event in events):
             reservation.status = "needs_review"
             await self._db.flush()
             return reservation
 
-        actual_credits = sum(event.quoted_customer_charge_credits or 0 for event in events)
+        exact_operation_charge = sum(
+            (
+                Decimal(event.quoted_customer_charge_credits_exact)
+                for event in events
+                if event.quoted_customer_charge_credits_exact is not None
+            ),
+            start=Decimal("0"),
+        )
+        # Round once per logical operation, not once per provider fallback call.
+        actual_credits = int(exact_operation_charge.to_integral_value(rounding=ROUND_CEILING))
         plan_key = await self._active_plan(user_id)
         entitlement_result = await self._db.execute(
             select(PlanEntitlement).where(
