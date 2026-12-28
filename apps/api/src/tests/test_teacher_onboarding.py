@@ -378,9 +378,7 @@ async def test_non_admin_cannot_review_teacher_applications():
     app.dependency_overrides[get_db] = lambda: MagicMock()
 
     try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.patch(
                 f"/v1/admin/teachers/applications/{uuid.uuid4()}",
                 json={"status": "rejected", "review_note": "Not authorized."},
