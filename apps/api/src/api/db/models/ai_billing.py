@@ -42,16 +42,10 @@ class AIModelCatalog(TimestampMixin, Base):
     context_window_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     enabled: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default="false"
+        Boolean, nullable=False, default=False, server_default="false"
     )
     routing_priority: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        default=100,
-        server_default="100"
+        Integer, nullable=False, default=100, server_default="100"
     )
     metadata_: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
 
@@ -89,8 +83,7 @@ class AIModelPriceVersion(Base):
             name="cache_write_credits_nonnegative",
         ),
         CheckConstraint(
-            "effective_to IS NULL OR effective_to > effective_from",
-            name="valid_effective_range"
+            "effective_to IS NULL OR effective_to > effective_from", name="valid_effective_range"
         ),
         Index("ix_ai_model_price_effective", "model_id", "effective_from", "effective_to"),
         {"schema": "commerce"},
@@ -104,10 +97,7 @@ class AIModelPriceVersion(Base):
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(
-        String(3),
-        nullable=False,
-        default="USD",
-        server_default="USD"
+        String(3), nullable=False, default="USD", server_default="USD"
     )
     input_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
     output_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
@@ -122,8 +112,7 @@ class AIModelPriceVersion(Base):
     )
     input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     output_credits_per_million: Mapped[Decimal | None] = mapped_column(
-        Numeric(20, 6),
-        nullable=True
+        Numeric(20, 6), nullable=True
     )
     cached_input_credits_per_million: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 6), nullable=True
@@ -155,10 +144,7 @@ class PlanEntitlement(TimestampMixin, Base):
         BigInteger, nullable=False, default=0, server_default="0"
     )
     enabled: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default="true"
+        Boolean, nullable=False, default=True, server_default="true"
     )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
@@ -174,8 +160,7 @@ class AIUsageEvent(Base):
         CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
         CheckConstraint("cached_input_tokens >= 0", name="cached_input_tokens_nonnegative"),
         CheckConstraint(
-            "cache_write_input_tokens >= 0",
-            name="cache_write_input_tokens_nonnegative"
+            "cache_write_input_tokens >= 0", name="cache_write_input_tokens_nonnegative"
         ),
         CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
         CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
@@ -202,8 +187,7 @@ class AIUsageEvent(Base):
         nullable=False,
     )
     assistant_message_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        nullable=True
+        UUID(as_uuid=True), nullable=True
     )
     request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     task_type: Mapped[str] = mapped_column(String(64), nullable=False)
