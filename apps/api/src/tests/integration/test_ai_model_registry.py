@@ -48,7 +48,7 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             await setup_session.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
-            await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await admin_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(admin_session, admin_id)
             service = AIModelRegistryService(admin_session)
 
@@ -120,7 +120,7 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             await admin_session.rollback()
 
         async with AsyncSession(engine, expire_on_commit=False) as learner_session:
-            await learner_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await learner_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(learner_session, learner_id)
             visible_policies = (
                 await learner_session.execute(select(AITaskRoutingPolicy))
