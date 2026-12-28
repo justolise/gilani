@@ -10,7 +10,6 @@ import json
 import logging
 import os
 from itertools import count
-from pathlib import Path
 import time
 
 from locust import HttpUser, between, events, task
@@ -198,7 +197,7 @@ class GilaniChatUser(HttpUser):
 
                     if not first_text_delta_seen:
                         response.failure("Stream completed without a text-delta event")
-                    if not done_seen:
+                    elif not done_seen:
                         response.failure("Stream ended without the [DONE] event")
                     if first_text_delta_seen and done_seen:
                         events.request.fire(
