@@ -21,8 +21,10 @@ allowed_origin="${GILANI_STAGING_ALLOWED_ORIGIN%/}"
 [[ "$api_origin" == "$allowed_origin" ]] || fail "API origin does not match the approved staging origin."
 [[ "$api_origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail "API origin must be an HTTPS origin without a path, query, or credentials."
 
-case "$api_origin" in
-  https://gilaniai.site|https://www.gilaniai.site|https://api.gilaniai.site|https://gilaniai.vercel.app)
+api_host="${api_origin#https://}"
+api_host="${api_host%%:*}"
+case "$api_host" in
+  gilaniai.site|www.gilaniai.site|api.gilaniai.site|gilaniai.vercel.app)
     fail "Refusing to run against a known production GilaniAI domain."
     ;;
 esac
