@@ -144,9 +144,7 @@ def normalize_provider_usage(
             if key not in token_fields and value is not None
         }
     )
-    has_directional_usage = any(
-        (input_tokens, output_tokens, cached_tokens, reasoning_tokens)
-    )
+    has_directional_usage = any((input_tokens, output_tokens, cached_tokens, reasoning_tokens))
     # Some provider usage formats omit total_tokens but report input/output.
     total_tokens = total_tokens or input_tokens + output_tokens
     if not has_directional_usage and total_tokens:
