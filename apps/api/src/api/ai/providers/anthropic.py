@@ -215,9 +215,9 @@ class AnthropicProvider(LLMProvider):
                                     or {}
                                 )
                                 normalized = {
-                                    "prompt_token_count": int(usage.get("input_tokens") or 0),
-                                    "candidates_token_count": int(usage.get("output_tokens") or 0),
-                                    "cached_content_token_count": int(
+                                    "input_tokens": int(usage.get("input_tokens") or 0),
+                                    "output_tokens": int(usage.get("output_tokens") or 0),
+                                    "cache_read_input_tokens": int(
                                         usage.get("cache_read_input_tokens") or 0
                                     ),
                                     "cache_creation_input_tokens": int(
@@ -228,8 +228,10 @@ class AnthropicProvider(LLMProvider):
                                     step_usage[metric] = max(step_usage.get(metric, 0), value)
                                 step_tokens = max(
                                     step_tokens,
-                                    normalized["prompt_token_count"]
-                                    + normalized["candidates_token_count"],
+                                    normalized["input_tokens"]
+                                    + normalized["output_tokens"]
+                                    + normalized["cache_read_input_tokens"]
+                                    + normalized["cache_creation_input_tokens"],
                                 )
                             elif event_type == "message_stop":
                                 break
@@ -243,8 +245,8 @@ class AnthropicProvider(LLMProvider):
                 cumulative_tokens += step_tokens
                 for metric, value in step_usage.items():
                     cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
-                cumulative_usage["total_token_count"] = cumulative_usage.get(
-                    "total_token_count", 0
+                cumulative_usage["total_tokens"] = cumulative_usage.get(
+                    "total_tokens", 0
                 ) + step_tokens
                 tool_blocks = [
                     blocks_by_idx[i]
