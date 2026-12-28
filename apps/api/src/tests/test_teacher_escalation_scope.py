@@ -9,6 +9,7 @@ from sqlalchemy.dialects import postgresql
 from api.db.repositories.learning_repository import LearningRepository
 
 
+
 @pytest.mark.asyncio
 async def test_teacher_escalation_list_excludes_unassigned_queue_items():
     teacher_id = uuid.uuid4()
