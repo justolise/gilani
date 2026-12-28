@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from api.auth.provisioning import AuthenticatedPrincipal
 from api.api.v1.admin import update_user_role
+from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import ConflictError, ForbiddenError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
@@ -270,7 +270,13 @@ async def test_school_teacher_can_only_request_student_with_active_school_member
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
-            _result(_teacher_profile(teacher.user_id, school_id=school_id, application_type="school")),
+            _result(
+                _teacher_profile(
+                    teacher.user_id,
+                    school_id=school_id,
+                    application_type="school",
+                )
+            ),
             _result(student),
             _result(uuid.uuid4()),
             _result(uuid.uuid4()),
