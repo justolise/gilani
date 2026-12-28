@@ -176,6 +176,7 @@ async def test_admin_can_review_without_teacher_assignment_scope():
 
     assert authorized is None
 
+
 @pytest.mark.asyncio
 async def test_student_cannot_create_escalation_for_teacher_outside_scope():
     student_id = uuid.uuid4()
@@ -228,7 +229,6 @@ async def test_student_cannot_create_escalation_for_teacher_outside_scope():
     create.assert_not_awaited()
 
 
-
 def test_escalation_cannot_be_resolved_before_review_starts():
     from api.api.v1.teacher_escalations import _validate_escalation_transition
 
@@ -241,7 +241,6 @@ def test_escalation_cannot_be_resolved_before_review_starts():
     _validate_escalation_transition("open", "in_review")
     _validate_escalation_transition("in_review", "resolved")
     _validate_escalation_transition("in_review", "closed")
-
 
 
 def test_resolving_escalation_requires_a_nonempty_guidance_note():
