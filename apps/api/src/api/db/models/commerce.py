@@ -95,9 +95,7 @@ class Payment(TimestampMixin, Base):
     amount_kes: Mapped[int] = mapped_column(Integer, nullable=False)
     plan_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payment_price_version_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("commerce.payment_price_versions.id", ondelete="RESTRICT"),
-        nullable=True,
+        UUID(as_uuid=True), nullable=True
     )
     topup_credits: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
