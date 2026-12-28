@@ -650,10 +650,10 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             hidden_escalations = hidden_escalations_result.scalars().all()
             hidden_conversations_result = await former_teacher_session.execute(
-                text("SELECT id FROM learning.conversations WHERE id IN (:assigned_id, :created_id)"),
+                text("SELECT id FROM learning.conversations WHERE id IN (:a, :c)"),
                 {
-                    "assigned_id": assigned_conversation_id,
-                    "created_id": student_created_conversation_id,
+                    "a": assigned_conversation_id,
+                    "c": student_created_conversation_id,
                 },
             )
             hidden_conversations = hidden_conversations_result.scalars().all()
@@ -698,10 +698,10 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             retained_escalations = retained_escalations_result.scalars().all()
             retained_conversations_result = await retained_student_session.execute(
-                text("SELECT id FROM learning.conversations WHERE id IN (:assigned_id, :created_id)"),
+                text("SELECT id FROM learning.conversations WHERE id IN (:a, :c)"),
                 {
-                    "assigned_id": assigned_conversation_id,
-                    "created_id": student_created_conversation_id,
+                    "a": assigned_conversation_id,
+                    "c": student_created_conversation_id,
                 },
             )
             retained_conversations = retained_conversations_result.scalars().all()
