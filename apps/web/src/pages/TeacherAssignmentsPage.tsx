@@ -4,7 +4,11 @@ import { Badge, Button, Card, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { TeacherAssignmentItem, TeacherSchoolRosterItem } from "../api/client";
+import type {
+  TeacherAssignmentItem,
+  TeacherLearnerProgressResponse,
+  TeacherSchoolRosterItem,
+} from "../api/client";
 
 type AssignmentFilter = "all" | "pending" | "active" | "declined" | "revoked";
 
@@ -29,6 +33,11 @@ export const TeacherAssignmentsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [progressByStudent, setProgressByStudent] = useState<
+    Record<string, TeacherLearnerProgressResponse>
+  >({});
+  const [progressOpenId, setProgressOpenId] = useState<string | null>(null);
+  const [progressLoadingId, setProgressLoadingId] = useState<string | null>(null);
 
   const load = useCallback(
     () => api.listTeacherAssignments({ status: filter, limit: 100 }),
@@ -143,6 +152,32 @@ export const TeacherAssignmentsPage: React.FC = () => {
       toast.error(message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleProgress = async (studentId: string) => {
+    if (progressOpenId === studentId) {
+      setProgressOpenId(null);
+      return;
+    }
+
+    setProgressOpenId(studentId);
+    if (progressByStudent[studentId]) return;
+
+    setProgressLoadingId(studentId);
+    try {
+      const progress = await api.getTeacherLearnerProgress(studentId);
+      setProgressByStudent((current) => ({ ...current, [studentId]: progress }));
+    } catch (err) {
+      setProgressOpenId(null);
+      const message = getFriendlyErrorMessage(
+        err,
+        "Could not load this learner's progress. Confirm the active relationship is still available.",
+      );
+      setError(message);
+      toast.error(message);
+    } finally {
+      setProgressLoadingId(null);
     }
   };
 
@@ -349,6 +384,84 @@ export const TeacherAssignmentsPage: React.FC = () => {
               <p className="text-xs text-foreground-muted">
                 Requested {new Date(assignment.created_at).toLocaleDateString()}
               </p>
+              {assignment.status === "active" ? (
+                <div className="space-y-3 border-t border-border pt-3">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void toggleProgress(assignment.student_id)}
+                  >
+                    {progressOpenId === assignment.student_id
+                      ? "Hide learning progress"
+                      : "View learning progress"}
+                  </Button>
+                  {progressOpenId === assignment.student_id ? (
+                    <div className="space-y-3 rounded-xl border border-border bg-surface-muted/30 p-4">
+                      {progressLoadingId === assignment.student_id ? (
+                        <Loader text="Loading aggregate progress..." />
+                      ) : progressByStudent[assignment.student_id] ? (
+                        <>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <div>
+                              <p className="text-xs text-foreground-muted">Quiz attempts</p>
+                              <p className="text-xl font-semibold text-foreground">
+                                {progressByStudent[assignment.student_id].quiz_attempts}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-foreground-muted">Average accuracy</p>
+                              <p className="text-xl font-semibold text-foreground">
+                                {progressByStudent[assignment.student_id].quiz_average_accuracy_percent.toFixed(1)}%
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-foreground-muted">Study tasks</p>
+                              <p className="text-xl font-semibold text-foreground">
+                                {progressByStudent[assignment.student_id].study_tasks_completed}/
+                                {progressByStudent[assignment.student_id].study_tasks_total}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-foreground-muted">Upcoming tasks</p>
+                              <p className="text-xl font-semibold text-foreground">
+                                {progressByStudent[assignment.student_id].upcoming_study_tasks}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs text-foreground-muted">
+                              <span>Study task completion</span>
+                              <span>
+                                {progressByStudent[assignment.student_id].study_tasks_completion_percent.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                              <div
+                                className="h-full rounded-full bg-primary"
+                                style={{
+                                  width: `${progressByStudent[assignment.student_id].study_tasks_completion_percent}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <p className="text-xs text-foreground-muted">
+                            Last recorded activity:{" "}
+                            {progressByStudent[assignment.student_id].last_activity_at
+                              ? new Date(
+                                  progressByStudent[assignment.student_id].last_activity_at!,
+                                ).toLocaleDateString()
+                              : "No recorded activity"}
+                          </p>
+                          <p className="text-xs text-foreground-muted">
+                            This view contains aggregate counts only. Quiz answers, study-plan text,
+                            conversations, and notes are not shared.
+                          </p>
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {["pending", "active"].includes(assignment.status) ? (
                 <div className="flex justify-end">
                   <Button

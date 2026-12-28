@@ -82,6 +82,8 @@ export const API_ENDPOINTS = {
     escalationMessages: (id: string) => `/v1/teacher/escalations/${id}/messages`,
     assignments: "/v1/teacher/assignments",
     learners: "/v1/teacher/learners",
+    learnerProgress: (studentId: string) =>
+      `/v1/teacher/learners/${encodeURIComponent(studentId)}/progress`,
     schoolRoster: (params?: { search?: string; limit?: number; offset?: number }) => {
       const qs = new URLSearchParams();
       if (params?.search) qs.set("search", params.search);

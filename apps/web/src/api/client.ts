@@ -499,6 +499,17 @@ export interface TeacherAssignmentListResponse {
   total: number;
 }
 
+export interface TeacherLearnerProgressResponse {
+  student_id: string;
+  quiz_attempts: number;
+  quiz_average_accuracy_percent: number;
+  study_tasks_completed: number;
+  study_tasks_total: number;
+  study_tasks_completion_percent: number;
+  upcoming_study_tasks: number;
+  last_activity_at?: string | null;
+}
+
 export type TeacherAssignmentCreatePayload =
   | { student_email: string; student_id?: never }
   | { student_id: string; student_email?: never };
@@ -1600,6 +1611,13 @@ export class GilaniApiClient {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<TeacherAssignmentListResponse>(
       `${API_ENDPOINTS.teacher.learners}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  getTeacherLearnerProgress(studentId: string): Promise<TeacherLearnerProgressResponse> {
+    return this.request<TeacherLearnerProgressResponse>(
+      API_ENDPOINTS.teacher.learnerProgress(studentId),
       { method: "GET" },
     );
   }

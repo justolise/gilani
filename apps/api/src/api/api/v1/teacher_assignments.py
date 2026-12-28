@@ -14,7 +14,9 @@ from api.schemas.teacher_assignments import (
     TeacherAssignmentListResponse,
     TeacherAssignmentRespondRequest,
 )
+from api.schemas.teacher_progress import TeacherLearnerProgressResponse
 from api.services.teacher_assignment_service import TeacherAssignmentService
+from api.services.teacher_progress_service import TeacherProgressService
 
 teacher_router = APIRouter(prefix="/teacher", tags=["teacher-assignments"])
 student_router = APIRouter(prefix="/student", tags=["student-teacher-assignments"])
@@ -49,6 +51,19 @@ async def list_assigned_learners(
     db: AsyncSession = Depends(get_db),
 ) -> TeacherAssignmentListResponse:
     return await TeacherAssignmentService(db).list_learners(principal, limit, offset)
+
+
+@teacher_router.get(
+    "/learners/{student_id}/progress",
+    response_model=TeacherLearnerProgressResponse,
+    summary="Read aggregate progress for an actively assigned learner",
+)
+async def get_teacher_learner_progress(
+    student_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(require_roles("teacher")),
+    db: AsyncSession = Depends(get_db),
+) -> TeacherLearnerProgressResponse:
+    return await TeacherProgressService(db).get_student_progress(principal, student_id)
 
 
 @teacher_router.post(
