@@ -100,10 +100,10 @@ class TeacherAdminService:
 
         total = int((await self._db.execute(count_query)).scalar_one())
         schools = (
-            await self._db.execute(
-                query.limit(min(max(limit, 1), 100)).offset(max(offset, 0))
-            )
-        ).scalars().all()
+            (await self._db.execute(query.limit(min(max(limit, 1), 100)).offset(max(offset, 0))))
+            .scalars()
+            .all()
+        )
         return AdminSchoolListResponse(
             items=[
                 AdminSchoolItem(
@@ -145,14 +145,10 @@ class TeacherAdminService:
         school: School | None = None
         if application.application_type == "school":
             school_result = await self._db.execute(
-                select(School)
-                .where(School.id == application.school_id)
-                .with_for_update()
+                select(School).where(School.id == application.school_id).with_for_update()
             )
             school = school_result.scalar_one_or_none()
-            if payload.status == "approved" and (
-                not school or school.status != "verified"
-            ):
+            if payload.status == "approved" and (not school or school.status != "verified"):
                 raise BadRequestError(
                     "Verify the school before approving this teacher application."
                 )
@@ -160,9 +156,7 @@ class TeacherAdminService:
         application.status = payload.status
         application.reviewed_by = principal.user_id
         application.reviewed_at = now
-        application.review_note = (
-            payload.review_note.strip() if payload.review_note else None
-        )
+        application.review_note = payload.review_note.strip() if payload.review_note else None
 
         if payload.status == "approved":
             profile_result = await self._db.execute(
@@ -196,16 +190,20 @@ class TeacherAdminService:
                 )
 
             existing_memberships = (
-                await self._db.execute(
-                    select(SchoolMembership)
-                    .where(
-                        SchoolMembership.user_id == application.user_id,
-                        SchoolMembership.member_role == "teacher",
-                        SchoolMembership.status == "active",
+                (
+                    await self._db.execute(
+                        select(SchoolMembership)
+                        .where(
+                            SchoolMembership.user_id == application.user_id,
+                            SchoolMembership.member_role == "teacher",
+                            SchoolMembership.status == "active",
+                        )
+                        .with_for_update()
                     )
-                    .with_for_update()
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for existing_membership in existing_memberships:
                 if (
                     application.application_type != "school"
@@ -315,9 +313,7 @@ class TeacherAdminService:
                     "user_id": str(application.user_id),
                     "application_type": application.application_type,
                     "decision": payload.status,
-                    "school_id": str(application.school_id)
-                    if application.school_id
-                    else None,
+                    "school_id": str(application.school_id) if application.school_id else None,
                     "review_note": payload.review_note,
                 },
                 created_at=now,
@@ -349,25 +345,33 @@ class TeacherAdminService:
 
         if payload.status in {"rejected", "suspended"}:
             teacher_profiles = (
-                await self._db.execute(
-                    select(TeacherProfile)
-                    .where(TeacherProfile.school_id == school.id)
-                    .with_for_update()
+                (
+                    await self._db.execute(
+                        select(TeacherProfile)
+                        .where(TeacherProfile.school_id == school.id)
+                        .with_for_update()
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for teacher_profile in teacher_profiles:
                 teacher_profile.verification_status = "suspended"
 
             approved_applications = (
-                await self._db.execute(
-                    select(TeacherApplication)
-                    .where(
-                        TeacherApplication.school_id == school.id,
-                        TeacherApplication.status == "approved",
+                (
+                    await self._db.execute(
+                        select(TeacherApplication)
+                        .where(
+                            TeacherApplication.school_id == school.id,
+                            TeacherApplication.status == "approved",
+                        )
+                        .with_for_update()
                     )
-                    .with_for_update()
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for application in approved_applications:
                 application.status = "needs_information"
                 application.reviewed_by = principal.user_id
@@ -387,9 +391,7 @@ class TeacherAdminService:
                 .with_for_update()
             )
             for membership in membership_result.scalars().all():
-                membership.status = (
-                    "rejected" if membership.status == "pending" else "revoked"
-                )
+                membership.status = "rejected" if membership.status == "pending" else "revoked"
                 membership.reviewed_by = principal.user_id
                 membership.reviewed_at = now
 
@@ -417,9 +419,8 @@ class TeacherAdminService:
                 application.status = "needs_information"
                 application.reviewed_by = principal.user_id
                 application.reviewed_at = now
-                application.review_note = (
-                    "The school affiliation is not currently verified. "
-                    + (school.review_note or "Contact support for assistance.")
+                application.review_note = "The school affiliation is not currently verified. " + (
+                    school.review_note or "Contact support for assistance."
                 )
 
         self._db.add(
@@ -451,9 +452,7 @@ class TeacherAdminService:
             review_note=school.review_note,
         )
 
-    async def _get_application_item(
-        self, application_id: uuid.UUID
-    ) -> AdminTeacherApplicationItem:
+    async def _get_application_item(self, application_id: uuid.UUID) -> AdminTeacherApplicationItem:
         result = await self._db.execute(
             select(
                 TeacherApplication,

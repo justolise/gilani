@@ -112,9 +112,7 @@ async def test_minor_cannot_submit_teacher_application():
     db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="verified adult"):
-        await TeacherOnboardingService(db).submit_application(
-            principal, _independent_payload()
-        )
+        await TeacherOnboardingService(db).submit_application(principal, _independent_payload())
 
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
@@ -348,9 +346,7 @@ async def test_applicant_can_withdraw_and_revoke_pending_school_membership():
     db.add = MagicMock()
     db.commit = AsyncMock()
 
-    response = await TeacherOnboardingService(db).withdraw_application(
-        principal, application.id
-    )
+    response = await TeacherOnboardingService(db).withdraw_application(principal, application.id)
 
     assert response.status == "withdrawn"
     assert application.status == "withdrawn"

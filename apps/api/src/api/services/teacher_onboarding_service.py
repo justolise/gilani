@@ -79,9 +79,7 @@ class TeacherOnboardingService:
         self, search: str | None = None, limit: int = 50
     ) -> TeacherSchoolListResponse:
         query = select(School).where(School.status == "verified")
-        count_query = select(func.count()).select_from(School).where(
-            School.status == "verified"
-        )
+        count_query = select(func.count()).select_from(School).where(School.status == "verified")
         cleaned_search = (search or "").strip()
         if cleaned_search:
             pattern = f"%{cleaned_search}%"
@@ -90,10 +88,14 @@ class TeacherOnboardingService:
 
         total = int((await self._db.execute(count_query)).scalar_one())
         schools = (
-            await self._db.execute(
-                query.order_by(School.name.asc()).limit(min(max(limit, 1), 100))
+            (
+                await self._db.execute(
+                    query.order_by(School.name.asc()).limit(min(max(limit, 1), 100))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return TeacherSchoolListResponse(
             items=[
                 TeacherSchoolOption(
@@ -178,9 +180,9 @@ class TeacherOnboardingService:
                         "This school is not accepting affiliation requests. Contact support."
                     )
                 if not school:
-                    slug_base = re.sub(
-                        r"[^a-z0-9]+", "-", school_name.lower()
-                    ).strip("-")[:150] or "school"
+                    slug_base = (
+                        re.sub(r"[^a-z0-9]+", "-", school_name.lower()).strip("-")[:150] or "school"
+                    )
                     school = School(
                         id=uuid.uuid4(),
                         name=school_name,
@@ -227,12 +229,16 @@ class TeacherOnboardingService:
             school_contact_email=(
                 payload.school_contact_email
                 if school and not payload.school_id
-                else school.contact_email if school else None
+                else school.contact_email
+                if school
+                else None
             ),
             school_website=(
                 payload.school_website
                 if school and not payload.school_id
-                else school.website if school else None
+                else school.website
+                if school
+                else None
             ),
             subjects=payload.subjects,
             qualifications=payload.qualifications,
@@ -332,14 +338,18 @@ class TeacherOnboardingService:
         application.status = "withdrawn"
         application.reviewed_by = None
         application.reviewed_at = None
-        membership_result = await self._db.execute(
-            select(SchoolMembership).where(
-                SchoolMembership.user_id == principal.user_id,
-                SchoolMembership.school_id == application.school_id,
-                SchoolMembership.member_role == "teacher",
-                SchoolMembership.status == "pending",
+        membership_result = (
+            await self._db.execute(
+                select(SchoolMembership).where(
+                    SchoolMembership.user_id == principal.user_id,
+                    SchoolMembership.school_id == application.school_id,
+                    SchoolMembership.member_role == "teacher",
+                    SchoolMembership.status == "pending",
+                )
             )
-        ) if application.school_id else None
+            if application.school_id
+            else None
+        )
         if membership_result:
             membership = membership_result.scalar_one_or_none()
             if membership:

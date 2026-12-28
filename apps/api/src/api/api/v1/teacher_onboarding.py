@@ -71,9 +71,7 @@ async def update_teacher_application(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherApplicationResponse:
-    return await TeacherOnboardingService(db).update_application(
-        principal, application_id, payload
-    )
+    return await TeacherOnboardingService(db).update_application(principal, application_id, payload)
 
 
 @router.post(
@@ -86,6 +84,4 @@ async def withdraw_teacher_application(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherApplicationResponse:
-    return await TeacherOnboardingService(db).withdraw_application(
-        principal, application_id
-    )
+    return await TeacherOnboardingService(db).withdraw_application(principal, application_id)

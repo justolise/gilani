@@ -178,15 +178,19 @@ async def update_user_role(
         raise NotFoundError("User not found.")
 
     current_roles = (
-        await db.execute(
-            select(UserRole)
-            .where(
-                UserRole.user_id == user_id,
-                UserRole.revoked_at.is_(None),
+        (
+            await db.execute(
+                select(UserRole)
+                .where(
+                    UserRole.user_id == user_id,
+                    UserRole.revoked_at.is_(None),
+                )
+                .with_for_update()
             )
-            .with_for_update()
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     active_role_keys = sorted(role.role_key for role in current_roles)
     previous_role = ",".join(active_role_keys) or "student"
 

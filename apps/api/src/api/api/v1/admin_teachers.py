@@ -35,9 +35,7 @@ async def list_teacher_applications(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> AdminTeacherApplicationListResponse:
-    return await TeacherAdminService(db).list_applications(
-        status_filter, limit, offset
-    )
+    return await TeacherAdminService(db).list_applications(status_filter, limit, offset)
 
 
 @router.patch(
@@ -51,9 +49,7 @@ async def review_teacher_application(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AdminTeacherApplicationItem:
-    return await TeacherAdminService(db).review_application(
-        principal, application_id, payload
-    )
+    return await TeacherAdminService(db).review_application(principal, application_id, payload)
 
 
 @router.get(
@@ -67,9 +63,7 @@ async def list_teacher_schools(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> AdminSchoolListResponse:
-    return await TeacherAdminService(db).list_schools(
-        status_filter, limit, offset
-    )
+    return await TeacherAdminService(db).list_schools(status_filter, limit, offset)
 
 
 @router.patch(
