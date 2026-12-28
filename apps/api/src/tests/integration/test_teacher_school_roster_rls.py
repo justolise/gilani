@@ -44,6 +44,7 @@ async def test_school_roster_isolated_by_verified_membership():
     school_a_id = uuid.uuid4()
     school_b_id = uuid.uuid4()
     teacher_id = uuid.uuid4()
+    unverified_teacher_id = uuid.uuid4()
     admin_id = uuid.uuid4()
     independent_teacher_id = uuid.uuid4()
     active_student_id = uuid.uuid4()
@@ -85,6 +86,11 @@ async def test_school_roster_isolated_by_verified_membership():
                         email=f"{teacher_id}@school-test.local",
                         status="active",
                         email_verified_at=datetime.now(UTC),
+                    ),
+                    User(
+                        id=unverified_teacher_id,
+                        email=f"{unverified_teacher_id}@school-test.local",
+                        status="active",
                     ),
                     User(
                         id=admin_id,
@@ -133,6 +139,7 @@ async def test_school_roster_isolated_by_verified_membership():
             setup.add_all(
                 [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
+                    UserRole(id=uuid.uuid4(), user_id=unverified_teacher_id, role_key="teacher"),
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
                     UserRole(
                         id=uuid.uuid4(),
@@ -151,6 +158,13 @@ async def test_school_roster_isolated_by_verified_membership():
                         application_type="school",
                         school_id=school_a_id,
                         professional_bio="Verified school teacher for RLS integration tests.",
+                        verification_status="verified",
+                    ),
+                    TeacherProfile(
+                        user_id=unverified_teacher_id,
+                        application_type="school",
+                        school_id=school_a_id,
+                        professional_bio="Profile verified but account email is not verified.",
                         verification_status="verified",
                     ),
                     TeacherProfile(
@@ -188,6 +202,13 @@ async def test_school_roster_isolated_by_verified_membership():
                         id=uuid.uuid4(),
                         school_id=school_a_id,
                         user_id=teacher_id,
+                        member_role="teacher",
+                        status="active",
+                    ),
+                    SchoolMembership(
+                        id=uuid.uuid4(),
+                        school_id=school_a_id,
+                        user_id=unverified_teacher_id,
                         member_role="teacher",
                         status="active",
                     ),
@@ -756,6 +777,24 @@ async def test_school_roster_isolated_by_verified_membership():
             ).scalar_one()
             assert revoked_progress is None
 
+        async with AsyncSession(engine, expire_on_commit=False) as unverified_teacher_session:
+            await unverified_teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(unverified_teacher_session, unverified_teacher_id)
+            unverified_roster_rows = (
+                await unverified_teacher_session.execute(
+                    text(
+                        """
+                        SELECT student_id
+                        FROM identity.list_school_student_roster(
+                            :school_id, NULL, 100, 0
+                        )
+                        """
+                    ),
+                    {"school_id": school_a_id},
+                )
+            ).all()
+            assert unverified_roster_rows == []
+
         async with AsyncSession(engine, expire_on_commit=False) as independent_session:
             await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(independent_session, independent_teacher_id)
@@ -812,6 +851,26 @@ async def test_school_roster_isolated_by_verified_membership():
         try:
             if database_ready:
                 async with engine.begin() as cleanup:
+                    await cleanup.execute(
+                        text("DELETE FROM communications.notifications WHERE user_id = :user_id"),
+                        {"user_id": unverified_teacher_id},
+                    )
+                    await cleanup.execute(
+                        text("DELETE FROM identity.school_memberships WHERE user_id = :user_id"),
+                        {"user_id": unverified_teacher_id},
+                    )
+                    await cleanup.execute(
+                        text("DELETE FROM identity.teacher_profiles WHERE user_id = :user_id"),
+                        {"user_id": unverified_teacher_id},
+                    )
+                    await cleanup.execute(
+                        text("DELETE FROM identity.user_roles WHERE user_id = :user_id"),
+                        {"user_id": unverified_teacher_id},
+                    )
+                    await cleanup.execute(
+                        text("DELETE FROM identity.users WHERE id = :user_id"),
+                        {"user_id": unverified_teacher_id},
+                    )
                     await cleanup.execute(
                         text(
                             """
