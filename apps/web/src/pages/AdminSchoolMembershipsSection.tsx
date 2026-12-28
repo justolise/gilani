@@ -33,8 +33,32 @@ export const AdminSchoolMembershipsSection: React.FC = () => {
   }, [api, status]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let active = true;
+
+    const load = async () => {
+      try {
+        const result = await api.listAdminStudentSchoolMemberships({
+          status: status === "all" ? undefined : status,
+          limit: 100,
+        });
+        if (!active) return;
+        setItems(result.items);
+        setError(null);
+      } catch (err) {
+        if (!active) return;
+        setError(
+          getFriendlyErrorMessage(err, "Could not load student school membership requests."),
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [api, status]);
 
   const review = async (item: AdminStudentSchoolMembership, nextStatus: "active" | "rejected") => {
     const note = (notes[item.id] ?? "").trim();
