@@ -164,7 +164,7 @@ class AIUsageEvent(Base):
         ),
         CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
         CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
-        CheckConstraint("customer_charge_credits >= 0", name="customer_charge_nonnegative"),
+        CheckConstraint("quoted_customer_charge_credits >= 0", name="customer_charge_nonnegative"),
         CheckConstraint(
             "status IN ('completed', 'interrupted', 'failed', 'partial')",
             name="valid_status",
