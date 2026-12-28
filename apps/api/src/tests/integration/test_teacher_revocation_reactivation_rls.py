@@ -337,7 +337,12 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
         if database_ready:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(
-                    text("DELETE FROM learning.escalations WHERE id IN (:membership_case, :role_case)"),
+                    text(
+                        """
+                        DELETE FROM learning.escalations
+                        WHERE id IN (:membership_case, :role_case)
+                        """
+                    ),
                     {
                         "membership_case": membership_case_id,
                         "role_case": role_case_id,
