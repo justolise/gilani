@@ -212,8 +212,10 @@ async def transcribe_audio_attachment(
     async def persist_usage(status: str, error_code: str | None = None) -> None:
         if db is None or user_id is None:
             return
+        from api.db.session import set_rls_user_context
         from api.services.ai_usage_service import AIUsageService
 
+        await set_rls_user_context(db, user_id)
         await AIUsageService(db).record_provider_call(
             operation_id=operation_id,
             provider_call_index=0,
