@@ -396,11 +396,12 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert visible_invoices == []
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-            # Earlier test sessions use SET ROLE, which persists on a pooled connection.
-            # Restore the migration/owner role before deleting the synthetic policy.
-            await cleanup_session.execute(text("RESET ROLE"))
+            await cleanup_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_user_context(cleanup_session, admin_id)
             await cleanup_session.execute(
-                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == embedding_policy_id)
+                update(AITaskRoutingPolicy)
+                .where(AITaskRoutingPolicy.id == embedding_policy_id)
+                .values(enabled=False)
             )
             await cleanup_session.execute(
                 update(AIModelCatalog)
