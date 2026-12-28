@@ -565,6 +565,16 @@ export interface AdminAuditLogListResponse {
   total: number;
 }
 
+export interface AdminNotificationHealthResponse {
+  pending_outbox_events: number;
+  due_outbox_events: number;
+  failed_outbox_events: number;
+  oldest_pending_at?: string | null;
+  processed_outbox_events_24h: number;
+  failed_email_deliveries_24h: number;
+  last_email_failure_at?: string | null;
+}
+
 export interface UpdateUserRoleRequest {
   role: "student" | "teacher" | "admin";
   reason?: string;
@@ -1982,6 +1992,13 @@ export class GilaniApiClient {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  }
+
+  getAdminNotificationHealth(): Promise<AdminNotificationHealthResponse> {
+    return this.request<AdminNotificationHealthResponse>(
+      API_ENDPOINTS.admin.notificationHealth,
+      { method: "GET" },
+    );
   }
 
   listAdminAuditLogs(params?: {
