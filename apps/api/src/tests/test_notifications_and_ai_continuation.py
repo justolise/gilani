@@ -338,7 +338,10 @@ def test_chat_stream_auto_continues_on_max_tokens():
                     return_value=SimpleNamespace(formatted_context=lambda: "", sources=[])
                 ),
             ),
-            patch("api.api.v1.chat.get_llm_provider", return_value=provider),
+            patch(
+                "api.api.v1.chat.get_task_llm_provider",
+                new=AsyncMock(return_value=provider),
+            ),
             patch(
                 "api.api.v1.chat.KnowledgeService.has_user_notes",
                 new=AsyncMock(return_value=False),
