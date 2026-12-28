@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm.exc import StaleDataError
 
-from api.db.models.identity import User, UserRole
+from api.db.models.identity import User, UserProfile, UserRole
 from api.db.models.learning import (
     Conversation,
     Message,
@@ -43,8 +43,10 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
     engine = create_async_engine(db_url, pool_pre_ping=True)
     student_id = uuid.uuid4()
     other_student_id = uuid.uuid4()
+    suspended_user_id = uuid.uuid4()
     own_conversation_id = uuid.uuid4()
     other_conversation_id = uuid.uuid4()
+    suspended_conversation_id = uuid.uuid4()
     own_quiz_id = uuid.uuid4()
     other_quiz_id = uuid.uuid4()
     own_plan_id = uuid.uuid4()
@@ -89,6 +91,12 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                         status="active",
                         email_verified_at=now,
                     ),
+                    User(
+                        id=suspended_user_id,
+                        email=f"{suspended_user_id}@learning-rls.local",
+                        status="suspended",
+                        email_verified_at=now,
+                    ),
                 ]
             )
             await setup.flush()
@@ -96,6 +104,8 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                 [
                     UserRole(id=uuid.uuid4(), user_id=student_id, role_key="student"),
                     UserRole(id=uuid.uuid4(), user_id=other_student_id, role_key="student"),
+                    UserRole(id=uuid.uuid4(), user_id=suspended_user_id, role_key="student"),
+                    UserProfile(user_id=suspended_user_id, display_name="Suspended learner"),
                     Conversation(
                         id=own_conversation_id,
                         user_id=student_id,
@@ -107,6 +117,13 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                         id=other_conversation_id,
                         user_id=other_student_id,
                         title="Other conversation",
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    Conversation(
+                        id=suspended_conversation_id,
+                        user_id=suspended_user_id,
+                        title="Suspended learner conversation",
                         created_at=now,
                         updated_at=now,
                     ),
@@ -156,6 +173,28 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                 ]
             )
             await setup.commit()
+
+        # A suspended account cannot use stale app.user_id context to read
+        # owner-scoped identity or learning rows through PostgreSQL RLS.
+        async with AsyncSession(engine, expire_on_commit=False) as suspended_session:
+            await suspended_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(suspended_session, suspended_user_id)
+            current_user_id = (
+                await suspended_session.execute(text("SELECT app.current_user_id()"))
+            ).scalar_one()
+            assert current_user_id is None
+            profile = (
+                await suspended_session.execute(
+                    select(UserProfile).where(UserProfile.user_id == suspended_user_id)
+                )
+            ).scalar_one_or_none()
+            conversation = (
+                await suspended_session.execute(
+                    select(Conversation).where(Conversation.id == suspended_conversation_id)
+                )
+            ).scalar_one_or_none()
+            assert profile is None
+            assert conversation is None
 
         # A learner can create a normal user message in their own conversation.
         async with AsyncSession(engine, expire_on_commit=False) as session:
@@ -397,9 +436,13 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                     await cleanup.execute(
                         text(
                             "DELETE FROM identity.users "
-                            "WHERE id IN (:student_id, :other_student_id)"
+                            "WHERE id IN (:student_id, :other_student_id, :suspended_user_id)"
                         ),
-                        {"student_id": student_id, "other_student_id": other_student_id},
+                        {
+                            "student_id": student_id,
+                            "other_student_id": other_student_id,
+                            "suspended_user_id": suspended_user_id,
+                        },
                     )
         finally:
             await engine.dispose()
