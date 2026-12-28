@@ -59,6 +59,7 @@ from api.core.errors import (
     request_id_ctx,
 )
 from api.core.http_client import get_http_client
+from api.db.session import set_rls_service_context
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
@@ -1100,6 +1101,7 @@ async def _stream_chat(
         safe_response = safety_assessment.response or (
             "I can help with a safe, educational alternative."
         )
+        await set_rls_service_context(db, "chat_completion")
         safety_message = await repo.insert_message(
             thread_id=thread_id,
             user_id=principal.user_id,
@@ -1488,6 +1490,7 @@ async def _stream_chat(
 
     # Create the assistant row before generation so the browser can identify it
     # immediately and interrupted output can be recovered from the database.
+    await set_rls_service_context(db, "chat_completion")
     assistant_msg = await repo.insert_message(
         thread_id=thread_id,
         user_id=principal.user_id,
@@ -1528,6 +1531,7 @@ async def _stream_chat(
                         first_token_logged = True
                     full_text += chunk.text
                     if len(full_text) - last_checkpoint_length >= 1200:
+                        await set_rls_service_context(db, "chat_completion")
                         await repo.update_message_state(
                             assistant_msg, content=full_text, status="streaming"
                         )
@@ -1676,6 +1680,7 @@ async def _stream_chat(
                     if cont_chunk.text:
                         full_text += cont_chunk.text
                         if len(full_text) - last_checkpoint_length >= 1200:
+                            await set_rls_service_context(db, "chat_completion")
                             await repo.update_message_state(
                                 assistant_msg, content=full_text, status="streaming"
                             )
@@ -1703,6 +1708,7 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
+            await set_rls_service_context(db, "chat_completion")
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
@@ -1728,6 +1734,7 @@ async def _stream_chat(
             provider_name = getattr(provider, "provider_name", None)
             if not isinstance(provider_name, str):
                 provider_name = settings.llm_provider
+            await set_rls_service_context(db, "chat_completion")
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
@@ -1792,6 +1799,7 @@ async def _stream_chat(
     }
     persistence_started_at = time.perf_counter()
     try:
+        await set_rls_service_context(db, "chat_completion")
         msg = await repo.update_message_state(
             assistant_msg,
             content=safe_response,
