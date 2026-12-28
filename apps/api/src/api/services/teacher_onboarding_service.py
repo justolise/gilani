@@ -134,9 +134,7 @@ class TeacherOnboardingService:
         # Serialize application submissions for this account. The partial unique
         # index remains the final guard if another writer bypasses this service.
         profile_result = await self._db.execute(
-            select(UserProfile)
-            .where(UserProfile.user_id == principal.user_id)
-            .with_for_update()
+            select(UserProfile).where(UserProfile.user_id == principal.user_id).with_for_update()
         )
         profile = profile_result.scalar_one_or_none()
         if not profile or not profile.onboarding_completed:
