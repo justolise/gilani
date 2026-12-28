@@ -117,6 +117,9 @@ class StudyPlannerService:
             preferred_model=settings.gemini_model,
         )
         provider_model = getattr(provider, "resolved_model", None) or settings.gemini_model
+        system_prompt = (
+            "You are a strict JSON study plan generator. Output raw JSON only with no markdown."
+        )
         operation_id = uuid.uuid4()
         from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -131,6 +134,8 @@ class StudyPlannerService:
                 settings.gemini_model,
                 getattr(provider, "provider_name", None) or settings.llm_provider,
             ),
+            prompt_text=f"{system_prompt}\n{prompt}",
+            max_tool_steps=1,
         )
         provider_started_at = time.perf_counter()
         provider_usage: dict[str, Any] | None = None
@@ -175,9 +180,6 @@ class StudyPlannerService:
                 )
             await self._s.commit()
 
-        system_prompt = (
-            "You are a strict JSON study plan generator. Output raw JSON only with no markdown."
-        )
         try:
             async for chunk in provider.stream(
                 messages,
