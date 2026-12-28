@@ -47,12 +47,13 @@ class TeacherAssignmentService:
         payload: TeacherAssignmentCreateRequest,
     ) -> TeacherAssignmentItemResponse:
         teacher_profile = await self._get_verified_teacher(principal)
-        if payload.student_id is not None:
+        student_id: uuid.UUID | None = getattr(payload, "student_id", None)
+        if student_id is not None:
             if teacher_profile.application_type != "school":
                 raise ForbiddenError(
                     "Only school-affiliated teachers can select learners from a school roster."
                 )
-            student_query = select(User).where(User.id == payload.student_id)
+            student_query = select(User).where(User.id == student_id)
         else:
             student_query = select(User).where(
                 func.lower(User.email) == (payload.student_email or "").lower()
