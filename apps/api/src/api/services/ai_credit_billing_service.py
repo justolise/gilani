@@ -198,8 +198,6 @@ class AICreditBillingService:
             end = date(start.year, start.month + 1, 1)
         return start, end
 
-
-
     async def _monthly_credit_spend(
         self,
         *,
