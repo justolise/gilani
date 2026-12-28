@@ -56,17 +56,20 @@ export const TeacherApplicationPage: React.FC = () => {
   const isApproved = application?.status === "approved" || teacherProfile?.verification_status === "verified";
 
   const load = useCallback(async () => {
-    try {
-      const [status, schoolList] = await Promise.all([
-        api.getTeacherApplicationStatus(),
-        api.listTeacherSchools(),
-      ]);
-      const current = status.application ?? null;
-      const profile = status.teacher_profile ?? null;
-      setError(null);
+    const [status, schoolList] = await Promise.all([
+      api.getTeacherApplicationStatus(),
+      api.listTeacherSchools(),
+    ]);
+    return { status, schoolList };
+  }, [api]);
+
+  const applyLoadedData = useCallback(
+    (result: Awaited<ReturnType<typeof load>>) => {
+      const current = result.status.application ?? null;
+      const profile = result.status.teacher_profile ?? null;
       setApplication(current);
       setTeacherProfile(profile);
-      setSchools(schoolList.items ?? []);
+      setSchools(result.schoolList.items ?? []);
       const source = current ?? profile;
       if (source) {
         setApplicationType(source.application_type);
@@ -76,17 +79,40 @@ export const TeacherApplicationPage: React.FC = () => {
         setYearsExperience(String(source.years_experience));
         setProfessionalBio(source.professional_bio);
       }
+    },
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      applyLoadedData(await load());
     } catch (err) {
-      const message = getFriendlyErrorMessage(err, "Could not load teacher application details.");
-      setError(message);
+      setError(getFriendlyErrorMessage(err, "Could not load teacher application details."));
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [applyLoadedData, load]);
 
   useEffect(() => {
-    void Promise.resolve().then(load);
-  }, [load]);
+    let active = true;
+    void load()
+      .then((result) => {
+        if (!active) return;
+        applyLoadedData(result);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(getFriendlyErrorMessage(err, "Could not load teacher application details."));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyLoadedData, load]);
 
   const selectedSchool = useMemo(
     () => schools.find((school) => school.id === schoolId) ?? null,
@@ -148,7 +174,7 @@ export const TeacherApplicationPage: React.FC = () => {
         });
         toast.success("Your teacher application has been submitted for review.");
       }
-      await load();
+      await refresh();
     } catch (err) {
       const message = getFriendlyErrorMessage(err, "Could not submit your teacher application.");
       setError(message);
@@ -374,7 +400,7 @@ export const TeacherApplicationPage: React.FC = () => {
                 {withdrawing ? "Withdrawing…" : "Withdraw application"}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" disabled={saving || withdrawing} onClick={() => { setLoading(true); void load(); }}>
+            <Button type="button" variant="outline" disabled={saving || withdrawing} onClick={() => void refresh()}>
               Refresh status
             </Button>
           </div>
