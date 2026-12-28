@@ -228,7 +228,7 @@ function createStyles(colors: ThemeColors) {
     verified: { color: colors.success, fontSize: 11, fontWeight: "800" },
     input: { borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: colors.surface },
     primaryButton: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 11 },
-    primaryButtonText: { color: colors.onPrimary, fontSize: 12, fontWeight: "800" },
+    primaryButtonText: { color: colors.bg, fontSize: 12, fontWeight: "800" },
     secondaryButton: { alignSelf: "flex-start", borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     secondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     disabledButton: { opacity: 0.55 },
