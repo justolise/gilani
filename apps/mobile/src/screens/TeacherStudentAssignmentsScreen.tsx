@@ -430,15 +430,22 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                       <Text style={styles.helper}>
                         Quiz attempts: {progressByStudent[assignment.student_id].quiz_attempts}
                         {" · "}Average accuracy:{" "}
-                        {progressByStudent[assignment.student_id].quiz_average_accuracy_percent.toFixed(1)}%
+                        {progressByStudent[
+                          assignment.student_id
+                        ].quiz_average_accuracy_percent.toFixed(1)}%
                       </Text>
                       <Text style={styles.helper}>
-                        Study tasks: {progressByStudent[assignment.student_id].study_tasks_completed}/
+                        Study tasks:{" "}
+                        {progressByStudent[assignment.student_id].study_tasks_completed}/
                         {progressByStudent[assignment.student_id].study_tasks_total} completed
-                        {" · "}{progressByStudent[assignment.student_id].study_tasks_completion_percent.toFixed(1)}%
+                        {" · "}
+                        {progressByStudent[
+                          assignment.student_id
+                        ].study_tasks_completion_percent.toFixed(1)}%
                       </Text>
                       <Text style={styles.helper}>
-                        Upcoming study tasks: {progressByStudent[assignment.student_id].upcoming_study_tasks}
+                        Upcoming study tasks:{" "}
+                        {progressByStudent[assignment.student_id].upcoming_study_tasks}
                       </Text>
                       <Text style={styles.helper}>
                         Last activity:{" "}
@@ -449,7 +456,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                           : "No activity recorded"}
                       </Text>
                       <Text style={styles.helper}>
-                        Aggregate metrics only. Chat messages and conversation content remain private.
+                        Aggregate metrics only. Chat messages and conversation content remain
+                        private.
                       </Text>
                     </>
                   ) : null}
