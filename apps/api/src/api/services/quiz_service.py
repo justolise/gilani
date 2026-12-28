@@ -150,10 +150,12 @@ class QuizService:
             provider_models=(
                 provider.get_provider_models(settings.gemini_model)
                 if callable(getattr(provider, "get_provider_models", None))
-                else [(
-                    getattr(provider, "provider_name", None) or settings.llm_provider,
-                    getattr(provider, "resolved_model", None) or settings.gemini_model,
-                )]
+                else [
+                    (
+                        getattr(provider, "provider_name", None) or settings.llm_provider,
+                        getattr(provider, "resolved_model", None) or settings.gemini_model,
+                    )
+                ]
             ),
         )
         provider_started_at = time.perf_counter()
