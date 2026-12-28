@@ -30,7 +30,6 @@ class TeacherAssignmentCreateRequest(BaseModel):
             raise ValueError("Provide exactly one of student_id or student_email.")
         return self
 
-
 class TeacherAssignmentRespondRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
