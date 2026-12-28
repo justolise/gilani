@@ -31,6 +31,7 @@ export const AdminAuditLogsPage: React.FC = () => {
     subject_id: "",
   });
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export const AdminAuditLogsPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, appliedFilters, page, toast]);
+  }, [api, appliedFilters, page, refreshKey, toast]);
 
   const applyFilters = (event: React.FormEvent) => {
     event.preventDefault();
@@ -86,7 +87,7 @@ export const AdminAuditLogsPage: React.FC = () => {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setPage((current) => current)}
+          onClick={() => setRefreshKey((current) => current + 1)}
           className="gap-2"
         >
           <RefreshCw className="size-3.5" />
