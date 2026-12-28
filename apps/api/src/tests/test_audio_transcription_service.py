@@ -53,13 +53,13 @@ async def test_prefers_configured_provider_and_uses_available_fallback(
 
     called: list[str] = []
 
-    async def fake_gemini(*_args: object) -> str:
+    async def fake_gemini(*_args: object) -> tuple[str, dict]:
         called.append("gemini")
-        return "  recognised words  "
+        return "  recognised words  ", {}
 
-    async def fake_openai_compatible(**kwargs: object) -> str:
+    async def fake_openai_compatible(**kwargs: object) -> tuple[str, dict]:
         called.append(str(kwargs["provider"]))
-        return " recognised words "
+        return " recognised words ", {}
 
     monkeypatch.setattr(service, "_transcribe_with_gemini", fake_gemini)
     monkeypatch.setattr(service, "_transcribe_with_openai_compatible", fake_openai_compatible)
@@ -106,8 +106,8 @@ async def test_truncates_excessively_long_transcripts(
     monkeypatch.setattr(settings, "llm_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", "gemini-key")
 
-    async def fake_gemini(*_args: object) -> str:
-        return "x" * (service.MAX_AUDIO_TRANSCRIPT_CHARS + 20)
+    async def fake_gemini(*_args: object) -> tuple[str, dict]:
+        return "x" * (service.MAX_AUDIO_TRANSCRIPT_CHARS + 20), {}
 
     monkeypatch.setattr(service, "_transcribe_with_gemini", fake_gemini)
 
