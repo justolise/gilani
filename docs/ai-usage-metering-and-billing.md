@@ -133,8 +133,10 @@ exposed in the learner history.
 
 ## Expired reservation reconciliation
 
-The background worker scans expired `reserved` operations every five minutes.
-If immutable provider usage events exist, it settles from those recorded quotes.
+The background worker scans reservations that have been expired for at least
+ten minutes, every five minutes. This grace period avoids racing long-running
+provider requests. If immutable provider usage events exist, it settles from
+those recorded quotes.
 Unknown or unpriced usage remains in `needs_review` and places the wallet on a
 billing hold.
 
