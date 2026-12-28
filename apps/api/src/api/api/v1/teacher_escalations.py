@@ -6,7 +6,6 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal, require_roles
@@ -50,16 +49,12 @@ async def lookup_teacher(
     if not user or user.status != "active" or user.email_verified_at is None:
         raise NotFoundError("No active, verified teacher found for that email address.")
 
-    roles = await identity_repo.get_active_roles(user.id)
-    if not ("teacher" in roles or "admin" in roles):
-        raise NotFoundError("No active, verified teacher found for that email address.")
-
-    if "teacher" in roles and "admin" not in roles:
-        teacher_profile_result = await db.execute(
-            select(TeacherProfile.verification_status).where(TeacherProfile.user_id == user.id)
-        )
-        if teacher_profile_result.scalar_one_or_none() != "verified":
-            raise NotFoundError("No active, verified teacher found for that email address.")
+    try:
+        await ensure_teacher_student_scope(db, user.id, _principal.user_id)
+    except NotFoundError as exc:
+        raise NotFoundError(
+            "No active, verified teacher found for that student."
+        ) from exc
 
     profile = await identity_repo.get_profile(user.id)
     display_name = (profile.display_name if profile and profile.display_name else None) or (
