@@ -36,6 +36,9 @@ jobs:
 
       - name: Build Web App
         run: pnpm --filter web run build
+        env:
+          # Build-only placeholder; browser smoke tests must never call production.
+          VITE_API_BASE_URL: https://api.ci.invalid
 
       - name: Build Public Astro Site
         run: pnpm --filter site run build
