@@ -72,6 +72,8 @@ export const AdminAIBillingPage: React.FC = () => {
   const [audioInputCredits, setAudioInputCredits] = useState("");
   const [audioMinuteUsd, setAudioMinuteUsd] = useState("");
   const [audioMinuteCredits, setAudioMinuteCredits] = useState("");
+  const [audioOutputMinuteUsd, setAudioOutputMinuteUsd] = useState("");
+  const [audioOutputMinuteCredits, setAudioOutputMinuteCredits] = useState("");
   const [priceSourceReference, setPriceSourceReference] = useState("");
   const [monthlyCredits, setMonthlyCredits] = useState("0");
   const [operationCap, setOperationCap] = useState("0");
@@ -217,6 +219,10 @@ export const AdminAIBillingPage: React.FC = () => {
   const createPrice = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedModelId) return;
+    if (!priceSourceReference.trim().startsWith("https://")) {
+      toast.error("Enter an HTTPS source URL for this provider price schedule.");
+      return;
+    }
     setSaving(true);
     try {
       await api.createAIModelPrice(selectedModelId, {
@@ -228,15 +234,19 @@ export const AdminAIBillingPage: React.FC = () => {
         cache_write_usd_per_million: cacheWriteUsd || null,
         audio_input_usd_per_million: audioInputUsd || null,
         audio_input_credits_per_million: audioInputCredits || null,
-        audio_usd_per_minute: audioMinuteUsd || null,
-        audio_credits_per_minute: audioMinuteCredits || null,
+        audio_usd_per_minute: null,
+        audio_credits_per_minute: null,
+        audio_input_usd_per_minute: audioMinuteUsd || null,
+        audio_input_credits_per_minute: audioMinuteCredits || null,
+        audio_output_usd_per_minute: audioOutputMinuteUsd || null,
+        audio_output_credits_per_minute: audioOutputMinuteCredits || null,
         input_credits_per_million: inputCredits,
         output_credits_per_million: outputCredits,
         cached_input_credits_per_million: cachedCredits || null,
         reasoning_credits_per_million: reasoningCredits || null,
         cache_write_credits_per_million: cacheWriteCredits || null,
         effective_from: new Date().toISOString(),
-        source_reference: "Admin-entered provider price schedule",
+        source_reference: priceSourceReference.trim(),
       });
       setInputUsd("");
       setOutputUsd("");
@@ -252,6 +262,9 @@ export const AdminAIBillingPage: React.FC = () => {
       setAudioInputCredits("");
       setAudioMinuteUsd("");
       setAudioMinuteCredits("");
+      setAudioOutputMinuteUsd("");
+      setAudioOutputMinuteCredits("");
+      setPriceSourceReference("");
       toast.success("A new immutable price version was published.");
       await loadAll();
     } catch (err: unknown) {
