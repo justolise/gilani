@@ -59,8 +59,9 @@ class AIUsageService:
         *,
         operation_id: uuid.UUID,
         provider_call_index: int,
-        user_id: uuid.UUID,
+        user_id: uuid.UUID | None,
         task_type: str,
+        billing_scope: str = "user",
         provider_key: str,
         model_key: str,
         raw_usage: dict[str, Any] | None,
@@ -74,6 +75,17 @@ class AIUsageService:
         metadata: dict[str, Any] | None = None,
     ) -> AIUsageEvent:
         """Record actual usage, preserving raw provider fields for reconciliation."""
+        if billing_scope not in {"user", "platform"}:
+            raise ValueError("Unsupported AI usage billing scope.")
+        if (billing_scope == "user" and user_id is None) or (
+            billing_scope == "platform" and user_id is not None
+        ):
+            raise ValueError("AI usage user_id must match its billing scope.")
+        if billing_scope == "platform":
+            from api.db.session import set_rls_service_context
+
+            await set_rls_service_context(self._db, "curriculum_ingestion")
+
         now = datetime.now(UTC)
         provider = provider_key.strip().lower()
         _model, price = await self._current_price(provider, model_key, now)
@@ -93,6 +105,7 @@ class AIUsageService:
             "operation_id": operation_id,
             "provider_call_index": provider_call_index,
             "user_id": user_id,
+            "billing_scope": billing_scope,
             "assistant_message_id": assistant_message_id,
             "request_id": request_id,
             "task_type": task_type,
