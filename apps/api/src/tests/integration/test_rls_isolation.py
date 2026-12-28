@@ -324,8 +324,7 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
 
 
 @pytest.mark.asyncio
-async def test_platform_ai_usage_is_insertable_only_by_curriculum_worker_and_admin_readable(
-) -> None:
+async def test_platform_ai_usage_requires_worker_context_and_is_admin_only() -> None:
     db_url = _live_database_url()
     if not db_url:
         pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
