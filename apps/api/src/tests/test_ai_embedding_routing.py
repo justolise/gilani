@@ -43,6 +43,21 @@ def test_embedding_routing_policy_does_not_require_output_budget() -> None:
     assert payload.max_output_tokens is None
 
 
+def test_quiz_rag_embedding_policy_does_not_require_output_budget() -> None:
+    payload = AITaskRoutingPolicyUpsertRequest(
+        task_type="quiz_rag_embedding",
+        plan_key="*",
+        primary_model_id=uuid.uuid4(),
+        max_input_tokens=2048,
+        max_output_tokens=None,
+        max_operation_cost_usd=Decimal("0.01"),
+        enabled=True,
+    )
+
+    assert payload.task_type == "quiz_rag_embedding"
+    assert payload.max_output_tokens is None
+
+
 def test_chat_routing_policy_still_requires_output_budget() -> None:
     with pytest.raises(ValidationError):
         AITaskRoutingPolicyUpsertRequest(
