@@ -238,13 +238,30 @@ class TeacherAdminService:
                 .scalars()
                 .all()
             )
+            target_assignment_school_id = (
+                application.school_id if application.application_type == "school" else None
+            )
             for assignment in active_assignments:
-                if assignment.school_id is not None and (
-                    application.application_type != "school"
-                    or assignment.school_id != application.school_id
-                ):
+                if assignment.school_id != target_assignment_school_id:
                     assignment.status = "revoked"
                     assignment.ended_at = now
+                    assignment.updated_at = now
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=assignment.student_id,
+                            title="Teacher relationship ended",
+                            body=(
+                                "Your teacher's verified affiliation changed, so this "
+                                "learning relationship has ended. You can review new "
+                                "teacher requests in your account."
+                            ),
+                            type="teacher_assignment",
+                            link="/app/teachers",
+                            read=False,
+                            created_at=now,
+                        )
+                    )
 
             if application.application_type == "school" and school:
                 membership_result = await self._db.execute(
