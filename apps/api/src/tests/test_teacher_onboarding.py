@@ -187,6 +187,44 @@ async def test_verified_teacher_can_apply_to_change_school_affiliation():
 
 
 @pytest.mark.asyncio
+async def test_applicant_must_select_an_existing_verified_school():
+    principal, profile = _student()
+    verified_school = School(
+        id=uuid.uuid4(),
+        name="Nairobi Learning Academy",
+        slug="nairobi-learning-academy",
+        country="KE",
+        status="verified",
+        created_by=uuid.uuid4(),
+    )
+    payload = TeacherApplicationCreateRequest(
+        application_type="school",
+        school_name="Nairobi Learning Academy",
+        school_contact_email="applicant@nairobi-learning.example",
+        subjects=["Mathematics"],
+        qualifications=["BEd Mathematics"],
+        years_experience=4,
+        professional_bio="I teach secondary mathematics with a learner-centred approach.",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(profile),
+            _result(None),
+            _result(verified_school),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(BadRequestError, match="Select it from the verified school list"):
+        await TeacherOnboardingService(db).submit_application(principal, payload)
+
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_school_application_registers_pending_school_and_membership():
     principal, profile = _student()
     payload = TeacherApplicationCreateRequest(
