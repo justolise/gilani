@@ -11,6 +11,7 @@ import logging
 import re
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -192,7 +193,7 @@ async def _select_transcription_provider(
 
 
 async def _transcribe_with_gemini(
-    data: bytes, mime_type: str, api_key: str
+    data: bytes, mime_type: str, api_key: str, model_key: str
 ) -> tuple[str, dict[str, Any]]:
     try:
         import google.genai as genai  # type: ignore[import-untyped]
@@ -210,7 +211,7 @@ async def _transcribe_with_gemini(
     }.get(mime_type, mime_type)
     client = genai.Client(api_key=api_key)
     response = await client.aio.models.generate_content(
-        model=settings.gemini_model or "gemini-2.5-flash",
+        model=model_key,
         contents=[
             gtypes.Part.from_bytes(data=data, mime_type=normalized_mime),
             (
@@ -248,6 +249,7 @@ async def _transcribe_with_openai_compatible(
     mime_type: str,
     filename: str,
     api_key: str,
+    model_key: str,
 ) -> tuple[str, dict[str, Any]]:
     if provider == "groq":
         endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -348,7 +350,9 @@ async def transcribe_audio_attachment(
 
     try:
         if provider == "gemini":
-            transcript, provider_usage = await _transcribe_with_gemini(data, mime, api_key)
+            transcript, provider_usage = await _transcribe_with_gemini(
+                data, mime, api_key, model_key
+            )
         else:
             transcript, provider_usage = await _transcribe_with_openai_compatible(
                 provider=provider,
@@ -356,6 +360,7 @@ async def transcribe_audio_attachment(
                 mime_type=mime,
                 filename=filename,
                 api_key=api_key,
+                model_key=model_key,
             )
         raw_usage.update(provider_usage)
         await persist_usage("completed")
