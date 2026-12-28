@@ -1526,7 +1526,7 @@ async def _stream_chat(
                 task_type="chat",
                 provider_key=provider_key,
                 model_key=resolved_model,
-                usage=call_usage["usage"],
+                raw_usage=call_usage["usage"],
                 fallback_total_tokens=call_usage["total_tokens"],
                 status=status,
                 latency_ms=call_usage["latency_ms"],
