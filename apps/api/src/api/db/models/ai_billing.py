@@ -1,0 +1,188 @@
+"""AI model catalogue, effective-dated provider prices and billing records."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from api.db.models.base import Base, TimestampMixin
+
+
+class AIModelCatalog(TimestampMixin, Base):
+    """Server-owned model catalogue. Client input never controls provider routing."""
+
+    __tablename__ = "ai_model_catalog"
+    __table_args__ = (
+        UniqueConstraint("provider_key", "model_key", name="uq_ai_model_provider_model"),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    provider_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    model_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    supported_tasks: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    capabilities: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    context_window_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    routing_priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100, server_default="100")
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+
+
+class AIModelPriceVersion(Base):
+    """Immutable, effective-dated provider price schedule for one model."""
+
+    __tablename__ = "ai_model_price_versions"
+    __table_args__ = (
+        UniqueConstraint("model_id", "version", name="uq_ai_model_price_version"),
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("input_usd_per_million >= 0", name="input_price_nonnegative"),
+        CheckConstraint("output_usd_per_million >= 0", name="output_price_nonnegative"),
+        CheckConstraint("cached_input_usd_per_million >= 0", name="cached_price_nonnegative"),
+        CheckConstraint("reasoning_usd_per_million >= 0", name="reasoning_price_nonnegative"),
+        CheckConstraint("effective_to IS NULL OR effective_to > effective_from", name="valid_effective_range"),
+        Index("ix_ai_model_price_effective", "model_id", "effective_from", "effective_to"),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    model_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_model_catalog.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default="USD")
+    input_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    output_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    cached_input_usd_per_million: Mapped[Decimal] = mapped_column(
+        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    reasoning_usd_per_million: Mapped[Decimal] = mapped_column(
+        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PlanEntitlement(TimestampMixin, Base):
+    """Configurable monthly AI credit allowance and per-operation cap by plan."""
+
+    __tablename__ = "plan_entitlements"
+    __table_args__ = {"schema": "commerce"}
+
+    plan_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    monthly_included_credits: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    max_operation_credits: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class AIUsageEvent(Base):
+    """One provider invocation's measured usage and immutable cost attribution."""
+
+    __tablename__ = "ai_usage_events"
+    __table_args__ = (
+        UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),
+        CheckConstraint("provider_call_index >= 0", name="provider_call_index_nonnegative"),
+        CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
+        CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
+        CheckConstraint("cached_input_tokens >= 0", name="cached_input_tokens_nonnegative"),
+        CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
+        CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
+        CheckConstraint("customer_charge_credits >= 0", name="customer_charge_nonnegative"),
+        Index("ix_ai_usage_user_created", "user_id", "created_at"),
+        Index("ix_ai_usage_provider_model_created", "provider_key", "model_key", "created_at"),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    provider_call_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    assistant_message_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    task_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    provider_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    model_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    usage_source: Mapped[str] = mapped_column(String(24), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    cached_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    reasoning_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    total_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    modality_usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
+    customer_charge_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    price_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_model_price_versions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    routing_policy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    metadata_: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AICreditReservation(Base):
+    """Idempotent reservation and settlement of included and purchased credits."""
+
+    __tablename__ = "ai_credit_reservations"
+    __table_args__ = (
+        UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
+        CheckConstraint("reserved_credits >= 0", name="reserved_credits_nonnegative"),
+        CheckConstraint("settled_credits >= 0", name="settled_credits_nonnegative"),
+        CheckConstraint("included_credits >= 0", name="included_credits_nonnegative"),
+        CheckConstraint("purchased_credits >= 0", name="purchased_credits_nonnegative"),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    reserved_credits: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    settled_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    included_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    purchased_credits: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
