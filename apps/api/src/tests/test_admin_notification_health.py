@@ -26,9 +26,7 @@ async def test_admin_notification_health_returns_aggregate_delivery_metrics():
     oldest_pending = datetime.now(UTC)
     last_failure = datetime.now(UTC)
     db = MagicMock()
-    db.scalar = AsyncMock(
-        side_effect=[5, 2, 1, oldest_pending, 18, 3, last_failure]
-    )
+    db.scalar = AsyncMock(side_effect=[5, 2, 1, oldest_pending, 18, 3, last_failure])
     previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_current_principal] = lambda: admin
     app.dependency_overrides[get_db] = lambda: db
