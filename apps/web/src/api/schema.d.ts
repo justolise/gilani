@@ -2973,7 +2973,7 @@ export interface components {
              * Task Type
              * @enum {string}
              */
-            task_type: "chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "audio_transcription";
+            task_type: "chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "note_embedding" | "audio_transcription";
             /**
              * Plan Key
              * @default *
