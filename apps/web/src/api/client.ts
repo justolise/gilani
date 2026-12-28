@@ -537,7 +537,7 @@ export interface AdminUserListResponse {
 
 export interface UpdateUserRoleRequest {
   role: "student" | "teacher" | "admin";
-  reason?: string;
+  reason: string;
 }
 
 export interface UpdateUserRoleResponse {
