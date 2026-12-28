@@ -414,8 +414,9 @@ export const AdminAIBillingPage: React.FC = () => {
         <div>
           <p className="font-semibold">Customer billing is disabled by default.</p>
           <p className="mt-1 text-foreground-muted">
-            Add and verify model prices first. Enabling a plan activates reservations and
-            settlement for that plan. Audio billing remains blocked until audio tariffs exist.
+            Add and verify provider and customer prices first. Reservations require both the global
+            AI_BILLING_ENABLED flag and the plan billing toggle. Audio billing also requires
+            duration-based audio tariffs.
           </p>
         </div>
       </div>
@@ -579,7 +580,7 @@ export const AdminAIBillingPage: React.FC = () => {
             <Button type="submit" disabled={saving || !selectedPlanKey}>Save plan</Button>
           </form>
           <p className="text-xs text-foreground-muted">
-            Billing can only be enabled after at least one enabled model has an active customer credit price.
+            Billing requires active provider and customer prices for every enabled model. The global AI_BILLING_ENABLED flag must also be enabled at deployment.
           </p>
         </Card>
       </section>
