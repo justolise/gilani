@@ -36,7 +36,7 @@ from api.db.models.commerce import (
     WalletAccount,
     WalletLedgerEntry,
 )
-from api.db.models.communications import NewsletterSubscriber, Notification, NotificationLog
+from api.db.models.communications import Notification, NotificationLog
 from api.db.models.identity import (
     GuardianConsent,
     SchoolMembership,
