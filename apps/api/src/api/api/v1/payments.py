@@ -50,7 +50,7 @@ def get_payment_service(db: AsyncSession = Depends(get_db)) -> PaymentService:
     response_model=MpesaInitiateResponse,
     status_code=status.HTTP_200_OK,
     summary="Initiate M-Pesa STK Push",
-    description="Initiates an STK push payment for Pro subscription (KES 500) or token top-up.",
+    description="Initiates an STK push payment using the active server-owned Pro or top-up price.",
 )
 async def initiate_mpesa_payment(
     req: MpesaInitiateRequest,
