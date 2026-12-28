@@ -41,6 +41,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 
+_ALLOWED_PROVIDERS = {"gemini", "groq", "openai", "anthropic"}
 _ALLOWED_TASKS = {
     "chat",
     "quiz_generation",
@@ -121,6 +122,9 @@ async def create_ai_model(
     db: AsyncSession = Depends(get_db),
 ) -> AIModelCatalog:
     await _admin_context(db, principal)
+    provider_key = payload.provider_key.strip().lower()
+    if provider_key not in _ALLOWED_PROVIDERS:
+        raise BadRequestError("Unsupported AI provider key.")
     invalid_tasks = sorted(set(payload.supported_tasks) - _ALLOWED_TASKS)
     if invalid_tasks:
         raise BadRequestError(f"Unsupported AI task types: {', '.join(invalid_tasks)}.")
@@ -129,7 +133,7 @@ async def create_ai_model(
 
     model = AIModelCatalog(
         id=uuid.uuid4(),
-        provider_key=payload.provider_key.strip().lower(),
+        provider_key=provider_key,
         model_key=payload.model_key.strip(),
         display_name=payload.display_name.strip(),
         supported_tasks=sorted(set(payload.supported_tasks)),
