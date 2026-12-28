@@ -102,6 +102,7 @@ async def generate_thread_title(
                 user_id=user_id,
                 task_type="thread_title",
                 attempts=attempts,
+                routing_policy_version=getattr(provider, "routing_policy_version", None),
             )
         else:
             await usage_service.record_provider_call(
