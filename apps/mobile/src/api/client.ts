@@ -421,6 +421,17 @@ export interface TeacherAssignmentListResponse {
   total: number;
 }
 
+export interface TeacherLearnerProgressResponse {
+  student_id: string;
+  quiz_attempts: number;
+  quiz_average_accuracy_percent: number;
+  study_tasks_completed: number;
+  study_tasks_total: number;
+  study_tasks_completion_percent: number;
+  upcoming_study_tasks: number;
+  last_activity_at?: string | null;
+}
+
 export interface AdminTeacherApplication extends TeacherApplication {
   user_id: string;
   user_email?: string | null;
@@ -1571,6 +1582,13 @@ export const mobileApi = {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     return requestJson<TeacherAssignmentListResponse>(
       `/v1/teacher/learners?${qs.toString()}`,
+      token,
+    );
+  },
+
+  getTeacherLearnerProgress(token: string, studentId: string) {
+    return requestJson<TeacherLearnerProgressResponse>(
+      `/v1/teacher/learners/${encodeURIComponent(studentId)}/progress`,
       token,
     );
   },
