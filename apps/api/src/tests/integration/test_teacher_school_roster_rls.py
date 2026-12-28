@@ -104,6 +104,12 @@ async def test_school_roster_isolated_by_verified_membership():
                         country="KE",
                         status="verified",
                     ),
+                ]
+            )
+            await setup.flush()
+
+            setup.add_all(
+                [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
                     UserRole(
                         id=uuid.uuid4(),
@@ -149,6 +155,12 @@ async def test_school_roster_isolated_by_verified_membership():
                         grade_level="Form 4",
                         curriculum="KCSE",
                     ),
+                ]
+            )
+            await setup.flush()
+
+            setup.add_all(
+                [
                     SchoolMembership(
                         id=uuid.uuid4(),
                         school_id=school_a_id,
