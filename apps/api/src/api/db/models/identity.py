@@ -232,7 +232,6 @@ class UserSettings(TimestampMixin, Base):
     )
 
 
-
 class School(TimestampMixin, Base):
     """A school or educational organisation that must be verified by an admin."""
 
@@ -259,7 +258,7 @@ class School(TimestampMixin, Base):
         String(24), nullable=False, default="pending", server_default="pending"
     )
     created_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="RESTRICT"), nullable=False
+        UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="SET NULL"), nullable=True
     )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -298,7 +297,7 @@ class TeacherApplication(TimestampMixin, Base):
         UUID(as_uuid=True),
         ForeignKey("identity.users.id", ondelete="CASCADE"),
         nullable=False,
-        index=True
+        index=True,
     )
     application_type: Mapped[str] = mapped_column(String(24), nullable=False)
     school_id: Mapped[uuid.UUID | None] = mapped_column(

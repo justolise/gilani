@@ -32,11 +32,6 @@ from api.db.models.identity import (
     UserRole,
     UserRoleHistory,
     UserSettings,
-    School,
-    SchoolMembership,
-    TeacherApplication,
-    TeacherProfile,
-    TeacherStudentAssignment,
 )
 from api.db.models.knowledge import GlobalNote, GlobalNoteChunk, Note, NoteChunk
 from api.db.models.learning import (
@@ -92,11 +87,6 @@ __all__ = [
     "UserRole",
     "UserRoleHistory",
     "UserSettings",
-    "School",
-    "SchoolMembership",
-    "TeacherApplication",
-    "TeacherProfile",
-    "TeacherStudentAssignment",
     "WalletAccount",
     "WalletLedgerEntry",
 ]

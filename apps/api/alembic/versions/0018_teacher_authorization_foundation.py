@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("address", sa.Text(), nullable=True),
         sa.Column("country", sa.String(2), server_default="KE", nullable=False),
         sa.Column("status", sa.String(24), server_default="pending", nullable=False),
-        sa.Column("created_by", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("created_by", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("reviewed_by", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("reviewed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("review_note", sa.Text(), nullable=True),
@@ -47,7 +47,7 @@ def upgrade() -> None:
             "status IN ('pending', 'verified', 'rejected', 'suspended')",
             name="valid_school_status",
         ),
-        sa.ForeignKeyConstraint(["created_by"], ["identity.users.id"], ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(["created_by"], ["identity.users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("slug", name="uq_schools_slug"),
         schema="identity",
@@ -630,7 +630,7 @@ def upgrade() -> None:
                     SELECT 1 FROM learning.escalations escalation
                     WHERE escalation.user_id = user_profiles.user_id
                       AND escalation.reviewer_id = app.current_user_id()
-                      AND escalation.status IN ('in_review', 'resolved')
+                      AND escalation.status IN ('open', 'in_review', 'resolved', 'closed')
                 )
             )
         )

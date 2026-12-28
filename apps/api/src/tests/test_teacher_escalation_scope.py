@@ -8,7 +8,6 @@ from sqlalchemy.dialects import postgresql
 
 from api.db.repositories.learning_repository import LearningRepository
 
-
 @pytest.mark.asyncio
 async def test_teacher_escalation_list_excludes_unassigned_queue_items():
     teacher_id = uuid.uuid4()
@@ -28,7 +27,6 @@ async def test_teacher_escalation_list_excludes_unassigned_queue_items():
     )
     assert f"reviewer_id = '{teacher_id}'" in sql
     assert "reviewer_id IS NULL" not in sql
-
 
 @pytest.mark.asyncio
 async def test_admin_escalation_list_can_include_all_reviewers():
@@ -51,7 +49,6 @@ async def test_admin_escalation_list_can_include_all_reviewers():
         )
     )
     assert "reviewer_id =" not in sql
-
 
 
 @pytest.mark.asyncio
