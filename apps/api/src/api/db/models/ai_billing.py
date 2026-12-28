@@ -249,9 +249,7 @@ class AITaskRoutingPolicy(TimestampMixin, Base):
         {"schema": "commerce"},
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     task_type: Mapped[str] = mapped_column(String(64), nullable=False)
     plan_key: Mapped[str] = mapped_column(
         String(64), nullable=False, default="*", server_default="*"
@@ -269,9 +267,7 @@ class AITaskRoutingPolicy(TimestampMixin, Base):
     )
     max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(
-        Numeric(20, 10), nullable=True
-    )
+    max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     enabled: Mapped[bool] = mapped_column(
