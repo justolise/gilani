@@ -27,6 +27,7 @@ from api.core.dependencies import get_db
 from api.core.errors import ForbiddenError
 from api.db.models.ai_billing import AIUsageEvent
 from api.db.session import set_rls_service_context, set_rls_user_context
+from api.schemas.ai_billing import AIUsageHistoryItem
 from api.schemas.commerce import (
     MpesaCallbackPayload,
     MpesaInitiateRequest,
@@ -35,7 +36,6 @@ from api.schemas.commerce import (
     PlanDetailsResponse,
     WalletBalanceResponse,
 )
-from api.schemas.ai_billing import AIUsageHistoryItem
 from api.services.payment_service import TOPUP_MIN_KES, TOPUP_TOKENS_PER_KES, PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
