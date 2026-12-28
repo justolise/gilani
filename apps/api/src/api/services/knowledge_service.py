@@ -353,7 +353,12 @@ class KnowledgeService:
                     seen_chunk_ids.add(chunk.id)
                     personal_pairs.append((chunk, 1.0, note.title))
 
-        embedding = await self._embed(query)
+        embedding = await self._embed(
+            query,
+            db=self._session,
+            user_id=user_id,
+            billing_task_type="rag_query_embedding",
+        )
         if embedding is not None:
             semantic_pairs = await self._vector_repo.search_user_note_chunks_with_sources(
                 user_id=user_id,
