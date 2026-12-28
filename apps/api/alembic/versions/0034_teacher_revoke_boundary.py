@@ -39,7 +39,8 @@ def upgrade() -> None:
                 reviewer_id = NULL,
                 updated_at = pg_catalog.clock_timestamp()
             WHERE reviewer_id = p_teacher_id
-              AND (p_student_id IS NULL OR user_id = p_student_id);
+              AND (p_student_id IS NULL OR user_id = p_student_id)
+              AND NOT identity.teacher_can_review_student(p_teacher_id, user_id);
         END;
         $function$;
 
@@ -107,9 +108,9 @@ def upgrade() -> None:
         SET row_security = off
         AS $function$
         BEGIN
-            IF OLD.role_key = 'teacher'
+            IF OLD.role_key IN ('teacher', 'admin')
                 AND OLD.revoked_at IS NULL
-                AND (NEW.role_key <> 'teacher' OR NEW.revoked_at IS NOT NULL)
+                AND (NEW.role_key IS DISTINCT FROM OLD.role_key OR NEW.revoked_at IS NOT NULL)
             THEN
                 PERFORM identity.clear_teacher_escalations(NEW.user_id, NULL);
             END IF;
