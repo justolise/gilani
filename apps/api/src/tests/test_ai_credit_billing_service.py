@@ -366,7 +366,8 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
         monkeypatch,
         [
             _scalars_result(events),
-            _scalar_result(reservation),
+            _scalar_result(reservation),  # link provider calls to the reservation
+            _scalar_result(reservation),  # settlement lock
             MagicMock(),
             _scalar_result(wallet),
         ],
