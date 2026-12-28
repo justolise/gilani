@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import NotFoundError
+from api.core.errors import BadRequestError, NotFoundError
 from api.db.repositories.learning_repository import LearningRepository
 from api.schemas.learning import EscalationRequest
 from api.services.learning_service import LearningService
@@ -226,3 +226,18 @@ async def test_student_cannot_create_escalation_for_teacher_outside_scope():
         student_id=student_id,
     )
     create.assert_not_awaited()
+
+
+
+def test_escalation_cannot_be_resolved_before_review_starts():
+    from api.api.v1.teacher_escalations import _validate_escalation_transition
+
+    with pytest.raises(BadRequestError, match="before resolving"):
+        _validate_escalation_transition("open", "resolved")
+
+    with pytest.raises(BadRequestError, match="before resolving"):
+        _validate_escalation_transition("open", "closed")
+
+    _validate_escalation_transition("open", "in_review")
+    _validate_escalation_transition("in_review", "resolved")
+    _validate_escalation_transition("in_review", "closed")
