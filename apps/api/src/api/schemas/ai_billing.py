@@ -267,6 +267,18 @@ class AIReservationWriteOffRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
 
 
+class AIReservationReleaseRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("reason must contain at least 10 non-whitespace characters.")
+        return normalized
+
+
 class AIUsageHistoryItem(BaseModel):
     operation_id: uuid.UUID
     created_at: datetime
