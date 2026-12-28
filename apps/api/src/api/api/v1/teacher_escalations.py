@@ -195,9 +195,16 @@ async def review_escalation(
     # If resolved with a resolution note, inject a teacher response message into the conversation
     teacher_profile = await identity_repo.get_profile(principal.user_id)
     teacher_name = teacher_profile.display_name if teacher_profile else "Teacher"
+    reviewer_label = (
+        "Administrator"
+        if "admin" in principal.roles and "teacher" not in principal.roles
+        else "Teacher"
+    )
 
     if body.status == "resolved" and body.resolution_note:
-        formatted_answer = f"**Teacher Review** ({teacher_name}):\n\n{body.resolution_note}"
+        formatted_answer = (
+            f"**{reviewer_label} Review** ({teacher_name}):\n\n{body.resolution_note}"
+        )
         db.add(
             Message(
                 id=uuid.uuid4(),
@@ -215,8 +222,8 @@ async def review_escalation(
             Notification(
                 id=uuid.uuid4(),
                 user_id=esc.user_id,
-                title="Teacher Review Available 📚",
-                body=f"{teacher_name} has responded to your escalated study session.",
+                title=f"{reviewer_label} Review Available 📚",
+                body=f"{reviewer_label} {teacher_name} has responded to your study session.",
                 type="escalation",
                 link=f"/app/chat/{esc.conversation_id}",
                 read=False,
