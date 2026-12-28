@@ -22,6 +22,7 @@ from api.db.models.ai_billing import (
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.session import set_rls_user_context
+from api.services.ai_model_registry_service import AIModelRegistryService
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
     AIModelPriceCreateRequest,
@@ -40,21 +41,6 @@ router = APIRouter(
     tags=["admin-ai-billing"],
     dependencies=[Depends(require_admin)],
 )
-
-_ALLOWED_PROVIDERS = {"gemini", "groq", "openai", "anthropic"}
-_ALLOWED_TASKS = {
-    "chat",
-    "quiz_generation",
-    "study_plan_generation",
-    "thread_title",
-    "audio_transcription",
-    "embedding",
-    "document_extraction",
-    "image_analysis",
-    "marking",
-    "tutor_feedback",
-}
-
 
 async def _admin_context(db: AsyncSession, principal: AuthenticatedPrincipal) -> None:
     await set_rls_user_context(db, principal.user_id)
@@ -79,40 +65,36 @@ def _audit(
     )
 
 
-async def _active_price(
-    db: AsyncSession,
-    model_id: uuid.UUID,
-    at: datetime | None = None,
-) -> AIModelPriceVersion | None:
-    timestamp = at or datetime.now(UTC)
-    result = await db.execute(
-        select(AIModelPriceVersion)
-        .where(
-            AIModelPriceVersion.model_id == model_id,
-            AIModelPriceVersion.effective_from <= timestamp,
-            (AIModelPriceVersion.effective_to.is_(None))
-            | (AIModelPriceVersion.effective_to > timestamp),
-        )
-        .order_by(AIModelPriceVersion.version.desc())
-        .limit(1)
+def _model_response(
+    model: AIModelCatalog,
+    price: AIModelPriceVersion | None = None,
+) -> AIModelResponse:
+    return AIModelResponse(
+        id=model.id,
+        provider_key=model.provider_key,
+        model_key=model.model_key,
+        display_name=model.display_name,
+        supported_tasks=list(model.supported_tasks or []),
+        capabilities=dict(model.capabilities or {}),
+        context_window_tokens=model.context_window_tokens,
+        max_output_tokens=model.max_output_tokens,
+        enabled=model.enabled,
+        routing_priority=model.routing_priority,
+        metadata=dict(model.metadata_ or {}),
+        active_price_version=AIModelPriceResponse.model_validate(price) if price else None,
+        created_at=model.created_at,
+        updated_at=model.updated_at,
     )
-    return result.scalar_one_or_none()
 
 
 @router.get("/models", response_model=list[AIModelResponse])
 async def list_ai_models(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> list[AIModelCatalog]:
+) -> list[AIModelResponse]:
     await _admin_context(db, principal)
-    result = await db.execute(
-        select(AIModelCatalog).order_by(
-            AIModelCatalog.routing_priority,
-            AIModelCatalog.provider_key,
-            AIModelCatalog.model_key,
-        )
-    )
-    return list(result.scalars().all())
+    items, _ = await AIModelRegistryService(db).list_models()
+    return [_model_response(model, price) for model, price in items]
 
 
 @router.post("/models", response_model=AIModelResponse, status_code=201)
@@ -120,41 +102,10 @@ async def create_ai_model(
     payload: AIModelCreateRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> AIModelCatalog:
+) -> AIModelResponse:
     await _admin_context(db, principal)
-    provider_key = payload.provider_key.strip().lower()
-    if provider_key not in _ALLOWED_PROVIDERS:
-        raise BadRequestError("Unsupported AI provider key.")
-    invalid_tasks = sorted(set(payload.supported_tasks) - _ALLOWED_TASKS)
-    if invalid_tasks:
-        raise BadRequestError(f"Unsupported AI task types: {', '.join(invalid_tasks)}.")
-    if payload.enabled:
-        raise BadRequestError("Create models disabled, add a price version, then enable the model.")
-
-    model = AIModelCatalog(
-        id=uuid.uuid4(),
-        provider_key=provider_key,
-        model_key=payload.model_key.strip(),
-        display_name=payload.display_name.strip(),
-        supported_tasks=sorted(set(payload.supported_tasks)),
-        capabilities=payload.capabilities,
-        context_window_tokens=payload.context_window_tokens,
-        max_output_tokens=payload.max_output_tokens,
-        enabled=False,
-        routing_priority=payload.routing_priority,
-        metadata_=payload.metadata,
-    )
-    db.add(model)
-    _audit(
-        db,
-        principal,
-        "ai_billing.model_created",
-        model.id,
-        {"provider": model.provider_key, "model": model.model_key},
-    )
-    await db.commit()
-    await db.refresh(model)
-    return model
+    model = await AIModelRegistryService(db).create_model(payload, principal.user_id)
+    return _model_response(model)
 
 
 @router.patch("/models/{model_id}", response_model=AIModelResponse)
@@ -163,47 +114,14 @@ async def update_ai_model(
     payload: AIModelUpdateRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> AIModelCatalog:
+) -> AIModelResponse:
     await _admin_context(db, principal)
-    result = await db.execute(
-        select(AIModelCatalog).where(AIModelCatalog.id == model_id).with_for_update()
+    model = await AIModelRegistryService(db).update_model(
+        model_id,
+        payload,
+        principal.user_id,
     )
-    model = result.scalar_one_or_none()
-    if model is None:
-        raise NotFoundError("AI model not found.")
-
-    changes = payload.model_dump(exclude_unset=True)
-    if "supported_tasks" in changes and changes["supported_tasks"] is not None:
-        invalid_tasks = sorted(set(changes["supported_tasks"]) - _ALLOWED_TASKS)
-        if invalid_tasks:
-            raise BadRequestError(f"Unsupported AI task types: {', '.join(invalid_tasks)}.")
-        changes["supported_tasks"] = sorted(set(changes["supported_tasks"]))
-    if changes.get("enabled") is True:
-        price = await _active_price(db, model_id)
-        if (
-            price is None
-            or price.input_credits_per_million is None
-            or price.output_credits_per_million is None
-        ):
-            raise BadRequestError(
-                "A current customer credit price is required before enabling a model."
-            )
-    if changes.get("enabled") is False:
-        model.enabled = False
-    for field, value in changes.items():
-        if value is not None or field in {"capabilities", "metadata"}:
-            setattr(model, "metadata_" if field == "metadata" else field, value)
-
-    _audit(
-        db,
-        principal,
-        "ai_billing.model_updated",
-        model.id,
-        {"changed_fields": sorted(changes)},
-    )
-    await db.commit()
-    await db.refresh(model)
-    return model
+    return _model_response(model)
 
 
 @router.get("/models/{model_id}/prices", response_model=list[AIModelPriceResponse])
@@ -211,17 +129,10 @@ async def list_ai_model_prices(
     model_id: uuid.UUID,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> list[AIModelPriceVersion]:
+) -> list[AIModelPriceResponse]:
     await _admin_context(db, principal)
-    model_result = await db.execute(select(AIModelCatalog.id).where(AIModelCatalog.id == model_id))
-    if model_result.scalar_one_or_none() is None:
-        raise NotFoundError("AI model not found.")
-    result = await db.execute(
-        select(AIModelPriceVersion)
-        .where(AIModelPriceVersion.model_id == model_id)
-        .order_by(AIModelPriceVersion.version.desc())
-    )
-    return list(result.scalars().all())
+    items, _ = await AIModelRegistryService(db).list_prices(model_id)
+    return [AIModelPriceResponse.model_validate(item) for item in items]
 
 
 @router.post(
@@ -234,81 +145,14 @@ async def create_ai_model_price(
     payload: AIModelPriceCreateRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> AIModelPriceVersion:
+) -> AIModelPriceResponse:
     await _admin_context(db, principal)
-    model_result = await db.execute(
-        select(AIModelCatalog).where(AIModelCatalog.id == model_id).with_for_update()
+    price = await AIModelRegistryService(db).create_price_version(
+        model_id,
+        payload,
+        principal.user_id,
     )
-    model = model_result.scalar_one_or_none()
-    if model is None:
-        raise NotFoundError("AI model not found.")
-
-    effective_from = payload.effective_from or datetime.now(UTC)
-    if effective_from.tzinfo is None:
-        raise BadRequestError("Price effective_from must include a timezone.")
-    current_result = await db.execute(
-        select(AIModelPriceVersion)
-        .where(
-            AIModelPriceVersion.model_id == model_id,
-            AIModelPriceVersion.effective_to.is_(None),
-        )
-        .with_for_update()
-    )
-    current = current_result.scalar_one_or_none()
-    if payload.currency.upper() != "USD":
-        raise BadRequestError("Provider model prices must be recorded in USD.")
-    if current is not None and effective_from <= current.effective_from:
-        raise ConflictError("A new price version must start after the current version.")
-    if current is not None:
-        current.effective_to = effective_from
-
-    version_result = await db.execute(
-        select(func.max(AIModelPriceVersion.version)).where(
-            AIModelPriceVersion.model_id == model_id
-        )
-    )
-    version = (version_result.scalar_one_or_none() or 0) + 1
-    price = AIModelPriceVersion(
-        id=uuid.uuid4(),
-        model_id=model_id,
-        version=version,
-        currency=payload.currency.upper(),
-        input_usd_per_million=payload.input_usd_per_million,
-        output_usd_per_million=payload.output_usd_per_million,
-        cached_input_usd_per_million=payload.cached_input_usd_per_million,
-        reasoning_usd_per_million=payload.reasoning_usd_per_million,
-        cache_write_usd_per_million=payload.cache_write_usd_per_million,
-        audio_input_usd_per_million=payload.audio_input_usd_per_million,
-        audio_input_credits_per_million=payload.audio_input_credits_per_million,
-        audio_usd_per_minute=payload.audio_usd_per_minute,
-        audio_credits_per_minute=payload.audio_credits_per_minute,
-        input_credits_per_million=payload.input_credits_per_million,
-        output_credits_per_million=payload.output_credits_per_million,
-        cached_input_credits_per_million=payload.cached_input_credits_per_million,
-        reasoning_credits_per_million=payload.reasoning_credits_per_million,
-        cache_write_credits_per_million=payload.cache_write_credits_per_million,
-        effective_from=effective_from,
-        effective_to=None,
-        source_reference=payload.source_reference,
-        created_by=principal.user_id,
-        created_at=datetime.now(UTC),
-    )
-    db.add(price)
-    _audit(
-        db,
-        principal,
-        "ai_billing.price_created",
-        price.id,
-        {
-            "model_id": str(model_id),
-            "version": version,
-            "currency": payload.currency.upper(),
-            "effective_from": effective_from.isoformat(),
-        },
-    )
-    await db.commit()
-    await db.refresh(price)
-    return price
+    return AIModelPriceResponse.model_validate(price)
 
 
 @router.get("/plans", response_model=list[PlanEntitlementResponse])
