@@ -95,7 +95,9 @@ class WalletLedgerEntry(Base):
     # Keep this as a plain UUID so the baseline can precede the AI usage table.
     ai_usage_event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     ai_credit_reservation_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True
+        UUID(as_uuid=True),
+        ForeignKey("commerce.ai_credit_reservations.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True, unique=True)
     delta_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
