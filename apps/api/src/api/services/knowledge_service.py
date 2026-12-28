@@ -16,11 +16,12 @@ import uuid
 import zipfile
 from typing import TYPE_CHECKING
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.prompts.tutor import education_level_filters
 from api.core.config import settings
-from api.core.errors import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
+from api.core.errors import AppError, NotFoundError, ServiceUnavailableError, UnprocessableEntityError
 from api.db.models.knowledge import Note, NoteChunk
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -652,6 +653,112 @@ class KnowledgeService:
                 raise UnprocessableEntityError("Text uploads must be valid UTF-8.") from exc
 
     @staticmethod
+    async def _resolve_embedding_targets(
+        db: AsyncSession,
+        *,
+        user_id: uuid.UUID,
+        billing_task_type: str,
+    ) -> tuple[list[tuple[str, str]], str | None]:
+        """Resolve the user's enabled embedding policy to dimension-compatible Gemini models."""
+        from api.db.models.ai_billing import AIModelCatalog, AITaskRoutingPolicy
+        from api.db.models.commerce import Subscription
+        from api.db.session import set_rls_user_context
+
+        if not settings.ai_model_routing_enabled:
+            return [("gemini", settings.embedding_model)], None
+
+        if not (settings.embedding_api_key or settings.gemini_api_key):
+            raise AppError(
+                "AI_EMBEDDING_PROVIDER_UNAVAILABLE",
+                "The configured embedding provider credentials are unavailable.",
+                503,
+            )
+
+        await set_rls_user_context(db, user_id)
+        now = datetime.now(UTC)
+        subscription_result = await db.execute(
+            select(Subscription.plan_key)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.status == "active",
+                (Subscription.expires_at.is_(None)) | (Subscription.expires_at > now),
+            )
+            .order_by(Subscription.created_at.desc())
+            .limit(1)
+        )
+        plan_key = subscription_result.scalar_one_or_none() or "free"
+
+        policy_result = await db.execute(
+            select(AITaskRoutingPolicy)
+            .where(
+                AITaskRoutingPolicy.task_type == billing_task_type,
+                AITaskRoutingPolicy.plan_key == plan_key,
+                AITaskRoutingPolicy.enabled.is_(True),
+            )
+            .limit(1)
+        )
+        policy = policy_result.scalar_one_or_none()
+        if policy is None:
+            policy_result = await db.execute(
+                select(AITaskRoutingPolicy)
+                .where(
+                    AITaskRoutingPolicy.task_type == billing_task_type,
+                    AITaskRoutingPolicy.plan_key == "*",
+                    AITaskRoutingPolicy.enabled.is_(True),
+                )
+                .limit(1)
+            )
+            policy = policy_result.scalar_one_or_none()
+        if policy is None:
+            raise AppError(
+                "AI_ROUTING_POLICY_NOT_CONFIGURED",
+                f"No enabled AI routing policy is configured for {billing_task_type}/{plan_key}.",
+                503,
+            )
+
+        ordered_ids = [policy.primary_model_id]
+        if policy.allow_fallback:
+            ordered_ids.extend(
+                uuid.UUID(str(model_id)) for model_id in (policy.fallback_model_ids or [])
+            )
+        model_result = await db.execute(
+            select(AIModelCatalog).where(
+                AIModelCatalog.id.in_(ordered_ids),
+                AIModelCatalog.enabled.is_(True),
+                AIModelCatalog.supported_tasks.contains([billing_task_type]),
+            )
+        )
+        models_by_id = {model.id: model for model in model_result.scalars().all()}
+
+        primary = models_by_id.get(policy.primary_model_id)
+        if primary is None:
+            raise AppError(
+                "AI_ROUTING_PRIMARY_MODEL_UNAVAILABLE",
+                "The primary embedding model is disabled or does not support this task.",
+                503,
+            )
+
+        targets: list[tuple[str, str]] = []
+        for model_id in ordered_ids:
+            model = models_by_id.get(model_id)
+            if model is None:
+                continue
+            if (
+                model.provider_key != "gemini"
+                or (model.capabilities or {}).get("embedding_dimensions") != 768
+            ):
+                continue
+            targets.append((model.provider_key, model.model_key))
+
+        if not targets or targets[0] != (primary.provider_key, primary.model_key):
+            raise AppError(
+                "AI_ROUTING_PRIMARY_EMBEDDING_UNAVAILABLE",
+                "The primary embedding model must be a configured Gemini model with 768 dimensions.",
+                503,
+            )
+        return targets, str(policy.version)
+
+    @staticmethod
     async def _embed(
         text: str,
         *,
@@ -688,12 +795,11 @@ class KnowledgeService:
         billing_scope: str = "user",
     ) -> list[list[float] | None]:
         """
-        Embed many texts in batches of up to 100 per API call.
+        Embed batches through the configured task policy, recording every provider attempt.
 
-        Returns a list parallel to *texts*. A failed batch yields None entries
-        for its texts only; other batches still succeed.
+        The vector store is fixed at 768 dimensions. Until other embedding adapters are
+        implemented, policy routing accepts only compatible Gemini embedding models.
         """
-
         log = logging.getLogger(__name__)
         out: list[list[float] | None] = [None] * len(texts)
         if not texts:
@@ -701,6 +807,12 @@ class KnowledgeService:
 
         api_key = settings.embedding_api_key or settings.gemini_api_key
         if not api_key:
+            if settings.ai_model_routing_enabled and user_id is not None and db is not None:
+                raise AppError(
+                    "AI_EMBEDDING_PROVIDER_UNAVAILABLE",
+                    "The configured embedding provider credentials are unavailable.",
+                    503,
+                )
             return out
 
         try:
@@ -710,95 +822,141 @@ class KnowledgeService:
             log.warning("google-genai not installed; skipping embeddings.")
             return out
 
+        usage_operation_id = operation_id or uuid.uuid4()
+        targets: list[tuple[str, str]] = [("gemini", settings.embedding_model)]
+        routing_policy_version: str | None = None
+        if db is not None and user_id is not None:
+            targets, routing_policy_version = await KnowledgeService._resolve_embedding_targets(
+                db,
+                user_id=user_id,
+                billing_task_type=billing_task_type,
+            )
+
+        reservation = None
+        if db is not None and user_id is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            reservation = await AICreditBillingService(db).reserve(
+                user_id=user_id,
+                operation_id=usage_operation_id,
+                task_type=billing_task_type,
+                provider_models=targets,
+            )
+
         client = genai.Client(api_key=api_key)
         config = genai_types.EmbedContentConfig(
             task_type=task_type,
             output_dimensionality=768,
         )
-        size = _EMBED_BATCH_SIZE
-        usage_operation_id = operation_id or uuid.uuid4()
+        call_index = 0
+        quota_exhausted = False
 
-        for batch_index, start in enumerate(range(0, len(texts), size)):
-            batch = texts[start : start + size]
-            provider_started_at = time.perf_counter()
-            try:
-                response = await client.aio.models.embed_content(
-                    model=settings.embedding_model,
-                    contents=batch,
-                    config=config,
-                )
-                if db is not None and (user_id is not None or billing_scope == "platform"):
-                    from api.db.session import set_rls_user_context
-                    from api.services.ai_usage_service import AIUsageService
+        for start in range(0, len(texts), _EMBED_BATCH_SIZE):
+            batch = texts[start : start + _EMBED_BATCH_SIZE]
+            batch_succeeded = False
+            batch_quota_failures = 0
 
-                    usage_metadata = getattr(response, "usage_metadata", None)
-                    raw_usage = {
-                        field: int(value)
-                        for field in ("prompt_token_count", "total_token_count")
-                        if (value := getattr(usage_metadata, field, None)) is not None
-                    }
-                    if user_id is not None:
-                        await set_rls_user_context(db, user_id)
-                    await AIUsageService(db).record_provider_call(
-                        operation_id=usage_operation_id,
-                        provider_call_index=batch_index,
-                        user_id=user_id,
-                        billing_scope=billing_scope,
-                        task_type=billing_task_type,
-                        provider_key="gemini",
-                        model_key=settings.embedding_model,
-                        raw_usage=raw_usage or None,
-                        status="completed",
-                        latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+            for provider_key, model_key in targets:
+                provider_started_at = time.perf_counter()
+                try:
+                    response = await client.aio.models.embed_content(
+                        model=model_key,
+                        contents=batch,
+                        config=config,
                     )
-                    await db.commit()
-                raw_embeddings = response.embeddings or []
-                vectors: list[list[float] | None] = [
-                    list(e.values) if e.values is not None else None for e in raw_embeddings
-                ]
-                if len(vectors) != len(batch):
-                    log.warning(
-                        "Embedding count mismatch (%d != %d); skipping batch.",
-                        len(vectors),
-                        len(batch),
-                    )
-                    continue
-                out[start : start + len(batch)] = vectors
-            except Exception as exc:
-                if db is not None and (user_id is not None or billing_scope == "platform"):
-                    try:
+                    raw_embeddings = response.embeddings or []
+                    vectors: list[list[float] | None] = [
+                        list(item.values) if item.values is not None else None
+                        for item in raw_embeddings
+                    ]
+                    if len(vectors) != len(batch) or any(
+                        vector is None or len(vector) != 768 for vector in vectors
+                    ):
+                        raise ValueError("Embedding response did not contain 768-dimensional vectors.")
+
+                    if db is not None and (user_id is not None or billing_scope == "platform"):
                         from api.db.session import set_rls_user_context
                         from api.services.ai_usage_service import AIUsageService
 
-                        await db.rollback()
                         if user_id is not None:
                             await set_rls_user_context(db, user_id)
+                        usage_metadata = getattr(response, "usage_metadata", None)
+                        raw_usage = {
+                            field: int(value)
+                            for field in ("prompt_token_count", "total_token_count")
+                            if (value := getattr(usage_metadata, field, None)) is not None
+                        }
                         await AIUsageService(db).record_provider_call(
                             operation_id=usage_operation_id,
-                            provider_call_index=batch_index,
+                            provider_call_index=call_index,
                             user_id=user_id,
                             billing_scope=billing_scope,
                             task_type=billing_task_type,
-                            provider_key="gemini",
-                            model_key=settings.embedding_model,
-                            raw_usage=None,
-                            status="failed",
+                            provider_key=provider_key,
+                            model_key=model_key,
+                            raw_usage=raw_usage or None,
+                            status="completed",
                             latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
-                            error_code="EMBEDDING_PROVIDER_ERROR",
+                            routing_policy_version=routing_policy_version,
                         )
                         await db.commit()
-                    except Exception:
-                        log.exception("Could not persist failed embedding usage")
-                if _is_embedding_quota_error(exc):
-                    log.error(
-                        "Embedding quota exhausted; note ingestion must wait for quota reset "
-                        "or an available free-tier API key."
+
+                    out[start : start + len(batch)] = [vector for vector in vectors if vector is not None]
+                    batch_succeeded = True
+                    call_index += 1
+                    break
+                except Exception as exc:
+                    if _is_embedding_quota_error(exc):
+                        batch_quota_failures += 1
+                    if db is not None and (user_id is not None or billing_scope == "platform"):
+                        try:
+                            from api.db.session import set_rls_user_context
+                            from api.services.ai_usage_service import AIUsageService
+
+                            await db.rollback()
+                            if user_id is not None:
+                                await set_rls_user_context(db, user_id)
+                            await AIUsageService(db).record_provider_call(
+                                operation_id=usage_operation_id,
+                                provider_call_index=call_index,
+                                user_id=user_id,
+                                billing_scope=billing_scope,
+                                task_type=billing_task_type,
+                                provider_key=provider_key,
+                                model_key=model_key,
+                                raw_usage=None,
+                                status="failed",
+                                latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                                error_code="EMBEDDING_PROVIDER_ERROR",
+                                routing_policy_version=routing_policy_version,
+                            )
+                            await db.commit()
+                        except Exception:
+                            log.exception("Could not persist failed embedding usage")
+                    call_index += 1
+                    log.warning(
+                        "Embedding provider attempt failed provider=%s model=%s error=%s",
+                        provider_key,
+                        model_key,
+                        str(exc)[:200],
                     )
-                    raise EmbeddingQuotaExceededError(
-                        "The embedding provider quota is exhausted. Retry after the free quota "
-                        "resets or configure an API key with available free-tier quota."
-                    ) from exc
-                log.warning("Embedding batch failed: %s", str(exc)[:200])
+
+            if not batch_succeeded and batch_quota_failures == len(targets):
+                quota_exhausted = True
+
+        if reservation is not None and db is not None and user_id is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            await AICreditBillingService(db).settle_from_usage(
+                user_id=user_id,
+                operation_id=usage_operation_id,
+            )
+
+        if quota_exhausted:
+            raise EmbeddingQuotaExceededError(
+                "The embedding provider quota is exhausted. Retry after the quota resets "
+                "or configure an API key with available quota."
+            )
         return out
 
     async def _enqueue_ingest(
