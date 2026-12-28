@@ -776,9 +776,7 @@ class KnowledgeService:
                             model_key=settings.embedding_model,
                             raw_usage=None,
                             status="failed",
-                            latency_ms=int(
-                                (time.perf_counter() - provider_started_at) * 1000
-                            ),
+                            latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
                             error_code="EMBEDDING_PROVIDER_ERROR",
                         )
                     except Exception:
