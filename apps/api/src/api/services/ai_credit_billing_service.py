@@ -42,6 +42,115 @@ from api.db.models.commerce import (
 class AICreditBillingService:
     """Reserve credits before generation and settle only from captured provider usage."""
 
+    _RESERVATION_SAFETY_FACTOR = Decimal("1.20")
+    _CREDITS_PER_MILLION = Decimal("1000000")
+
+    @classmethod
+    def _estimate_operation_credits(
+        cls,
+        prompt_text: str,
+        priced_candidates: list[tuple[AIModelCatalog, AIModelPriceVersion]],
+        *,
+        max_tool_steps: int,
+        policy_max_input_tokens: int | None,
+        policy_max_output_tokens: int | None,
+    ) -> int:
+        """Estimate a bounded worst-case reserve across tool steps and fallback models.
+
+        UTF-8 bytes / 2 is intentionally conservative for a preflight estimate.
+        Actual provider usage remains authoritative at settlement.
+        """
+        if not 1 <= max_tool_steps <= 8:
+            raise ValueError("AI tool steps must be between 1 and 8.")
+        if not prompt_text.strip() or not priced_candidates:
+            raise ValueError("A prompt and at least one priced model are required.")
+
+        prompt_bytes = len(prompt_text.encode("utf-8"))
+        prompt_tokens = max(1, (prompt_bytes + 1) // 2)
+        total_input_tokens = 0
+        total_output_tokens = 0
+        total_customer_credits = Decimal("0")
+
+        for model, price in priced_candidates:
+            context_window = model.context_window_tokens
+            output_cap = model.max_output_tokens or policy_max_output_tokens
+            if context_window is None or output_cap is None:
+                raise AppError(
+                    "AI_BILLING_NOT_CONFIGURED",
+                    "Every billable model needs a context window and output-token limit "
+                    "before customer billing can be enabled.",
+                    503,
+                )
+            if context_window <= output_cap or output_cap <= 0:
+                raise AppError(
+                    "AI_BILLING_NOT_CONFIGURED",
+                    "The model output limit must be lower than its context window.",
+                    503,
+                )
+
+            candidate_input_tokens = 0
+            for step_index in range(max_tool_steps):
+                step_input_tokens = prompt_tokens + (step_index * output_cap)
+                if step_input_tokens + output_cap > context_window:
+                    raise AppError(
+                        "AI_OPERATION_LIMIT",
+                        "The prompt and configured tool-step output budget exceed the "
+                        "selected model context window.",
+                        402,
+                    )
+                candidate_input_tokens += step_input_tokens
+            candidate_output_tokens = output_cap * max_tool_steps
+            total_input_tokens += candidate_input_tokens
+            total_output_tokens += candidate_output_tokens
+
+            input_rate = Decimal(price.input_credits_per_million)
+            output_rate = Decimal(price.output_credits_per_million)
+            cached_rate = (
+                Decimal(price.cached_input_credits_per_million)
+                if price.cached_input_credits_per_million is not None
+                else input_rate
+            )
+            cache_write_rate = (
+                Decimal(price.cache_write_credits_per_million)
+                if price.cache_write_credits_per_million is not None
+                else input_rate
+            )
+            reasoning_rate = (
+                Decimal(price.reasoning_credits_per_million)
+                if price.reasoning_credits_per_million is not None
+                else output_rate
+            )
+            total_customer_credits += (
+                Decimal(candidate_input_tokens) * max(input_rate, cached_rate, cache_write_rate)
+                + Decimal(candidate_output_tokens) * max(output_rate, reasoning_rate)
+            )
+
+        if (
+            policy_max_input_tokens is not None
+            and total_input_tokens > policy_max_input_tokens
+        ):
+            raise AppError(
+                "AI_OPERATION_LIMIT",
+                "The estimated input-token budget exceeds the configured task policy limit.",
+                402,
+            )
+        if (
+            policy_max_output_tokens is not None
+            and total_output_tokens > policy_max_output_tokens
+        ):
+            raise AppError(
+                "AI_OPERATION_LIMIT",
+                "The estimated output-token budget exceeds the configured task policy limit.",
+                402,
+            )
+
+        buffered_credits = (
+            total_customer_credits
+            * cls._RESERVATION_SAFETY_FACTOR
+            / cls._CREDITS_PER_MILLION
+        ).to_integral_value(rounding=ROUND_CEILING)
+        return max(1, int(buffered_credits))
+
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
 
@@ -125,6 +234,8 @@ class AICreditBillingService:
         provider_key: str | None = None,
         model_key: str | None = None,
         provider_models: list[tuple[str, str]] | None = None,
+        prompt_text: str | None = None,
+        max_tool_steps: int = 1,
         ttl: timedelta = timedelta(minutes=20),
     ) -> AICreditReservation | None:
         """Reserve the plan's operation cap (or a lower estimate) before provider work.
@@ -260,6 +371,7 @@ class AICreditBillingService:
                 503,
             )
         now = datetime.now(UTC)
+        priced_candidates: list[tuple[AIModelCatalog, AIModelPriceVersion]] = []
         for candidate_provider, candidate_model in dict.fromkeys(candidate_models):
             model_result = await self._db.execute(
                 select(AIModelCatalog).where(
@@ -314,8 +426,27 @@ class AICreditBillingService:
                     "has no active customer and provider price for this task.",
                     503,
                 )
+            priced_candidates.append((billable_model, price))
 
-        reserve_amount = requested_credits or operation_cap
+        estimated_credits: int | None = None
+        if prompt_text is not None and task_type != "audio_transcription":
+            estimated_credits = self._estimate_operation_credits(
+                prompt_text,
+                priced_candidates,
+                max_tool_steps=max_tool_steps,
+                policy_max_input_tokens=(
+                    routing_policy.max_input_tokens if routing_policy else None
+                ),
+                policy_max_output_tokens=(
+                    routing_policy.max_output_tokens if routing_policy else None
+                ),
+            )
+        reserve_amount = max(requested_credits or 0, estimated_credits or 0)
+        if reserve_amount == 0:
+            # Audio duration is provider-reported and cannot be safely inferred
+            # from upload size. Keep the configured strict cap until a validated
+            # media-duration preflight is available.
+            reserve_amount = operation_cap
         if reserve_amount > operation_cap:
             raise AppError(
                 "AI_OPERATION_LIMIT",
