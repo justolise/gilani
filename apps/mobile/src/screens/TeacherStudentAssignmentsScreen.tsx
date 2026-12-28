@@ -438,13 +438,16 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                     <>
                       <Text style={styles.helper}>Quiz attempts: {progress.quiz_attempts}</Text>
                       <Text style={styles.helper}>
-                        Average quiz accuracy: {formatPercent(progress.quiz_average_accuracy_percent)}
+                        Average quiz accuracy:{" "}
+                        {formatPercent(progress.quiz_average_accuracy_percent)}
                       </Text>
                       <Text style={styles.helper}>
-                        Study tasks completed: {progress.study_tasks_completed} of {progress.study_tasks_total}
+                        Study tasks completed:{" "}
+                        {progress.study_tasks_completed} of {progress.study_tasks_total}
                       </Text>
                       <Text style={styles.helper}>
-                        Study-task completion: {formatPercent(progress.study_tasks_completion_percent)}
+                        Study-task completion:{" "}
+                        {formatPercent(progress.study_tasks_completion_percent)}
                       </Text>
                       <Text style={styles.helper}>
                         Upcoming study tasks: {progress.upcoming_study_tasks}
@@ -453,7 +456,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                         Last activity: {formatActivityDate(progress.last_activity_at)}
                       </Text>
                       <Text style={styles.helper}>
-                        Aggregate metrics only. Chat messages and conversation content remain private.
+                        Aggregate metrics only. Chat messages and conversation content remain
+                        private.
                       </Text>
                     </>
                   ) : null}
