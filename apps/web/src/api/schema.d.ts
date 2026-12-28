@@ -1876,6 +1876,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_v1_admin_ai_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_v1_admin_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_v1_admin_ai_models__model_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Prices */
+        get: operations["list_ai_model_prices_v1_admin_ai_models__model_id__prices_get"];
+        put?: never;
+        /** Create Ai Model Price */
+        post: operations["create_ai_model_price_v1_admin_ai_models__model_id__prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/plan-entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Plan Entitlements */
+        get: operations["list_ai_plan_entitlements_v1_admin_ai_plan_entitlements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/plan-entitlements/{plan_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Ai Plan Entitlement */
+        put: operations["update_ai_plan_entitlement_v1_admin_ai_plan_entitlements__plan_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/usage-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Usage Cost Report */
+        get: operations["get_ai_usage_cost_report_v1_admin_ai_usage_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/teachers/applications": {
         parameters: {
             query?: never;
@@ -2283,6 +2387,244 @@ export interface components {
             monthly_included_credits: number;
             /** Max Operation Credits */
             max_operation_credits: number;
+        };
+        /** AIModelCreateRequest */
+        AIModelCreateRequest: {
+            /**
+             * Provider Key
+             * @enum {string}
+             */
+            provider_key: "gemini" | "openai" | "anthropic" | "groq";
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: string[];
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: boolean;
+            };
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /**
+             * Routing Priority
+             * @default 100
+             */
+            routing_priority: number;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+        };
+        /** AIModelResponse */
+        AIModelResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: string[];
+            /** Capabilities */
+            capabilities: {
+                [key: string]: boolean;
+            };
+            /** Context Window Tokens */
+            context_window_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Routing Priority */
+            routing_priority: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AIModelUpdateRequest */
+        AIModelUpdateRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Supported Tasks */
+            supported_tasks?: string[] | null;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: boolean;
+            } | null;
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Routing Priority */
+            routing_priority?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+        };
+        /** AIPlanEntitlementResponse */
+        AIPlanEntitlementResponse: {
+            /** Plan Key */
+            plan_key: string;
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Updated By */
+            updated_by: string | null;
+        };
+        /** AIPlanEntitlementUpdateRequest */
+        AIPlanEntitlementUpdateRequest: {
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** AIPriceVersionCreateRequest */
+        AIPriceVersionCreateRequest: {
+            /** Input Usd Per Million */
+            input_usd_per_million: number | string;
+            /** Output Usd Per Million */
+            output_usd_per_million: number | string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million: number | string;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million: number | string;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million: number | string;
+            /** Input Credits Per Million */
+            input_credits_per_million?: number | string | null;
+            /** Output Credits Per Million */
+            output_credits_per_million?: number | string | null;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million?: number | string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million?: number | string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million?: number | string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Source Reference */
+            source_reference: string;
+        };
+        /** AIPriceVersionResponse */
+        AIPriceVersionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Version */
+            version: number;
+            /** Currency */
+            currency: string;
+            /** Input Usd Per Million */
+            input_usd_per_million: string;
+            /** Output Usd Per Million */
+            output_usd_per_million: string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million: string;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million: string;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million: string;
+            /** Input Credits Per Million */
+            input_credits_per_million: string | null;
+            /** Output Credits Per Million */
+            output_credits_per_million: string | null;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million: string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million: string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million: string | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string | null;
+            /** Source Reference */
+            source_reference: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AIUsageCostGroup */
+        AIUsageCostGroup: {
+            /** Billing Scope */
+            billing_scope: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Request Count */
+            request_count: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Provider Cost Usd */
+            provider_cost_usd: string | null;
+            /** Quoted Customer Credits */
+            quoted_customer_credits: string | null;
+        };
+        /** AIUsageCostReportResponse */
+        AIUsageCostReportResponse: {
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Groups */
+            groups: components["schemas"]["AIUsageCostGroup"][];
+            /** Settled Customer Credits */
+            settled_customer_credits: number;
+            /** Operations Needing Review */
+            operations_needing_review: number;
+            /** Unpriced Provider Calls */
+            unpriced_provider_calls: number;
         };
         /** AIUsageHistoryResponse */
         AIUsageHistoryResponse: {
@@ -8597,6 +8939,247 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_models_v1_admin_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"][];
+                };
+            };
+        };
+    };
+    create_ai_model_v1_admin_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_v1_admin_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_model_prices_v1_admin_ai_models__model_id__prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIPriceVersionResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_price_v1_admin_ai_models__model_id__prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIPriceVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIPriceVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_plan_entitlements_v1_admin_ai_plan_entitlements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIPlanEntitlementResponse"][];
+                };
+            };
+        };
+    };
+    update_ai_plan_entitlement_v1_admin_ai_plan_entitlements__plan_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIPlanEntitlementUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIPlanEntitlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_usage_cost_report_v1_admin_ai_usage_costs_get: {
+        parameters: {
+            query: {
+                start_at: string;
+                end_at: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageCostReportResponse"];
                 };
             };
             /** @description Validation Error */
