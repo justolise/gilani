@@ -682,6 +682,7 @@ async def test_school_roster_isolated_by_verified_membership():
                             DELETE FROM identity.users
                             WHERE id IN (
                                 :teacher_id,
+                                :admin_id,
                                 :independent_teacher_id,
                                 :active_student_id,
                                 :pending_student_id,
@@ -691,6 +692,7 @@ async def test_school_roster_isolated_by_verified_membership():
                         ),
                         {
                             "teacher_id": teacher_id,
+                            "admin_id": admin_id,
                             "independent_teacher_id": independent_teacher_id,
                             "active_student_id": active_student_id,
                             "pending_student_id": pending_student_id,
