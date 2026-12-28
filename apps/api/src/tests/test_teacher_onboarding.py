@@ -505,7 +505,6 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
             _result(rows=[approved_application]),
             _result(rows=[membership]),
             _result(rows=[assignment]),
-            _result(rows=[]),
         ]
     )
     db.add = MagicMock()
@@ -522,7 +521,7 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
 
     assert response.status == "suspended"
     assert teacher_profile.verification_status == "suspended"
-    assert approved_application.status == "needs_information"
+    assert approved_application.status == "rejected"
     assert membership.status == "revoked"
     assert assignment.status == "revoked"
     assert assignment.ended_at is not None
