@@ -177,9 +177,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             # Deactivation revokes issued sessions, and reactivation must not
             # erase the cutoff or make previously-issued tokens valid again.
             await setup.execute(
-                update(User)
-                .where(User.id == suspended_user_id)
-                .values(status="suspended")
+update(User).where(User.id == suspended_user_id).values(status="suspended")
             )
             await setup.commit()
             revoked_at = (
@@ -190,9 +188,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             assert revoked_at is not None
 
             await setup.execute(
-                update(User)
-                .where(User.id == suspended_user_id)
-                .values(status="active")
+update(User).where(User.id == suspended_user_id).values(status="active")
             )
             await setup.commit()
             retained_cutoff = (
@@ -203,9 +199,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             assert retained_cutoff == revoked_at
 
             await setup.execute(
-                update(User)
-                .where(User.id == suspended_user_id)
-                .values(status="suspended")
+update(User).where(User.id == suspended_user_id).values(status="suspended")
             )
             await setup.commit()
 
