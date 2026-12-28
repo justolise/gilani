@@ -218,7 +218,9 @@ async def process_outbox_events(
                     storage = get_storage_adapter()
                     for storage_key in storage_keys:
                         if not isinstance(storage_key, str) or not storage_key:
-                            raise ValueError("Account deletion event contains an invalid storage key.")
+                            raise ValueError(
+                                "Account deletion event contains an invalid storage key."
+                            )
                         await storage.delete_object(key=storage_key)
 
                 identities = payload.get("identities", [])
