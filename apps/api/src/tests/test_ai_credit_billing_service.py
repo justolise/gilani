@@ -80,6 +80,7 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
     db = _db(
         monkeypatch,
         [
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),  # no existing operation reservation
             _scalar_result(None),  # no active subscription: free plan
             _scalar_result(_entitlement()),
@@ -127,6 +128,7 @@ async def test_billing_disabled_plan_keeps_metering_only_without_wallet_changes(
     db = _db(
         monkeypatch,
         [
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
             _scalar_result(None),
             _scalar_result(_entitlement(billing_enabled=False)),
@@ -159,6 +161,7 @@ async def test_insufficient_purchased_credits_rolls_back_reservation(
     db = _db(
         monkeypatch,
         [
+            _scalar_result(False),  # wallet is not on billing hold
             _scalar_result(None),
             _scalar_result(None),
             _scalar_result(_entitlement()),
