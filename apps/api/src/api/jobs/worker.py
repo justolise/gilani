@@ -28,11 +28,11 @@ from api.db.session import (
     set_rls_service_context,
     set_rls_user_context,
 )
-from api.services.ai_credit_billing_service import AICreditBillingService
 from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 from api.jobs.tasks.thread_title import generate_thread_title_task
+from api.services.ai_credit_billing_service import AICreditBillingService
 
 
 async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
