@@ -90,6 +90,7 @@ async def test_teacher_cannot_claim_an_unassigned_escalation():
 
 def _scope_result(*, value=None, values=None):
     result = MagicMock()
+    result.scalar_one.return_value = value
     result.scalar_one_or_none.return_value = value
     result.scalars.return_value.all.return_value = values or []
     return result
