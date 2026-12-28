@@ -266,6 +266,9 @@ async def test_text_reservation_uses_preflight_estimate_instead_of_full_operatio
         output_usd_per_million=Decimal("2.0"),
         input_credits_per_million=Decimal("100000"),
         output_credits_per_million=Decimal("200000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+        reasoning_credits_per_million=None,
     )
     db = _db(
         monkeypatch,
