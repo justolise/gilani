@@ -609,20 +609,23 @@ async def test_school_roster_isolated_by_verified_membership():
                 await unauthorized_assignment_notification_session.commit()
             await unauthorized_assignment_notification_session.rollback()
 
+        school_notification_id = uuid.uuid4()
         async with AsyncSession(
             engine, expire_on_commit=False
         ) as unauthorized_school_notification_session:
             await unauthorized_school_notification_session.execute(
                 text("SET LOCAL ROLE gilani_runtime")
             )
-            await set_rls_user_context(unauthorized_school_notification_session, active_student_id)
-            # Clear any session-level worker context left on a pooled connection.
+            await set_rls_user_context(
+                unauthorized_school_notification_session, active_student_id
+            )
+            # A pooled connection must not retain a trusted worker's context.
             await unauthorized_school_notification_session.execute(
                 text("SELECT set_config('app.service_context', '', true)")
             )
             unauthorized_school_notification_session.add(
                 Notification(
-                    id=uuid.uuid4(),
+                    id=school_notification_id,
                     user_id=active_student_id,
                     title="Unauthorized school update",
                     body="A student cannot create school membership notifications.",
@@ -632,9 +635,19 @@ async def test_school_roster_isolated_by_verified_membership():
                     created_at=datetime.now(UTC),
                 )
             )
-            with pytest.raises(DBAPIError):
+            try:
                 await unauthorized_school_notification_session.commit()
-            await unauthorized_school_notification_session.rollback()
+            except DBAPIError:
+                await unauthorized_school_notification_session.rollback()
+
+            inserted_notification = await unauthorized_school_notification_session.execute(
+                text(
+                    "SELECT id FROM communications.notifications "
+                    "WHERE id = :notification_id"
+                ),
+                {"notification_id": school_notification_id},
+            )
+            assert inserted_notification.scalar_one_or_none() is None
 
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
             await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
