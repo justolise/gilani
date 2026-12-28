@@ -219,6 +219,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
 
         # Revoke and later reactivate the first teacher's school membership.
         async with AsyncSession(engine, expire_on_commit=False) as revoke_session:
+            await set_rls_user_context(revoke_session, admin_id)
             await revoke_session.execute(
                 text(
                     "UPDATE identity.school_memberships "
@@ -229,6 +230,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
             await revoke_session.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as restore_session:
+            await set_rls_user_context(restore_session, admin_id)
             await restore_session.execute(
                 text(
                     "UPDATE identity.school_memberships "
