@@ -285,12 +285,13 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             from api.services.knowledge_service import KnowledgeService
 
-            embedding_targets, embedding_policy_version = (
-                await KnowledgeService._resolve_embedding_targets(
-                    learner_session,
-                    user_id=learner_id,
-                    billing_task_type="note_embedding",
-                )
+            (
+                embedding_targets,
+                embedding_policy_version,
+            ) = await KnowledgeService._resolve_embedding_targets(
+                learner_session,
+                user_id=learner_id,
+                billing_task_type="note_embedding",
             )
             assert embedding_targets == [("gemini", embedding_model_key)]
             assert embedding_policy_version == "1"
