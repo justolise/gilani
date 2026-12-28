@@ -342,6 +342,7 @@ export interface AIPlanEntitlement {
   plan_key: string;
   monthly_included_credits: number;
   max_operation_credits: number;
+  monthly_credit_spend_cap: number | null;
   enabled: boolean;
   billing_enabled: boolean;
 }
