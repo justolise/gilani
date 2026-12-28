@@ -127,7 +127,6 @@ async def test_role_change_persists_the_supplied_audit_reason():
     db.commit.assert_awaited_once()
 
 
-
 def test_role_change_request_rejects_missing_or_blank_reason():
     with pytest.raises(ValidationError):
         UpdateUserRoleRequest(role="teacher")
