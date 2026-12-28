@@ -1,5 +1,6 @@
 """Provider-neutral token usage normalization and deterministic cost calculation."""
 
+# isort: skip_file
 from __future__ import annotations
 
 from dataclasses import dataclass
