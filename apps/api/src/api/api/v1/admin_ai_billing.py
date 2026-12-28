@@ -200,6 +200,13 @@ async def update_ai_plan_entitlement(
         raise BadRequestError(
             "Billing requires an enabled plan and a positive maximum operation credit cap."
         )
+    if (
+        payload.monthly_credit_spend_cap is not None
+        and payload.monthly_credit_spend_cap < payload.monthly_included_credits
+    ):
+        raise BadRequestError(
+            "The monthly credit spend cap cannot be lower than the included monthly allowance."
+        )
 
     result = await db.execute(
         select(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key).with_for_update()
@@ -245,6 +252,7 @@ async def update_ai_plan_entitlement(
 
     entitlement.monthly_included_credits = payload.monthly_included_credits
     entitlement.max_operation_credits = payload.max_operation_credits
+    entitlement.monthly_credit_spend_cap = payload.monthly_credit_spend_cap
     entitlement.enabled = payload.enabled
     entitlement.billing_enabled = payload.billing_enabled
     entitlement.updated_by = principal.user_id
@@ -257,6 +265,7 @@ async def update_ai_plan_entitlement(
             "plan_key": plan_key,
             "monthly_included_credits": payload.monthly_included_credits,
             "max_operation_credits": payload.max_operation_credits,
+            "monthly_credit_spend_cap": payload.monthly_credit_spend_cap,
             "enabled": payload.enabled,
             "billing_enabled": payload.billing_enabled,
         },
