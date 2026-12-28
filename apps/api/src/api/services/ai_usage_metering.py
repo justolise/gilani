@@ -91,9 +91,9 @@ def normalize_provider_usage(
             raw_output_tokens,
         )
         output_tokens = max(0, raw_output_tokens - reasoning_tokens)
-        if isinstance(prompt_details, dict):
+        if isinstance(prompt_details, dict) and prompt_details:
             modality["prompt_tokens_details"] = prompt_details
-        if isinstance(completion_details, dict):
+        if isinstance(completion_details, dict) and completion_details:
             modality["completion_tokens_details"] = completion_details
     elif provider == "gemini":
         input_tokens = _nonnegative_int(raw_usage.get("prompt_token_count"))
