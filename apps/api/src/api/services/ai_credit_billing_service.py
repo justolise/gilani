@@ -108,6 +108,13 @@ class AICreditBillingService:
                 AICreditReservation.status == "settled",
                 AICreditReservation.settled_credits,
             ),
+            (
+                AICreditReservation.status == "needs_review",
+                func.greatest(
+                    AICreditReservation.reserved_credits,
+                    AICreditReservation.settled_credits,
+                ),
+            ),
             else_=AICreditReservation.reserved_credits,
         )
         statement = select(func.coalesce(func.sum(spent_expression), 0)).where(
