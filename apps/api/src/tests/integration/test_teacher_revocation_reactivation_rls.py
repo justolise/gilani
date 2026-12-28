@@ -46,6 +46,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
     membership_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
     escalation_ids = [membership_case_id, role_case_id]
     conversation_ids = [membership_conversation_id, role_conversation_id]
+    database_ready = False
 
     try:
         async with engine.connect() as connection:
@@ -56,6 +57,7 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
             ).scalar_one()
             if not can_set_runtime_role:
                 pytest.skip("Database role cannot SET ROLE gilani_runtime.")
+            database_ready = True
 
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add_all(
@@ -332,82 +334,83 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                 assert len(retained_messages) == 2
 
     finally:
+        if database_ready:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
-            await cleanup.execute(
-                text("DELETE FROM learning.escalations WHERE id IN (:membership_case, :role_case)"),
-                {
-                    "membership_case": membership_case_id,
-                    "role_case": role_case_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM learning.messages WHERE conversation_id IN "
-                    "(:membership_conversation, :role_conversation)"
-                ),
-                {
-                    "membership_conversation": membership_conversation_id,
-                    "role_conversation": role_conversation_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM learning.conversations WHERE id IN "
-                    "(:membership_conversation, :role_conversation)"
-                ),
-                {
-                    "membership_conversation": membership_conversation_id,
-                    "role_conversation": role_conversation_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM identity.school_memberships "
-                    "WHERE id IN (:membership_teacher, :role_teacher, :student)"
-                ),
-                {
-                    "membership_teacher": membership_ids[0],
-                    "role_teacher": membership_ids[1],
-                    "student": membership_ids[2],
-                },
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM identity.teacher_profiles WHERE user_id IN "
-                    "(:membership_teacher, :role_teacher)"
-                ),
-                {
-                    "membership_teacher": membership_teacher_id,
-                    "role_teacher": role_teacher_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM identity.user_roles "
-                    "WHERE user_id IN (:membership_teacher, :role_teacher, :student, :admin)"
-                ),
-                {
-                    "membership_teacher": membership_teacher_id,
-                    "role_teacher": role_teacher_id,
-                    "student": student_id,
-                    "admin": admin_id,
-                },
-            )
-            await cleanup.execute(
-                text("DELETE FROM identity.schools WHERE id = :id"),
-                {"id": school_id},
-            )
-            await cleanup.execute(
-                text(
-                    "DELETE FROM identity.users "
-                    "WHERE id IN (:membership_teacher, :role_teacher, :student, :admin)"
-                ),
-                {
-                    "membership_teacher": membership_teacher_id,
-                    "role_teacher": role_teacher_id,
-                    "student": student_id,
-                    "admin": admin_id,
-                },
-            )
-            await cleanup.commit()
-        await engine.dispose()
+                await cleanup.execute(
+                    text("DELETE FROM learning.escalations WHERE id IN (:membership_case, :role_case)"),
+                    {
+                        "membership_case": membership_case_id,
+                        "role_case": role_case_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM learning.messages WHERE conversation_id IN "
+                        "(:membership_conversation, :role_conversation)"
+                    ),
+                    {
+                        "membership_conversation": membership_conversation_id,
+                        "role_conversation": role_conversation_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM learning.conversations WHERE id IN "
+                        "(:membership_conversation, :role_conversation)"
+                    ),
+                    {
+                        "membership_conversation": membership_conversation_id,
+                        "role_conversation": role_conversation_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM identity.school_memberships "
+                        "WHERE id IN (:membership_teacher, :role_teacher, :student)"
+                    ),
+                    {
+                        "membership_teacher": membership_ids[0],
+                        "role_teacher": membership_ids[1],
+                        "student": membership_ids[2],
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM identity.teacher_profiles WHERE user_id IN "
+                        "(:membership_teacher, :role_teacher)"
+                    ),
+                    {
+                        "membership_teacher": membership_teacher_id,
+                        "role_teacher": role_teacher_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM identity.user_roles "
+                        "WHERE user_id IN (:membership_teacher, :role_teacher, :student, :admin)"
+                    ),
+                    {
+                        "membership_teacher": membership_teacher_id,
+                        "role_teacher": role_teacher_id,
+                        "student": student_id,
+                        "admin": admin_id,
+                    },
+                )
+                await cleanup.execute(
+                    text("DELETE FROM identity.schools WHERE id = :id"),
+                    {"id": school_id},
+                )
+                await cleanup.execute(
+                    text(
+                        "DELETE FROM identity.users "
+                        "WHERE id IN (:membership_teacher, :role_teacher, :student, :admin)"
+                    ),
+                    {
+                        "membership_teacher": membership_teacher_id,
+                        "role_teacher": role_teacher_id,
+                        "student": student_id,
+                        "admin": admin_id,
+                    },
+                )
+                await cleanup.commit()
+            await engine.dispose()
