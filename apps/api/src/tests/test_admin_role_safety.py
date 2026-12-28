@@ -28,7 +28,11 @@ def _result(*, scalar=None, value=None, rows=None):
 async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     actor_id = uuid.uuid4()
     target_id = uuid.uuid4()
-    target_admin_role = SimpleNamespace(role_key="admin", revoked_at=None)
+    target_admin_role = SimpleNamespace(
+        user_id=target_id,
+        role_key="admin",
+        revoked_at=None,
+    )
     target_user = SimpleNamespace(id=target_id)
 
     db = MagicMock()
