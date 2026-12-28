@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.core.errors import AppError
@@ -65,6 +65,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     embedding_price_id = uuid.uuid4()
     embedding_model_key = f"billing-embedding-e2e-{uuid.uuid4().hex[:12]}"
     embedding_operation_id = uuid.uuid4()
+    embedding_policy_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
@@ -177,7 +178,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             await setup_session.commit()
             setup_session.add(
                 AITaskRoutingPolicy(
-                    id=uuid.uuid4(),
+                    id=embedding_policy_id,
                     task_type="note_embedding",
                     plan_key=plan_key,
                     primary_model_id=embedding_model_id,
@@ -336,7 +337,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                     quoted_customer_charge_exact=Decimal("50"),
                     price_version_id=embedding_price_id,
                     routing_policy_version="1",
-                    created_at=now,
+                    created_at=now - timedelta(days=3650),
                 )
             )
             await learner_session.commit()
@@ -348,6 +349,11 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert embedding_settled.settled_credits == 50
 
             # Both settled operations now count against the 600-credit monthly cap.
+            # Disable routing for this cap-only assertion; no chat policy is configured here.
+            monkeypatch.setattr(
+                "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
+                False,
+            )
             # A further 426-credit reservation would exceed that cap and must be rejected.
             with pytest.raises(AppError, match="monthly AI credit spending limit"):
                 await billing.reserve(
@@ -390,6 +396,9 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert visible_invoices == []
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+            await cleanup_session.execute(
+                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == embedding_policy_id)
+            )
             await cleanup_session.execute(
                 update(AIModelCatalog)
                 .where(AIModelCatalog.id.in_([model_id, embedding_model_id]))
