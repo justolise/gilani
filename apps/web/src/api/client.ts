@@ -358,6 +358,52 @@ export interface AIUsageReportRow {
   customer_charge_credits: number | null;
 }
 
+export interface AIProviderInvoiceLineImport {
+  model_key: string;
+  line_reference?: string | null;
+  reported_cost_usd: string;
+}
+
+export interface AIProviderInvoiceImportPayload {
+  provider_key: "gemini" | "openai" | "anthropic" | "groq";
+  invoice_reference: string;
+  period_start: string;
+  period_end: string;
+  source_reference?: string | null;
+  lines: AIProviderInvoiceLineImport[];
+}
+
+export interface AIProviderInvoice {
+  id: string;
+  provider_key: string;
+  invoice_reference: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  total_reported_cost_usd: string;
+  line_count: number;
+  source_reference: string | null;
+  created_at: string;
+}
+
+export interface AIProviderInvoiceReconciliationLine {
+  model_key: string;
+  reported_cost_usd: string;
+  metered_cost_usd: string;
+  variance_usd: string | null;
+  usage_event_count: number;
+  unpriced_usage_event_count: number;
+  status: "matched" | "variance" | "incomplete";
+}
+
+export interface AIProviderInvoiceReconciliation {
+  invoice: AIProviderInvoice;
+  lines: AIProviderInvoiceReconciliationLine[];
+  metered_total_usd: string;
+  unpriced_usage_event_count: number;
+  status: "matched" | "variance" | "incomplete";
+}
+
 export interface AIReservationReviewItem {
   id: string;
   operation_id: string;
@@ -2239,6 +2285,28 @@ export class GilaniApiClient {
     const suffix = query.toString();
     return this.request<AIUsageReportRow[]>(
       `${API_ENDPOINTS.admin.aiBilling.usage}${suffix ? `?${suffix}` : ""}`,
+      { method: "GET" },
+    );
+  }
+
+  importAIProviderInvoice(
+    payload: AIProviderInvoiceImportPayload,
+  ): Promise<AIProviderInvoice> {
+    return this.request<AIProviderInvoice>(API_ENDPOINTS.admin.aiBilling.providerInvoices, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIProviderInvoices(): Promise<AIProviderInvoice[]> {
+    return this.request<AIProviderInvoice[]>(API_ENDPOINTS.admin.aiBilling.providerInvoices, {
+      method: "GET",
+    });
+  }
+
+  reconcileAIProviderInvoice(id: string): Promise<AIProviderInvoiceReconciliation> {
+    return this.request<AIProviderInvoiceReconciliation>(
+      API_ENDPOINTS.admin.aiBilling.providerInvoiceReconciliation(id),
       { method: "GET" },
     );
   }
