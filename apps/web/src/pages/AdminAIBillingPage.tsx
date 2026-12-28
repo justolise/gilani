@@ -307,6 +307,61 @@ export const AdminAIBillingPage: React.FC = () => {
     }
   };
 
+  const selectRoutingPolicy = (policy: AIRoutingPolicyItem) => {
+    setSelectedPolicyKey(policy.task_type + ":" + policy.plan_key);
+    setPolicyTaskType(policy.task_type);
+    setPolicyPlanKey(policy.plan_key);
+    setPolicyPrimaryModelId(policy.primary_model_id);
+    setPolicyFallbackModelIds(policy.fallback_model_ids);
+    setPolicyAllowFallback(policy.allow_fallback);
+    setPolicyMaxInputTokens(policy.max_input_tokens === null ? "" : String(policy.max_input_tokens));
+    setPolicyMaxOutputTokens(policy.max_output_tokens === null ? "" : String(policy.max_output_tokens));
+    setPolicyMaxCostUsd(policy.max_operation_cost_usd ?? "");
+    setPolicyMaxCredits(
+      policy.max_operation_credits === null ? "" : String(policy.max_operation_credits),
+    );
+    setPolicyEnabled(policy.enabled);
+  };
+
+  const saveRoutingPolicy = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!policyPrimaryModelId) {
+      toast.error("Choose an enabled, priced primary model for this task.");
+      return;
+    }
+    const payload: AIRoutingPolicyPayload = {
+      task_type: policyTaskType,
+      plan_key: policyPlanKey.trim() || "*",
+      primary_model_id: policyPrimaryModelId,
+      fallback_model_ids: policyAllowFallback
+        ? policyFallbackModelIds.filter((id) => id !== policyPrimaryModelId)
+        : [],
+      allow_fallback: policyAllowFallback,
+      max_input_tokens: policyMaxInputTokens.trim()
+        ? Number(policyMaxInputTokens)
+        : null,
+      max_output_tokens: policyMaxOutputTokens.trim()
+        ? Number(policyMaxOutputTokens)
+        : null,
+      max_operation_cost_usd: policyMaxCostUsd.trim() || null,
+      max_operation_credits: policyMaxCredits.trim()
+        ? Number(policyMaxCredits)
+        : null,
+      enabled: policyEnabled,
+    };
+    setSaving(true);
+    try {
+      const saved = await api.upsertAIRoutingPolicy(payload);
+      setSelectedPolicyKey(saved.task_type + ":" + saved.plan_key);
+      toast.success("Routing policy saved as version " + saved.version + ".");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to save task routing policy."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const writeOff = async (reservation: AIReservationReviewItem) => {
     const reason = window.prompt(
       "Explain why this unpaid AI credit shortfall should be written off (at least 10 characters).",
@@ -325,6 +380,12 @@ export const AdminAIBillingPage: React.FC = () => {
   };
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
+  const eligibleRoutingModels = models.filter(
+    (model) =>
+      model.enabled &&
+      model.supported_tasks.includes(policyTaskType) &&
+      Boolean(model.active_price_version),
+  );
 
   if (loading) {
     return (
@@ -462,11 +523,24 @@ export const AdminAIBillingPage: React.FC = () => {
                 <label><span className={labelClass}>Cache write credits / 1M</span><input className={fieldClass} type="number" min="0" step="any" value={cacheWriteCredits} onChange={(e) => setCacheWriteCredits(e.target.value)} /></label>
                 <label><span className={labelClass}>Audio input USD / 1M audio tokens</span><input className={fieldClass} type="number" min="0" step="any" value={audioInputUsd} onChange={(e) => setAudioInputUsd(e.target.value)} /></label>
                 <label><span className={labelClass}>Audio input credits / 1M audio tokens</span><input className={fieldClass} type="number" min="0" step="any" value={audioInputCredits} onChange={(e) => setAudioInputCredits(e.target.value)} /></label>
-                <label><span className={labelClass}>Audio USD / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteUsd} onChange={(e) => setAudioMinuteUsd(e.target.value)} /></label>
-                <label><span className={labelClass}>Audio credits / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteCredits} onChange={(e) => setAudioMinuteCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio input USD / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteUsd} onChange={(e) => setAudioMinuteUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio input credits / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioMinuteCredits} onChange={(e) => setAudioMinuteCredits(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio output USD / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioOutputMinuteUsd} onChange={(e) => setAudioOutputMinuteUsd(e.target.value)} /></label>
+                <label><span className={labelClass}>Audio output credits / minute</span><input className={fieldClass} type="number" min="0" step="any" value={audioOutputMinuteCredits} onChange={(e) => setAudioOutputMinuteCredits(e.target.value)} /></label>
               </div>
             </details>
-            <Button type="submit" disabled={saving || !selectedModelId}>Publish new price version</Button>
+            <label>
+              <span className={labelClass}>HTTPS price source reference</span>
+              <input
+                className={fieldClass}
+                type="url"
+                placeholder="https://provider.example/pricing"
+                value={priceSourceReference}
+                onChange={(e) => setPriceSourceReference(e.target.value)}
+                required
+              />
+            </label>
+            <Button type="submit" disabled={saving || !selectedModelId || !priceSourceReference.trim().startsWith("https://")}>Publish new price version</Button>
           </form>
         </Card>
       </section>
