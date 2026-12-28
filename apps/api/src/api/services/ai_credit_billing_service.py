@@ -234,18 +234,18 @@ class AICreditBillingService:
                 for provider_name, model_name in candidate_models
             )
         ):
+            raise AppError(
+                "AI_BILLING_NOT_CONFIGURED",
+                "The selected provider, model and task must be identified before "
+                "reserving credits.",
+                503,
+            )
         if allowed_policy_models is not None and any(
             candidate not in allowed_policy_models for candidate in candidate_models
         ):
             raise AppError(
                 "AI_ROUTING_POLICY_MODEL_MISMATCH",
                 "The selected provider chain does not match the active task routing policy.",
-                503,
-            )
-            raise AppError(
-                "AI_BILLING_NOT_CONFIGURED",
-                "The selected provider, model and task must be identified before "
-                "reserving credits.",
                 503,
             )
         now = datetime.now(UTC)
