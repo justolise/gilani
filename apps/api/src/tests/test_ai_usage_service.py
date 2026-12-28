@@ -272,4 +272,3 @@ def test_audio_transcription_without_duration_or_audio_tariff_is_unpriced() -> N
     assert no_duration.customer_charge_credits is None
     assert no_tariff.provider_cost_usd is None
     assert no_tariff.customer_charge_credits is None
-
