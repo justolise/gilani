@@ -2063,6 +2063,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai-billing/reservations/{reservation_id}/release-unused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release Unused Ai Reservation */
+        post: operations["release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/ai-billing/reservations/{reservation_id}/write-off": {
         parameters: {
             query?: never;
@@ -2705,6 +2722,11 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** AIReservationReleaseRequest */
+        AIReservationReleaseRequest: {
+            /** Reason */
+            reason: string;
+        };
         /** AIReservationReviewItem */
         AIReservationReviewItem: {
             /**
@@ -2730,6 +2752,11 @@ export interface components {
             settled_credits: number;
             /** Unpaid Credits */
             unpaid_credits: number;
+            /**
+             * Usage Event Count
+             * @default 0
+             */
+            usage_event_count: number;
             /** Status */
             status: string;
             /**
@@ -9782,6 +9809,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIReservationReviewItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIReservationReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"];
                 };
             };
             /** @description Validation Error */
