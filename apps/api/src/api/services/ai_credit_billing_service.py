@@ -178,20 +178,24 @@ class AICreditBillingService:
                     503,
                 )
             policy_result = await self._db.execute(
-                select(AITaskRoutingPolicy).where(
+                select(AITaskRoutingPolicy)
+                .where(
                     AITaskRoutingPolicy.task_type == task_type,
                     AITaskRoutingPolicy.plan_key == plan_key,
                     AITaskRoutingPolicy.enabled.is_(True),
-                ).limit(1)
+                )
+                .limit(1)
             )
             routing_policy = policy_result.scalar_one_or_none()
             if routing_policy is None:
                 policy_result = await self._db.execute(
-                    select(AITaskRoutingPolicy).where(
+                    select(AITaskRoutingPolicy)
+                    .where(
                         AITaskRoutingPolicy.task_type == task_type,
                         AITaskRoutingPolicy.plan_key == "*",
                         AITaskRoutingPolicy.enabled.is_(True),
-                    ).limit(1)
+                    )
+                    .limit(1)
                 )
                 routing_policy = policy_result.scalar_one_or_none()
             if routing_policy is None:
@@ -450,12 +454,9 @@ class AICreditBillingService:
         credit_cap = reservation.max_operation_credits
         if credit_cap is None and entitlement is not None:
             credit_cap = entitlement.max_operation_credits
-        cost_cap_exceeded = (
-            reservation.max_operation_cost_usd is not None
-            and (
-                actual_provider_cost_usd is None
-                or actual_provider_cost_usd > reservation.max_operation_cost_usd
-            )
+        cost_cap_exceeded = reservation.max_operation_cost_usd is not None and (
+            actual_provider_cost_usd is None
+            or actual_provider_cost_usd > reservation.max_operation_cost_usd
         )
         if (
             entitlement is None
@@ -619,8 +620,7 @@ class AICreditBillingService:
         policy_version_mismatch = bool(
             reservation.routing_policy_version
             and any(
-                getattr(event, "routing_policy_version", None)
-                != reservation.routing_policy_version
+                getattr(event, "routing_policy_version", None) != reservation.routing_policy_version
                 for event in events
             )
         )
