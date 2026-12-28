@@ -394,6 +394,33 @@ export interface TeacherApplicationStatusResponse {
   teacher_profile?: TeacherProfileSummary | null;
 }
 
+export type TeacherAssignmentStatus = "pending" | "active" | "declined" | "revoked";
+
+export interface TeacherAssignmentItem {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  school_id?: string | null;
+  requested_by: string;
+  status: TeacherAssignmentStatus;
+  accepted_at?: string | null;
+  ended_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  student_display_name?: string | null;
+  student_grade_level?: string | null;
+  student_curriculum?: string | null;
+  teacher_display_name?: string | null;
+  teacher_subjects: string[];
+  teacher_professional_bio?: string | null;
+  school_name?: string | null;
+}
+
+export interface TeacherAssignmentListResponse {
+  items: TeacherAssignmentItem[];
+  total: number;
+}
+
 export interface AdminTeacherApplication extends TeacherApplication {
   user_id: string;
   user_email?: string | null;
@@ -1477,6 +1504,72 @@ export const mobileApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  },
+
+  listTeacherAssignments(
+    token: string,
+    status = "all",
+    limit = 50,
+    offset = 0,
+  ) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status !== "all") qs.set("status", status);
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/teacher/assignments?${qs.toString()}`,
+      token,
+    );
+  },
+
+  listTeacherLearners(token: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/teacher/learners?${qs.toString()}`,
+      token,
+    );
+  },
+
+  createTeacherAssignment(token: string, studentEmail: string) {
+    return requestJson<TeacherAssignmentItem>("/v1/teacher/assignments", token, {
+      method: "POST",
+      body: JSON.stringify({ student_email: studentEmail }),
+    });
+  },
+
+  revokeTeacherAssignment(token: string, assignmentId: string) {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/teacher/assignments/${assignmentId}/revoke`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  listStudentTeacherAssignments(
+    token: string,
+    status = "all",
+    limit = 50,
+    offset = 0,
+  ) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status !== "all") qs.set("status", status);
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/student/teacher-assignments?${qs.toString()}`,
+      token,
+    );
+  },
+
+  respondToTeacherAssignment(
+    token: string,
+    assignmentId: string,
+    status: "active" | "declined",
+  ) {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/student/teacher-assignments/${assignmentId}`,
+      token,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
   },
 
   getTeacherApplicationStatus(token: string) {
