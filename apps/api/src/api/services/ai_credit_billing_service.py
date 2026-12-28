@@ -11,12 +11,13 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
-from api.core.errors import AppError, ConflictError, NotFoundError
+from api.core.errors import AppError, ConflictError, NotFoundError, request_id_ctx
+from api.db.models.audit import AuditLog
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
@@ -585,6 +586,7 @@ class AICreditBillingService:
                         idempotency_key=f"ai-usage:{event.id}",
                     )
                 reservation.status = "needs_review"
+                reservation.settled_at = datetime.now(UTC)
                 wallet.billing_hold = True
                 await self._db.commit()
             return reservation
@@ -736,5 +738,114 @@ class AICreditBillingService:
             )
         reservation.status = "expired" if expired else "released"
         reservation.settled_at = datetime.now(UTC)
+        await self._db.commit()
+        return reservation
+
+    async def release_reviewed_unused(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+        admin_actor_id: uuid.UUID,
+        reason: str,
+    ) -> AICreditReservation:
+        """Release a reviewed reservation only when no provider usage was recorded."""
+        normalized_reason = reason.strip()
+        if len(normalized_reason) < 10:
+            raise ValueError("A meaningful review reason is required to release unused credits.")
+
+        await self._set_user_context(user_id)
+        result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        reservation = result.scalar_one_or_none()
+        if reservation is None or reservation.user_id != user_id:
+            raise NotFoundError("AI credit reservation not found.")
+        if reservation.status == "released":
+            return reservation
+        if reservation.status != "needs_review" or reservation.unpaid_credits > 0:
+            raise ConflictError(
+                "Only a reviewed reservation without an outstanding shortfall can be released."
+            )
+
+        usage_result = await self._db.execute(
+            select(AIUsageEvent.id)
+            .where(
+                AIUsageEvent.operation_id == operation_id,
+                AIUsageEvent.user_id == user_id,
+                AIUsageEvent.billing_scope == "user",
+            )
+            .limit(1)
+        )
+        if usage_result.scalar_one_or_none() is not None:
+            raise ConflictError(
+                "Provider usage exists for this operation; it cannot be released as unused."
+            )
+
+        wallet = await self._wallet_for_update(user_id)
+        now = datetime.now(UTC)
+        included_period_active = (
+            reservation.included_period_end is not None
+            and reservation.included_period_end == wallet.included_period_end
+            and (
+                reservation.included_period_start is None
+                or reservation.included_period_start == wallet.included_period_start
+            )
+            and reservation.included_period_end > now.date()
+        )
+        included_refund = reservation.included_credits if included_period_active else 0
+        purchased_refund = reservation.purchased_credits
+
+        if included_refund:
+            wallet.included_credits_remaining += included_refund
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=included_refund,
+                entry_type="ai_reservation_release_included",
+                idempotency_key=f"ai-review-release:{operation_id}:included",
+            )
+        if purchased_refund:
+            wallet.balance_tokens += purchased_refund
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=purchased_refund,
+                entry_type="ai_reservation_release_purchased",
+                idempotency_key=f"ai-review-release:{operation_id}:purchased",
+            )
+
+        reservation.status = "released"
+        reservation.settled_at = now
+        other_review_result = await self._db.execute(
+            select(func.count(AICreditReservation.id)).where(
+                AICreditReservation.user_id == user_id,
+                AICreditReservation.status == "needs_review",
+                AICreditReservation.id != reservation.id,
+            )
+        )
+        if int(other_review_result.scalar_one() or 0) == 0:
+            wallet.billing_hold = False
+
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=admin_actor_id,
+                action="ai_billing.unused_reservation_released",
+                subject_id=reservation.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "user_id": str(user_id),
+                    "operation_id": str(operation_id),
+                    "reserved_credits": reservation.reserved_credits,
+                    "included_refunded": included_refund,
+                    "purchased_refunded": purchased_refund,
+                    "reason": normalized_reason,
+                },
+                created_at=now,
+            )
+        )
         await self._db.commit()
         return reservation
