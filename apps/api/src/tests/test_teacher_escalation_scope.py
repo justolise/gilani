@@ -250,7 +250,6 @@ def test_resolving_escalation_requires_a_nonempty_guidance_note():
     _validate_resolution_note("closed", None)
 
 
-
 @pytest.mark.asyncio
 async def test_teacher_student_scope_accepts_database_authorization():
     teacher_id = uuid.uuid4()
