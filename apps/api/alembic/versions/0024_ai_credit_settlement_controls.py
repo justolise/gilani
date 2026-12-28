@@ -34,6 +34,11 @@ def upgrade() -> None:
     )
     op.add_column(
         "ai_credit_reservations",
+        sa.Column("plan_key", sa.String(64), nullable=False, server_default="free"),
+        schema="commerce",
+    )
+    op.add_column(
+        "ai_credit_reservations",
         sa.Column("included_period_end", sa.Date(), nullable=True),
         schema="commerce",
     )
@@ -86,6 +91,7 @@ def downgrade() -> None:
         type_="check",
     )
     op.drop_column("ai_credit_reservations", "included_period_end", schema="commerce")
+    op.drop_column("ai_credit_reservations", "plan_key", schema="commerce")
     op.drop_column("ai_credit_reservations", "unpaid_credits", schema="commerce")
     op.drop_column("wallet_accounts", "billing_hold", schema="commerce")
     op.drop_column("plan_entitlements", "billing_enabled", schema="commerce")
