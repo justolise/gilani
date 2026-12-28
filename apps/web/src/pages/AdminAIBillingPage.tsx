@@ -90,6 +90,7 @@ export const AdminAIBillingPage: React.FC = () => {
   const [priceSourceReference, setPriceSourceReference] = useState("");
   const [monthlyCredits, setMonthlyCredits] = useState("0");
   const [operationCap, setOperationCap] = useState("0");
+  const [monthlySpendCap, setMonthlySpendCap] = useState("");
   const [planEnabled, setPlanEnabled] = useState(true);
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [selectedPolicyKey, setSelectedPolicyKey] = useState("");
@@ -134,6 +135,11 @@ export const AdminAIBillingPage: React.FC = () => {
       if (selectedPlan) {
         setMonthlyCredits(String(selectedPlan.monthly_included_credits));
         setOperationCap(String(selectedPlan.max_operation_credits));
+        setMonthlySpendCap(
+          selectedPlan.monthly_credit_spend_cap === null
+            ? ""
+            : String(selectedPlan.monthly_credit_spend_cap),
+        );
         setPlanEnabled(selectedPlan.enabled);
         setBillingEnabled(selectedPlan.billing_enabled);
       }
@@ -168,6 +174,11 @@ export const AdminAIBillingPage: React.FC = () => {
           setSelectedPlanKey(firstPlan.plan_key);
           setMonthlyCredits(String(firstPlan.monthly_included_credits));
           setOperationCap(String(firstPlan.max_operation_credits));
+          setMonthlySpendCap(
+            firstPlan.monthly_credit_spend_cap === null
+              ? ""
+              : String(firstPlan.monthly_credit_spend_cap),
+          );
           setPlanEnabled(firstPlan.enabled);
           setBillingEnabled(firstPlan.billing_enabled);
         }
@@ -312,6 +323,9 @@ export const AdminAIBillingPage: React.FC = () => {
       await api.updateAIPlanEntitlement(selectedPlanKey, {
         monthly_included_credits: Number(monthlyCredits),
         max_operation_credits: Number(operationCap),
+        monthly_credit_spend_cap: monthlySpendCap.trim()
+          ? Number(monthlySpendCap)
+          : null,
         enabled: planEnabled,
         billing_enabled: billingEnabled,
       });
@@ -646,9 +660,11 @@ export const AdminAIBillingPage: React.FC = () => {
         <Card className="space-y-4">
           <div>
             <h2 className="text-lg font-semibold">Plan credit entitlements</h2>
-            <p className="text-xs text-foreground-muted">Monthly included credits and per-operation reserve ceiling.</p>
+            <p className="text-xs text-foreground-muted">
+              Monthly included credits, per-operation ceiling and optional monthly account spend cap.
+            </p>
           </div>
-          <form onSubmit={savePlan} className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_auto_auto_auto] md:items-end">
+          <form onSubmit={savePlan} className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_1fr_auto_auto_auto] md:items-end">
             <label>
               <span className={labelClass}>Plan</span>
               <select
@@ -661,6 +677,11 @@ export const AdminAIBillingPage: React.FC = () => {
                   if (nextPlan) {
                     setMonthlyCredits(String(nextPlan.monthly_included_credits));
                     setOperationCap(String(nextPlan.max_operation_credits));
+                    setMonthlySpendCap(
+                      nextPlan.monthly_credit_spend_cap === null
+                        ? ""
+                        : String(nextPlan.monthly_credit_spend_cap),
+                    );
                     setPlanEnabled(nextPlan.enabled);
                     setBillingEnabled(nextPlan.billing_enabled);
                   }
@@ -671,6 +692,17 @@ export const AdminAIBillingPage: React.FC = () => {
             </label>
             <label><span className={labelClass}>Monthly included credits</span><input className={fieldClass} type="number" min="0" value={monthlyCredits} onChange={(e) => setMonthlyCredits(e.target.value)} /></label>
             <label><span className={labelClass}>Max credits per operation</span><input className={fieldClass} type="number" min="0" value={operationCap} onChange={(e) => setOperationCap(e.target.value)} /></label>
+            <label>
+              <span className={labelClass}>Monthly AI credit spend cap</span>
+              <input
+                className={fieldClass}
+                type="number"
+                min={monthlyCredits}
+                value={monthlySpendCap}
+                onChange={(e) => setMonthlySpendCap(e.target.value)}
+                placeholder="No limit"
+              />
+            </label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={planEnabled} onChange={(e) => setPlanEnabled(e.target.checked)} /> Plan enabled</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={billingEnabled} onChange={(e) => setBillingEnabled(e.target.checked)} /> Billing enabled</label>
             <Button type="submit" disabled={saving || !selectedPlanKey}>Save plan</Button>
