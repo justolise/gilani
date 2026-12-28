@@ -658,3 +658,21 @@ async def test_reservation_snapshots_task_policy_and_uses_its_lower_credit_cap(
     assert reservation.max_input_tokens == 1000
     assert reservation.max_output_tokens == 300
     assert reservation.routing_policy_version == "7"
+
+
+@pytest.mark.asyncio
+async def test_global_billing_flag_keeps_reservations_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = _db(monkeypatch, [])
+    monkeypatch.setattr("api.core.config.settings.ai_billing_enabled", False)
+
+    result = await AICreditBillingService(db).reserve(
+        user_id=uuid.uuid4(),
+        operation_id=uuid.uuid4(),
+        task_type="chat",
+        provider_models=[("openai", "gpt-5")],
+    )
+
+    assert result is None
+    db.execute.assert_not_awaited()
