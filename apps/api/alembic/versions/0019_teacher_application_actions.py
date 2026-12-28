@@ -42,6 +42,7 @@ def upgrade() -> None:
         )
         WITH CHECK (
             user_id = app.current_user_id()
+            AND member_role IN ('teacher', 'student')
             AND status = 'revoked'
         )
     """)
@@ -55,12 +56,75 @@ def upgrade() -> None:
         )
         WITH CHECK (
             user_id = app.current_user_id()
+            AND member_role IN ('teacher', 'student')
             AND status = 'pending'
         )
+    """)
+    op.execute("""
+        CREATE OR REPLACE FUNCTION identity.prevent_school_membership_identity_change()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog, identity
+        AS $function$
+        BEGIN
+            IF NEW.school_id IS DISTINCT FROM OLD.school_id
+                OR NEW.user_id IS DISTINCT FROM OLD.user_id
+                OR NEW.member_role IS DISTINCT FROM OLD.member_role
+            THEN
+                RAISE EXCEPTION 'School membership identity is immutable'
+                    USING ERRCODE = '42501';
+            END IF;
+            RETURN NEW;
+        END;
+        $function$;
+        REVOKE ALL ON FUNCTION
+            identity.prevent_school_membership_identity_change() FROM PUBLIC;
+        CREATE TRIGGER trg_school_membership_identity_immutable
+        BEFORE UPDATE ON identity.school_memberships
+        FOR EACH ROW
+        EXECUTE FUNCTION identity.prevent_school_membership_identity_change();
+    """)
+    op.execute("""
+        CREATE OR REPLACE FUNCTION identity.prevent_teacher_application_identity_change()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog, identity
+        AS $function$
+        BEGIN
+            IF NEW.user_id IS DISTINCT FROM OLD.user_id
+                OR NEW.application_type IS DISTINCT FROM OLD.application_type
+                OR NEW.school_id IS DISTINCT FROM OLD.school_id
+            THEN
+                RAISE EXCEPTION 'Teacher application identity is immutable'
+                    USING ERRCODE = '42501';
+            END IF;
+            RETURN NEW;
+        END;
+        $function$;
+        REVOKE ALL ON FUNCTION
+            identity.prevent_teacher_application_identity_change() FROM PUBLIC;
+        CREATE TRIGGER trg_teacher_application_identity_immutable
+        BEFORE UPDATE ON identity.teacher_applications
+        FOR EACH ROW
+        EXECUTE FUNCTION identity.prevent_teacher_application_identity_change();
     """)
 
 
 def downgrade() -> None:
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_teacher_application_identity_immutable "
+        "ON identity.teacher_applications"
+    )
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_school_membership_identity_immutable "
+        "ON identity.school_memberships"
+    )
+    op.execute(
+        "DROP FUNCTION IF EXISTS identity.prevent_teacher_application_identity_change()"
+    )
+    op.execute(
+        "DROP FUNCTION IF EXISTS identity.prevent_school_membership_identity_change()"
+    )
     op.execute(
         "DROP POLICY IF EXISTS school_memberships_reapply_own "
         "ON identity.school_memberships"
