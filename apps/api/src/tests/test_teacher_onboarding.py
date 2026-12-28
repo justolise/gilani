@@ -142,6 +142,51 @@ async def test_independent_application_does_not_grant_teacher_role():
 
 
 @pytest.mark.asyncio
+async def test_verified_teacher_can_apply_to_change_school_affiliation():
+    student, profile = _student()
+    principal = AuthenticatedPrincipal(
+        user_id=student.user_id,
+        email=student.email,
+        roles=("student", "teacher"),
+        status="active",
+    )
+    payload = TeacherApplicationCreateRequest(
+        application_type="school",
+        school_name="Nairobi Learning Academy",
+        school_contact_email="admin@nairobi-learning.example",
+        subjects=["Mathematics"],
+        qualifications=["BEd Mathematics"],
+        years_experience=5,
+        professional_bio=(
+            "I teach secondary mathematics using clear explanations, guided practice, "
+            "and structured exam preparation."
+        ),
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result("verified"),
+            _result(profile),
+            _result(None),
+            _result(None),
+            _result(None),
+        ]
+    )
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+
+    response = await TeacherOnboardingService(db).submit_application(principal, payload)
+
+    added = [call.args[0] for call in db.add.call_args_list]
+    application = next(item for item in added if isinstance(item, TeacherApplication))
+    assert response.status == "pending"
+    assert application.application_type == "school"
+    assert application.school_name == "Nairobi Learning Academy"
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_school_application_registers_pending_school_and_membership():
     principal, profile = _student()
     payload = TeacherApplicationCreateRequest(
