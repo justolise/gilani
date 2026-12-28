@@ -296,6 +296,7 @@ async def update_user_role(
         updated_at=now,
     )
 
+
 @router.patch(
     "/users/{user_id}/plan",
     response_model=UpdateUserPlanResponse,
