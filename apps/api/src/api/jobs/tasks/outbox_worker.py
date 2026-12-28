@@ -10,7 +10,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
@@ -168,8 +168,28 @@ async def process_outbox_events(
                     )
 
             elif event_type == "learning.escalation_created":
+                # Outbox delivery can happen after the original request. Recheck
+                # live teacher/student authorization immediately before sending;
+                # never deliver a stale queued learner notification after revocation.
+                teacher_id_raw = payload.get("teacher_id")
+                student_id_raw = payload.get("student_id")
+                authorized = False
+                if teacher_id_raw and student_id_raw:
+                    authorized = bool(
+                        await session.scalar(
+                            text(
+                                "SELECT identity.teacher_can_review_student("
+                                ":teacher_id, :student_id)"
+                            ),
+                            {
+                                "teacher_id": uuid.UUID(str(teacher_id_raw)),
+                                "student_id": uuid.UUID(str(student_id_raw)),
+                            },
+                        )
+                    )
+
                 email = str(payload.get("email", ""))
-                if email:
+                if authorized and email:
                     recipient_name = str(payload.get("recipient_name", "Teacher"))
                     student_name = str(payload.get("student_name", "Student"))
                     convo_title = str(payload.get("conversation_title", "Study Session"))
@@ -186,6 +206,11 @@ async def process_outbox_events(
                         subject=esc_sub,
                         html_content=esc_html,
                         plain_text=esc_text,
+                    )
+                else:
+                    logger.info(
+                        "Suppressing stale or unscoped escalation email event %s",
+                        event.id,
                     )
 
             # Mark processed
