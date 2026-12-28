@@ -350,7 +350,10 @@ export const AdminDashboard: React.FC = () => {
               <label className="block text-xs font-medium text-foreground-muted">Select User</label>
               <select
                 value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedUserId(e.target.value);
+                  setPromoRoleReason("");
+                }}
                 className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
               >
                 {users.map((u) => (
