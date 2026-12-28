@@ -100,7 +100,7 @@ class QuizService:
 
         rag_context = ""
         try:
-            if settings.gemini_api_key:
+            if settings.embedding_api_key or settings.gemini_api_key:
                 from api.services.knowledge_service import KnowledgeService
 
                 embedding = await KnowledgeService._embed(
