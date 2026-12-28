@@ -49,8 +49,7 @@ def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
 
 
 @pytest.mark.asyncio
-async def test_provider_invoice_import_sums_lines_and_writes_audit(
-) -> None:
+async def test_provider_invoice_import_sums_lines_and_writes_audit() -> None:
     db = MagicMock()
     db.flush = AsyncMock()
     db.commit = AsyncMock()
