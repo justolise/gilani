@@ -352,11 +352,13 @@ class TestChatStream:
 
         client = _make_client()
         with (
-            patch("api.api.v1.chat.get_llm_provider") as mock_factory,
+            patch("api.api.v1.chat.get_task_llm_provider", new_callable=AsyncMock) as mock_factory,
             patch("api.api.v1.chat.LearningRepository") as mock_repo_cls,
         ):
             mock_provider = MagicMock()
             mock_provider.stream = _mock_stream
+            mock_provider.provider_name = "gemini"
+            mock_provider.resolved_model = "gemini-2.5-flash"
             mock_factory.return_value = mock_provider
 
             mock_repo = MagicMock()
@@ -387,7 +389,7 @@ class TestChatStream:
 
         client = _make_client()
         with (
-            patch("api.api.v1.chat.get_llm_provider") as mock_factory,
+            patch("api.api.v1.chat.get_task_llm_provider", new_callable=AsyncMock) as mock_factory,
             patch("api.api.v1.chat.LearningRepository") as mock_repo_cls,
         ):
             mock_repo = MagicMock()
@@ -460,11 +462,13 @@ class TestChatStream:
 
         client = _make_client()
         with (
-            patch("api.api.v1.chat.get_llm_provider") as mock_factory,
+            patch("api.api.v1.chat.get_task_llm_provider", new_callable=AsyncMock) as mock_factory,
             patch("api.api.v1.chat.LearningRepository") as mock_repo_cls,
         ):
             mock_provider = MagicMock()
             mock_provider.stream = _mock_stream
+            mock_provider.provider_name = "gemini"
+            mock_provider.resolved_model = "gemini-2.5-flash"
             mock_factory.return_value = mock_provider
 
             mock_repo = MagicMock()
