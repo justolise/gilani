@@ -69,9 +69,7 @@ async def test_teacher_lookup_success():
         "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
         new_callable=AsyncMock,
     ) as check_scope:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
@@ -135,10 +133,10 @@ async def test_teacher_lookup_rejects_suspended_teacher():
         side_effect=[
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
-            MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"])))),
             MagicMock(
-                scalar_one_or_none=MagicMock(return_value=None)
+                scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"])))
             ),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
         ]
     )
 
