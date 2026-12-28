@@ -276,9 +276,12 @@ class PaymentService:
             existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
             if existing is not None:
                 if (
-                    existing.amount_kes != amount_kes
-                    or existing.plan_key != req.plan
+                    existing.plan_key != req.plan
                     or existing.phone_number != req.phone
+                    or (
+                        req.plan == "topup"
+                        and (req.amount is None or existing.amount_kes != req.amount)
+                    )
                 ):
                     raise ConflictError(
                         "This idempotency key was already used for a different payment."
