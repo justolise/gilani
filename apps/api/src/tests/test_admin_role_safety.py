@@ -24,7 +24,6 @@ def _result(*, scalar=None, value=None, rows=None):
     result.scalars.return_value.all.return_value = rows or []
     return result
 
-
 @pytest.mark.asyncio
 async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     actor_id = uuid.uuid4()
@@ -90,7 +89,6 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
     assert "pg_advisory_xact_lock" in role_lock_sql
     db.commit.assert_not_awaited()
 
-
 @pytest.mark.asyncio
 async def test_role_change_persists_the_supplied_audit_reason():
     actor_id = uuid.uuid4()
@@ -144,7 +142,6 @@ def test_role_change_request_rejects_missing_or_blank_reason():
     with pytest.raises(ValidationError, match="reason is required"):
         UpdateUserRoleRequest(role="teacher", reason="   ")
 
-
 @pytest.mark.asyncio
 async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
     actor_id = uuid.uuid4()
@@ -178,7 +175,6 @@ async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
         )
 
     db.commit.assert_not_awaited()
-
 
 @pytest.mark.asyncio
 async def test_suspended_admin_role_does_not_count_as_an_active_admin():
@@ -231,8 +227,6 @@ async def test_suspended_admin_role_does_not_count_as_an_active_admin():
 
     assert response.new_role == "student"
     db.commit.assert_awaited_once()
-
-
 
 @pytest.mark.asyncio
 async def test_teacher_admin_review_rejects_actor_demoted_while_waiting_for_lock():
