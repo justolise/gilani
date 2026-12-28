@@ -8,6 +8,9 @@ import type {
   AIModelItem,
   AIModelPriceItem,
   AIPlanEntitlement,
+  AIRoutingPolicyItem,
+  AIRoutingPolicyPayload,
+  AIRoutingTaskType,
   AIReservationReviewItem,
   AIUsageReportRow,
 } from "../api/client";
@@ -17,12 +20,19 @@ const TASK_OPTIONS = [
   "quiz_generation",
   "study_plan_generation",
   "thread_title",
+  "rag_query_embedding",
+  "quiz_rag_embedding",
+  "note_embedding",
+  "global_resource_embedding",
   "audio_transcription",
-  "embedding",
-  "document_extraction",
-  "image_analysis",
-  "marking",
-  "tutor_feedback",
+];
+
+const ROUTING_TASK_OPTIONS: AIRoutingTaskType[] = [
+  "chat",
+  "quiz_generation",
+  "study_plan_generation",
+  "thread_title",
+  "audio_transcription",
 ];
 
 const fieldClass =
@@ -35,6 +45,7 @@ export const AdminAIBillingPage: React.FC = () => {
   const [models, setModels] = useState<AIModelItem[]>([]);
   const [prices, setPrices] = useState<AIModelPriceItem[]>([]);
   const [plans, setPlans] = useState<AIPlanEntitlement[]>([]);
+  const [routingPolicies, setRoutingPolicies] = useState<AIRoutingPolicyItem[]>([]);
   const [usage, setUsage] = useState<AIUsageReportRow[]>([]);
   const [reservations, setReservations] = useState<AIReservationReviewItem[]>([]);
   const [selectedModelId, setSelectedModelId] = useState("");
@@ -61,21 +72,35 @@ export const AdminAIBillingPage: React.FC = () => {
   const [audioInputCredits, setAudioInputCredits] = useState("");
   const [audioMinuteUsd, setAudioMinuteUsd] = useState("");
   const [audioMinuteCredits, setAudioMinuteCredits] = useState("");
+  const [priceSourceReference, setPriceSourceReference] = useState("");
   const [monthlyCredits, setMonthlyCredits] = useState("0");
   const [operationCap, setOperationCap] = useState("0");
   const [planEnabled, setPlanEnabled] = useState(true);
   const [billingEnabled, setBillingEnabled] = useState(false);
+  const [selectedPolicyKey, setSelectedPolicyKey] = useState("");
+  const [policyTaskType, setPolicyTaskType] = useState<AIRoutingTaskType>("chat");
+  const [policyPlanKey, setPolicyPlanKey] = useState("*");
+  const [policyPrimaryModelId, setPolicyPrimaryModelId] = useState("");
+  const [policyFallbackModelIds, setPolicyFallbackModelIds] = useState<string[]>([]);
+  const [policyAllowFallback, setPolicyAllowFallback] = useState(true);
+  const [policyMaxInputTokens, setPolicyMaxInputTokens] = useState("8192");
+  const [policyMaxOutputTokens, setPolicyMaxOutputTokens] = useState("2048");
+  const [policyMaxCostUsd, setPolicyMaxCostUsd] = useState("0.05");
+  const [policyMaxCredits, setPolicyMaxCredits] = useState("");
+  const [policyEnabled, setPolicyEnabled] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [modelRows, planRows, usageRows, reviewRows] = await Promise.all([
+      const [modelRows, planRows, policyRows, usageRows, reviewRows] = await Promise.all([
         api.listAIModels(),
         api.listAIPlanEntitlements(),
+        api.listAIRoutingPolicies(),
         api.getAIUsageReport(),
         api.listAIReservationsForReview(),
       ]);
       setModels(modelRows);
       setPlans(planRows);
+      setRoutingPolicies(policyRows);
       setUsage(usageRows);
       setReservations(reviewRows);
       setSelectedModelId((current) =>
@@ -107,13 +132,15 @@ export const AdminAIBillingPage: React.FC = () => {
     void Promise.all([
       api.listAIModels(),
       api.listAIPlanEntitlements(),
+      api.listAIRoutingPolicies(),
       api.getAIUsageReport(),
       api.listAIReservationsForReview(),
     ])
-      .then(([modelRows, planRows, usageRows, reviewRows]) => {
+      .then(([modelRows, planRows, policyRows, usageRows, reviewRows]) => {
         if (!active) return;
         setModels(modelRows);
         setPlans(planRows);
+        setRoutingPolicies(policyRows);
         setUsage(usageRows);
         setReservations(reviewRows);
         setSelectedModelId(modelRows[0]?.id ?? "");
