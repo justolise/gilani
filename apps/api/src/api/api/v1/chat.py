@@ -1596,6 +1596,14 @@ async def _stream_chat(
             provider_key=selected_provider,
             model_key=selected_model,
             provider_models=provider_models,
+            prompt_text=(
+                SYSTEM_PROMPT
+                + "\n"
+                + "\n".join(str(getattr(message, "content", message)) for message in final_messages)
+                + "\n"
+                + str(tutor_tools)
+            ),
+            max_tool_steps=8,
         )
         yield _sse_message_id(str(assistant_msg.id))
         provider_call_started_at = time.perf_counter()
