@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from api.core.errors import AppError
+from api.core.errors import AppError, ConflictError
 from api.db.models.ai_billing import AICreditReservation, AIModelCatalog, PlanEntitlement
 from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -682,3 +682,101 @@ async def test_global_billing_flag_keeps_reservations_disabled(
 
     assert result is None
     db.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_admin_can_release_reviewed_reservation_only_when_no_usage_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    period_start = date.today().replace(day=1)
+    period_end = date.today() + timedelta(days=10)
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=50,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=20,
+        purchased_credits=30,
+        included_period_start=period_start,
+        included_period_end=period_end,
+        status="needs_review",
+        expires_at=datetime.now(UTC) - timedelta(minutes=30),
+        created_at=datetime.now(UTC),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=0,
+        included_credits_remaining=0,
+        included_period_start=period_start,
+        included_period_end=period_end,
+        billing_hold=True,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(reservation),
+            _scalar_result(None),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(0),
+        ],
+    )
+
+    released = await AICreditBillingService(db).release_reviewed_unused(
+        user_id=user_id,
+        operation_id=operation_id,
+        admin_actor_id=admin_id,
+        reason="Verified provider request never started",
+    )
+
+    assert released.status == "released"
+    assert wallet.balance_tokens == 30
+    assert wallet.included_credits_remaining == 20
+    assert wallet.billing_hold is False
+    assert db.add.call_count == 3
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_release_reservation_when_provider_usage_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    reservation = AICreditReservation(
+        id=uuid.uuid4(),
+        operation_id=operation_id,
+        user_id=user_id,
+        plan_key="free",
+        reserved_credits=50,
+        settled_credits=0,
+        unpaid_credits=0,
+        included_credits=50,
+        purchased_credits=0,
+        included_period_start=None,
+        included_period_end=date.today() + timedelta(days=10),
+        status="needs_review",
+        expires_at=datetime.now(UTC) - timedelta(minutes=30),
+        created_at=datetime.now(UTC),
+    )
+    usage_event = SimpleNamespace(id=uuid.uuid4())
+    db = _db(
+        monkeypatch,
+        [_scalar_result(reservation), _scalar_result(usage_event)],
+    )
+
+    with pytest.raises(ConflictError, match="Provider usage exists"):
+        await AICreditBillingService(db).release_reviewed_unused(
+            user_id=user_id,
+            operation_id=operation_id,
+            admin_actor_id=uuid.uuid4(),
+            reason="Verified provider request never started",
+        )
+
+    db.commit.assert_not_awaited()
