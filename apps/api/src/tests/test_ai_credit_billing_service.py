@@ -571,3 +571,89 @@ async def test_policy_budget_or_version_violation_requires_review(
     assert result.status == "needs_review"
     assert wallet.billing_hold is True
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_reservation_snapshots_task_policy_and_uses_its_lower_credit_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+    model_id = uuid.uuid4()
+    model = AIModelCatalog(
+        id=model_id,
+        provider_key="openai",
+        model_key="gpt-5",
+        display_name="GPT 5",
+        supported_tasks=["chat"],
+        enabled=True,
+        routing_priority=10,
+        metadata_={},
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    entitlement = PlanEntitlement(
+        plan_key="pro",
+        monthly_included_credits=500,
+        max_operation_credits=100,
+        enabled=True,
+        billing_enabled=True,
+    )
+    policy = SimpleNamespace(
+        primary_model_id=model_id,
+        fallback_model_ids=[],
+        allow_fallback=False,
+        version=7,
+        max_operation_cost_usd=Decimal("0.02"),
+        max_operation_credits=50,
+        max_input_tokens=1000,
+        max_output_tokens=300,
+    )
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("10000"),
+        output_credits_per_million=Decimal("20000"),
+    )
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=100,
+        included_credits_remaining=100,
+        included_period_start=None,
+        included_period_end=None,
+        billing_hold=False,
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(False),
+            _scalar_result(entitlement),
+            _scalar_result(policy),
+            _scalars_result([model]),
+            _scalar_result(model),
+            _scalar_result(price),
+            _scalar_result(None),
+        ],
+    )
+
+    service = AICreditBillingService(db)
+    monkeypatch.setattr(service, "_active_plan_key", AsyncMock(return_value="pro"))
+    monkeypatch.setattr(service, "_wallet_for_update", AsyncMock(return_value=wallet))
+    monkeypatch.setattr(
+        "api.core.config.settings.ai_model_routing_enabled",
+        True,
+    )
+
+    reservation = await service.reserve(
+        user_id=user_id,
+        operation_id=operation_id,
+        task_type="chat",
+        provider_models=[("openai", "gpt-5")],
+    )
+
+    assert reservation is not None
+    assert reservation.reserved_credits == 50
+    assert reservation.max_operation_credits == 50
+    assert reservation.max_operation_cost_usd == Decimal("0.02")
+    assert reservation.max_input_tokens == 1000
+    assert reservation.max_output_tokens == 300
+    assert reservation.routing_policy_version == "7"
