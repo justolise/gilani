@@ -117,6 +117,7 @@ export const API_ENDPOINTS = {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
     mpesaCallback: "/v1/payments/mpesa/callback",
     wallet: "/v1/payments/wallet",
+    aiUsage: "/v1/payments/ai-usage",
     plans: "/v1/payments/plans",
     status: (id: string) => `/v1/payments/${id}`,
   },
@@ -128,6 +129,17 @@ export const API_ENDPOINTS = {
     download: (id: string) => `/v1/resources/${id}/download`,
   },
   admin: {
+    aiBilling: {
+      models: "/v1/admin/ai-billing/models",
+      model: (id: string) => `/v1/admin/ai-billing/models/${id}`,
+      modelPrices: (id: string) => `/v1/admin/ai-billing/models/${id}/prices`,
+      plans: "/v1/admin/ai-billing/plans",
+      plan: (key: string) => `/v1/admin/ai-billing/plans/${encodeURIComponent(key)}`,
+      usage: "/v1/admin/ai-billing/usage",
+      reservationsForReview: "/v1/admin/ai-billing/reservations/review",
+      writeOffReservation: (id: string) =>
+        `/v1/admin/ai-billing/reservations/${id}/write-off`,
+    },
     resources: "/v1/admin/resources",
     resource: (id: string) => `/v1/admin/resources/${id}`,
     users: "/v1/admin/users",
