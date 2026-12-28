@@ -125,24 +125,18 @@ def upgrade() -> None:
         sa.Column("effective_to", sa.DateTime(timezone=True), nullable=True),
         sa.Column("source_reference", sa.String(500), nullable=True),
         sa.Column("created_by", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now()
-        ),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.CheckConstraint("version > 0", name="ck_ai_model_price_versions_version_positive"),
         sa.CheckConstraint(
-            "input_usd_per_million >= 0",
-            name="ck_ai_model_price_versions_input_price_nonnegative"
+            "input_usd_per_million >= 0", name="ck_ai_model_price_versions_input_price_nonnegative"
         ),
         sa.CheckConstraint(
             "output_usd_per_million >= 0",
-            name="ck_ai_model_price_versions_output_price_nonnegative"
+            name="ck_ai_model_price_versions_output_price_nonnegative",
         ),
         sa.CheckConstraint(
             "cached_input_usd_per_million >= 0",
-            name="ck_ai_model_price_versions_cached_price_nonnegative"
+            name="ck_ai_model_price_versions_cached_price_nonnegative",
         ),
         sa.CheckConstraint(
             "reasoning_usd_per_million >= 0",
