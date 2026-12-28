@@ -144,11 +144,17 @@ def normalize_provider_usage(
             if key not in token_fields and value is not None
         }
     )
-    has_token_usage = any(
-        (input_tokens, output_tokens, cached_tokens, reasoning_tokens, total_tokens)
+    has_directional_usage = any(
+        (input_tokens, output_tokens, cached_tokens, reasoning_tokens)
     )
     # Some provider usage formats omit total_tokens but report input/output.
     total_tokens = total_tokens or input_tokens + output_tokens
+    if not has_directional_usage and total_tokens:
+        usage_source = "provider_total_only"
+    elif has_directional_usage:
+        usage_source = "provider"
+    else:
+        usage_source = "unknown"
     return NormalizedUsage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
@@ -161,7 +167,7 @@ def normalize_provider_usage(
         ),
         reasoning_tokens=min(reasoning_tokens, output_tokens),
         total_tokens=max(total_tokens, input_tokens + output_tokens),
-        usage_source="provider" if has_token_usage else "unknown",
+        usage_source=usage_source,
         provider_usage=dict(raw_usage),
         modality_usage=modality,
     )
@@ -174,7 +180,7 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     Cached/reasoning rates fall back to their normal token rate when omitted or zero,
     preventing accidentally free usage from an incomplete price configuration.
     """
-    if price is None or usage.usage_source == "unknown" or usage.total_tokens <= 0:
+    if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
         return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
 
     regular_input = max(
