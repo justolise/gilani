@@ -326,7 +326,8 @@ class SchoolMembershipService:
             raise NotFoundError("Student school membership request not found.")
         if membership.status != "pending":
             raise ConflictError("Only pending school membership requests can be reviewed.")
-        if payload.status == "rejected" and not payload.review_note:
+        review_note = (payload.review_note or "").strip()
+        if payload.status == "rejected" and not review_note:
             raise BadRequestError("A review note is required when rejecting a student membership.")
 
         school_result = await self._db.execute(
@@ -362,7 +363,7 @@ class SchoolMembershipService:
         membership.status = payload.status
         membership.reviewed_by = principal.user_id
         membership.reviewed_at = now
-        membership.review_note = payload.review_note
+        membership.review_note = review_note or None
         membership.updated_at = now
 
         self._db.add(
