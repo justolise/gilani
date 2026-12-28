@@ -146,7 +146,7 @@ class AICreditBillingService:
             select(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key)
         )
         entitlement = entitlement_result.scalar_one_or_none()
-        if entitlement is None or not entitlement.enabled:
+        if not isinstance(entitlement, PlanEntitlement) or not entitlement.enabled:
             # No entitlement row means billing has not been configured for this plan.
             # Keep the metering-only rollout safe rather than inventing a price.
             return None
