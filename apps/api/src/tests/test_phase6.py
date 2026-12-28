@@ -318,10 +318,17 @@ class TestTeacherEscalationsApi:
             created_at=_NOW,
             resolved_at=None,
         )
-        with patch(
-            "api.db.repositories.learning_repository.LearningRepository.list_escalations_for_teacher",
-            new_callable=AsyncMock,
-            return_value=[],
+        with (
+            patch(
+                "api.api.v1.teacher_escalations.get_authorized_teacher_student_ids",
+                new_callable=AsyncMock,
+                return_value=set(),
+            ),
+            patch(
+                "api.db.repositories.learning_repository.LearningRepository.list_escalations_for_teacher",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
         ):
             resp = client.get("/v1/teacher/escalations")
         assert resp.status_code == 200
