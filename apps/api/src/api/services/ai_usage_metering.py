@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal
+from decimal import InvalidOperation, ROUND_CEILING, Decimal
 from typing import Any
 
 
