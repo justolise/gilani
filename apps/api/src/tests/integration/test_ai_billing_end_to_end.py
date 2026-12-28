@@ -55,7 +55,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     operation_id = uuid.uuid4()
     model_id = uuid.uuid4()
     price_id = uuid.uuid4()
-    policy_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
