@@ -686,6 +686,7 @@ def test_admin_teacher_application_review_requires_a_note(
     with pytest.raises(ValidationError, match="A review note is required"):
         AdminTeacherApplicationReviewRequest(status=status, review_note="   ")
 
+
 @pytest.mark.parametrize("status", ["rejected", "suspended"])
 def test_admin_school_review_requires_a_note(
     status: Literal["rejected", "suspended"],
