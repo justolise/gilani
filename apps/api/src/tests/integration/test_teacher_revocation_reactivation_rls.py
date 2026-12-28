@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from api.db.models.identity import School, SchoolMembership, TeacherProfile, User, UserRole
 from api.db.models.communications import Notification
+from api.db.models.identity import School, SchoolMembership, TeacherProfile, User, UserRole
 from api.db.models.learning import Conversation, Escalation, Message
 from api.db.session import set_rls_user_context
 
