@@ -59,10 +59,10 @@ from api.core.errors import (
     request_id_ctx,
 )
 from api.core.http_client import get_http_client
-from api.db.session import set_rls_service_context
 from api.db.models.audit import AuditLog
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.learning_repository import LearningRepository
+from api.db.session import set_rls_service_context
 from api.schemas.learning import (
     ChatAttachmentDownloadUrlResponse,
     ChatAttachmentUploadResponse,
