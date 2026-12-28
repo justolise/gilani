@@ -239,9 +239,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
             await cleanup_session.execute(
-                update(AIModelCatalog)
-                .where(AIModelCatalog.id == model_id)
-                .values(enabled=False)
+                update(AIModelCatalog).where(AIModelCatalog.id == model_id).values(enabled=False)
             )
             await cleanup_session.commit()
         await engine.dispose()
