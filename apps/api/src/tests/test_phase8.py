@@ -207,7 +207,7 @@ def test_admin_cannot_revoke_own_admin():
     client = _setup_client(principal=ADMIN_PRINCIPAL)
     resp = client.patch(
         f"/v1/admin/users/{ADMIN_ID}/role",
-        json={"role": "student"},
+        json={"role": "student", "reason": "Testing final administrator protection."},
     )
     assert resp.status_code == 400
 
