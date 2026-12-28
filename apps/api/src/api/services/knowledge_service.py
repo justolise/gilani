@@ -22,7 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.prompts.tutor import education_level_filters
 from api.core.config import settings
-from api.core.errors import AppError, NotFoundError, ServiceUnavailableError, UnprocessableEntityError
+from api.core.errors import (
+    AppError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnprocessableEntityError,
+)
 from api.db.models.knowledge import Note, NoteChunk
 from api.db.repositories.knowledge_repository import KnowledgeRepository
 from api.db.repositories.vector_repository import VectorRepository
@@ -754,7 +759,8 @@ class KnowledgeService:
         if not targets or targets[0] != (primary.provider_key, primary.model_key):
             raise AppError(
                 "AI_ROUTING_PRIMARY_EMBEDDING_UNAVAILABLE",
-                "The primary embedding model must be a configured Gemini model with 768 dimensions.",
+                "The primary embedding model must be a configured Gemini model "
+                "with 768 dimensions.",
                 503,
             )
         return targets, str(policy.version)
@@ -875,7 +881,9 @@ class KnowledgeService:
                     if len(vectors) != len(batch) or any(
                         vector is None or len(vector) != 768 for vector in vectors
                     ):
-                        raise ValueError("Embedding response did not contain 768-dimensional vectors.")
+                        raise ValueError(
+                            "Embedding response did not contain 768-dimensional vectors."
+                        )
 
                     if db is not None and (user_id is not None or billing_scope == "platform"):
                         from api.db.session import set_rls_user_context
@@ -904,7 +912,9 @@ class KnowledgeService:
                         )
                         await db.commit()
 
-                    out[start : start + len(batch)] = [vector for vector in vectors if vector is not None]
+                    out[start : start + len(batch)] = [
+                        vector for vector in vectors if vector is not None
+                    ]
                     batch_succeeded = True
                     call_index += 1
                     break
