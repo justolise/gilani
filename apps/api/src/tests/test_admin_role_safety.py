@@ -5,8 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from api.services.school_membership_service import SchoolMembershipService
-from api.services.teacher_admin_service import TeacherAdminService
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
@@ -16,6 +14,8 @@ from api.core.errors import BadRequestError, ForbiddenError
 from api.db.models.audit import AuditLog
 from api.db.models.identity import UserRoleHistory
 from api.schemas.admin import UpdateUserRoleRequest
+from api.services.school_membership_service import SchoolMembershipService
+from api.services.teacher_admin_service import TeacherAdminService
 
 
 def _result(*, scalar=None, value=None, rows=None):
