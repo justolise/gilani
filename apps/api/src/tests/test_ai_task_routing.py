@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import uuid
+from typing import cast
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from api.ai.base import ChatMessage, LLMProvider
 from api.ai.factory import get_task_llm_provider
 from api.ai.providers.fallback import FallbackChainProvider
 from api.core.errors import AppError
@@ -181,7 +183,7 @@ async def test_fallback_chain_passes_policy_output_limit_to_provider() -> None:
         captured.update(kwargs)
         yield "bounded response"
 
-    provider = SimpleNamespace(resolved_model="gpt-5", stream=fake_stream)
+    provider = cast(LLMProvider, SimpleNamespace(resolved_model="gpt-5", stream=fake_stream))
     chain = FallbackChainProvider(
         [("openai", provider)],
         allow_unlisted_model=False,
@@ -192,7 +194,7 @@ async def test_fallback_chain_passes_policy_output_limit_to_provider() -> None:
     chunks = [
         chunk
         async for chunk in chain.stream(
-            [{"role": "user", "content": "Explain billing."}],
+            cast(list[ChatMessage], [{"role": "user", "content": "Explain billing."}]),
             model="",
         )
     ]
