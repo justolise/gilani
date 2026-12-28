@@ -1471,6 +1471,90 @@ export class GilaniApiClient {
     });
   }
 
+  getTeacherApplicationStatus(): Promise<TeacherApplicationStatusResponse> {
+    return this.request<TeacherApplicationStatusResponse>(API_ENDPOINTS.teacher.application, {
+      method: "GET",
+    });
+  }
+
+  listTeacherSchools(search?: string): Promise<TeacherSchoolListResponse> {
+    return this.request<TeacherSchoolListResponse>(API_ENDPOINTS.teacher.schools(search), {
+      method: "GET",
+    });
+  }
+
+  submitTeacherApplication(payload: TeacherApplicationPayload): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.applications, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateTeacherApplication(
+    id: string,
+    payload: TeacherApplicationUpdatePayload,
+  ): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.updateApplication(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  withdrawTeacherApplication(id: string): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.withdrawApplication(id), {
+      method: "POST",
+    });
+  }
+
+  listAdminTeacherApplications(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminTeacherApplicationListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminTeacherApplicationListResponse>(
+      `${API_ENDPOINTS.admin.teacherApplications}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminTeacherApplication(
+    id: string,
+    payload: AdminTeacherApplicationReviewPayload,
+  ): Promise<AdminTeacherApplication> {
+    return this.request<AdminTeacherApplication>(API_ENDPOINTS.admin.teacherApplication(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminTeacherSchools(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminSchoolListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminSchoolListResponse>(
+      `${API_ENDPOINTS.admin.schools}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminTeacherSchool(id: string, payload: AdminSchoolReviewPayload): Promise<AdminSchool> {
+    return this.request<AdminSchool>(API_ENDPOINTS.admin.school(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
   // ── Learning Resources ───────────────────────────────────────────────────
 
   listResources(params?: {
