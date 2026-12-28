@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 import uuid
 from typing import Any
 
@@ -16,7 +17,13 @@ from api.ai.factory import get_llm_provider
 from api.ai.prompts.quiz import build_quiz_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
-from api.core.errors import AppError, ConflictError, NotFoundError, UnprocessableEntityError
+from api.core.errors import (
+    AppError,
+    ConflictError,
+    NotFoundError,
+    UnprocessableEntityError,
+    request_id_ctx,
+)
 from api.db.models.learning import Quiz, QuizAttempt
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
@@ -116,7 +123,13 @@ class QuizService:
             rag_context=rag_context,
         )
 
+        # Release read-only DB work before the provider stream.
+        await self._s.commit()
         provider = get_llm_provider(redis_client=self._redis)
+        operation_id = uuid.uuid4()
+        provider_started_at = time.perf_counter()
+        provider_usage: dict[str, Any] | None = None
+        provider_total_tokens = 0
         messages = [ChatMessage(role="user", content=prompt)]
 
         collected_text = ""
@@ -138,8 +151,49 @@ class QuizService:
             ):
                 if chunk.text:
                     collected_text += chunk.text
+                if chunk.is_final:
+                    provider_usage = dict(chunk.usage)
+                    provider_total_tokens = chunk.total_tokens
+            from api.services.ai_usage_service import AIUsageService
+
+            await AIUsageService(self._s).record_provider_call(
+                operation_id=operation_id,
+                provider_call_index=0,
+                user_id=user_id,
+                task_type="quiz_generation",
+                provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+                model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
+                raw_usage=provider_usage,
+                fallback_total_tokens=provider_total_tokens,
+                request_id=request_id_ctx.get() or None,
+                status="completed",
+                latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+            )
+            await self._s.commit()
         except Exception as exc:
             logger.error("LLM quiz generation failed: %s", exc)
+            try:
+                from api.services.ai_usage_service import AIUsageService
+
+                await AIUsageService(self._s).record_provider_call(
+                    operation_id=operation_id,
+                    provider_call_index=0,
+                    user_id=user_id,
+                    task_type="quiz_generation",
+                    provider_key=getattr(provider, "provider_name", None)
+                    or settings.llm_provider,
+                    model_key=getattr(provider, "resolved_model", None)
+                    or settings.gemini_model,
+                    raw_usage=provider_usage,
+                    fallback_total_tokens=provider_total_tokens,
+                    request_id=request_id_ctx.get() or None,
+                    status="failed",
+                    latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                    error_code=getattr(exc, "code", "AI_GENERATION_FAILED"),
+                )
+                await self._s.commit()
+            except Exception:
+                logger.exception("Could not persist failed quiz-generation usage")
             raise AppError(
                 code="AI_GENERATION_FAILED", message="Failed to generate quiz", status_code=502
             ) from exc
