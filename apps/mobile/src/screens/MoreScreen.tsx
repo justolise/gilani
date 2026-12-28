@@ -538,10 +538,7 @@ export function MoreScreen({
 
   if (section === "studentSchool") {
     return (
-      <StudentSchoolMembershipScreen
-        accessToken={accessToken}
-        onBack={() => setSection("menu")}
-      />
+      <StudentSchoolMembershipScreen accessToken={accessToken} onBack={() => setSection("menu")} />
     );
   }
 
