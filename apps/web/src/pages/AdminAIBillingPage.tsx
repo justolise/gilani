@@ -99,8 +99,41 @@ export const AdminAIBillingPage: React.FC = () => {
   }, [api, selectedPlanKey]);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    let active = true;
+    void Promise.all([
+      api.listAIModels(),
+      api.listAIPlanEntitlements(),
+      api.getAIUsageReport(),
+      api.listAIReservationsForReview(),
+    ])
+      .then(([modelRows, planRows, usageRows, reviewRows]) => {
+        if (!active) return;
+        setModels(modelRows);
+        setPlans(planRows);
+        setUsage(usageRows);
+        setReservations(reviewRows);
+        setSelectedModelId(modelRows[0]?.id ?? "");
+        const firstPlan = planRows[0];
+        if (firstPlan) {
+          setSelectedPlanKey(firstPlan.plan_key);
+          setMonthlyCredits(String(firstPlan.monthly_included_credits));
+          setOperationCap(String(firstPlan.max_operation_credits));
+          setPlanEnabled(firstPlan.enabled);
+          setBillingEnabled(firstPlan.billing_enabled);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(getFriendlyErrorMessage(err, "Unable to load AI billing administration."));
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
 
   useEffect(() => {
     if (!selectedModelId) return;
