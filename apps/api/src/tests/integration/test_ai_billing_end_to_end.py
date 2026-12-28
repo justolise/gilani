@@ -9,9 +9,9 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text, update
-from api.core.errors import AppError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from api.core.errors import AppError
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
