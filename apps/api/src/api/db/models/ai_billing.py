@@ -295,6 +295,14 @@ class AICreditReservation(Base):
         CheckConstraint("included_credits >= 0", name="included_credits_nonnegative"),
         CheckConstraint("purchased_credits >= 0", name="purchased_credits_nonnegative"),
         CheckConstraint(
+            "included_credits + purchased_credits = reserved_credits",
+            name="allocation_matches_reserved_total",
+        ),
+        CheckConstraint(
+            "settled_credits <= reserved_credits",
+            name="settled_not_above_reserved",
+        ),
+        CheckConstraint(
             "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
             name="valid_status",
         ),
