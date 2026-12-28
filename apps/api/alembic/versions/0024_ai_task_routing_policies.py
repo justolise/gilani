@@ -103,6 +103,33 @@ def upgrade() -> None:
         schema="commerce",
     )
 
+    # Compare the complete row except effective_to so future price columns remain immutable.
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.protect_ai_model_price_history()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SET search_path = pg_catalog, commerce
+        AS $function$
+        BEGIN
+            IF TG_OP = 'DELETE' THEN
+                RAISE EXCEPTION 'AI model price history cannot be deleted'
+                    USING ERRCODE = '42501';
+            END IF;
+
+            IF (to_jsonb(OLD) - 'effective_to') IS DISTINCT FROM
+               (to_jsonb(NEW) - 'effective_to')
+                OR OLD.effective_to IS NOT NULL
+                OR NEW.effective_to IS NULL
+                OR NEW.effective_to <= OLD.effective_from
+            THEN
+                RAISE EXCEPTION 'AI model price versions are immutable'
+                    USING ERRCODE = '42501';
+            END IF;
+            RETURN NEW;
+        END;
+        $function$
+    """)
+
     op.create_table(
         "ai_task_routing_policies",
         sa.Column(
