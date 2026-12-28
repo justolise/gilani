@@ -36,6 +36,7 @@ const ROUTING_TASK_OPTIONS: AIRoutingTaskType[] = [
   "study_plan_generation",
   "thread_title",
   "rag_query_embedding",
+  "quiz_rag_embedding",
   "note_embedding",
   "audio_transcription",
 ];
@@ -229,7 +230,7 @@ export const AdminAIBillingPage: React.FC = () => {
         model_key: modelKey.trim(),
         display_name: displayName.trim(),
         supported_tasks: supportedTasks,
-        capabilities: supportedTasks.some((task) => ["rag_query_embedding", "note_embedding"].includes(task))
+        capabilities: supportedTasks.some((task) => ["rag_query_embedding", "quiz_rag_embedding", "note_embedding"].includes(task))
           ? { embedding_dimensions: Number(embeddingDimensions) }
           : {},
         context_window_tokens: modelContextWindowTokens.trim()
