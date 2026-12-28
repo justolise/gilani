@@ -52,6 +52,16 @@ class AdminAuditLogListResponse(BaseModel):
     total: int
 
 
+class AdminNotificationHealthResponse(BaseModel):
+    pending_outbox_events: int
+    due_outbox_events: int
+    failed_outbox_events: int
+    oldest_pending_at: datetime | None = None
+    processed_outbox_events_24h: int
+    failed_email_deliveries_24h: int
+    last_email_failure_at: datetime | None = None
+
+
 class UpdateUserRoleRequest(BaseModel):
     role: str = Field(..., pattern="^(student|teacher|admin)$")
     reason: str | None = Field(default=None, max_length=500)
