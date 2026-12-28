@@ -751,6 +751,7 @@ class KnowledgeService:
                         status="completed",
                         latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
                     )
+                    await db.commit()
                 raw_embeddings = response.embeddings or []
                 vectors: list[list[float] | None] = [
                     list(e.values) if e.values is not None else None for e in raw_embeddings
@@ -769,6 +770,7 @@ class KnowledgeService:
                         from api.db.session import set_rls_user_context
                         from api.services.ai_usage_service import AIUsageService
 
+                        await db.rollback()
                         if user_id is not None:
                             await set_rls_user_context(db, user_id)
                         await AIUsageService(db).record_provider_call(
@@ -784,6 +786,7 @@ class KnowledgeService:
                             latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
                             error_code="EMBEDDING_PROVIDER_ERROR",
                         )
+                        await db.commit()
                     except Exception:
                         log.exception("Could not persist failed embedding usage")
                 if _is_embedding_quota_error(exc):
