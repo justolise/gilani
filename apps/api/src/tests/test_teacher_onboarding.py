@@ -622,10 +622,18 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
         member_role="teacher",
         status="active",
     )
+    student_id = uuid.uuid4()
+    student_membership = SchoolMembership(
+        id=uuid.uuid4(),
+        school_id=school.id,
+        user_id=student_id,
+        member_role="student",
+        status="active",
+    )
     assignment = TeacherStudentAssignment(
         id=uuid.uuid4(),
         teacher_id=teacher_profile.user_id,
-        student_id=uuid.uuid4(),
+        student_id=student_id,
         school_id=school.id,
         requested_by=teacher_profile.user_id,
         status="active",
@@ -636,7 +644,7 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
             _result(school),
             _result(rows=[teacher_profile]),
             _result(rows=[approved_application]),
-            _result(rows=[membership]),
+            _result(rows=[membership, student_membership]),
             _result(rows=[assignment]),
         ]
     )
@@ -656,6 +664,7 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     assert teacher_profile.verification_status == "suspended"
     assert approved_application.status == "rejected"
     assert membership.status == "revoked"
+    assert student_membership.status == "revoked"
     assert assignment.status == "revoked"
     assert assignment.ended_at is not None
     notifications = [
