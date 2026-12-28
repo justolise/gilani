@@ -139,6 +139,8 @@ async def test_admin_approval_activates_membership_and_notifies_student():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(admin.user_id),
             _result(membership),
             _result(school),
             _result(row=(student, profile)),
