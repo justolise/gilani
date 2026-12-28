@@ -519,6 +519,21 @@ export interface AdminUserListResponse {
   total: number;
 }
 
+export interface AdminAuditLogItem {
+  id: string;
+  actor_id?: string | null;
+  action: string;
+  subject_id?: string | null;
+  request_id?: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  items: AdminAuditLogItem[];
+  total: number;
+}
+
 export interface AdminResourceItem {
   id: string;
   title: string;
@@ -552,6 +567,7 @@ export interface AdminUserItem {
   curriculum?: string | null;
   grade_level?: string | null;
   role: string;
+  status: string;
   plan_key?: string;
   conversation_count?: number;
   created_at: string;
@@ -1779,6 +1795,41 @@ export const mobileApi = {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (search?.trim()) qs.set("search", search.trim());
     return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
+  },
+
+  updateAdminUserStatus(
+    token: string,
+    userId: string,
+    status: "active" | "suspended",
+    reason: string,
+  ) {
+    return requestJson<{
+      user_id: string;
+      previous_status: string;
+      new_status: string;
+      revoked_assignments: number;
+      revoked_memberships: number;
+      updated_at: string;
+    }>(`/v1/admin/users/${userId}/status`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason }),
+    });
+  },
+
+  listAdminAuditLogs(
+    token: string,
+    params?: { action?: string; actor_id?: string; subject_id?: string; limit?: number; offset?: number },
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.actor_id) qs.set("actor_id", params.actor_id);
+    if (params?.subject_id) qs.set("subject_id", params.subject_id);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    return requestJson<AdminAuditLogListResponse>(
+      `/v1/admin/audit-logs${qs.toString() ? `?${qs.toString()}` : ""}`,
+      token,
+    );
   },
 
   updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
