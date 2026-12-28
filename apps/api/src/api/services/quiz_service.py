@@ -138,6 +138,8 @@ class QuizService:
             user_id=user_id,
             operation_id=operation_id,
             task_type="quiz_generation",
+            provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+            model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
         )
         provider_started_at = time.perf_counter()
         provider_usage: dict[str, Any] | None = None
