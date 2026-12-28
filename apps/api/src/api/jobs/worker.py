@@ -180,7 +180,6 @@ async def on_startup(ctx: dict[str, object]) -> None:
     logging.getLogger("arq").setLevel(logging.INFO)
     try:
         await fail_stale_note_ingestions(ctx)
-        await reconcile_expired_ai_reservations(ctx)
     except Exception:
         # A temporary database outage must not prevent the worker from starting.
         logging.getLogger(__name__).exception("Initial stale-note recovery failed")
