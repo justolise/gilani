@@ -68,6 +68,35 @@ def upgrade() -> None:
             identity.clear_teacher_escalations(uuid, uuid)
             FROM PUBLIC;
 
+        -- Assignment revocation uses its own trigger from migration 0033.
+        -- Route that trigger through the shared helper so both escalation
+        -- reviewer links and notification copies are detached atomically.
+        CREATE OR REPLACE FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity, learning
+        SET row_security = off
+        AS $function$
+        BEGIN
+            IF OLD.status IS DISTINCT FROM 'revoked'
+                AND NEW.status = 'revoked'
+            THEN
+                PERFORM identity.clear_teacher_escalations(
+                    NEW.teacher_id,
+                    NEW.student_id
+                );
+            END IF;
+
+            RETURN NEW;
+        END;
+        $function$;
+
+        REVOKE ALL ON FUNCTION
+            identity.clear_escalation_reviewer_on_assignment_revocation()
+            FROM PUBLIC;
+
         -- A student may attach only their own learner ID to an escalation
         -- notification sent to a teacher/admin. Other notification workflows
         -- continue to use NULL for this relationship-specific field.
