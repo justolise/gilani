@@ -156,9 +156,18 @@ def upgrade() -> None:
         )
 
     op.execute("ALTER TABLE commerce.payment_price_versions ENABLE ROW LEVEL SECURITY")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_runtime_read ON commerce.payment_price_versions")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_admin_read ON commerce.payment_price_versions")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_admin_write ON commerce.payment_price_versions")
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_runtime_read "
+        "ON commerce.payment_price_versions"
+    )
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_admin_read "
+        "ON commerce.payment_price_versions"
+    )
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_admin_write "
+        "ON commerce.payment_price_versions"
+    )
     op.execute("""
         CREATE POLICY payment_price_versions_runtime_read
         ON commerce.payment_price_versions
