@@ -205,6 +205,14 @@ async def transcribe_audio_attachment(
         else "whisper-1"
     )
     operation_id = uuid.uuid4()
+    credit_reservation = None
+    if db is not None and user_id is not None:
+        from api.services.ai_credit_billing_service import AICreditBillingService
+
+        credit_reservation = await AICreditBillingService(db).reserve(
+            user_id=user_id,
+            operation_id=operation_id,
+        )
     provider_started_at = time.perf_counter()
     raw_usage: dict[str, Any] = {
         "audio_bytes": len(data),
@@ -246,9 +254,23 @@ async def transcribe_audio_attachment(
             )
         raw_usage.update(provider_usage)
         await persist_usage("completed")
+        if credit_reservation is not None and db is not None and user_id is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            await AICreditBillingService(db).settle_from_usage(
+                user_id=user_id,
+                operation_id=operation_id,
+            )
     except AppError as exc:
         try:
             await persist_usage("failed", getattr(exc, "code", "AUDIO_TRANSCRIPTION_FAILED"))
+            if credit_reservation is not None and db is not None and user_id is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                await AICreditBillingService(db).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
         except Exception:
             logger.exception("Could not persist failed audio-transcription usage")
         raise
@@ -256,6 +278,13 @@ async def transcribe_audio_attachment(
         logger.exception("Chat audio transcription failed provider=%s", provider)
         try:
             await persist_usage("failed", "AUDIO_TRANSCRIPTION_FAILED")
+            if credit_reservation is not None and db is not None and user_id is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                await AICreditBillingService(db).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
         except Exception:
             logger.exception("Could not persist failed audio-transcription usage")
         raise AppError(
