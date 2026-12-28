@@ -1421,7 +1421,7 @@ export interface paths {
         put?: never;
         /**
          * Initiate M-Pesa STK Push
-         * @description Initiates an STK push payment for Pro subscription (KES 500) or token top-up.
+         * @description Initiates an STK push payment using the active server-owned Pro or top-up price.
          */
         post: operations["initiate_mpesa_payment_v1_payments_mpesa_initiate_post"];
         delete?: never;
@@ -1847,6 +1847,24 @@ export interface paths {
         put?: never;
         /** Send newsletter email and push/in-app broadcasts (Admin only) */
         post: operations["broadcast_admin_notification_v1_admin_notifications_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payment-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Payment Price Versions */
+        get: operations["list_payment_price_versions_v1_admin_payment_prices_get"];
+        put?: never;
+        /** Create Payment Price Version */
+        post: operations["create_payment_price_version_v1_admin_payment_prices_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4075,7 +4093,7 @@ export interface components {
             plan: "pro" | "topup";
             /**
              * Amount
-             * @description Amount in KES (required and minimum KES 10 if plan='topup')
+             * @description Amount in KES; the active server-owned top-up minimum is enforced at checkout.
              */
             amount?: number | null;
         };
@@ -4259,6 +4277,69 @@ export interface components {
             /** Code Verifier */
             code_verifier: string;
         };
+        /** PaymentPriceVersionCreateRequest */
+        PaymentPriceVersionCreateRequest: {
+            /**
+             * Plan Key
+             * @enum {string}
+             */
+            plan_key: "pro" | "topup";
+            /** Amount Kes */
+            amount_kes?: number | null;
+            /** Tokens Per Kes */
+            tokens_per_kes?: number | null;
+            /** Minimum Amount Kes */
+            minimum_amount_kes?: number | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Change Reason */
+            change_reason: string;
+        };
+        /** PaymentPriceVersionListResponse */
+        PaymentPriceVersionListResponse: {
+            /** Items */
+            items: components["schemas"]["PaymentPriceVersionResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** PaymentPriceVersionResponse */
+        PaymentPriceVersionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plan Key */
+            plan_key: string;
+            /** Version */
+            version: number;
+            /** Currency */
+            currency: string;
+            /** Amount Kes */
+            amount_kes: number | null;
+            /** Tokens Per Kes */
+            tokens_per_kes: number | null;
+            /** Minimum Amount Kes */
+            minimum_amount_kes: number | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string | null;
+            /** Source Reference */
+            source_reference: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * PaymentStatusResponse
          * @description Detailed status of a payment intent.
@@ -4349,15 +4430,9 @@ export interface components {
             daily_notes: number;
             /** Features */
             features: string[];
-            /**
-             * Topup Tokens Per Kes
-             * @default 1000
-             */
+            /** Topup Tokens Per Kes */
             topup_tokens_per_kes: number;
-            /**
-             * Topup Min Kes
-             * @default 10
-             */
+            /** Topup Min Kes */
             topup_min_kes: number;
             /**
              * Topup Non Expiring
@@ -9175,6 +9250,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_payment_price_versions_v1_admin_payment_prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPriceVersionListResponse"];
+                };
+            };
+        };
+    };
+    create_payment_price_version_v1_admin_payment_prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentPriceVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPriceVersionResponse"];
                 };
             };
             /** @description Validation Error */
