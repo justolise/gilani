@@ -476,8 +476,7 @@ class SchoolMembershipService:
             # correct total and the client can navigate back to a valid page.
             count_probe = await self._db.execute(
                 text(
-                    "SELECT * FROM identity.list_school_student_roster("
-                    ":school_id, :search, 1, 0)"
+                    "SELECT * FROM identity.list_school_student_roster(:school_id, :search, 1, 0)"
                 ),
                 {
                     "school_id": school.id,
