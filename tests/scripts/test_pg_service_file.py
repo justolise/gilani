@@ -56,6 +56,24 @@ class PostgreSQLServiceFileTests(unittest.TestCase):
             self.assertNotIn("p@ss:word", result.stdout + result.stderr)
             self.assertEqual(stat.S_IMODE(output_path.stat().st_mode), 0o600)
 
+    def test_accepts_generic_private_database_uri_environment_variable(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "pg_service.conf"
+            environment = self.clean_environment()
+            environment["GILANI_PG_SERVICE_DATABASE_URL"] = (
+                "postgresql://backup_user:secret@backup.example.test/gilani"
+            )
+            result = subprocess.run(
+                [sys.executable, str(HELPER), str(output_path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('host = "backup.example.test"', output_path.read_text(encoding="utf-8"))
+
     def test_defaults_to_tls_required_when_sslmode_is_omitted(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_path = Path(temporary_directory) / "pg_service.conf"
