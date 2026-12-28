@@ -336,8 +336,6 @@ class TeacherOnboardingService:
 
         now = datetime.now(UTC)
         application.status = "withdrawn"
-        application.reviewed_by = None
-        application.reviewed_at = None
         membership_result = (
             await self._db.execute(
                 select(SchoolMembership).where(
