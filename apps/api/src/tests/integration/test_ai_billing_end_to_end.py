@@ -16,7 +16,6 @@ from api.db.models.ai_billing import (
     AIModelCatalog,
     AIModelPriceVersion,
     AIProviderInvoice,
-    AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
 )
@@ -45,6 +44,10 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     monkeypatch.setattr(
         "api.services.ai_credit_billing_service.settings.ai_billing_enabled",
         True,
+    )
+    monkeypatch.setattr(
+        "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
+        False,
     )
     engine = create_async_engine(database_url, pool_pre_ping=True)
     admin_id = uuid.uuid4()
@@ -87,7 +90,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                     ),
                     AIModelCatalog(
                         id=model_id,
-                        provider_key="gemini",
+                        provider_key="openai",
                         model_key=model_key,
                         display_name="Billing E2E model",
                         supported_tasks=["chat"],
@@ -124,22 +127,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         created_by=admin_id,
                         created_at=now,
                     ),
-                    AITaskRoutingPolicy(
-                        id=uuid.uuid4(),
-                        task_type="chat",
-                        plan_key=plan_key,
-                        primary_model_id=model_id,
-                        fallback_model_ids=[],
-                        allow_fallback=False,
-                        max_input_tokens=8192,
-                        max_output_tokens=2048,
-                        max_operation_cost_usd=Decimal("1.00"),
-                        max_operation_credits=500,
-                        version=1,
-                        enabled=True,
-                        created_by=admin_id,
-                        updated_by=admin_id,
-                    ),
                 ]
             )
             await setup_session.commit()
@@ -152,9 +139,9 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 user_id=learner_id,
                 operation_id=operation_id,
                 task_type="chat",
-                provider_key="gemini",
+                provider_key="openai",
                 model_key=model_key,
-                provider_models=[("gemini", model_key)],
+                provider_models=[("openai", model_key)],
             )
             if reservation is None:
                 pytest.fail("The billing-enabled learner plan did not create a reservation.")
@@ -172,7 +159,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                     billing_scope="user",
                     request_id=f"billing-e2e-{uuid.uuid4().hex}",
                     task_type="chat",
-                    provider_key="gemini",
+                    provider_key="openai",
                     model_key=model_key,
                     status="completed",
                     usage_source="provider",
@@ -185,7 +172,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                     quoted_customer_charge_credits=125,
                     quoted_customer_charge_exact=Decimal("125"),
                     price_version_id=price_id,
-                    routing_policy_version="1",
+                    routing_policy_version=None,
                     created_at=now,
                 )
             )
@@ -205,7 +192,10 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             wallet = wallet_result.scalar_one()
             ledger_result = await learner_session.execute(
-                select(WalletLedgerEntry).where(WalletLedgerEntry.user_id == learner_id)
+                select(WalletLedgerEntry).where(
+                    WalletLedgerEntry.user_id == learner_id,
+                    WalletLedgerEntry.ai_credit_reservation_id == reservation.id,
+                )
             )
             ledger_entries = list(ledger_result.scalars().all())
             assert wallet.included_credits_remaining == 375
@@ -220,7 +210,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
 
         payload = AIProviderInvoiceImportRequest.model_validate(
             {
-                "provider_key": "gemini",
+                "provider_key": "openai",
                 "invoice_reference": invoice_reference,
                 "period_start": period_day,
                 "period_end": period_day,
