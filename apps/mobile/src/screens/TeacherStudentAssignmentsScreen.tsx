@@ -548,6 +548,6 @@ function createStyles(colors: ThemeColors) {
       flex: 1,
     },
     secondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-    actionRow: { flexDirection: "row", gap: 8 },
+
   });
 }
