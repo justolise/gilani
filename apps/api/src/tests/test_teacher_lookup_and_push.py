@@ -65,13 +65,20 @@ async def test_teacher_lookup_success():
     app.dependency_overrides[get_current_principal] = lambda: student
     app.dependency_overrides[get_db] = lambda: mock_db
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+    with patch(
+        "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+        new_callable=AsyncMock,
+    ) as check_scope:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(teacher_id)
         assert data["email"] == teacher_email
         assert data["display_name"] == "Mrs. Kamau"
+        check_scope.assert_awaited_once_with(mock_db, teacher_id, student.user_id)
 
 
 @pytest.mark.asyncio
@@ -98,8 +105,14 @@ async def test_teacher_lookup_handles_missing_display_name():
     app.dependency_overrides[get_current_principal] = lambda: student
     app.dependency_overrides[get_db] = lambda: mock_db
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+    with patch(
+        "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+        new_callable=AsyncMock,
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(teacher_id)
@@ -226,6 +239,10 @@ async def test_teacher_can_read_messages_through_an_authorized_escalation():
             "count_messages",
             new_callable=AsyncMock,
             return_value=1,
+        ),
+        patch(
+            "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+            new_callable=AsyncMock,
         ),
     ):
         try:
