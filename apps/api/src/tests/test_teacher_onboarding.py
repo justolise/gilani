@@ -346,6 +346,7 @@ async def test_admin_approval_promotes_student_and_preserves_admin_role():
     db.execute = AsyncMock(
         side_effect=[
             MagicMock(),
+            _result(admin.user_id),
             _result(application),
             _result(school),
             _result(None),
@@ -384,7 +385,7 @@ async def test_admin_approval_promotes_student_and_preserves_admin_role():
     assert history.new_role == "admin,teacher"
     assert student_role.revoked_at is not None
     assert admin_role.revoked_at is None
-    assert db.execute.await_count == 11
+    assert db.execute.await_count == 12
     db.commit.assert_awaited_once()
 
 
@@ -419,7 +420,9 @@ async def test_admin_cannot_approve_school_teacher_before_school_verification():
         submitted_at=datetime.now(UTC),
     )
     db = MagicMock()
-    db.execute = AsyncMock(side_effect=[MagicMock(), _result(application), _result(school)])
+    db.execute = AsyncMock(
+        side_effect=[MagicMock(), _result(admin.user_id), _result(application), _result(school)]
+    )
     db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="Verify the school"):
@@ -646,6 +649,8 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(admin.user_id),
             _result(school),
             _result(rows=[teacher_profile]),
             _result(rows=[approved_application]),
