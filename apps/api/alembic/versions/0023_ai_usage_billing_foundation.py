@@ -163,7 +163,7 @@ def upgrade() -> None:
         sa.Column("modality_usage", postgresql.JSONB(), nullable=False, server_default="{}"),
         sa.Column("provider_usage", postgresql.JSONB(), nullable=False, server_default="{}"),
         sa.Column("provider_cost_usd", sa.Numeric(20, 10), nullable=True),
-        sa.Column("customer_charge_credits", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column("customer_charge_credits", sa.BigInteger(), nullable=True),
         sa.Column(
             "price_version_id",
             postgresql.UUID(as_uuid=True),
