@@ -35,6 +35,13 @@ class AIModelCreateRequest(BaseModel):
     routing_priority: int = Field(default=100, ge=0)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("model_key")
+    @classmethod
+    def reject_provider_endpoints(cls, value: str) -> str:
+        if "://" in value or value.startswith("//"):
+            raise ValueError("Model IDs cannot contain provider endpoints.")
+        return value
+
 
 class AIModelUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=160)
