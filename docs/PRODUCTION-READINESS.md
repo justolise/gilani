@@ -101,7 +101,7 @@ File:
 
 - `scripts/staging-smoke.sh`
 
-The smoke runner performs read-only checks against the isolated staging API. It verifies liveness/readiness, PostgreSQL and Redis availability, student workspace endpoints, teacher assignment endpoints, admin operations, role resolution, and cross-role 403 boundaries. It does not create accounts, mutate records, trigger payments, or send notifications.
+The smoke runner performs GET-only checks against the isolated staging API. It verifies liveness/readiness, PostgreSQL and Redis availability, student workspace endpoints, teacher assignment endpoints, admin operations, role resolution, and cross-role 403 boundaries. It does not submit learner content, change memberships, trigger payments, or send notifications. Use pre-provisioned synthetic accounts: normal authentication/profile/settings provisioning may occur on a first authenticated request.
 
 Required environment:
 
