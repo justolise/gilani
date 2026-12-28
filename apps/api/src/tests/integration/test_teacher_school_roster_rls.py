@@ -433,14 +433,17 @@ async def test_school_roster_isolated_by_verified_membership():
             assert visible_messages == [assigned_conversation_id]
 
             visible_student_profiles = (
-                await teacher_session.execute(
-                    text(
-                        "SELECT user_id FROM identity.user_profiles "
-                        "WHERE user_id = :student_id"
-                    ),
-                    {"student_id": active_student_id},
+                (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT user_id FROM identity.user_profiles WHERE user_id = :student_id"
+                        ),
+                        {"student_id": active_student_id},
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert visible_student_profiles == [active_student_id]
 
             teacher_session.add(
@@ -669,14 +672,17 @@ async def test_school_roster_isolated_by_verified_membership():
             await teacher_after_revocation.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(teacher_after_revocation, teacher_id)
             revoked_student_profiles = (
-                await teacher_after_revocation.execute(
-                    text(
-                        "SELECT user_id FROM identity.user_profiles "
-                        "WHERE user_id = :student_id"
-                    ),
-                    {"student_id": active_student_id},
+                (
+                    await teacher_after_revocation.execute(
+                        text(
+                            "SELECT user_id FROM identity.user_profiles WHERE user_id = :student_id"
+                        ),
+                        {"student_id": active_student_id},
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert revoked_student_profiles == []
             revoked_escalations = (
                 (
