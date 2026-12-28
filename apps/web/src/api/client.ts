@@ -231,8 +231,96 @@ export interface PushSubscriptionPayload {
 
 export interface WalletBalanceResponse {
   balance_tokens: number;
+  purchased_credits: number;
+  included_credits_remaining: number;
+  billing_hold: boolean;
+  included_period_end?: string | null;
   active_plan: string;
   plan_expires_at?: string | null;
+}
+
+export interface AIUsageHistoryItem {
+  operation_id: string;
+  created_at: string;
+  task_type: string;
+  provider_key: string;
+  model_key: string;
+  status: string;
+  usage_source: string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  quoted_customer_charge_credits: number | null;
+  quoted_customer_charge_exact: string | null;
+}
+
+export interface AIModelItem {
+  id: string;
+  provider_key: string;
+  model_key: string;
+  display_name: string;
+  supported_tasks: string[];
+  capabilities: Record<string, unknown>;
+  context_window_tokens: number | null;
+  max_output_tokens: number | null;
+  enabled: boolean;
+  routing_priority: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface AIModelPriceItem {
+  id: string;
+  model_id: string;
+  version: number;
+  currency: string;
+  input_usd_per_million: string;
+  output_usd_per_million: string;
+  cached_input_usd_per_million: string | null;
+  reasoning_usd_per_million: string | null;
+  cache_write_usd_per_million: string | null;
+  input_credits_per_million: string;
+  output_credits_per_million: string;
+  cached_input_credits_per_million: string | null;
+  reasoning_credits_per_million: string | null;
+  cache_write_credits_per_million: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  source_reference: string | null;
+}
+
+export interface AIPlanEntitlement {
+  plan_key: string;
+  monthly_included_credits: number;
+  max_operation_credits: number;
+  enabled: boolean;
+  billing_enabled: boolean;
+}
+
+export interface AIUsageReportRow {
+  provider_key: string;
+  model_key: string;
+  task_type: string;
+  call_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  provider_cost_usd: string | null;
+  customer_charge_credits: number | null;
+}
+
+export interface AIReservationReviewItem {
+  id: string;
+  operation_id: string;
+  user_id: string;
+  plan_key: string;
+  reserved_credits: number;
+  settled_credits: number;
+  unpaid_credits: number;
+  status: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface PlanDetailsResponse {
