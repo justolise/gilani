@@ -25,12 +25,15 @@ class StudentSchoolMembershipRequest(BaseModel):
     school_id: uuid.UUID
 
 
+SchoolMembershipStatus = Literal["pending", "active", "rejected", "revoked"]
+
+
 class StudentSchoolMembershipItem(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
     school_name: str
     country: str
-    status: Literal["pending", "active", "rejected", "revoked"]
+    status: SchoolMembershipStatus
     requested_at: datetime
     reviewed_at: datetime | None = None
     review_note: str | None = None
@@ -45,7 +48,7 @@ class AdminSchoolMembershipItem(BaseModel):
     school_id: uuid.UUID
     school_name: str
     student_id: uuid.UUID
-    student_email: str
+    student_email: str | None
     student_display_name: str
     grade_level: str | None = None
     curriculum: str | None = None
