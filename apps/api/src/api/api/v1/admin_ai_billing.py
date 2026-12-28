@@ -65,6 +65,22 @@ def _audit(
     )
 
 
+async def _active_price(
+    db: AsyncSession,
+    model_id: uuid.UUID,
+) -> AIModelPriceVersion | None:
+    result = await db.execute(
+        select(AIModelPriceVersion)
+        .where(
+            AIModelPriceVersion.model_id == model_id,
+            AIModelPriceVersion.effective_to.is_(None),
+        )
+        .order_by(AIModelPriceVersion.effective_from.desc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
 def _model_response(
     model: AIModelCatalog,
     price: AIModelPriceVersion | None = None,
@@ -197,8 +213,17 @@ async def update_ai_plan_entitlement(
             price = await _active_price(db, model.id)
             if (
                 price is None
+                or price.input_usd_per_million is None
+                or price.output_usd_per_million is None
                 or price.input_credits_per_million is None
                 or price.output_credits_per_million is None
+                or (
+                    "audio_transcription" in (model.supported_tasks or [])
+                    and (
+                        price.audio_input_usd_per_minute is None
+                        or price.audio_input_credits_per_minute is None
+                    )
+                )
             ):
                 raise BadRequestError(
                     "Enabled model "
