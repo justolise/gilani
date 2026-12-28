@@ -105,6 +105,20 @@ export GILANI_STAGING_STUDENT_EMAIL='synthetic-student@example.test'
 bash scripts/staging-journey-smoke.sh
 ```
 
+The repository also provides a manual GitHub Actions workflow named **Staging Role Acceptance**. Configure the protected GitHub environment named `staging` with these environment variables:
+
+- `GILANI_STAGING_API_ORIGIN`
+- `GILANI_STAGING_ALLOWED_ORIGIN`
+- `GILANI_STAGING_STUDENT_EMAIL`
+
+Configure these environment secrets:
+
+- `GILANI_STAGING_STUDENT_TOKEN`
+- `GILANI_STAGING_TEACHER_TOKEN`
+- `GILANI_STAGING_ADMIN_TOKEN`
+
+Then open Actions → Staging Role Acceptance → Run workflow, select the `STAGING` confirmation, and run it against the staging environment. The workflow performs the read-only three-role smoke checks first, followed by the mutating synthetic student–teacher journey. Environment protection rules should require an authorized reviewer before the job receives its staging secrets.
+
 This test intentionally creates notification and audit records. The teacher relationship is ended before successful exit; the audit/notification records remain as expected operational history. Use a fresh synthetic student/teacher pair, never a real learner. Do not run this mutating journey against production.
 
 ## 5. Controlled chat load and soak test
