@@ -69,3 +69,12 @@ def test_routing_policy_rejects_unknown_task() -> None:
             task_type="arbitrary_task",
             primary_model_id=uuid.uuid4(),
         )
+
+
+def test_price_schema_requires_https_source_reference() -> None:
+    with pytest.raises(ValidationError, match="HTTPS provider pricing reference"):
+        AIModelPriceCreateRequest(
+            input_usd_per_million=Decimal("1"),
+            output_usd_per_million=Decimal("2"),
+            source_reference="unverified spreadsheet",
+        )
