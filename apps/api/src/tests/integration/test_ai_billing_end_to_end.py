@@ -201,7 +201,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert wallet.included_credits_remaining == 375
             assert wallet.balance_tokens == 0
             assert wallet.billing_hold is False
-            assert any(entry.delta_tokens == 375 for entry in ledger_entries)
+            assert sum(entry.delta_tokens for entry in ledger_entries) == -125
 
             reservation_result = await learner_session.execute(
                 select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
