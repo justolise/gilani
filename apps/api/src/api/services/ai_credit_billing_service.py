@@ -419,6 +419,7 @@ class AICreditBillingService:
         user_id: uuid.UUID,
         operation_id: uuid.UUID,
         actual_credits: int,
+        actual_provider_cost_usd: Decimal | None = None,
     ) -> AICreditReservation:
         """Settle actual customer credits, refund unused reserve, and record any debt."""
         if actual_credits < 0:
@@ -441,7 +442,17 @@ class AICreditBillingService:
             select(PlanEntitlement).where(PlanEntitlement.plan_key == reservation.plan_key)
         )
         entitlement = entitlement_result.scalar_one_or_none()
-        if entitlement is None or actual_credits > entitlement.max_operation_credits:
+        credit_cap = reservation.max_operation_credits
+        if credit_cap is None and entitlement is not None:
+            credit_cap = entitlement.max_operation_credits
+        cost_cap_exceeded = (
+            reservation.max_operation_cost_usd is not None
+            and (
+                actual_provider_cost_usd is None
+                or actual_provider_cost_usd > reservation.max_operation_cost_usd
+            )
+        )
+        if entitlement is None or credit_cap is None or actual_credits > credit_cap or cost_cap_exceeded:
             wallet = await self._wallet_for_update(user_id)
             reservation.status = "needs_review"
             reservation.settled_at = datetime.now(UTC)
@@ -575,7 +586,48 @@ class AICreditBillingService:
         reservation = reservation_result.scalar_one_or_none()
         if reservation is None or reservation.user_id != user_id:
             raise NotFoundError("AI credit reservation not found.")
-        if reservation.status == "reserved":
+        if reservation.status != "reserved":
+            return reservation
+
+        provider_cost_total = Decimal("0")
+        provider_cost_unknown = False
+        total_input_tokens = 0
+        total_output_tokens = 0
+        for event in events:
+            if event.provider_cost_usd is None:
+                provider_cost_unknown = True
+            else:
+                provider_cost_total += Decimal(event.provider_cost_usd)
+            total_input_tokens += event.input_tokens + event.cached_input_tokens
+            total_output_tokens += event.output_tokens + event.reasoning_tokens
+
+        policy_version_mismatch = bool(
+            reservation.routing_policy_version
+            and any(
+                event.routing_policy_version != reservation.routing_policy_version
+                for event in events
+            )
+        )
+        policy_budget_exceeded = (
+            policy_version_mismatch
+            or (
+                reservation.max_input_tokens is not None
+                and total_input_tokens > reservation.max_input_tokens
+            )
+            or (
+                reservation.max_output_tokens is not None
+                and total_output_tokens > reservation.max_output_tokens
+            )
+            or (
+                reservation.max_operation_cost_usd is not None
+                and (
+                    provider_cost_unknown
+                    or provider_cost_total > reservation.max_operation_cost_usd
+                )
+            )
+        )
+        if policy_budget_exceeded:
+            wallet = await self._wallet_for_update(user_id)
             for event in events:
                 self._add_ledger_entry(
                     user_id=user_id,
@@ -585,6 +637,21 @@ class AICreditBillingService:
                     entry_type="ai_usage_attribution",
                     idempotency_key=f"ai-usage:{event.id}",
                 )
+            reservation.status = "needs_review"
+            reservation.settled_at = datetime.now(UTC)
+            wallet.billing_hold = True
+            await self._db.commit()
+            return reservation
+
+        for event in events:
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                usage_event_id=event.id,
+                delta=0,
+                entry_type="ai_usage_attribution",
+                idempotency_key=f"ai-usage:{event.id}",
+            )
         exact_total = Decimal("0")
         for event in events:
             event_charge = (
@@ -598,6 +665,7 @@ class AICreditBillingService:
             user_id=user_id,
             operation_id=operation_id,
             actual_credits=actual_credits,
+            actual_provider_cost_usd=provider_cost_total,
         )
 
     async def release(
