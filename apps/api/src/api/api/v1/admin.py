@@ -186,12 +186,15 @@ async def update_user_role(
     # authoritative role inside this transaction before changing any account.
     actor_admin_role = await db.execute(
         select(UserRole.id)
+        .join(User, User.id == UserRole.user_id)
         .where(
             UserRole.user_id == principal.user_id,
             UserRole.role_key == "admin",
             UserRole.revoked_at.is_(None),
+            User.status == "active",
+            User.email_verified_at.is_not(None),
         )
-        .with_for_update()
+        .with_for_update(of=UserRole)
     )
     if actor_admin_role.scalar_one_or_none() is None:
         raise ForbiddenError("Administrator access is no longer active.")
