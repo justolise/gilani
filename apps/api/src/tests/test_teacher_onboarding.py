@@ -326,6 +326,72 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
 
 
 @pytest.mark.asyncio
+async def test_admin_cannot_approve_school_teacher_before_school_verification():
+    admin = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+    applicant_id = uuid.uuid4()
+    school = School(
+        id=uuid.uuid4(),
+        name="Pending School",
+        slug="pending-school",
+        country="KE",
+        status="pending",
+        created_by=applicant_id,
+    )
+    application = TeacherApplication(
+        id=uuid.uuid4(),
+        user_id=applicant_id,
+        application_type="school",
+        school_id=school.id,
+        school_name=school.name,
+        subjects=["Mathematics"],
+        qualifications=["BEd Mathematics"],
+        years_experience=3,
+        professional_bio="A qualified teacher with experience teaching secondary mathematics.",
+        status="pending",
+        submitted_at=datetime.now(UTC),
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[_result(application), _result(school)])
+    db.commit = AsyncMock()
+
+    with pytest.raises(BadRequestError, match="Verify the school"):
+        await TeacherAdminService(db).review_application(
+            admin,
+            application.id,
+            AdminTeacherApplicationReviewRequest(status="approved"),
+        )
+
+    assert application.status == "pending"
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_non_admin_cannot_review_teacher_applications():
+    principal, _ = _student()
+    previous = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: principal
+    app.dependency_overrides[get_db] = lambda: MagicMock()
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.patch(
+                f"/v1/admin/teachers/applications/{uuid.uuid4()}",
+                json={"status": "rejected", "review_note": "Not authorized."},
+            )
+        assert response.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous)
+
+
+@pytest.mark.asyncio
 async def test_teacher_application_route_is_registered_and_authenticated():
     principal, _ = _student()
     now = datetime.now(UTC)
