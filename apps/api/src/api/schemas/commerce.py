@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -97,9 +97,13 @@ class PaymentStatusResponse(BaseModel):
 
 
 class WalletBalanceResponse(BaseModel):
-    """User wallet token balance and subscription status."""
+    """User wallet credit balances and subscription status."""
 
     balance_tokens: int
+    purchased_credits: int
+    included_credits_remaining: int
+    billing_hold: bool = False
+    included_period_end: date | None = None
     active_plan: str
     plan_expires_at: datetime | None = None
 
