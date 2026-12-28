@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import uuid
-from decimal import Decimal
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text
