@@ -303,7 +303,7 @@ async def list_ai_reservations_for_review(
     limit: int = Query(default=50, ge=1, le=200),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> list[AICreditReservation]:
+) -> list[AIReservationReviewItem]:
     await _admin_context(db, principal)
     result = await db.execute(
         select(AICreditReservation)
