@@ -36,6 +36,7 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
         side_effect=[
             _result(value=target_user),
             MagicMock(),
+            _result(value=SimpleNamespace(id=actor_id)),
             _result(rows=[target_admin_role]),
             _result(rows=[target_admin_role]),
         ]
@@ -60,7 +61,7 @@ async def test_role_change_locks_active_admin_rows_before_final_admin_check():
             db=db,
         )
 
-    admin_lock_statement = db.execute.await_args_list[3].args[0]
+    admin_lock_statement = db.execute.await_args_list[4].args[0]
     compiled = str(
         admin_lock_statement.compile(
             dialect=postgresql.dialect(),
@@ -93,6 +94,7 @@ async def test_role_change_persists_the_supplied_audit_reason():
         side_effect=[
             _result(value=target_user),
             MagicMock(),
+            _result(value=SimpleNamespace(id=actor_id)),
             _result(rows=[]),
             MagicMock(),
             MagicMock(),
