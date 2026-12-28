@@ -209,9 +209,7 @@ async def list_ai_model_prices(
     model_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ) -> list[AIPriceVersionResponse]:
-    model_result = await db.execute(
-        select(AIModelCatalog.id).where(AIModelCatalog.id == model_id)
-    )
+    model_result = await db.execute(select(AIModelCatalog.id).where(AIModelCatalog.id == model_id))
     if model_result.scalar_one_or_none() is None:
         raise NotFoundError("AI model catalogue entry was not found.")
     result = await db.execute(
@@ -322,9 +320,7 @@ async def create_ai_model_price(
 async def list_ai_plan_entitlements(
     db: AsyncSession = Depends(get_db),
 ) -> list[AIPlanEntitlementResponse]:
-    result = await db.execute(
-        select(PlanEntitlement).order_by(PlanEntitlement.plan_key)
-    )
+    result = await db.execute(select(PlanEntitlement).order_by(PlanEntitlement.plan_key))
     return [
         AIPlanEntitlementResponse.model_validate(entitlement)
         for entitlement in result.scalars().all()
@@ -344,9 +340,7 @@ async def update_ai_plan_entitlement(
     if plan_key not in {"free", "pro"}:
         raise BadRequestError("Only configured free and pro plan entitlements can be updated.")
     result = await db.execute(
-        select(PlanEntitlement)
-        .where(PlanEntitlement.plan_key == plan_key)
-        .with_for_update()
+        select(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key).with_for_update()
     )
     entitlement = result.scalar_one_or_none()
     if entitlement is None:
