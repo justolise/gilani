@@ -16,6 +16,7 @@ from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
+    AITaskRoutingPolicy,
     AIProviderInvoice,
     AIUsageEvent,
     PlanEntitlement,
@@ -50,12 +51,20 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
         "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
         False,
     )
+    monkeypatch.setattr(
+        "api.core.config.settings.embedding_api_key",
+        "synthetic-embedding-key",
+    )
     engine = create_async_engine(database_url, pool_pre_ping=True)
     admin_id = uuid.uuid4()
     learner_id = uuid.uuid4()
     operation_id = uuid.uuid4()
     model_id = uuid.uuid4()
     price_id = uuid.uuid4()
+    embedding_model_id = uuid.uuid4()
+    embedding_price_id = uuid.uuid4()
+    embedding_model_key = f"billing-embedding-e2e-{uuid.uuid4().hex[:12]}"
+    embedding_operation_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
@@ -103,6 +112,19 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         routing_priority=10,
                         metadata_={"integration_test": True},
                     ),
+                    AIModelCatalog(
+                        id=embedding_model_id,
+                        provider_key="gemini",
+                        model_key=embedding_model_key,
+                        display_name="Billing E2E embedding model",
+                        supported_tasks=["note_embedding"],
+                        capabilities={"embedding_dimensions": 768},
+                        context_window_tokens=2048,
+                        max_output_tokens=None,
+                        enabled=True,
+                        routing_priority=10,
+                        metadata_={"integration_test": True},
+                    ),
                 ]
             )
             await setup_session.commit()
@@ -129,7 +151,47 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         created_by=admin_id,
                         created_at=now,
                     ),
+                    AIModelPriceVersion(
+                        id=embedding_price_id,
+                        model_id=embedding_model_id,
+                        version=1,
+                        currency="USD",
+                        input_usd_per_million=Decimal("1000.00"),
+                        output_usd_per_million=Decimal("0"),
+                        cached_input_usd_per_million=Decimal("0"),
+                        reasoning_usd_per_million=Decimal("0"),
+                        cache_write_usd_per_million=Decimal("0"),
+                        input_credits_per_million=Decimal("1000000"),
+                        output_credits_per_million=Decimal("0"),
+                        cached_input_credits_per_million=Decimal("0"),
+                        reasoning_credits_per_million=Decimal("0"),
+                        cache_write_credits_per_million=Decimal("0"),
+                        effective_from=now - timedelta(days=1),
+                        effective_to=None,
+                        source_reference="https://provider.example/embedding-pricing",
+                        created_by=admin_id,
+                        created_at=now,
+                    ),
                 ]
+            )
+            await setup_session.commit()
+            setup_session.add(
+                AITaskRoutingPolicy(
+                    id=uuid.uuid4(),
+                    task_type="note_embedding",
+                    plan_key=plan_key,
+                    primary_model_id=embedding_model_id,
+                    fallback_model_ids=[],
+                    allow_fallback=False,
+                    max_input_tokens=2048,
+                    max_output_tokens=None,
+                    max_operation_cost_usd=Decimal("0.05"),
+                    max_operation_credits=200,
+                    version=1,
+                    enabled=True,
+                    created_by=admin_id,
+                    updated_by=admin_id,
+                )
             )
             await setup_session.commit()
 
@@ -216,13 +278,81 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             assert reservation_result.scalar_one().status == "settled"
 
-            # The 125-credit settlement is now counted against the 600-credit monthly cap.
-            # A further 476-credit reservation would exceed that cap and must be rejected.
+            # Verify the same learner's note embeddings use the configured 768-D route.
+            monkeypatch.setattr(
+                "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
+                True,
+            )
+            from api.services.knowledge_service import KnowledgeService
+
+            embedding_targets, embedding_policy_version = (
+                await KnowledgeService._resolve_embedding_targets(
+                    learner_session,
+                    user_id=learner_id,
+                    billing_task_type="note_embedding",
+                )
+            )
+            assert embedding_targets == [("gemini", embedding_model_key)]
+            assert embedding_policy_version == "1"
+
+            embedding_reservation = await billing.reserve(
+                user_id=learner_id,
+                operation_id=embedding_operation_id,
+                task_type="note_embedding",
+                provider_models=embedding_targets,
+                prompt_text="Synthetic learner note embedding input for preflight.",
+            )
+            if embedding_reservation is None:
+                pytest.fail("The billing-enabled embedding operation did not reserve credits.")
+            assert embedding_reservation.status == "reserved"
+            assert 0 < embedding_reservation.reserved_credits < 200
+            assert embedding_reservation.routing_policy_version == "1"
+            assert embedding_reservation.max_input_tokens == 2048
+            assert embedding_reservation.max_output_tokens is None
+            assert embedding_reservation.monthly_credit_spend_cap == 600
+
+            await set_rls_user_context(learner_session, learner_id)
+            learner_session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=embedding_operation_id,
+                    provider_call_index=0,
+                    user_id=learner_id,
+                    billing_scope="user",
+                    request_id=f"billing-embedding-e2e-{uuid.uuid4().hex}",
+                    task_type="note_embedding",
+                    provider_key="gemini",
+                    model_key=embedding_model_key,
+                    status="completed",
+                    usage_source="provider",
+                    input_tokens=50,
+                    output_tokens=0,
+                    total_tokens=50,
+                    modality_usage={},
+                    provider_usage={"integration_test": True},
+                    provider_cost_usd=Decimal("0.05"),
+                    quoted_customer_charge_credits=50,
+                    quoted_customer_charge_exact=Decimal("50"),
+                    price_version_id=embedding_price_id,
+                    routing_policy_version="1",
+                    created_at=now,
+                )
+            )
+            await learner_session.commit()
+            embedding_settled = await billing.settle_from_usage(
+                user_id=learner_id,
+                operation_id=embedding_operation_id,
+            )
+            assert embedding_settled.status == "settled"
+            assert embedding_settled.settled_credits == 50
+
+            # Both settled operations now count against the 600-credit monthly cap.
+            # A further 426-credit reservation would exceed that cap and must be rejected.
             with pytest.raises(AppError, match="monthly AI credit spending limit"):
                 await billing.reserve(
                     user_id=learner_id,
                     operation_id=uuid.uuid4(),
-                    requested_credits=476,
+                    requested_credits=426,
                     task_type="chat",
                     provider_key="openai",
                     model_key=model_key,
@@ -260,7 +390,9 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
             await cleanup_session.execute(
-                update(AIModelCatalog).where(AIModelCatalog.id == model_id).values(enabled=False)
+                update(AIModelCatalog)
+                .where(AIModelCatalog.id.in_([model_id, embedding_model_id]))
+                .values(enabled=False)
             )
             await cleanup_session.commit()
         await engine.dispose()
