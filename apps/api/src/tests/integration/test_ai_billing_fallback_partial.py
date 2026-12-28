@@ -269,9 +269,7 @@ async def test_failed_primary_and_partial_fallback_settle_only_measured_usage(
             assert [event.provider_key for event in events] == ["openai", "gemini"]
 
             reservation_result = await learner_session.execute(
-                select(AICreditReservation).where(
-                    AICreditReservation.operation_id == operation_id
-                )
+                select(AICreditReservation).where(AICreditReservation.operation_id == operation_id)
             )
             persisted_reservation = reservation_result.scalar_one()
             ledger_result = await learner_session.execute(
