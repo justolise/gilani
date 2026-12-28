@@ -408,7 +408,7 @@ export const AdminDashboard: React.FC = () => {
                   Daily activity over the last {activityReport.period_days} days
                 </p>
               </div>
-              <Badge variant="secondary">30-day report</Badge>
+              <Badge variant="neutral">30-day report</Badge>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {[
