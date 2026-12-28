@@ -94,10 +94,10 @@ async def test_teacher_lookup_handles_missing_display_name():
 
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, "verified", mock_profile]),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+        ]
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student
