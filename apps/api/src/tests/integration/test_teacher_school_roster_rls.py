@@ -558,7 +558,9 @@ async def test_school_roster_isolated_by_verified_membership():
                 await unauthorized_notification_session.commit()
             await unauthorized_notification_session.rollback()
 
-        async with AsyncSession(engine, expire_on_commit=False) as unauthorized_assignment_notification_session:
+        async with AsyncSession(
+            engine, expire_on_commit=False
+        ) as unauthorized_assignment_notification_session:
             await unauthorized_assignment_notification_session.execute(
                 text("SET LOCAL ROLE gilani_runtime")
             )
