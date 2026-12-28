@@ -236,6 +236,73 @@ async def test_reservation_allocates_included_credits_before_purchased_credits(
 
 
 @pytest.mark.asyncio
+async def test_text_reservation_uses_preflight_estimate_instead_of_full_operation_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    wallet = SimpleNamespace(
+        user_id=user_id,
+        balance_tokens=120,
+        included_credits_remaining=50,
+        included_period_start=date(2026, 12, 1),
+        included_period_end=date(2027, 1, 1),
+        billing_hold=False,
+    )
+    model = AIModelCatalog(
+        id=uuid.uuid4(),
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        display_name="Gemini Flash",
+        supported_tasks=["chat"],
+        capabilities={},
+        context_window_tokens=4096,
+        max_output_tokens=100,
+        enabled=True,
+        routing_priority=100,
+        metadata_={},
+    )
+    price = SimpleNamespace(
+        input_usd_per_million=Decimal("1.0"),
+        output_usd_per_million=Decimal("2.0"),
+        input_credits_per_million=Decimal("100000"),
+        output_credits_per_million=Decimal("200000"),
+    )
+    db = _db(
+        monkeypatch,
+        [
+            _scalar_result(None),
+            _scalar_result(False),
+            _scalar_result(None),
+            _scalar_result(_entitlement()),
+            _scalar_result(model),
+            _scalar_result(price),
+            MagicMock(),
+            _scalar_result(wallet),
+            _scalar_result(None),
+        ],
+    )
+
+    reservation = await AICreditBillingService(db).reserve(
+        user_id=user_id,
+        operation_id=uuid.uuid4(),
+        task_type="chat",
+        provider_key="gemini",
+        model_key="gemini-2.5-flash",
+        prompt_text="x" * 200,
+        max_tool_steps=1,
+    )
+
+    assert reservation is not None
+    assert reservation.reserved_credits == 36
+    assert reservation.reserved_credits < _entitlement().max_operation_credits
+    assert reservation.included_credits == 36
+    assert reservation.purchased_credits == 0
+    assert wallet.included_credits_remaining == 14
+    assert wallet.balance_tokens == 120
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_billing_disabled_plan_keeps_metering_only_without_wallet_changes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
