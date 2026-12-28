@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from typing import Any
 
 
@@ -186,14 +186,46 @@ def normalize_provider_usage(
     )
 
 
-def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
+def calculate_usage_cost(
+    usage: NormalizedUsage,
+    price: Any,
+    *,
+    task_type: str | None = None,
+) -> UsageCost:
     """Calculate provider USD cost and customer credits using immutable price data.
 
     A missing customer rate means customer billing is not configured for this model.
     Omitted cached/reasoning rates fall back to their normal token rate; an explicit
     zero rate is respected as a deliberate free tier for that token category.
+    Audio transcription uses duration tariffs and is never priced as text tokens.
     """
-    if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
+    if price is None:
+        return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
+
+    if task_type == "audio_transcription":
+        try:
+            audio_seconds = Decimal(str((usage.modality_usage or {}).get("audio_seconds")))
+        except (InvalidOperation, TypeError, ValueError):
+            return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
+        if not audio_seconds.is_finite() or audio_seconds <= 0:
+            return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
+
+        minutes = audio_seconds / Decimal(60)
+        provider_cost = None
+        if price.audio_input_usd_per_minute is not None:
+            provider_cost = (minutes * Decimal(price.audio_input_usd_per_minute)).quantize(
+                Decimal("0.0000000001")
+            )
+        customer_charge = None
+        if price.audio_input_credits_per_minute is not None:
+            credits = minutes * Decimal(price.audio_input_credits_per_minute)
+            customer_charge = int(credits.to_integral_value(rounding=ROUND_CEILING))
+        return UsageCost(
+            provider_cost_usd=provider_cost,
+            customer_charge_credits=customer_charge,
+        )
+
+    if usage.usage_source != "provider" or usage.total_tokens <= 0:
         return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
 
     regular_input = max(
