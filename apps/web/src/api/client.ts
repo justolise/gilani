@@ -403,6 +403,63 @@ export interface AdminSchoolReviewPayload {
   review_note?: string;
 }
 
+export type SchoolMembershipStatus = "pending" | "active" | "rejected" | "revoked";
+
+export interface VerifiedSchool {
+  id: string;
+  name: string;
+  country: string;
+  address?: string | null;
+}
+
+export interface VerifiedSchoolListResponse {
+  items: VerifiedSchool[];
+  total: number;
+}
+
+export interface StudentSchoolMembership {
+  id: string;
+  school_id: string;
+  school_name: string;
+  country: string;
+  status: SchoolMembershipStatus;
+  requested_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminStudentSchoolMembership extends StudentSchoolMembership {
+  student_id: string;
+  student_email: string;
+  student_display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface AdminStudentSchoolMembershipListResponse {
+  items: AdminStudentSchoolMembership[];
+  total: number;
+}
+
+export interface AdminStudentSchoolMembershipReviewPayload {
+  status: "active" | "rejected";
+  review_note?: string;
+}
+
+export interface TeacherSchoolRosterItem {
+  student_id: string;
+  display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface TeacherSchoolRosterResponse {
+  school_id: string;
+  school_name: string;
+  students: TeacherSchoolRosterItem[];
+  total: number;
+}
+
 export interface TeacherEscalationItem {
   id: string;
   conversation_id: string;
@@ -442,9 +499,9 @@ export interface TeacherAssignmentListResponse {
   total: number;
 }
 
-export interface TeacherAssignmentCreatePayload {
-  student_email: string;
-}
+export type TeacherAssignmentCreatePayload =
+  | { student_email: string; student_id?: never }
+  | { student_id: string; student_email?: never };
 
 export interface TeacherAssignmentRespondPayload {
   status: "active" | "declined";
@@ -1554,6 +1611,16 @@ export class GilaniApiClient {
     });
   }
 
+  listTeacherSchoolRoster(params?: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherSchoolRosterResponse> {
+    return this.request<TeacherSchoolRosterResponse>(API_ENDPOINTS.teacher.schoolRoster(params), {
+      method: "GET",
+    });
+  }
+
   revokeTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
     return this.request<TeacherAssignmentItem>(API_ENDPOINTS.teacher.revokeAssignment(id), {
       method: "POST",
@@ -1588,6 +1655,36 @@ export class GilaniApiClient {
 
   endTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
     return this.request<TeacherAssignmentItem>(API_ENDPOINTS.student.endTeacherAssignment(id), {
+      method: "POST",
+    });
+  }
+
+  listVerifiedSchools(params?: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<VerifiedSchoolListResponse> {
+    return this.request<VerifiedSchoolListResponse>(API_ENDPOINTS.student.schools(params), {
+      method: "GET",
+    });
+  }
+
+  listStudentSchoolMemberships(): Promise<{ items: StudentSchoolMembership[] }> {
+    return this.request<{ items: StudentSchoolMembership[] }>(
+      API_ENDPOINTS.student.schoolMemberships,
+      { method: "GET" },
+    );
+  }
+
+  requestStudentSchoolMembership(schoolId: string): Promise<StudentSchoolMembership> {
+    return this.request<StudentSchoolMembership>(API_ENDPOINTS.student.schoolMemberships, {
+      method: "POST",
+      body: JSON.stringify({ school_id: schoolId }),
+    });
+  }
+
+  withdrawStudentSchoolMembership(id: string): Promise<StudentSchoolMembership> {
+    return this.request<StudentSchoolMembership>(API_ENDPOINTS.student.withdrawSchoolMembership(id), {
       method: "POST",
     });
   }
@@ -1671,6 +1768,27 @@ export class GilaniApiClient {
 
   reviewAdminTeacherSchool(id: string, payload: AdminSchoolReviewPayload): Promise<AdminSchool> {
     return this.request<AdminSchool>(API_ENDPOINTS.admin.school(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminStudentSchoolMemberships(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminStudentSchoolMembershipListResponse> {
+    return this.request<AdminStudentSchoolMembershipListResponse>(
+      API_ENDPOINTS.admin.schoolMemberships(params),
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminStudentSchoolMembership(
+    id: string,
+    payload: AdminStudentSchoolMembershipReviewPayload,
+  ): Promise<AdminStudentSchoolMembership> {
+    return this.request<AdminStudentSchoolMembership>(API_ENDPOINTS.admin.schoolMembership(id), {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
