@@ -132,10 +132,12 @@ async def test_teacher_lookup_rejects_suspended_teacher():
     )
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, "suspended"]),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"])))),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+        ]
     )
 
     previous_overrides = app.dependency_overrides.copy()
