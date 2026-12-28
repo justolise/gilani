@@ -307,6 +307,9 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 # Revoking the student's consent must immediately remove teacher
                 # access to aggregate progress, even though learning data remains.
                 async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+                    # Exercise the student's permitted revocation path; the database
+                    # trigger rejects status changes without an authorized actor.
+                    await set_rls_user_context(admin_session, student_id)
                     await admin_session.execute(
                         text(
                             """
