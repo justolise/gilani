@@ -186,14 +186,6 @@ class AICreditBillingService:
                 "reserving credits.",
                 503,
             )
-        if task_type == "audio_transcription":
-            raise AppError(
-                "AI_AUDIO_BILLING_NOT_CONFIGURED",
-                "Audio pricing is not configured. Audio generation remains unavailable "
-                "on paid metering plans.",
-                503,
-            )
-
         now = datetime.now(UTC)
         for candidate_provider, candidate_model in dict.fromkeys(candidate_models):
             model_result = await self._db.execute(
@@ -221,15 +213,27 @@ class AICreditBillingService:
                 )
             )
             price = price_result.scalar_one_or_none()
-            if (
-                price is None
-                or price.input_credits_per_million is None
-                or price.output_credits_per_million is None
-            ):
+            if task_type == "audio_transcription":
+                audio_provider_rate = price.audio_input_usd_per_minute
+                if audio_provider_rate is None:
+                    audio_provider_rate = price.audio_usd_per_minute
+                audio_customer_rate = price.audio_input_credits_per_minute
+                if audio_customer_rate is None:
+                    audio_customer_rate = price.audio_credits_per_minute
+                has_customer_price = audio_customer_rate is not None
+                has_provider_price = audio_provider_rate is not None
+            else:
+                has_customer_price = (
+                    price is not None
+                    and price.input_credits_per_million is not None
+                    and price.output_credits_per_million is not None
+                )
+                has_provider_price = price is not None
+            if price is None or not has_customer_price or not has_provider_price:
                 raise AppError(
                     "AI_BILLING_NOT_CONFIGURED",
                     f"The selected {candidate_provider}/{candidate_model} model "
-                    "has no active customer price.",
+                    "has no active customer and provider price for this task.",
                     503,
                 )
 
