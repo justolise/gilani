@@ -10,6 +10,9 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
+# Keep Alembic DDL arguments and named constraints visually explicit.
+# fmt: off
+
 revision: str = "0023_ai_usage_billing_foundation"
 down_revision: str | Sequence[str] | None = "0022_teacher_learning_progress"
 branch_labels: str | Sequence[str] | None = None
@@ -647,3 +650,5 @@ def downgrade() -> None:
     op.drop_column("wallet_accounts", "included_period_end", schema="commerce")
     op.drop_column("wallet_accounts", "included_period_start", schema="commerce")
     op.drop_column("wallet_accounts", "included_credits_remaining", schema="commerce")
+
+# fmt: on
