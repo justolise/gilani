@@ -52,6 +52,8 @@ async def test_school_roster_isolated_by_verified_membership():
     other_school_student_id = uuid.uuid4()
     assigned_conversation_id = uuid.uuid4()
     unassigned_conversation_id = uuid.uuid4()
+    student_created_conversation_id = uuid.uuid4()
+    invalid_student_conversation_id = uuid.uuid4()
     assigned_escalation_id = uuid.uuid4()
     unassigned_escalation_id = uuid.uuid4()
     teacher_assignment_id = uuid.uuid4()
@@ -271,6 +273,16 @@ async def test_school_roster_isolated_by_verified_membership():
                         id=unassigned_conversation_id,
                         user_id=active_student_id,
                         title="Unassigned escalation",
+                    ),
+                    Conversation(
+                        id=student_created_conversation_id,
+                        user_id=active_student_id,
+                        title="Student-created escalation",
+                    ),
+                    Conversation(
+                        id=invalid_student_conversation_id,
+                        user_id=active_student_id,
+                        title="Invalid student escalation",
                     ),
                 ]
             )
@@ -562,6 +574,32 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert student_side_scope is True
+
+            created_escalation_id = uuid.uuid4()
+            inserted_escalation_id = (
+                await student_session.execute(
+                    text(
+                        """
+                        INSERT INTO learning.escalations (
+                            id, conversation_id, user_id, reviewer_id, status, reason,
+                            created_at, updated_at
+                        ) VALUES (
+                            :id, :conversation_id, :user_id, :reviewer_id, 'open',
+                            'A valid student escalation.', now(), now()
+                        )
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "id": created_escalation_id,
+                        "conversation_id": student_created_conversation_id,
+                        "user_id": active_student_id,
+                        "reviewer_id": teacher_id,
+                    },
+                )
+            ).scalar_one()
+            assert inserted_escalation_id == created_escalation_id
+
             await student_session.execute(
                 text(
                     "UPDATE identity.teacher_student_assignments "
@@ -583,6 +621,54 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             )
             await student_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as invalid_status_escalation_session:
+            await invalid_status_escalation_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(invalid_status_escalation_session, active_student_id)
+            with pytest.raises(DBAPIError):
+                await invalid_status_escalation_session.execute(
+                    text(
+                        """
+                        INSERT INTO learning.escalations (
+                            id, conversation_id, user_id, reviewer_id, status,
+                            created_at, updated_at
+                        ) VALUES (
+                            :id, :conversation_id, :user_id, :reviewer_id, 'resolved',
+                            now(), now()
+                        )
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "conversation_id": invalid_student_conversation_id,
+                        "user_id": active_student_id,
+                        "reviewer_id": teacher_id,
+                    },
+                )
+
+        async with AsyncSession(engine, expire_on_commit=False) as invalid_reviewer_escalation_session:
+            await invalid_reviewer_escalation_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(invalid_reviewer_escalation_session, active_student_id)
+            with pytest.raises(DBAPIError):
+                await invalid_reviewer_escalation_session.execute(
+                    text(
+                        """
+                        INSERT INTO learning.escalations (
+                            id, conversation_id, user_id, reviewer_id, status,
+                            created_at, updated_at
+                        ) VALUES (
+                            :id, :conversation_id, :user_id, :reviewer_id, 'open',
+                            now(), now()
+                        )
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "conversation_id": invalid_student_conversation_id,
+                        "user_id": active_student_id,
+                        "reviewer_id": unverified_teacher_id,
+                    },
+                )
 
         async with AsyncSession(
             engine, expire_on_commit=False
@@ -905,24 +991,30 @@ async def test_school_roster_isolated_by_verified_membership():
                         text(
                             """
                             DELETE FROM learning.escalations
-                            WHERE id IN (:assigned_id, :unassigned_id)
+                            WHERE id IN (:assigned_id, :unassigned_id, :student_created_id)
                             """
                         ),
                         {
                             "assigned_id": assigned_escalation_id,
                             "unassigned_id": unassigned_escalation_id,
+                            "student_created_id": created_escalation_id,
                         },
                     )
                     await cleanup.execute(
                         text(
                             """
                             DELETE FROM learning.conversations
-                            WHERE id IN (:assigned_id, :unassigned_id)
+                            WHERE id IN (
+                                :assigned_id, :unassigned_id,
+                                :student_created_id, :invalid_student_id
+                            )
                             """
                         ),
                         {
                             "assigned_id": assigned_conversation_id,
                             "unassigned_id": unassigned_conversation_id,
+                            "student_created_id": student_created_conversation_id,
+                            "invalid_student_id": invalid_student_conversation_id,
                         },
                     )
                     await cleanup.execute(
