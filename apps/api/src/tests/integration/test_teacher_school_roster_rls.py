@@ -14,6 +14,7 @@ from api.db.models.identity import (
     School,
     SchoolMembership,
     TeacherProfile,
+    TeacherStudentAssignment,
     User,
     UserProfile,
     UserRole,
@@ -52,6 +53,7 @@ async def test_school_roster_isolated_by_verified_membership():
     unassigned_conversation_id = uuid.uuid4()
     assigned_escalation_id = uuid.uuid4()
     unassigned_escalation_id = uuid.uuid4()
+    teacher_assignment_id = uuid.uuid4()
     database_ready = False
 
     try:
@@ -194,6 +196,8 @@ async def test_school_roster_isolated_by_verified_membership():
                         user_id=active_student_id,
                         member_role="student",
                         status="active",
+                        reviewed_by=admin_id,
+                        reviewed_at=datetime.now(UTC),
                     ),
                     SchoolMembership(
                         id=uuid.uuid4(),
@@ -210,6 +214,17 @@ async def test_school_roster_isolated_by_verified_membership():
                         status="active",
                     ),
                 ]
+            )
+            await setup.flush()
+            setup.add(
+                TeacherStudentAssignment(
+                    id=teacher_assignment_id,
+                    teacher_id=teacher_id,
+                    student_id=active_student_id,
+                    school_id=school_a_id,
+                    requested_by=teacher_id,
+                    status="pending",
+                )
             )
             await setup.flush()
             setup.add_all(
@@ -405,6 +420,20 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             assert visible_messages == [assigned_conversation_id]
 
+            teacher_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=active_student_id,
+                    title="Teacher connection request",
+                    body="A verified teacher requested a learning relationship.",
+                    type="teacher_assignment",
+                    link="/app/teachers",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await teacher_session.flush()
+
             other_school_rows = (
                 await teacher_session.execute(
                     text(
@@ -486,6 +515,27 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert student_side_scope is True
+            await student_session.execute(
+                text(
+                    "UPDATE identity.teacher_student_assignments "
+                    "SET status = 'active', accepted_at = now() "
+                    "WHERE id = :assignment_id"
+                ),
+                {"assignment_id": teacher_assignment_id},
+            )
+            student_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=teacher_id,
+                    title="Teacher request accepted",
+                    body="The student accepted the relationship.",
+                    type="teacher_assignment",
+                    link="/teacher/learners",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await student_session.commit()
 
         async with AsyncSession(
             engine, expire_on_commit=False
@@ -508,6 +558,29 @@ async def test_school_roster_isolated_by_verified_membership():
                 await unauthorized_notification_session.commit()
             await unauthorized_notification_session.rollback()
 
+        async with AsyncSession(engine, expire_on_commit=False) as unauthorized_assignment_notification_session:
+            await unauthorized_assignment_notification_session.execute(
+                text("SET LOCAL ROLE gilani_runtime")
+            )
+            await set_rls_user_context(
+                unauthorized_assignment_notification_session, active_student_id
+            )
+            unauthorized_assignment_notification_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=independent_teacher_id,
+                    title="Unauthorized teacher notification",
+                    body="There is no relationship with this recipient.",
+                    type="teacher_assignment",
+                    link="/teacher/learners",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await unauthorized_assignment_notification_session.commit()
+            await unauthorized_assignment_notification_session.rollback()
+
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
             await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(admin_session, admin_id)
@@ -518,6 +591,31 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert admin_unassigned == unassigned_escalation_id
+            admin_session.add_all(
+                [
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=active_student_id,
+                        title="School membership updated",
+                        body="Your school membership was approved.",
+                        type="school_membership",
+                        link="/app/school",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=active_student_id,
+                        title="GilaniAI announcement",
+                        body="A platform update is available.",
+                        type="announcement",
+                        link="/app/notifications",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                ]
+            )
+            await admin_session.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as independent_session:
             await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
