@@ -59,9 +59,7 @@ class PaymentPriceVersionCreateRequest(BaseModel):
             or self.tokens_per_kes is None
             or self.minimum_amount_kes is None
         ):
-            raise ValueError(
-                "Top-up pricing requires tokens_per_kes and minimum_amount_kes only."
-            )
+            raise ValueError("Top-up pricing requires tokens_per_kes and minimum_amount_kes only.")
         return self
 
 
