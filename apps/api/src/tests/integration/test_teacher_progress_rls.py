@@ -106,6 +106,12 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         email=f"{school_student_id}@test.local",
                         status="active",
                     ),
+                ]
+            )
+            await setup.flush()
+
+            setup.add_all(
+                [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
                     UserRole(id=uuid.uuid4(), user_id=student_id, role_key="student"),
                     UserRole(id=uuid.uuid4(), user_id=pending_student_id, role_key="student"),
@@ -295,6 +301,40 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert suspended_school_summary is None
+
+                async with AsyncSession(engine, expire_on_commit=False) as owner_session:
+                    await owner_session.execute(
+                        text("UPDATE identity.users SET status = 'suspended' WHERE id = :id"),
+                        {"id": teacher_id},
+                    )
+                    await owner_session.commit()
+                await set_rls_user_context(teacher_session, teacher_id)
+                suspended_teacher_summary = (
+                    await teacher_session.execute(
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
+                        {"student_id": student_id},
+                    )
+                ).scalar_one()
+                assert suspended_teacher_summary is None
+
+                async with AsyncSession(engine, expire_on_commit=False) as owner_session:
+                    await owner_session.execute(
+                        text("UPDATE identity.users SET status = 'active' WHERE id = :id"),
+                        {"id": teacher_id},
+                    )
+                    await owner_session.execute(
+                        text("UPDATE identity.users SET status = 'suspended' WHERE id = :id"),
+                        {"id": student_id},
+                    )
+                    await owner_session.commit()
+                await set_rls_user_context(teacher_session, teacher_id)
+                suspended_student_summary = (
+                    await teacher_session.execute(
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
+                        {"student_id": student_id},
+                    )
+                ).scalar_one()
+                assert suspended_student_summary is None
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
