@@ -111,6 +111,12 @@ class StudyPlannerService:
         await self._s.commit()
         provider = get_llm_provider(redis_client=self._redis)
         operation_id = uuid.uuid4()
+        from api.services.ai_credit_billing_service import AICreditBillingService
+
+        credit_reservation = await AICreditBillingService(self._s).reserve(
+            user_id=user_id,
+            operation_id=operation_id,
+        )
         provider_started_at = time.perf_counter()
         provider_usage: dict[str, Any] | None = None
         provider_total_tokens = 0
@@ -151,6 +157,11 @@ class StudyPlannerService:
                 latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
             )
             await self._s.commit()
+            if credit_reservation is not None:
+                await AICreditBillingService(self._s).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
         except Exception as exc:
             logger.error("LLM study plan generation failed: %s", exc)
             try:
@@ -173,6 +184,11 @@ class StudyPlannerService:
                     error_code=getattr(exc, "code", "AI_GENERATION_FAILED"),
                 )
                 await self._s.commit()
+                if credit_reservation is not None:
+                    await AICreditBillingService(self._s).settle_from_usage(
+                        user_id=user_id,
+                        operation_id=operation_id,
+                    )
             except Exception:
                 logger.exception("Could not persist failed study-plan usage")
             raise AppError(
