@@ -25,6 +25,8 @@ AIRoutingTaskType = Literal[
     "quiz_generation",
     "study_plan_generation",
     "thread_title",
+    "rag_query_embedding",
+    "note_embedding",
     "audio_transcription",
 ]
 AIProviderKey = Literal["gemini", "openai", "anthropic", "groq"]
@@ -182,14 +184,18 @@ class AITaskRoutingPolicyUpsertRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_budgets_when_enabled(self) -> AITaskRoutingPolicyUpsertRequest:
+        embedding_task = self.task_type in {"rag_query_embedding", "note_embedding"}
         if self.enabled and (
             self.max_input_tokens is None
-            or self.max_output_tokens is None
+            or (not embedding_task and self.max_output_tokens is None)
             or self.max_operation_cost_usd is None
         ):
-            raise ValueError(
-                "Enabled routing policies require input, output and provider-cost budgets."
+            required = (
+                "input-token and provider-cost budgets"
+                if embedding_task
+                else "input, output and provider-cost budgets"
             )
+            raise ValueError(f"Enabled routing policies require {required}.")
         return self
 
 
