@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm.exc import StaleDataError
@@ -94,7 +94,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                     User(
                         id=suspended_user_id,
                         email=f"{suspended_user_id}@learning-rls.local",
-                        status="suspended",
+                        status="active",
                         email_verified_at=now,
                     ),
                 ]
@@ -171,6 +171,41 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                         updated_at=now,
                     ),
                 ]
+            )
+            await setup.commit()
+
+            # Deactivation revokes issued sessions, and reactivation must not
+            # erase the cutoff or make previously-issued tokens valid again.
+            await setup.execute(
+                update(User)
+                .where(User.id == suspended_user_id)
+                .values(status="suspended")
+            )
+            await setup.commit()
+            revoked_at = (
+                await setup.execute(
+                    select(User.tokens_valid_after).where(User.id == suspended_user_id)
+                )
+            ).scalar_one()
+            assert revoked_at is not None
+
+            await setup.execute(
+                update(User)
+                .where(User.id == suspended_user_id)
+                .values(status="active")
+            )
+            await setup.commit()
+            retained_cutoff = (
+                await setup.execute(
+                    select(User.tokens_valid_after).where(User.id == suspended_user_id)
+                )
+            ).scalar_one()
+            assert retained_cutoff == revoked_at
+
+            await setup.execute(
+                update(User)
+                .where(User.id == suspended_user_id)
+                .values(status="suspended")
             )
             await setup.commit()
 
