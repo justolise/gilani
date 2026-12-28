@@ -43,9 +43,7 @@ class AICreditService:
             .on_conflict_do_nothing(index_elements=[WalletAccount.user_id])
         )
         result = await self._db.execute(
-            select(WalletAccount)
-            .where(WalletAccount.user_id == user_id)
-            .with_for_update()
+            select(WalletAccount).where(WalletAccount.user_id == user_id).with_for_update()
         )
         wallet = result.scalar_one_or_none()
         if wallet is None:
@@ -262,9 +260,7 @@ class AICreditService:
         if actual_credits > total_reserved:
             extra = actual_credits - total_reserved
             today = now.date()
-            _, _, included_available = await self._refresh_included_credits(
-                wallet, user_id, today
-            )
+            _, _, included_available = await self._refresh_included_credits(wallet, user_id, today)
             extra_included = min(included_available, extra)
             extra_purchased = extra - extra_included
             if wallet.balance_tokens < extra_purchased:
