@@ -305,6 +305,7 @@ export type AIRoutingTaskType =
   | "study_plan_generation"
   | "thread_title"
   | "rag_query_embedding"
+  | "quiz_rag_embedding"
   | "note_embedding"
   | "audio_transcription";
 
