@@ -1255,7 +1255,7 @@ export function MoreScreen({
                                 mobileApi
                                   .reviewTeacherEscalation(accessToken, esc.id, {
                                     status: "resolved",
-                                    resolution_note: resolutionNotes[esc.id].trim(),
+                                    resolution_note: (resolutionNotes[esc.id] || "").trim(),
                                   })
                                   .then(async () => {
                                     await loadTeacherQueue();
