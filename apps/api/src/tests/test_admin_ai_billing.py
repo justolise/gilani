@@ -56,7 +56,7 @@ async def test_admin_model_creation_always_starts_disabled() -> None:
         db=db,
     )
 
-    model = db.add.call_args.args[0]
+    model = db.add.call_args_list[0].args[0]
     assert result.enabled is False
     assert model.enabled is False
     db.commit.assert_awaited_once()
@@ -85,6 +85,7 @@ async def test_admin_cannot_enable_model_without_current_customer_price() -> Non
             SimpleNamespace(scalar_one_or_none=lambda: None),
         ]
     )
+    db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="customer-credit schedule"):
         await update_ai_model(
