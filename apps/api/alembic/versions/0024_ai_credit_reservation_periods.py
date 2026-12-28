@@ -25,8 +25,44 @@ def upgrade() -> None:
         sa.Column("included_period_end", sa.Date(), nullable=True),
         schema="commerce",
     )
+    op.create_check_constraint(
+        "ck_ai_credit_reservations_allocation_matches_reserved_total",
+        "ai_credit_reservations",
+        "included_credits + purchased_credits = reserved_credits",
+        schema="commerce",
+    )
+    op.create_check_constraint(
+        "ck_ai_credit_reservations_settled_not_above_reserved",
+        "ai_credit_reservations",
+        "settled_credits <= reserved_credits",
+        schema="commerce",
+    )
+    op.create_check_constraint(
+        "ck_ai_credit_reservations_valid_status",
+        "ai_credit_reservations",
+        "status IN ('reserved', 'settled', 'released', 'expired', 'needs_review')",
+        schema="commerce",
+    )
 
 
 def downgrade() -> None:
+    op.drop_constraint(
+        "ck_ai_credit_reservations_valid_status",
+        "ai_credit_reservations",
+        schema="commerce",
+        type_="check",
+    )
+    op.drop_constraint(
+        "ck_ai_credit_reservations_settled_not_above_reserved",
+        "ai_credit_reservations",
+        schema="commerce",
+        type_="check",
+    )
+    op.drop_constraint(
+        "ck_ai_credit_reservations_allocation_matches_reserved_total",
+        "ai_credit_reservations",
+        schema="commerce",
+        type_="check",
+    )
     op.drop_column("ai_credit_reservations", "included_period_end", schema="commerce")
     op.drop_column("ai_credit_reservations", "included_period_start", schema="commerce")
