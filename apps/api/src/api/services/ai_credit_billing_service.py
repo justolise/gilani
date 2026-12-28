@@ -103,6 +103,15 @@ class AICreditBillingService:
             total_input_tokens += candidate_input_tokens
             total_output_tokens += candidate_output_tokens
 
+            if (
+                price.input_credits_per_million is None
+                or price.output_credits_per_million is None
+            ):
+                raise AppError(
+                    "AI_BILLING_NOT_CONFIGURED",
+                    "Every billable model needs active input and output credit rates.",
+                    503,
+                )
             input_rate = Decimal(price.input_credits_per_million)
             output_rate = Decimal(price.output_credits_per_million)
             cached_rate = (
@@ -238,7 +247,7 @@ class AICreditBillingService:
         max_tool_steps: int = 1,
         ttl: timedelta = timedelta(minutes=20),
     ) -> AICreditReservation | None:
-        """Reserve the plan's operation cap (or a lower estimate) before provider work.
+        """Reserve an estimated text-operation budget or the strict cap when unknown.
 
         Returns None while the plan's billing switch is off. This keeps the metering
         rollout safe: no learner is charged until an administrator enables a fully
