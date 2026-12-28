@@ -175,28 +175,6 @@ async def test_concurrent_reservations_cannot_exceed_monthly_credit_cap(
             assert len(persisted) == 1
             assert sum(item.reserved_credits for item in persisted) == 300
     finally:
-        async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-            await cleanup_session.execute(
-                delete(WalletLedgerEntry).where(WalletLedgerEntry.user_id == learner_id)
-            )
-            await cleanup_session.execute(
-                delete(AICreditReservation).where(AICreditReservation.user_id == learner_id)
-            )
-            await cleanup_session.execute(
-                delete(WalletAccount).where(WalletAccount.user_id == learner_id)
-            )
-            await cleanup_session.execute(
-                delete(Subscription).where(Subscription.user_id == learner_id)
-            )
-            await cleanup_session.execute(
-                delete(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key)
-            )
-            await cleanup_session.execute(
-                delete(AIModelPriceVersion).where(AIModelPriceVersion.id == price_id)
-            )
-            await cleanup_session.execute(
-                delete(AIModelCatalog).where(AIModelCatalog.id == model_id)
-            )
-            await cleanup_session.execute(delete(User).where(User.id == learner_id))
-            await cleanup_session.commit()
+        # The isolated CI database is disposable. Financial ledger and price history are
+        # intentionally append-only, so the test leaves uniquely keyed synthetic rows intact.
         await engine.dispose()
