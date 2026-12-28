@@ -28,7 +28,13 @@ from api.core.errors import (
     request_id_ctx,
 )
 from api.db.models.audit import AuditLog
-from api.db.models.commerce import OutboxEvent, Subscription, WalletAccount
+from api.db.models.commerce import (
+    OutboxEvent,
+    Payment,
+    Subscription,
+    WalletAccount,
+    WalletLedgerEntry,
+)
 from api.db.models.communications import Notification, NotificationLog
 from api.db.models.identity import (
     GuardianConsent,
@@ -42,13 +48,17 @@ from api.db.models.identity import (
     SchoolMembership,
     TeacherStudentAssignment,
 )
-from api.db.models.knowledge import Note
+from api.db.models.knowledge import Note, NoteChunk
 from api.db.models.learning import (
     Conversation,
+    Escalation,
     Message,
+    MessageFeedback,
     Quiz,
+    QuizAttempt,
     RevisionSchedule,
     StudyPlan,
+    StudyPlanItem,
 )
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.session import set_rls_user_context
@@ -290,7 +300,7 @@ class SettingsService:
         }
 
     async def export_data(self, principal: AuthenticatedPrincipal) -> AccountExportResponse:
-        """Export all user data across learning, identity, notes, and study plans."""
+        """Export the authenticated user's personal and learning records."""
         user = await self._identity_repo.get_user_by_id(principal.user_id)
         if user is None:
             raise NotFoundError("User not found.")
@@ -298,18 +308,201 @@ class SettingsService:
         profile = await self._identity_repo.get_profile(principal.user_id)
         user_settings = await self._identity_repo.get_or_create_settings(principal.user_id)
 
-        t_count = await self._s.scalar(
-            select(func.count(Conversation.id)).where(Conversation.user_id == principal.user_id)
-        )
-        n_count = await self._s.scalar(
-            select(func.count(Note.id)).where(Note.user_id == principal.user_id)
-        )
-        q_count = await self._s.scalar(
-            select(func.count(Quiz.id)).where(Quiz.user_id == principal.user_id)
-        )
-        p_count = await self._s.scalar(
-            select(func.count(StudyPlan.id)).where(StudyPlan.user_id == principal.user_id)
-        )
+        async def rows_for(model: Any) -> list[Any]:
+            result = await self._s.execute(
+                select(model)
+                .where(model.user_id == principal.user_id)
+                .order_by(model.created_at.asc())
+            )
+            return list(result.scalars().all())
+
+        conversations = await rows_for(Conversation)
+        messages = await rows_for(Message)
+        notes = await rows_for(Note)
+        note_chunks = await rows_for(NoteChunk)
+        quizzes = await rows_for(Quiz)
+        quiz_attempts = await rows_for(QuizAttempt)
+        study_plans = await rows_for(StudyPlan)
+        study_plan_items = await rows_for(StudyPlanItem)
+        escalations = await rows_for(Escalation)
+        feedback = await rows_for(MessageFeedback)
+        revision_schedules = await rows_for(RevisionSchedule)
+        notifications = await rows_for(Notification)
+        payments = await rows_for(Payment)
+        subscriptions = await rows_for(Subscription)
+        wallet_entries = await rows_for(WalletLedgerEntry)
+
+        def timestamp(value: Any) -> str | None:
+            return value.isoformat() if value is not None else None
+
+        data = {
+            "conversations": [
+                {
+                    "id": str(item.id),
+                    "title": item.title,
+                    "subject": item.subject,
+                    "curriculum": item.curriculum,
+                    "created_at": timestamp(item.created_at),
+                    "updated_at": timestamp(item.updated_at),
+                }
+                for item in conversations
+            ],
+            "messages": [
+                {
+                    "id": str(item.id),
+                    "conversation_id": str(item.conversation_id),
+                    "role": item.role,
+                    "content": item.content,
+                    "parts": item.parts,
+                    "status": item.status,
+                    "usage": item.usage,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in messages
+            ],
+            "notes": [
+                {
+                    "id": str(item.id),
+                    "title": item.title,
+                    "status": item.status,
+                    "summary": item.summary,
+                    "created_at": timestamp(item.created_at),
+                    "updated_at": timestamp(item.updated_at),
+                    "chunks": [
+                        {
+                            "chunk_index": chunk.chunk_index,
+                            "content": chunk.content,
+                        }
+                        for chunk in note_chunks
+                        if chunk.note_id == item.id
+                    ],
+                }
+                for item in notes
+            ],
+            "quizzes": [
+                {
+                    "id": str(item.id),
+                    "topic": item.topic,
+                    "difficulty": item.difficulty,
+                    "questions": item.questions,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in quizzes
+            ],
+            "quiz_attempts": [
+                {
+                    "id": str(item.id),
+                    "quiz_id": str(item.quiz_id),
+                    "answers": item.answers,
+                    "score": item.score,
+                    "total": item.total,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in quiz_attempts
+            ],
+            "study_plans": [
+                {
+                    "id": str(item.id),
+                    "goal": item.goal,
+                    "exam_date": item.exam_date.isoformat() if item.exam_date else None,
+                    "created_at": timestamp(item.created_at),
+                    "updated_at": timestamp(item.updated_at),
+                }
+                for item in study_plans
+            ],
+            "study_plan_items": [
+                {
+                    "id": str(item.id),
+                    "study_plan_id": str(item.study_plan_id),
+                    "scheduled_date": item.scheduled_date.isoformat(),
+                    "subject": item.subject,
+                    "topic": item.topic,
+                    "duration_minutes": item.duration_minutes,
+                    "completed": item.completed,
+                }
+                for item in study_plan_items
+            ],
+            "escalations": [
+                {
+                    "id": str(item.id),
+                    "conversation_id": str(item.conversation_id),
+                    "status": item.status,
+                    "reason": item.reason,
+                    "resolved_at": timestamp(item.resolved_at),
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in escalations
+            ],
+            "message_feedback": [
+                {
+                    "id": str(item.id),
+                    "message_id": str(item.message_id),
+                    "rating": item.rating,
+                    "comment": item.comment,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in feedback
+            ],
+            "revision_schedules": [
+                {
+                    "id": str(item.id),
+                    "topic": item.topic,
+                    "interval_days": item.interval_days,
+                    "repetitions": item.repetitions,
+                    "last_accuracy": item.last_accuracy,
+                    "last_reviewed_at": timestamp(item.last_reviewed_at),
+                    "next_review_at": timestamp(item.next_review_at),
+                }
+                for item in revision_schedules
+            ],
+            "notifications": [
+                {
+                    "id": str(item.id),
+                    "title": item.title,
+                    "body": item.body,
+                    "type": item.type,
+                    "link": item.link,
+                    "read": item.read,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in notifications
+            ],
+            "payments": [
+                {
+                    "id": str(item.id),
+                    "amount_kes": item.amount_kes,
+                    "plan_key": item.plan_key,
+                    "status": item.status,
+                    "provider_receipt": item.provider_receipt,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in payments
+            ],
+            "subscriptions": [
+                {
+                    "id": str(item.id),
+                    "plan_key": item.plan_key,
+                    "status": item.status,
+                    "expires_at": timestamp(item.expires_at),
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in subscriptions
+            ],
+            "wallet_ledger": [
+                {
+                    "id": str(item.id),
+                    "delta_tokens": item.delta_tokens,
+                    "entry_type": item.entry_type,
+                    "created_at": timestamp(item.created_at),
+                }
+                for item in wallet_entries
+            ],
+        }
+
+        t_count = len(conversations)
+        n_count = len(notes)
+        q_count = len(quizzes)
+        p_count = len(study_plans)
 
         return AccountExportResponse(
             exported_at=datetime.now(UTC),
@@ -326,13 +519,18 @@ class SettingsService:
                     "date_format": user_settings.date_format,
                     "time_zone": user_settings.time_zone,
                     "tutor_tone": user_settings.tutor_tone,
+                    "tutor_style": user_settings.tutor_style,
+                    "tutor_depth": user_settings.tutor_depth,
                     "avatar_url": user_settings.avatar_url,
+                    "custom_preferences": user_settings.custom_preferences,
+                    "analytics_consent": user_settings.analytics_consent,
                 },
             },
-            threads_count=t_count or 0,
-            notes_count=n_count or 0,
-            quizzes_count=q_count or 0,
-            plans_count=p_count or 0,
+            threads_count=t_count,
+            notes_count=n_count,
+            quizzes_count=q_count,
+            plans_count=p_count,
+            data=data,
         )
 
     async def request_account_deletion_otp(
