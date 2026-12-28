@@ -515,6 +515,10 @@ class PaymentService:
 
         return WalletBalanceResponse(
             balance_tokens=wallet.balance_tokens,
+            purchased_credits=wallet.balance_tokens,
+            included_credits_remaining=wallet.included_credits_remaining,
+            billing_hold=wallet.billing_hold,
+            included_period_end=wallet.included_period_end,
             active_plan=active_plan,
             plan_expires_at=plan_expires,
         )
