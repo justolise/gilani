@@ -135,6 +135,10 @@ async def test_outbox_worker_suppresses_escalation_email_after_relationship_revo
 
     assert processed == 1
     assert event.status == "processed"
+    assert event.payload == {
+        "suppressed": True,
+        "reason": "teacher_student_relationship_revoked",
+    }
     mock_email_instance.send_email.assert_not_awaited()
 
 
