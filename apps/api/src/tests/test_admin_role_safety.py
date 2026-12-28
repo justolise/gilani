@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from api.api.v1.admin import update_user_role
+from api.api.services.teacher_admin_service import TeacherAdminService
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import BadRequestError, ForbiddenError
 from api.db.models.audit import AuditLog
@@ -230,3 +231,41 @@ async def test_suspended_admin_role_does_not_count_as_an_active_admin():
 
     assert response.new_role == "student"
     db.commit.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_teacher_admin_review_rejects_actor_demoted_while_waiting_for_lock():
+    actor_id = uuid.uuid4()
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[MagicMock(), _result(value=None)])
+    principal = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with pytest.raises(ForbiddenError, match="Administrator access is no longer active"):
+        await TeacherAdminService(db)._lock_and_verify_admin(principal)
+
+    lock_statement = db.execute.await_args_list[0].args[0]
+    compiled = str(
+        lock_statement.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    assert "pg_advisory_xact_lock" in compiled
+    authority_statement = db.execute.await_args_list[1].args[0]
+    authority_sql = str(
+        authority_statement.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    assert "role_key = 'admin'" in authority_sql
+    assert "revoked_at IS NULL" in authority_sql
+    assert "status = 'active'" in authority_sql
+    assert "email_verified_at IS NOT NULL" in authority_sql
+    assert "FOR UPDATE" in authority_sql
