@@ -2097,6 +2097,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai-billing/provider-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Provider Invoices */
+        get: operations["list_provider_invoices_v1_admin_ai_billing_provider_invoices_get"];
+        put?: never;
+        /** Import Provider Invoice */
+        post: operations["import_provider_invoice_v1_admin_ai_billing_provider_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/provider-invoices/{invoice_id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile Provider Invoice */
+        get: operations["reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/teachers/applications": {
         parameters: {
             query?: never;
@@ -2721,6 +2756,109 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** AIProviderInvoiceImportRequest */
+        AIProviderInvoiceImportRequest: {
+            /**
+             * Provider Key
+             * @enum {string}
+             */
+            provider_key: "gemini" | "openai" | "anthropic" | "groq";
+            /** Invoice Reference */
+            invoice_reference: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Lines */
+            lines: components["schemas"]["AIProviderInvoiceLineImport"][];
+        };
+        /** AIProviderInvoiceLineImport */
+        AIProviderInvoiceLineImport: {
+            /** Model Key */
+            model_key: string;
+            /** Line Reference */
+            line_reference?: string | null;
+            /** Reported Cost Usd */
+            reported_cost_usd: number | string;
+        };
+        /** AIProviderInvoiceReconciliationLine */
+        AIProviderInvoiceReconciliationLine: {
+            /** Model Key */
+            model_key: string;
+            /** Reported Cost Usd */
+            reported_cost_usd: string;
+            /** Metered Cost Usd */
+            metered_cost_usd: string;
+            /** Variance Usd */
+            variance_usd: string | null;
+            /** Usage Event Count */
+            usage_event_count: number;
+            /** Unpriced Usage Event Count */
+            unpriced_usage_event_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "variance" | "incomplete";
+        };
+        /** AIProviderInvoiceReconciliationResponse */
+        AIProviderInvoiceReconciliationResponse: {
+            invoice: components["schemas"]["AIProviderInvoiceResponse"];
+            /** Lines */
+            lines: components["schemas"]["AIProviderInvoiceReconciliationLine"][];
+            /** Metered Total Usd */
+            metered_total_usd: string;
+            /** Unpriced Usage Event Count */
+            unpriced_usage_event_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "variance" | "incomplete";
+        };
+        /** AIProviderInvoiceResponse */
+        AIProviderInvoiceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Invoice Reference */
+            invoice_reference: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Currency */
+            currency: string;
+            /** Total Reported Cost Usd */
+            total_reported_cost_usd: string;
+            /** Line Count */
+            line_count: number;
+            /** Source Reference */
+            source_reference: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** AIReservationReleaseRequest */
         AIReservationReleaseRequest: {
@@ -9879,6 +10017,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIReservationReviewItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_provider_invoices_v1_admin_ai_billing_provider_invoices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_provider_invoice_v1_admin_ai_billing_provider_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderInvoiceImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceReconciliationResponse"];
                 };
             };
             /** @description Validation Error */
