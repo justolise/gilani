@@ -116,6 +116,7 @@ class StudyPlannerService:
         credit_reservation = await AICreditBillingService(self._s).reserve(
             user_id=user_id,
             operation_id=operation_id,
+            task_type="study_plan_generation",
         )
         provider_started_at = time.perf_counter()
         provider_usage: dict[str, Any] | None = None
