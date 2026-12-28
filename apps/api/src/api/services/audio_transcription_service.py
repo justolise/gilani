@@ -213,6 +213,8 @@ async def transcribe_audio_attachment(
             user_id=user_id,
             operation_id=operation_id,
             task_type="audio_transcription",
+            provider_key=provider,
+            model_key=model_key,
         )
     provider_started_at = time.perf_counter()
     raw_usage: dict[str, Any] = {
