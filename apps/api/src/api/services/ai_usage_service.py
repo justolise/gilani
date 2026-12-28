@@ -177,6 +177,7 @@ class AIUsageService:
         attempts: list[dict[str, Any]],
         assistant_message_id: uuid.UUID | None = None,
         request_id: str | None = None,
+        routing_policy_version: str | None = None,
     ) -> list[AIUsageEvent]:
         """Persist every fallback attempt under a distinct provider-call index."""
         events: list[AIUsageEvent] = []
@@ -197,6 +198,7 @@ class AIUsageService:
                     status=str(attempt.get("status") or "unknown"),
                     latency_ms=attempt.get("latency_ms"),
                     error_code=attempt.get("error_code"),
+                    routing_policy_version=routing_policy_version,
                     metadata={
                         "finish_reason": attempt.get("finish_reason"),
                         "fallback_attempt": True,
