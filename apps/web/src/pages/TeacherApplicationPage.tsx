@@ -85,7 +85,7 @@ export const TeacherApplicationPage: React.FC = () => {
   }, [api]);
 
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(load);
   }, [load]);
 
   const selectedSchool = useMemo(
