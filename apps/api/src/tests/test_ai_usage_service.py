@@ -43,7 +43,7 @@ from api.services.ai_usage_metering import (
                 "prompt_tokens_details": {"cached_tokens": 30},
                 "completion_tokens_details": {"reasoning_tokens": 12},
             },
-            (200, 80, 30, 0, 12, 280),
+            (200, 68, 30, 0, 12, 280),
         ),
         (
             "groq",
@@ -103,7 +103,7 @@ def test_missing_usage_is_not_fabricated_from_text_length() -> None:
 def test_provider_cost_prices_cached_and_reasoning_tokens_separately() -> None:
     usage = NormalizedUsage(
         input_tokens=100,
-        output_tokens=50,
+        output_tokens=40,
         cached_input_tokens=40,
         reasoning_tokens=10,
         total_tokens=150,
