@@ -172,6 +172,8 @@ async def update_ai_model(
         )
 
     for field, value in updates.items():
+        if value is None and field not in {"context_window_tokens", "max_output_tokens"}:
+            raise BadRequestError(f"{field} cannot be cleared.")
         setattr(model, field, value)
     _audit(
         db,
