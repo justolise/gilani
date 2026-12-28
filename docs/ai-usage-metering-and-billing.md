@@ -178,17 +178,26 @@ credits whose original allowance period is still active, writes idempotent
 ledger entries, and records the administrator's reason. Existing shortfall
 write-offs remain separately audited.
 
+## Billing workstreams in review
+
+The current implementation is split into reviewable pull requests:
+- PR #207 covers learner note and RAG embedding routing and reservations.
+- PR #208 versions M-Pesa Pro and wallet top-up prices and snapshots them on payment intents.
+- PR #209 reconciles expired reservations without unsafe automatic refunds.
+- PR #210 validates provider-reported audio duration and modality tariffs.
+- PRs #211–#212 import provider invoices and validate reconciliation under PostgreSQL RLS.
+- PR #213 adds bounded text-operation reservation estimates for prompt/context, model limits, tool steps and fallbacks.
+- PR #214 adds monthly per-learner AI credit spend caps with reservation and settlement enforcement.
+
+All of these pull requests remain unmerged pending review and explicit release authorization.
+
 ## Remaining work before customer billing activation
 
-1. Replace the full operation-cap reservation with a bounded preflight estimator
-   based on the actual prompt, context window, output cap, tool steps and fallback
-   budget; retain a strict server-side maximum.
-2. Ensure learner RAG and note embeddings are covered by their own reservations
-   or explicitly designated as platform overhead; do not leave unreserved
-   user-scoped costs.
-3. Add proactive pricing drift alerts and margin reporting with an auditable
+1. Add a validated media-duration preflight for audio so transcription can
+   use a bounded duration-based reserve without guessing from upload size.
+2. Add proactive pricing drift alerts and margin reporting with an auditable
    historical credit-to-currency valuation policy.
-4. Add end-to-end tests for retries, fallback attempts, partial streams,
+3. Complete end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
 
