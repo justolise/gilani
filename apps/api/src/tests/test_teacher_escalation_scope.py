@@ -123,14 +123,7 @@ async def test_independent_teacher_cannot_access_student_without_active_assignme
     teacher_user = SimpleNamespace(status="active", email_verified_at=object())
     teacher_profile = SimpleNamespace(application_type="independent", school_id=None)
     session = AsyncMock()
-    session.execute = AsyncMock(
-        side_effect=[
-            _scope_result(value=teacher_user),
-            _scope_result(values=["teacher"]),
-            _scope_result(value=teacher_profile),
-            _scope_result(values=[]),
-        ]
-    )
+    session.execute = AsyncMock(return_value=_scope_result(value=False))
 
     with pytest.raises(NotFoundError, match="No active, verified teacher"):
         await ensure_teacher_student_scope(session, teacher_id, student_id)
@@ -256,3 +249,16 @@ def test_resolving_escalation_requires_a_nonempty_guidance_note():
 
     _validate_resolution_note("resolved", "Reviewed and corrected the reasoning.")
     _validate_resolution_note("closed", None)
+
+
+
+@pytest.mark.asyncio
+async def test_teacher_student_scope_accepts_database_authorization():
+    teacher_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=_scope_result(value=True))
+
+    await ensure_teacher_student_scope(session, teacher_id, student_id)
+
+    session.execute.assert_awaited_once()
