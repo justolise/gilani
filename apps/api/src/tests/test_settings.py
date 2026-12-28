@@ -302,7 +302,17 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         assert bad_resp.status_code == 400
         assert "Invalid verification code" in bad_resp.text
 
-        # 3. Confirm with valid OTP (set directly in memory)
+        # Repeated guesses are bounded; the challenge is invalidated after five failures.
+        for _ in range(4):
+            locked_resp = await client.post(
+                "/v1/settings/confirm-deletion",
+                json={"otp": "000000"},
+            )
+        assert locked_resp.status_code == 400
+        assert "Too many incorrect codes" in locked_resp.text
+        assert student_principal.user_id not in _IN_MEMORY_DELETION_OTPS
+
+        # 3. Confirm with a fresh valid OTP (set directly in memory)
         valid_otp = "852963"
         _IN_MEMORY_DELETION_OTPS[student_principal.user_id] = (
             hashlib.sha256(valid_otp.encode()).hexdigest(),
