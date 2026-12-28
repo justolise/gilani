@@ -398,6 +398,4 @@ def downgrade() -> None:
         );
         """
     )
-    op.execute(
-        "DROP FUNCTION IF EXISTS identity.is_active_administrator(uuid)"
-    )
+    op.execute("DROP FUNCTION IF EXISTS identity.is_active_administrator(uuid)")
