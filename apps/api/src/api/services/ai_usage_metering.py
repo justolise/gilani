@@ -52,8 +52,9 @@ def normalize_provider_usage(
 ) -> NormalizedUsage:
     """Normalize known Gemini, OpenAI-compatible and Anthropic usage schemas.
 
-    Cached and reasoning tokens are subsets of input/output tokens, respectively.
-    Provider-specific fields are retained for future modality-specific pricing.
+    OpenAI reasoning is a subset of completion tokens; Gemini thoughts are
+    reported separately from candidate output. Provider-specific fields remain
+    available for reconciliation and modality-specific pricing.
     """
     if not isinstance(raw_usage, dict) or not raw_usage:
         total = _nonnegative_int(fallback_total_tokens)
@@ -67,18 +68,22 @@ def normalize_provider_usage(
 
     if provider in {"openai", "groq"}:
         input_tokens = _nonnegative_int(raw_usage.get("prompt_tokens"))
-        output_tokens = _nonnegative_int(raw_usage.get("completion_tokens"))
+        raw_output_tokens = _nonnegative_int(raw_usage.get("completion_tokens"))
         total_tokens = _nonnegative_int(raw_usage.get("total_tokens"))
         prompt_details = raw_usage.get("prompt_tokens_details") or {}
         completion_details = raw_usage.get("completion_tokens_details") or {}
         cached_tokens = _nonnegative_int(
             prompt_details.get("cached_tokens") if isinstance(prompt_details, dict) else 0
         )
-        reasoning_tokens = _nonnegative_int(
-            completion_details.get("reasoning_tokens")
-            if isinstance(completion_details, dict)
-            else 0
+        reasoning_tokens = min(
+            _nonnegative_int(
+                completion_details.get("reasoning_tokens")
+                if isinstance(completion_details, dict)
+                else 0
+            ),
+            raw_output_tokens,
         )
+        output_tokens = max(0, raw_output_tokens - reasoning_tokens)
         if isinstance(prompt_details, dict):
             modality["prompt_tokens_details"] = prompt_details
         if isinstance(completion_details, dict):
@@ -163,8 +168,8 @@ def normalize_provider_usage(
             else 0,
             input_tokens,
         ),
-        reasoning_tokens=min(reasoning_tokens, output_tokens),
-        total_tokens=max(total_tokens, input_tokens + output_tokens),
+        reasoning_tokens=reasoning_tokens,
+        total_tokens=max(total_tokens, input_tokens + output_tokens + reasoning_tokens),
         usage_source=usage_source,
         provider_usage=dict(raw_usage),
         modality_usage=modality,
@@ -185,7 +190,9 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
         usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
         0,
     )
-    regular_output = max(usage.output_tokens - usage.reasoning_tokens, 0)
+    # Normalization has already removed OpenAI's reasoning subset from output. Gemini
+    # reports thoughts separately, so its candidate output must remain untouched.
+    regular_output = usage.output_tokens
 
     input_rate = Decimal(price.input_usd_per_million)
     output_rate = Decimal(price.output_usd_per_million)
