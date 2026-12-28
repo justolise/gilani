@@ -8,11 +8,17 @@ from __future__ import annotations
 
 import logging
 import re
+import time
+import uuid
 from pathlib import Path
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.core.errors import AppError, PayloadTooLargeError, UnprocessableEntityError
 from api.core.http_client import pooled_http_client
+from api.core.errors import request_id_ctx
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +92,9 @@ def _select_transcription_provider() -> tuple[str, str]:
     )
 
 
-async def _transcribe_with_gemini(data: bytes, mime_type: str, api_key: str) -> str:
+async def _transcribe_with_gemini(
+    data: bytes, mime_type: str, api_key: str
+) -> tuple[str, dict[str, Any]]:
     try:
         import google.genai as genai  # type: ignore[import-untyped]
         from google.genai import types as gtypes  # type: ignore[import-untyped]
@@ -115,7 +123,18 @@ async def _transcribe_with_gemini(data: bytes, mime_type: str, api_key: str) -> 
         ],
         config=gtypes.GenerateContentConfig(temperature=0),
     )
-    return (getattr(response, "text", None) or "").strip()
+    usage_metadata = getattr(response, "usage_metadata", None)
+    raw_usage = {
+        field: int(value)
+        for field in (
+            "prompt_token_count",
+            "candidates_token_count",
+            "thoughts_token_count",
+            "total_token_count",
+        )
+        if (value := getattr(usage_metadata, field, None)) is not None
+    }
+    return (getattr(response, "text", None) or "").strip(), raw_usage
 
 
 async def _transcribe_with_openai_compatible(
@@ -125,7 +144,7 @@ async def _transcribe_with_openai_compatible(
     mime_type: str,
     filename: str,
     api_key: str,
-) -> str:
+) -> tuple[str, dict[str, Any]]:
     if provider == "groq":
         endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
         model = "whisper-large-v3-turbo"
@@ -151,10 +170,18 @@ async def _transcribe_with_openai_compatible(
             message="The audio transcription service returned an invalid response.",
             status_code=502,
         )
-    return transcript.strip()
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    return transcript.strip(), usage if isinstance(usage, dict) else {}
 
 
-async def transcribe_audio_attachment(data: bytes, mime_type: str, filename: str) -> str:
+async def transcribe_audio_attachment(
+    data: bytes,
+    mime_type: str,
+    filename: str,
+    *,
+    db: AsyncSession | None = None,
+    user_id: uuid.UUID | None = None,
+) -> str:
     """Transcribe one validated audio file without persisting its transcript."""
     mime = mime_type.strip().lower()
     if mime not in SUPPORTED_AUDIO_MIME_TYPES:
@@ -165,21 +192,63 @@ async def transcribe_audio_attachment(data: bytes, mime_type: str, filename: str
         raise UnprocessableEntityError("Audio contents do not match the declared file type.")
 
     provider, api_key = _select_transcription_provider()
+    model_key = (
+        settings.gemini_model or "gemini-2.5-flash"
+        if provider == "gemini"
+        else "whisper-large-v3-turbo" if provider == "groq" else "whisper-1"
+    )
+    operation_id = uuid.uuid4()
+    provider_started_at = time.perf_counter()
+    raw_usage: dict[str, Any] = {
+        "audio_bytes": len(data),
+        "audio_mime_type": mime,
+    }
+
+    async def persist_usage(status: str, error_code: str | None = None) -> None:
+        if db is None or user_id is None:
+            return
+        from api.services.ai_usage_service import AIUsageService
+
+        await AIUsageService(db).record_provider_call(
+            operation_id=operation_id,
+            provider_call_index=0,
+            user_id=user_id,
+            task_type="audio_transcription",
+            provider_key=provider,
+            model_key=model_key,
+            raw_usage=raw_usage,
+            request_id=request_id_ctx.get() or None,
+            status=status,
+            latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+            error_code=error_code,
+        )
+        await db.commit()
+
     try:
         if provider == "gemini":
-            transcript = await _transcribe_with_gemini(data, mime, api_key)
+            transcript, provider_usage = await _transcribe_with_gemini(data, mime, api_key)
         else:
-            transcript = await _transcribe_with_openai_compatible(
+            transcript, provider_usage = await _transcribe_with_openai_compatible(
                 provider=provider,
                 data=data,
                 mime_type=mime,
                 filename=filename,
                 api_key=api_key,
             )
-    except AppError:
+        raw_usage.update(provider_usage)
+        await persist_usage("completed")
+    except AppError as exc:
+        try:
+            await persist_usage("failed", getattr(exc, "code", "AUDIO_TRANSCRIPTION_FAILED"))
+        except Exception:
+            logger.exception("Could not persist failed audio-transcription usage")
         raise
     except Exception as exc:
         logger.exception("Chat audio transcription failed provider=%s", provider)
+        try:
+            await persist_usage("failed", "AUDIO_TRANSCRIPTION_FAILED")
+        except Exception:
+            logger.exception("Could not persist failed audio-transcription usage")
         raise AppError(
             code="AUDIO_TRANSCRIPTION_FAILED",
             message="Could not transcribe this audio attachment. Please try another file.",
