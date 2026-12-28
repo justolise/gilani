@@ -42,6 +42,8 @@ from api.db.models.learning import Conversation, Escalation, Message, MessageFee
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.admin import (
     AdminBroadcastRequest,
+    AdminAuditLogItem,
+    AdminAuditLogListResponse,
     AdminBroadcastResponse,
     AdminContactMessageItem,
     AdminEscalationItem,
@@ -59,10 +61,37 @@ from api.schemas.admin import (
     UpdateUserPlanResponse,
     UpdateUserRoleRequest,
     UpdateUserRoleResponse,
+    UpdateUserStatusRequest,
+    UpdateUserStatusResponse,
 )
 from api.services.rate_limiter_service import RateLimiterService
 
 logger = logging.getLogger(__name__)
+
+_SAFE_AUDIT_METADATA_KEYS = frozenset(
+    {
+        "previous_role",
+        "new_role",
+        "reason",
+        "plan_key",
+        "duration_days",
+        "previous_status",
+        "new_status",
+        "revoked_assignments",
+        "revoked_memberships",
+        "school_id",
+        "membership_id",
+        "application_id",
+        "provider",
+        "status",
+        "amount_kes",
+        "total_tokens",
+        "model",
+        "finish_reason",
+        "continuation_count",
+        "response_length",
+    }
+)
 
 router = APIRouter(
     prefix="/admin",
@@ -154,6 +183,7 @@ async def list_admin_users(
                     if "teacher" in roles_map.get(user.id, {"student"})
                     else "student"
                 ),
+                status=user.status,
                 plan_key=plans_map.get(user.id, "free"),
                 conversation_count=convo_counts.get(user.id, 0),
                 created_at=user.created_at,
@@ -161,6 +191,233 @@ async def list_admin_users(
         )
 
     return AdminUserListResponse(users=users_list, total=total_users)
+
+
+@router.get(
+    "/audit-logs",
+    response_model=AdminAuditLogListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List security and administrative audit events",
+)
+async def list_admin_audit_logs(
+    action: str | None = Query(default=None, max_length=120),
+    actor_id: uuid.UUID | None = None,
+    subject_id: uuid.UUID | None = None,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> AdminAuditLogListResponse:
+    if start_at and end_at and start_at > end_at:
+        raise BadRequestError("start_at must be earlier than or equal to end_at.")
+
+    filters = []
+    if action:
+        filters.append(AuditLog.action == action)
+    if actor_id:
+        filters.append(AuditLog.actor_id == actor_id)
+    if subject_id:
+        filters.append(AuditLog.subject_id == subject_id)
+    if start_at:
+        filters.append(AuditLog.created_at >= start_at)
+    if end_at:
+        filters.append(AuditLog.created_at <= end_at)
+
+    total = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(AuditLog).where(*filters)
+            )
+        ).scalar_one()
+    )
+    rows = (
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(*filters)
+                .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    items = []
+    for row in rows:
+        raw_metadata = row.metadata_ if isinstance(row.metadata_, dict) else {}
+        safe_metadata = {
+            key: value
+            for key, value in raw_metadata.items()
+            if key in _SAFE_AUDIT_METADATA_KEYS
+            and isinstance(value, (str, int, float, bool))
+        }
+        items.append(
+            AdminAuditLogItem(
+                id=row.id,
+                actor_id=row.actor_id,
+                action=row.action,
+                subject_id=row.subject_id,
+                request_id=row.request_id,
+                metadata=safe_metadata,
+                created_at=row.created_at,
+            )
+        )
+    return AdminAuditLogListResponse(items=items, total=total)
+
+
+@router.patch(
+    "/users/{user_id}/status",
+    response_model=UpdateUserStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Suspend or reactivate a user account",
+)
+async def update_user_status(
+    user_id: uuid.UUID,
+    payload: UpdateUserStatusRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> UpdateUserStatusResponse:
+    if principal.user_id == user_id and payload.status == "suspended":
+        raise BadRequestError("You cannot suspend your own administrator account.")
+
+    user = (
+        await db.execute(select(User).where(User.id == user_id).with_for_update())
+    ).scalar_one_or_none()
+    if not user:
+        raise NotFoundError("User not found.")
+
+    previous_status = user.status
+    now = datetime.now(UTC)
+    if previous_status == payload.status:
+        return UpdateUserStatusResponse(
+            user_id=user_id,
+            previous_status=previous_status,
+            new_status=payload.status,
+            updated_at=now,
+        )
+
+    active_roles = set(
+        (
+            await db.execute(
+                select(UserRole.role_key).where(
+                    UserRole.user_id == user_id,
+                    UserRole.revoked_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if payload.status == "suspended" and "admin" in active_roles:
+        active_admin_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(UserRole)
+                    .where(
+                        UserRole.role_key == "admin",
+                        UserRole.revoked_at.is_(None),
+                    )
+                )
+            ).scalar_one()
+        )
+        if active_admin_count <= 1:
+            raise BadRequestError("Cannot suspend the final active administrator.")
+
+    user.status = payload.status
+    revoked_assignments = 0
+    revoked_memberships = 0
+
+    if payload.status == "suspended":
+        # Existing access tokens become invalid immediately. A reactivated user
+        # must authenticate again, and previous teaching relationships stay ended.
+        user.tokens_valid_after = now
+
+        assignment_filters = []
+        if "teacher" in active_roles:
+            assignment_filters.append(TeacherStudentAssignment.teacher_id == user_id)
+        if "student" in active_roles:
+            assignment_filters.append(TeacherStudentAssignment.student_id == user_id)
+
+        if assignment_filters:
+            assignment_result = await db.execute(
+                select(TeacherStudentAssignment)
+                .where(
+                    or_(*assignment_filters),
+                    TeacherStudentAssignment.status.in_(("pending", "active")),
+                )
+                .with_for_update()
+            )
+            affected_assignments = assignment_result.scalars().all()
+            revoked_assignments = len(affected_assignments)
+            for assignment in affected_assignments:
+                assignment.status = "revoked"
+                assignment.ended_at = now
+                other_user_id = (
+                    assignment.student_id
+                    if assignment.teacher_id == user_id
+                    else assignment.teacher_id
+                )
+                db.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=other_user_id,
+                        title="Teacher relationship ended",
+                        body="A participant's account was suspended by an administrator.",
+                        type="teacher_assignment",
+                        link="/teacher/learners",
+                        read=False,
+                        created_at=now,
+                    )
+                )
+
+        membership_result = await db.execute(
+            select(SchoolMembership)
+            .where(
+                SchoolMembership.user_id == user_id,
+                SchoolMembership.status.in_(("pending", "active")),
+            )
+            .with_for_update()
+        )
+        memberships = membership_result.scalars().all()
+        revoked_memberships = len(memberships)
+        for membership in memberships:
+            membership.status = "revoked"
+            membership.reviewed_by = principal.user_id
+            membership.reviewed_at = now
+            membership.review_note = payload.reason
+
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="admin.user.status_updated",
+            subject_id=user_id,
+            request_id=request_id_ctx.get() or None,
+            metadata_={
+                "previous_status": previous_status,
+                "new_status": payload.status,
+                "reason": payload.reason,
+                "revoked_assignments": revoked_assignments,
+                "revoked_memberships": revoked_memberships,
+            },
+            created_at=now,
+        )
+    )
+    await db.commit()
+    invalidate_principal_cache(user_id)
+
+    return UpdateUserStatusResponse(
+        user_id=user_id,
+        previous_status=previous_status,
+        new_status=payload.status,
+        revoked_assignments=revoked_assignments,
+        revoked_memberships=revoked_memberships,
+        updated_at=now,
+    )
 
 
 @router.patch(
