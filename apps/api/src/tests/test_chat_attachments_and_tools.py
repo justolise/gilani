@@ -322,6 +322,11 @@ class TestChatSseAttachmentsAndTools:
                 "api.api.v1.chat.KnowledgeService.retrieve_context",
                 AsyncMock(return_value=MagicMock(formatted="", chunks=[])),
             ),
+            patch(
+                "api.services.ai_usage_service.AIUsageService.record_provider_call",
+                new=AsyncMock(),
+            ),
+            patch("api.db.session.set_rls_user_context", new=AsyncMock()),
         ):
             resp = client.post(
                 f"/v1/chat/{THREAD_ID}/message",
