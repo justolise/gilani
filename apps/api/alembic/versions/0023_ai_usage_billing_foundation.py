@@ -415,14 +415,26 @@ def upgrade() -> None:
                 OR OLD.currency IS DISTINCT FROM NEW.currency
                 OR OLD.input_usd_per_million IS DISTINCT FROM NEW.input_usd_per_million
                 OR OLD.output_usd_per_million IS DISTINCT FROM NEW.output_usd_per_million
-                OR OLD.cached_input_usd_per_million IS DISTINCT FROM NEW.cached_input_usd_per_million
+                OR (
+                    OLD.cached_input_usd_per_million
+                    IS DISTINCT FROM NEW.cached_input_usd_per_million
+                )
                 OR OLD.reasoning_usd_per_million IS DISTINCT FROM NEW.reasoning_usd_per_million
                 OR OLD.cache_write_usd_per_million IS DISTINCT FROM NEW.cache_write_usd_per_million
                 OR OLD.input_credits_per_million IS DISTINCT FROM NEW.input_credits_per_million
                 OR OLD.output_credits_per_million IS DISTINCT FROM NEW.output_credits_per_million
-                OR OLD.cached_input_credits_per_million IS DISTINCT FROM NEW.cached_input_credits_per_million
-                OR OLD.reasoning_credits_per_million IS DISTINCT FROM NEW.reasoning_credits_per_million
-                OR OLD.cache_write_credits_per_million IS DISTINCT FROM NEW.cache_write_credits_per_million
+                OR (
+                    OLD.cached_input_credits_per_million
+                    IS DISTINCT FROM NEW.cached_input_credits_per_million
+                )
+                OR (
+                    OLD.reasoning_credits_per_million
+                    IS DISTINCT FROM NEW.reasoning_credits_per_million
+                )
+                OR (
+                    OLD.cache_write_credits_per_million
+                    IS DISTINCT FROM NEW.cache_write_credits_per_million
+                )
                 OR OLD.effective_from IS DISTINCT FROM NEW.effective_from
                 OR OLD.source_reference IS DISTINCT FROM NEW.source_reference
                 OR OLD.created_by IS DISTINCT FROM NEW.created_by
@@ -431,7 +443,7 @@ def upgrade() -> None:
                 OR NEW.effective_to IS NULL
                 OR NEW.effective_to <= OLD.effective_from
             THEN
-                RAISE EXCEPTION 'AI model price versions are immutable; only closing an active version is allowed'
+                RAISE EXCEPTION 'AI model price versions are immutable'
                     USING ERRCODE = '42501';
             END IF;
             RETURN NEW;
@@ -487,7 +499,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP TRIGGER IF EXISTS ai_model_price_versions_immutable ON commerce.ai_model_price_versions")
+    op.execute(
+        "DROP TRIGGER IF EXISTS ai_model_price_versions_immutable "
+        "ON commerce.ai_model_price_versions"
+    )
     op.execute("DROP FUNCTION IF EXISTS commerce.protect_ai_model_price_history()")
     op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
     op.execute(
