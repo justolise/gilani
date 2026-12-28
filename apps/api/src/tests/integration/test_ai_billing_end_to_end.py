@@ -156,6 +156,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 model_key=model_key,
                 provider_models=[("gemini", model_key)],
             )
+            assert reservation is not None
             assert reservation.status == "reserved"
             assert reservation.reserved_credits == 500
 
