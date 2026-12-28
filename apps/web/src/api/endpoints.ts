@@ -143,6 +143,9 @@ export const API_ENDPOINTS = {
       releaseUnusedReservation: (id: string) =>
         `/v1/admin/ai-billing/reservations/${id}/release-unused`,
       routingPolicies: "/v1/admin/ai/routing-policies",
+      providerInvoices: "/v1/admin/ai-billing/provider-invoices",
+      providerInvoiceReconciliation: (id: string) =>
+        `/v1/admin/ai-billing/provider-invoices/${id}/reconciliation`,
     },
     resources: "/v1/admin/resources",
     resource: (id: string) => `/v1/admin/resources/${id}`,
