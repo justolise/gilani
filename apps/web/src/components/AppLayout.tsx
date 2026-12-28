@@ -91,6 +91,7 @@ export const AppLayout: React.FC = () => {
     { label: "Quizzes", to: "/app/quizzes", icon: BookOpen, section: "Study tools" },
     { label: "Study Planner", to: "/app/planner", icon: Calendar, section: "Study tools" },
     { label: "Teacher Review", to: "/app/escalations", icon: GraduationCap, section: "Account" },
+    { label: "My Teachers", to: "/app/teachers", icon: GraduationCap, section: "Account" },
     { label: "Become a teacher", to: "/app/teacher-application", icon: GraduationCap, section: "Account" },
     { label: "Notifications", to: "/app/notifications", icon: Bell, section: "Account" },
     { label: "Subscription", to: "/app/billing", icon: CreditCard, section: "Account" },
@@ -101,6 +102,7 @@ export const AppLayout: React.FC = () => {
   const teacherLinks = [
     { label: "Overview", to: "/teacher", icon: LayoutDashboard, section: "Workspace" },
     { label: "Escalations", to: "/teacher/escalations", icon: GraduationCap, section: "Workspace" },
+    { label: "My Learners", to: "/teacher/learners", icon: Users, section: "Workspace" },
     { label: "Affiliation", to: "/teacher/affiliation", icon: GraduationCap, section: "Workspace" },
     { label: "Notifications", to: "/teacher/notifications", icon: Bell, section: "Workspace" },
     { label: "Profile", to: "/teacher/profile", icon: User, section: "Account" },
