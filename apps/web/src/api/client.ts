@@ -2250,6 +2250,16 @@ export class GilaniApiClient {
     );
   }
 
+  releaseUnusedAIReservation(
+    id: string,
+    payload: { reason: string },
+  ): Promise<AIReservationReviewItem> {
+    return this.request<AIReservationReviewItem>(
+      API_ENDPOINTS.admin.aiBilling.releaseUnusedReservation(id),
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  }
+
   writeOffAIReservation(
     id: string,
     payload: { reason: string },
