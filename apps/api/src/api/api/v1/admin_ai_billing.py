@@ -220,10 +220,14 @@ async def update_ai_plan_entitlement(
                 or (
                     "audio_transcription" in (model.supported_tasks or [])
                     and (
-                        (price.audio_input_usd_per_minute or price.audio_usd_per_minute) is None
+                        (
+                            price.audio_input_usd_per_minute is None
+                            and price.audio_usd_per_minute is None
+                        )
                         or (
-                            price.audio_input_credits_per_minute or price.audio_credits_per_minute
-                        ) is None
+                            price.audio_input_credits_per_minute is None
+                            and price.audio_credits_per_minute is None
+                        )
                     )
                 )
             ):
