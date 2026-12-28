@@ -1180,10 +1180,16 @@ export function MoreScreen({
                         <Pressable
                           onPress={async () => {
                             try {
+                              if (esc.status === "pending") {
+                                await mobileApi.reviewTeacherEscalation(accessToken, esc.id, {
+                                  status: "in_review",
+                                });
+                                await loadTeacherQueue();
+                              }
                               const msgs = await mobileApi.listTeacherEscalationMessages(
                                 accessToken,
                                 esc.id,
-                                20,
+                                100,
                                 0,
                               );
                               setThreadPreview(
@@ -1197,7 +1203,9 @@ export function MoreScreen({
                             }
                           }}
                         >
-                          <Text style={styles.linkText}>Inspect Chat</Text>
+                          <Text style={styles.linkText}>
+                            {esc.status === "pending" ? "Claim & Inspect" : "Inspect Chat"}
+                          </Text>
                         </Pressable>
                       </View>
                       {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
