@@ -161,6 +161,7 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
     monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: storage)
     transcribe = AsyncMock(return_value="The water cycle")
     monkeypatch.setattr("api.api.v1.chat.transcribe_audio_attachment", transcribe)
+    db = AsyncMock()
 
     records = [
         {
