@@ -129,6 +129,7 @@ export const API_ENDPOINTS = {
     download: (id: string) => `/v1/resources/${id}/download`,
   },
   admin: {
+    paymentPrices: "/v1/admin/payment-prices",
     aiBilling: {
       models: "/v1/admin/ai-billing/models",
       model: (id: string) => `/v1/admin/ai-billing/models/${id}`,
