@@ -10,15 +10,15 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
+import { mobileApi } from "../api/client";
+import type {
   TeacherApplication,
   TeacherApplicationType,
   TeacherSchoolOption,
-  mobileApi,
 } from "../api/client";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { useToast } from "../context/ToastContext";
-import { ThemeColors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
 type TeacherProfileSummary = {
