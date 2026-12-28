@@ -15,11 +15,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
 from api.core.cache import CacheService
+from api.core.config import settings
 from api.core.errors import (
     BadRequestError,
     ForbiddenError,
@@ -38,15 +39,13 @@ from api.db.models.commerce import (
 from api.db.models.communications import Notification, NotificationLog
 from api.db.models.identity import (
     GuardianConsent,
+    SchoolMembership,
     TeacherApplication,
     TeacherProfile,
-    User,
+    TeacherStudentAssignment,
     UserIdentity,
-    UserProfile,
     UserRole,
     UserSettings,
-    SchoolMembership,
-    TeacherStudentAssignment,
 )
 from api.db.models.knowledge import Note, NoteChunk
 from api.db.models.learning import (
