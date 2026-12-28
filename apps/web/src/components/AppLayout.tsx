@@ -120,6 +120,7 @@ export const AppLayout: React.FC = () => {
     { label: "Teacher Applications", to: "/admin/teachers", icon: GraduationCap, section: "People" },
     { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Operations" },
     { label: "Payments", to: "/admin/payments", icon: CreditCard, section: "Operations" },
+    { label: "AI Billing", to: "/admin/ai-billing", icon: Activity, section: "Operations" },
     { label: "Communications", to: "/admin/communications", icon: Mail, section: "Operations" },
     { label: "Learning Resources", to: "/admin/resources", icon: LibraryBig, section: "Operations" },
     { label: "Settings", to: "/admin/settings", icon: Settings, section: "Controls" },
