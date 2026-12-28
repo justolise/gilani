@@ -58,11 +58,13 @@ async def test_student_can_request_membership_in_verified_school():
     )
 
     membership = next(
-        item for item in (call.args[0] for call in db.add.call_args_list)
+        item
+        for item in (call.args[0] for call in db.add.call_args_list)
         if isinstance(item, SchoolMembership)
     )
     audit = next(
-        item for item in (call.args[0] for call in db.add.call_args_list)
+        item
+        for item in (call.args[0] for call in db.add.call_args_list)
         if isinstance(item, AuditLog)
     )
     assert response.status == "pending"
