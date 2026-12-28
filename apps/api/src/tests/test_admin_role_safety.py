@@ -129,7 +129,7 @@ async def test_role_change_persists_the_supplied_audit_reason():
 
 def test_role_change_request_rejects_missing_or_blank_reason():
     with pytest.raises(ValidationError):
-        UpdateUserRoleRequest(role="teacher")
+        UpdateUserRoleRequest.model_validate({"role": "teacher"})
 
     with pytest.raises(ValidationError, match="reason is required"):
         UpdateUserRoleRequest(role="teacher", reason="   ")
