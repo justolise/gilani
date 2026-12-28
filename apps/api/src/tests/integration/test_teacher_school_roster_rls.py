@@ -591,8 +591,26 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert admin_unassigned == unassigned_escalation_id
+            await admin_session.execute(
+                text(
+                    "UPDATE identity.teacher_student_assignments "
+                    "SET status = 'revoked', ended_at = now() "
+                    "WHERE id = :assignment_id"
+                ),
+                {"assignment_id": teacher_assignment_id},
+            )
             admin_session.add_all(
                 [
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=active_student_id,
+                        title="Teacher access ended",
+                        body="An administrator ended the teacher relationship.",
+                        type="teacher_assignment",
+                        link="/app/teachers",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
                     Notification(
                         id=uuid.uuid4(),
                         user_id=active_student_id,
@@ -726,6 +744,15 @@ async def test_school_roster_isolated_by_verified_membership():
                             "assigned_id": assigned_conversation_id,
                             "unassigned_id": unassigned_conversation_id,
                         },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM identity.teacher_student_assignments
+                            WHERE id = :assignment_id
+                            """
+                        ),
+                        {"assignment_id": teacher_assignment_id},
                     )
                     await cleanup.execute(
                         text(
