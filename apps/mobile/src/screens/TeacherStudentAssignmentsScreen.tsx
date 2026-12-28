@@ -56,10 +56,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
       const result = await load();
       setAssignments(result.items);
     } catch (error) {
-      Alert.alert(
-        "Unable to load relationships",
-        errorMessage(error, "Please try again."),
-      );
+      Alert.alert("Unable to load relationships", errorMessage(error, "Please try again."));
     } finally {
       setLoading(false);
     }
@@ -80,14 +77,14 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
       await mobileApi.createTeacherAssignment(accessToken, email);
       setStudentEmail("");
       setFilter("all");
-      Alert.alert("Request sent", "The student must accept before you can access their learning profile.");
+      Alert.alert(
+        "Request sent",
+        "The student must accept before you can access their learning profile.",
+      );
       const result = await mobileApi.listTeacherAssignments(accessToken, "all", 100);
       setAssignments(result.items);
     } catch (error) {
-      Alert.alert(
-        "Request not sent",
-        errorMessage(error, "Please check the email and try again."),
-      );
+      Alert.alert("Request not sent", errorMessage(error, "Please check the email and try again."));
     } finally {
       setSaving(false);
     }
@@ -151,10 +148,12 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Pressable onPress={onBack} style={styles.backButton}>
-        <Text style={styles.backText}>‹  Back</Text>
+        <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
 
-      <Text style={styles.eyebrow}>{mode === "teacher" ? "TEACHER WORKSPACE" : "LEARNING SUPPORT"}</Text>
+      <Text style={styles.eyebrow}>
+        {mode === "teacher" ? "TEACHER WORKSPACE" : "LEARNING SUPPORT"}
+      </Text>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.description}>{description}</Text>
 
@@ -162,7 +161,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
         <View style={styles.panel}>
           <Text style={styles.sectionTitle}>Request a student relationship</Text>
           <Text style={styles.helper}>
-            Enter the student's verified account email. School scope and teacher approval are checked by GilaniAI.
+            Enter the student's verified account email. School scope and teacher approval are
+            checked by GilaniAI.
           </Text>
           <TextInput
             value={studentEmail}
@@ -179,9 +179,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
             disabled={saving}
             style={[styles.primaryButton, saving && styles.disabledButton]}
           >
-            <Text style={styles.primaryButtonText}>
-              {saving ? "Sending…" : "Send request"}
-            </Text>
+            <Text style={styles.primaryButtonText}>{saving ? "Sending…" : "Send request"}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -222,7 +220,11 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
               : assignment.teacher_display_name || "Verified teacher";
           const subtitle =
             mode === "teacher"
-              ? [assignment.student_grade_level, assignment.student_curriculum, assignment.school_name]
+              ? [
+                  assignment.student_grade_level,
+                  assignment.student_curriculum,
+                  assignment.school_name,
+                ]
                   .filter(Boolean)
                   .join(" · ")
               : [
@@ -320,10 +322,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   );
 }
 
-function statusStyle(
-  colors: ThemeColors,
-  status: TeacherAssignmentItem["status"],
-) {
+function statusStyle(colors: ThemeColors, status: TeacherAssignmentItem["status"]) {
   if (status === "active") return { backgroundColor: colors.success + "20" };
   if (status === "pending") return { backgroundColor: colors.warning + "20" };
   return { backgroundColor: colors.surfaceMuted };
@@ -378,7 +377,12 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.surfaceMuted,
     },
     filterPillActive: { backgroundColor: colors.primary },
-    filterText: { color: colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "capitalize" },
+    filterText: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "capitalize",
+    },
     filterTextActive: { color: colors.white },
     loading: { alignItems: "center", gap: 10, paddingVertical: 28 },
     empty: {
@@ -398,11 +402,21 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
       gap: 10,
     },
-    cardHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
     person: { flex: 1, gap: 4 },
     personName: { color: colors.text, fontSize: 15, fontWeight: "800" },
     statusPill: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
-    statusText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+    statusText: {
+      color: colors.text,
+      fontSize: 10,
+      fontWeight: "800",
+      textTransform: "capitalize",
+    },
     bodyText: { color: colors.text, fontSize: 13, lineHeight: 19 },
     dateText: { color: colors.textMuted, fontSize: 11 },
     secondaryButton: {
