@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.core.errors import AppError
@@ -396,12 +396,11 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert visible_invoices == []
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-            await cleanup_session.execute(text("SET ROLE gilani_runtime"))
-            await set_rls_user_context(cleanup_session, admin_id)
+            # Reset the session-level runtime role left by earlier pooled sessions.
+            # Cleanup runs with the migration/owner role; routing policy rows are admin-only.
+            await cleanup_session.execute(text("RESET ROLE"))
             await cleanup_session.execute(
-                update(AITaskRoutingPolicy)
-                .where(AITaskRoutingPolicy.id == embedding_policy_id)
-                .values(enabled=False)
+                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == embedding_policy_id)
             )
             await cleanup_session.execute(
                 update(AIModelCatalog)
