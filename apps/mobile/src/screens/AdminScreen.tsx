@@ -62,8 +62,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
   const [notificationHealth, setNotificationHealth] =
     useState<AdminNotificationHealthResponse | null>(null);
-  const [activityReport, setActivityReport] =
-    useState<AdminPlatformReportResponse | null>(null);
+  const [activityReport, setActivityReport] = useState<AdminPlatformReportResponse | null>(null);
   const [statusTarget, setStatusTarget] = useState<AdminUserItem | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
@@ -354,15 +353,18 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               ))}
             </View>
             <Text style={[styles.cardSub, { marginTop: 10 }]}>Daily activity · last 7 days</Text>
-            {activityReport.daily.slice(-7).reverse().map((day: AdminDailyActivityItem) => (
-              <View key={day.date} style={[styles.row, styles.reportRow]}>
-                <Text style={styles.reportDate}>{day.date}</Text>
-                <Text style={styles.reportMetric}>U {day.new_users}</Text>
-                <Text style={styles.reportMetric}>C {day.conversations}</Text>
-                <Text style={styles.reportMetric}>M {day.messages}</Text>
-                <Text style={styles.reportMetric}>Q {day.quiz_attempts}</Text>
-              </View>
-            ))}
+            {activityReport.daily
+              .slice(-7)
+              .reverse()
+              .map((day: AdminDailyActivityItem) => (
+                <View key={day.date} style={[styles.row, styles.reportRow]}>
+                  <Text style={styles.reportDate}>{day.date}</Text>
+                  <Text style={styles.reportMetric}>U {day.new_users}</Text>
+                  <Text style={styles.reportMetric}>C {day.conversations}</Text>
+                  <Text style={styles.reportMetric}>M {day.messages}</Text>
+                  <Text style={styles.reportMetric}>Q {day.quiz_attempts}</Text>
+                </View>
+              ))}
           </View>
         ) : null}
 
@@ -923,7 +925,12 @@ const createStyles = (
       gap: 8,
     },
     cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
-    reportRow: { justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    reportRow: {
+      justifyContent: "space-between",
+      paddingVertical: 6,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
     reportDate: { flex: 1.3, fontSize: 10, color: colors.text },
     reportMetric: { flex: 0.7, fontSize: 10, color: colors.textMuted, textAlign: "right" },
     cardSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
