@@ -39,6 +39,11 @@ def _validate_escalation_transition(current_status: str, next_status: str) -> No
         raise BadRequestError("Move the escalation to in_review before resolving or closing it.")
 
 
+def _validate_resolution_note(status: str, resolution_note: str | None) -> None:
+    if status == "resolved" and not (resolution_note or "").strip():
+        raise BadRequestError("A resolution note is required before resolving an escalation.")
+
+
 @router.get("/lookup", response_model=TeacherLookupResponse)
 async def lookup_teacher(
     email: str = Query(..., min_length=3, max_length=320),
@@ -174,6 +179,7 @@ async def review_escalation(
     if not esc:
         raise NotFoundError("Escalation not found")
     _validate_escalation_transition(esc.status, payload.status)
+    _validate_resolution_note(payload.status, payload.resolution_note)
     if "admin" not in principal.roles:
         await ensure_teacher_student_scope(db, principal.user_id, esc.user_id)
 
