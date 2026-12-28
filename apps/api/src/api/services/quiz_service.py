@@ -159,8 +159,10 @@ class QuizService:
                 if chunk.is_final:
                     provider_usage = dict(chunk.usage)
                     provider_total_tokens = chunk.total_tokens
+            from api.db.session import set_rls_user_context
             from api.services.ai_usage_service import AIUsageService
 
+            await set_rls_user_context(self._s, user_id)
             await AIUsageService(self._s).record_provider_call(
                 operation_id=operation_id,
                 provider_call_index=0,
@@ -178,8 +180,10 @@ class QuizService:
         except Exception as exc:
             logger.error("LLM quiz generation failed: %s", exc)
             try:
+                from api.db.session import set_rls_user_context
                 from api.services.ai_usage_service import AIUsageService
 
+                await set_rls_user_context(self._s, user_id)
                 await AIUsageService(self._s).record_provider_call(
                     operation_id=operation_id,
                     provider_call_index=0,
