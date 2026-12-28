@@ -1,73 +1,100 @@
 """Staging-only authenticated SSE load test for GilaniAI.
 
-Each virtual user creates one thread and sends one chat turn. Supply a pool of
-synthetic student JWTs; do not use real learner accounts or production tokens.
+Each virtual user uses one unique synthetic student JWT, creates one thread,
+sends one chat turn, and deletes its test thread when the user stops.
 """
+
 from __future__ import annotations
 
 import json
+import logging
 import os
 from itertools import count
 from pathlib import Path
 import time
-from urllib.parse import urlparse
 
 from locust import HttpUser, between, events, task
 from locust.exception import StopUser
+from locust.runners import LocalRunner
 
+from config import (
+    LoadTestConfigurationError,
+    load_synthetic_tokens,
+    token_for_user,
+    validate_staging_origin,
+    validate_user_count,
+)
+
+logger = logging.getLogger(__name__)
 TOKEN_FILE = os.getenv("GILANI_LOAD_TEST_TOKENS_FILE", "")
-try:
-    TOKENS = [value.strip() for value in Path(TOKEN_FILE).read_text(encoding="utf-8").splitlines() if value.strip()]
-except OSError:
-    TOKENS = []
 TOKEN_SEQUENCE = count()
-CONFIRMATION = "STAGING"
+
+try:
+    TOKENS = load_synthetic_tokens(TOKEN_FILE)
+    TOKEN_LOAD_ERROR: str | None = None
+except LoadTestConfigurationError as exc:
+    TOKENS = ()
+    TOKEN_LOAD_ERROR = str(exc)
 
 
 class GilaniChatUser(HttpUser):
     wait_time = between(0, 1)
 
+    def _abort_run(self, message: str) -> None:
+        self.environment.runner.quit()
+        raise StopUser(message)
+
     def on_start(self) -> None:
-        if os.getenv("GILANI_LOAD_TEST_CONFIRM") != CONFIRMATION:
-            self.environment.runner.quit()
-            raise StopUser("Set GILANI_LOAD_TEST_CONFIRM=STAGING to enable this test.")
+        if os.getenv("GILANI_LOAD_TEST_CONFIRM") != "STAGING":
+            self._abort_run("Set GILANI_LOAD_TEST_CONFIRM=STAGING to enable this test.")
 
-        configured_host = (self.environment.host or "").rstrip("/")
-        allowed_host = os.getenv("GILANI_LOAD_TEST_ALLOWED_HOST", "").rstrip("/")
-        parsed = urlparse(configured_host)
-        if (
-            not configured_host
-            or configured_host != allowed_host
-            or parsed.scheme != "https"
-            or not parsed.hostname
-        ):
-            self.environment.runner.quit()
-            raise StopUser(
-                "The --host value must exactly match GILANI_LOAD_TEST_ALLOWED_HOST "
-                "and use HTTPS. Set it to the staging API origin only."
-            )
+        if not isinstance(self.environment.runner, LocalRunner):
+            self._abort_run("Run this harness with a single-process Locust runner.")
 
-        expected_users = int(os.getenv("GILANI_LOAD_TEST_EXPECTED_USERS", "1000"))
-        if expected_users < 1 or len(TOKENS) < expected_users:
-            self.environment.runner.quit()
-            raise StopUser(
-                "Provide at least GILANI_LOAD_TEST_EXPECTED_USERS unique synthetic JWTs "
-                "in GILANI_LOAD_TEST_TOKENS_FILE."
-            )
+        if TOKEN_LOAD_ERROR:
+            self._abort_run(TOKEN_LOAD_ERROR)
 
-        token_index = next(TOKEN_SEQUENCE)
-        if token_index >= len(TOKENS):
-            self.environment.runner.quit()
-            raise StopUser("The synthetic JWT token pool was exhausted.")
+        try:
+            configured_host = self.environment.host or ""
+            allowed_host = os.getenv("GILANI_LOAD_TEST_ALLOWED_HOST", "")
+            validate_staging_origin(configured_host, allowed_host)
+
+            expected_users = os.getenv("GILANI_LOAD_TEST_EXPECTED_USERS", "1000")
+            options = getattr(self.environment, "parsed_options", None)
+            actual_users = getattr(options, "num_users", None) or int(expected_users)
+            validate_user_count(expected_users, actual_users, len(TOKENS))
+            token_index = next(TOKEN_SEQUENCE)
+            token = token_for_user(TOKENS, token_index)
+        except (LoadTestConfigurationError, ValueError) as exc:
+            self._abort_run(str(exc))
 
         self.headers = {
-            "Authorization": f"Bearer {TOKENS[token_index]}",
+            "Authorization": f"Bearer {token}",
             "Accept": "application/json",
         }
+
+        with self.client.get(
+            "/v1/me",
+            headers=self.headers,
+            name="/v1/me [load identity check]",
+            catch_response=True,
+        ) as response:
+            if response.status_code != 200:
+                response.failure(f"Student identity check returned HTTP {response.status_code}")
+                self._abort_run("A synthetic load-test token could not authenticate.")
+            try:
+                roles = response.json().get("roles", [])
+            except (ValueError, AttributeError):
+                response.failure("Identity response did not contain a roles array")
+                self._abort_run("Invalid identity response for a synthetic load-test token.")
+            if not isinstance(roles, list) or "student" not in roles:
+                response.failure("Load-test token is not assigned the student role")
+                self._abort_run("Only synthetic student JWTs may be used for the load test.")
+
         with self.client.post(
             "/v1/threads",
             json={
-                "title": "Automated staging load test",
+                "title": f"Automated staging load test {token_index + 1}",
                 "subject": "Mathematics",
                 "curriculum": "KCSE",
             },
@@ -77,12 +104,29 @@ class GilaniChatUser(HttpUser):
         ) as response:
             if response.status_code != 201:
                 response.failure(f"Thread creation returned HTTP {response.status_code}")
-                raise StopUser("Could not create a staging test thread.")
+                self._abort_run("Could not create a staging test thread.")
             try:
-                self.thread_id = response.json()["id"]
+                self.thread_id = str(response.json()["id"])
             except (ValueError, KeyError, TypeError) as exc:
                 response.failure("Thread creation response did not contain an id")
-                raise StopUser("Invalid thread creation response.") from exc
+                self._abort_run("Invalid thread creation response.")
+
+    def on_stop(self) -> None:
+        thread_id = getattr(self, "thread_id", None)
+        if not thread_id:
+            return
+
+        try:
+            with self.client.delete(
+                f"/v1/threads/{thread_id}",
+                headers=self.headers,
+                name="/v1/threads/[thread_id] [load cleanup]",
+                catch_response=True,
+            ) as response:
+                if response.status_code not in (204, 404):
+                    response.failure(f"Thread cleanup returned HTTP {response.status_code}")
+        except Exception:
+            logger.warning("Could not clean up a synthetic load-test thread.")
 
     @task
     def stream_one_chat_turn(self) -> None:
@@ -118,8 +162,16 @@ class GilaniChatUser(HttpUser):
                     for raw_line in response.iter_lines():
                         if not raw_line:
                             continue
-                        line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else raw_line
-                        total_response_bytes += len(raw_line) if isinstance(raw_line, bytes) else len(line.encode("utf-8"))
+                        line = (
+                            raw_line.decode("utf-8", errors="replace")
+                            if isinstance(raw_line, bytes)
+                            else raw_line
+                        )
+                        total_response_bytes += (
+                            len(raw_line)
+                            if isinstance(raw_line, bytes)
+                            else len(line.encode("utf-8"))
+                        )
                         if not line.startswith("data:"):
                             continue
                         data = line[5:].strip()
@@ -143,9 +195,12 @@ class GilaniChatUser(HttpUser):
                                 context={},
                                 exception=None,
                             )
+
                     if not first_text_delta_seen:
                         response.failure("Stream completed without a text-delta event")
-                    if done_seen:
+                    if not done_seen:
+                        response.failure("Stream ended without the [DONE] event")
+                    if first_text_delta_seen and done_seen:
                         events.request.fire(
                             request_type="SSE",
                             name="chat total stream delivery",
