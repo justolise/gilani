@@ -111,6 +111,19 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
     }
   };
 
+  const endAsStudent = async (assignment: TeacherAssignmentItem) => {
+    setBusyId(assignment.id);
+    try {
+      await mobileApi.endStudentTeacherAssignment(accessToken, assignment.id);
+      Alert.alert("Relationship ended", "You ended this teacher relationship.");
+      await refresh();
+    } catch (error) {
+      Alert.alert("Unable to end relationship", errorMessage(error, "Please try again."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const respond = async (assignment: TeacherAssignmentItem, status: "active" | "declined") => {
     setBusyId(assignment.id);
     try {
@@ -263,6 +276,18 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                       : assignment.status === "pending"
                         ? "Cancel request"
                         : "End relationship"}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {mode === "student" && assignment.status === "active" ? (
+                <Pressable
+                  onPress={() => void endAsStudent(assignment)}
+                  disabled={busyId === assignment.id}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {busyId === assignment.id ? "Saving…" : "End relationship"}
                   </Text>
                 </Pressable>
               ) : null}
