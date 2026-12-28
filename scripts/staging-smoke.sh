@@ -142,4 +142,4 @@ request "Student cannot read admin statistics" "/v1/admin/stats" "$GILANI_STAGIN
 request "Teacher cannot read admin statistics" "/v1/admin/stats" "$GILANI_STAGING_TEACHER_TOKEN" "403"
 request "Teacher cannot read student-only relationships" "/v1/student/teacher-assignments?limit=1" "$GILANI_STAGING_TEACHER_TOKEN" "403"
 
-printf '\nAll staging role and readiness smoke checks passed. No write operations were performed.\n'
+printf '\nAll staging role and readiness smoke checks passed. No learner-content or payment mutation requests were sent.\n'
