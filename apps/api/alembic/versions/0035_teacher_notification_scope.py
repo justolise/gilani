@@ -111,11 +111,12 @@ def upgrade() -> None:
                     AND (
                         type <> 'escalation'
                         OR identity.is_active_administrator(app.current_user_id())
-                        OR NOT EXISTS (
+                        OR EXISTS (
                             SELECT 1
-                            FROM identity.user_roles AS historical_teacher_role
-                            WHERE historical_teacher_role.user_id = app.current_user_id()
-                              AND historical_teacher_role.role_key = 'teacher'
+                            FROM identity.user_roles AS active_student_role
+                            WHERE active_student_role.user_id = app.current_user_id()
+                              AND active_student_role.role_key = 'student'
+                              AND active_student_role.revoked_at IS NULL
                         )
                     )
                 )
