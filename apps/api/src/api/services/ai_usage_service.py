@@ -114,7 +114,7 @@ class AIUsageService:
             "routing_policy_version": routing_policy_version,
             "latency_ms": max(latency_ms, 0) if latency_ms is not None else None,
             "error_code": error_code,
-            "metadata": metadata or {},
+            "metadata_": metadata or {},
             "created_at": now,
         }
 
