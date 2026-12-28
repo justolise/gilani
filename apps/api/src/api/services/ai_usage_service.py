@@ -105,7 +105,7 @@ class AIUsageService:
             "modality_usage": usage.modality_usage or {},
             "provider_usage": usage.provider_usage or {},
             "provider_cost_usd": cost.provider_cost_usd,
-            "customer_charge_credits": cost.customer_charge_credits or 0,
+            "customer_charge_credits": cost.customer_charge_credits,
             "price_version_id": price.id if price else None,
             "routing_policy_version": routing_policy_version,
             "latency_ms": max(latency_ms, 0) if latency_ms is not None else None,
