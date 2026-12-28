@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 import stat
 from urllib.parse import urlparse
@@ -63,7 +64,12 @@ def load_synthetic_tokens(token_file: str) -> tuple[str, ...]:
         raise LoadTestConfigurationError("The synthetic token file is empty.")
     if len(tokens) != len(set(tokens)):
         raise LoadTestConfigurationError("The synthetic token file contains duplicate JWTs.")
-    if any(len(token) > 8192 or len(token.split(".")) != 3 for token in tokens):
+    if any(
+        len(token) > 8192
+        or len(token.split(".")) != 3
+        or any(not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in token.split("."))
+        for token in tokens
+    ):
         raise LoadTestConfigurationError("Every load-test token must be a valid-shaped JWT.")
 
     return tokens
