@@ -11,9 +11,13 @@ To add a new provider:
 from __future__ import annotations
 
 from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.ai.base import LLMProvider
 from api.core.config import settings
+from api.core.errors import AppError
+from api.db.models.ai_billing import AIModelCatalog
 
 
 def get_llm_provider(redis_client: Redis | None = None) -> LLMProvider:
@@ -125,3 +129,96 @@ def get_llm_provider(redis_client: Redis | None = None) -> LLMProvider:
         default_model=settings.gemini_model,
     )
     return ResilientLLMProvider(inner, name="gemini", redis_client=redis_client)
+
+
+def _provider_for_catalog_model(
+    provider_key: str,
+    model_key: str,
+    redis_client: Redis | None,
+) -> LLMProvider | None:
+    from api.ai.providers.anthropic import AnthropicProvider
+    from api.ai.providers.gemini import GeminiProvider
+    from api.ai.providers.groq import GroqProvider
+    from api.ai.providers.openai import OpenAIProvider
+    from api.ai.resilient_provider import ResilientLLMProvider
+
+    key = provider_key.lower()
+    if key == "gemini" and settings.gemini_api_key:
+        inner = GeminiProvider(api_key=settings.gemini_api_key, default_model=model_key)
+    elif key == "groq" and settings.groq_api_key:
+        inner = GroqProvider(api_key=settings.groq_api_key, default_model=model_key)
+    elif key == "anthropic" and settings.anthropic_api_key:
+        inner = AnthropicProvider(api_key=settings.anthropic_api_key, default_model=model_key)
+    elif key == "openai" and settings.openai_api_key:
+        inner = OpenAIProvider(api_key=settings.openai_api_key, default_model=model_key)
+    else:
+        return None
+    return ResilientLLMProvider(inner, name=key, redis_client=redis_client)
+
+
+async def get_task_llm_provider(
+    db: AsyncSession,
+    *,
+    task_type: str,
+    user_id,
+    redis_client: Redis | None = None,
+    preferred_model: str | None = None,
+) -> LLMProvider:
+    """Route a task through enabled, ordered model catalogue entries.
+
+    When no catalogue entry exists, preserve the legacy configured provider. Once
+    administrators enable task-specific models, only those models participate in
+    the provider chain, allowing pricing and fallback policy to stay aligned.
+    """
+    from api.db.session import set_rls_user_context
+
+    await set_rls_user_context(db, user_id)
+    result = await db.execute(
+        select(AIModelCatalog)
+        .where(
+            AIModelCatalog.enabled.is_(True),
+            AIModelCatalog.supported_tasks.contains([task_type]),
+        )
+        .order_by(AIModelCatalog.routing_priority, AIModelCatalog.provider_key)
+    )
+    models = list(result.scalars().all())
+    if not models:
+        return get_llm_provider(redis_client=redis_client)
+
+    if preferred_model:
+        models.sort(
+            key=lambda item: (
+                item.model_key != preferred_model,
+                item.routing_priority,
+                item.provider_key,
+            )
+        )
+
+    providers: list[tuple[str, LLMProvider]] = []
+    used_providers: set[str] = set()
+    for model in models:
+        provider_key = model.provider_key.lower()
+        if provider_key in used_providers:
+            continue
+        provider = _provider_for_catalog_model(
+            provider_key,
+            model.model_key,
+            redis_client,
+        )
+        if provider is None:
+            continue
+        providers.append((provider_key, provider))
+        used_providers.add(provider_key)
+
+    if not providers:
+        raise AppError(
+            "AI_PROVIDER_UNAVAILABLE",
+            "No configured provider is available for this learning task.",
+            503,
+        )
+    if len(providers) == 1:
+        return providers[0][1]
+
+    from api.ai.providers.fallback import FallbackChainProvider
+
+    return FallbackChainProvider(providers)
