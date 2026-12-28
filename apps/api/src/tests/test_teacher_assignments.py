@@ -91,7 +91,6 @@ def _assignment_response(
     )
 
 
-
 @pytest.mark.asyncio
 async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
     admin = _principal("admin")
@@ -154,7 +153,6 @@ async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
     db.commit.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_pending_teacher_request_does_not_expose_student_profile_details():
     teacher = _principal("teacher")
@@ -208,7 +206,6 @@ async def test_pending_teacher_request_does_not_expose_student_profile_details()
     assert response.items[0].teacher_subjects == ["Mathematics"]
 
 
-
 @pytest.mark.asyncio
 async def test_verified_independent_teacher_can_request_active_verified_student():
     teacher = _principal("teacher")
@@ -256,7 +253,6 @@ async def test_verified_independent_teacher_can_request_active_verified_student(
     db.commit.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_teacher_cannot_request_duplicate_pending_or_active_relationship():
     teacher = _principal("teacher")
@@ -287,7 +283,6 @@ async def test_teacher_cannot_request_duplicate_pending_or_active_relationship()
 
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
-
 
 
 @pytest.mark.asyncio
@@ -331,7 +326,6 @@ async def test_school_teacher_can_only_request_student_with_active_school_member
     db.commit.assert_not_awaited()
 
 
-
 @pytest.mark.asyncio
 async def test_student_can_accept_own_pending_teacher_request():
     student = _principal("student")
@@ -369,7 +363,6 @@ async def test_student_can_accept_own_pending_teacher_request():
     db.commit.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_student_can_end_own_active_teacher_relationship():
     student = _principal("student")
@@ -404,7 +397,6 @@ async def test_student_can_end_own_active_teacher_relationship():
     db.commit.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_student_cannot_respond_to_another_students_request():
     student = _principal("student")
@@ -422,7 +414,6 @@ async def test_student_cannot_respond_to_another_students_request():
 
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
-
 
 
 @pytest.mark.asyncio
@@ -459,8 +450,6 @@ async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
     audit_entries = [item for item in added if isinstance(item, AuditLog)]
     assert any(item.action == "teacher.assignment.revoked" for item in audit_entries)
     db.commit.assert_awaited_once()
-
-
 
 
 @pytest.mark.asyncio
