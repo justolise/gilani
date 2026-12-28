@@ -136,6 +136,7 @@ def test_role_change_request_rejects_missing_or_blank_reason():
     with pytest.raises(ValidationError, match="reason is required"):
         UpdateUserRoleRequest(role="teacher", reason="   ")
 
+
 @pytest.mark.asyncio
 async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
     actor_id = uuid.uuid4()
@@ -171,4 +172,3 @@ async def test_role_change_rejects_an_actor_demoted_while_waiting_for_lock():
         )
 
     db.commit.assert_not_awaited()
-
