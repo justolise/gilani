@@ -42,10 +42,16 @@ class FallbackChainProvider(LLMProvider):
     it automatically falls back to the next available provider in the chain.
     """
 
-    def __init__(self, providers: list[tuple[str, LLMProvider]]) -> None:
+    def __init__(
+        self,
+        providers: list[tuple[str, LLMProvider]],
+        *,
+        allow_unlisted_model: bool = True,
+    ) -> None:
         if not providers:
             raise ValueError("FallbackChainProvider requires at least one provider.")
         self._providers = providers
+        self._allow_unlisted_model = allow_unlisted_model
         self._active_provider_name: str | None = None
         self._active_provider: LLMProvider | None = None
         self._attempt_records: list[dict[str, Any]] = []
