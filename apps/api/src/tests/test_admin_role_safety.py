@@ -230,4 +230,3 @@ async def test_suspended_admin_role_does_not_count_as_an_active_admin():
 
     assert response.new_role == "student"
     db.commit.assert_awaited_once()
-
