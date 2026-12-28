@@ -615,8 +615,10 @@ async def test_school_roster_isolated_by_verified_membership():
             await unauthorized_school_notification_session.execute(
                 text("SET LOCAL ROLE gilani_runtime")
             )
-            await set_rls_user_context(
-                unauthorized_school_notification_session, active_student_id
+            await set_rls_user_context(unauthorized_school_notification_session, active_student_id)
+            # Clear any session-level worker context left on a pooled connection.
+            await unauthorized_school_notification_session.execute(
+                text("SELECT set_config('app.service_context', '', true)")
             )
             unauthorized_school_notification_session.add(
                 Notification(
