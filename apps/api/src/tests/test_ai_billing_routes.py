@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.api.v1.ai_billing import get_ai_credit_summary, get_ai_usage_history
+from api.auth.provisioning import AuthenticatedPrincipal
 
 
 @pytest.mark.asyncio
@@ -32,7 +33,9 @@ async def test_credit_summary_returns_wallet_and_plan_allowance() -> None:
     )
 
     result = await get_ai_credit_summary(
-        principal=SimpleNamespace(user_id=user_id),
+        principal=AuthenticatedPrincipal(
+            user_id=user_id, email=None, roles=("student",), status="active"
+        ),
         db=db,
     )
 
