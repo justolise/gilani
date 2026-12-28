@@ -451,6 +451,11 @@ class AICreditReservation(Base):
     __tablename__ = "ai_credit_reservations"
     __table_args__ = (
         UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
+        Index(
+            "ix_ai_credit_reservations_status_expires_at",
+            "status",
+            "expires_at",
+        ),
         CheckConstraint(
             "reserved_credits >= 0",
             name=conv("ck_ai_credit_reservations_reserved_credits_nonnegative"),
