@@ -380,6 +380,7 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                 ]
                   .filter(Boolean)
                   .join(" · ");
+          const progress = progressByStudent[assignment.student_id];
 
           return (
             <View key={assignment.id} style={styles.assignmentCard}>
@@ -425,10 +426,10 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                   <Text style={styles.sectionTitle}>Learning progress</Text>
                   {progressLoadingId === assignment.id ? (
                     <ActivityIndicator color={colors.primary} />
-                  ) : progressByStudent[assignment.student_id] ? (
+                  ) : progress ? (
                     <>
                       <Text style={styles.helper}>
-                        Quiz attempts: {progressByStudent[assignment.student_id].quiz_attempts}
+                        Quiz attempts: {progress.quiz_attempts}
                         {" · "}Average accuracy:{" "}
                         {progressByStudent[
                           assignment.student_id
@@ -436,8 +437,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                       </Text>
                       <Text style={styles.helper}>
                         Study tasks:{" "}
-                        {progressByStudent[assignment.student_id].study_tasks_completed}/
-                        {progressByStudent[assignment.student_id].study_tasks_total} completed
+                        {progress.study_tasks_completed}/
+                        {progress.study_tasks_total} completed
                         {" · "}
                         {progressByStudent[
                           assignment.student_id
@@ -445,13 +446,13 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                       </Text>
                       <Text style={styles.helper}>
                         Upcoming study tasks:{" "}
-                        {progressByStudent[assignment.student_id].upcoming_study_tasks}
+                        {progress.upcoming_study_tasks}
                       </Text>
                       <Text style={styles.helper}>
                         Last activity:{" "}
-                        {progressByStudent[assignment.student_id].last_activity_at
+                        {progress.last_activity_at
                           ? new Date(
-                              progressByStudent[assignment.student_id].last_activity_at!,
+                              progress.last_activity_at!,
                             ).toLocaleString()
                           : "No activity recorded"}
                       </Text>
