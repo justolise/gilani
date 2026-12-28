@@ -413,3 +413,19 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
     assert result.settled_credits == 1
     assert result.status == "settled"
     assert wallet.included_credits_remaining == 99
+
+
+@pytest.mark.asyncio
+async def test_wallet_billing_hold_blocks_ai_even_when_plan_billing_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = _db(monkeypatch, [_scalar_result(True)])
+
+    with pytest.raises(AppError, match="paused while a previous billing shortfall"):
+        await AICreditBillingService(db).reserve(
+            user_id=uuid.uuid4(),
+            operation_id=uuid.uuid4(),
+        )
+
+    assert db.execute.await_count == 1
+    db.commit.assert_not_awaited()
