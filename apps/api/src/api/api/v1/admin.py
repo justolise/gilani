@@ -14,6 +14,7 @@ from api.auth.provisioning import invalidate_principal_cache
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import (
     BadRequestError,
+    ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
     request_id_ctx,
@@ -186,6 +187,21 @@ async def update_user_role(
     # Otherwise two concurrent demotions can each lock their own admin row,
     # then wait on the other row while acquiring the global admin lock set.
     await db.execute(select(func.pg_advisory_xact_lock(731204001)))
+
+    # The request principal may have been an admin when the request started but
+    # demoted while waiting for the global role-transition lock. Re-check the
+    # authoritative role inside this transaction before changing any account.
+    actor_admin_role = await db.execute(
+        select(UserRole.id)
+        .where(
+            UserRole.user_id == principal.user_id,
+            UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if actor_admin_role.scalar_one_or_none() is None:
+        raise ForbiddenError("Administrator access is no longer active.")
 
     current_roles = (
         (
