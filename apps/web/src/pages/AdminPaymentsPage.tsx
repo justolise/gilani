@@ -305,9 +305,9 @@ export const AdminPaymentsPage: React.FC = () => {
                   <td className="px-3 py-2 whitespace-nowrap">{new Date(price.effective_from).toLocaleString()}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{price.effective_to
                       ? new Date(price.effective_to).toLocaleString()
-                      : new Date(price.effective_from).getTime() > Date.now()
-                        ? "Scheduled"
-                        : "Current"}</td>
+                      : findCurrentPrice(paymentPrices, price.plan_key) === price
+                        ? "Current"
+                        : "Scheduled"}</td>
                 </tr>
               ))}
             </tbody>
