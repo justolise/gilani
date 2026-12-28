@@ -181,7 +181,6 @@ class FallbackChainProvider(LLMProvider):
                         }
                     )
 
-
         logger.error("All providers in fallback chain failed. Last error: %s", last_error)
         if isinstance(last_error, (RateLimitError, AppError)):
             raise last_error
