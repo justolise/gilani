@@ -317,9 +317,11 @@ async def update_user_status(
                 await db.execute(
                     select(func.count())
                     .select_from(UserRole)
+                    .join(User, User.id == UserRole.user_id)
                     .where(
                         UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
+                        User.status == "active",
                     )
                 )
             ).scalar_one()
