@@ -451,6 +451,58 @@ export interface AdminSchoolListResponse {
   total: number;
 }
 
+export type SchoolMembershipStatus = "pending" | "active" | "rejected" | "revoked";
+
+export interface VerifiedSchool {
+  id: string;
+  name: string;
+  country: string;
+  address?: string | null;
+}
+
+export interface VerifiedSchoolListResponse {
+  items: VerifiedSchool[];
+  total: number;
+}
+
+export interface StudentSchoolMembership {
+  id: string;
+  school_id: string;
+  school_name: string;
+  country: string;
+  status: SchoolMembershipStatus;
+  requested_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminStudentSchoolMembership extends StudentSchoolMembership {
+  student_id: string;
+  student_email: string;
+  student_display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface AdminStudentSchoolMembershipListResponse {
+  items: AdminStudentSchoolMembership[];
+  total: number;
+}
+
+export interface TeacherSchoolRosterItem {
+  student_id: string;
+  display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface TeacherSchoolRosterResponse {
+  school_id: string;
+  school_name: string;
+  students: TeacherSchoolRosterItem[];
+  total: number;
+}
+
 export interface AdminUserListResponse {
   users: AdminUserItem[];
   total: number;
@@ -1530,6 +1582,19 @@ export const mobileApi = {
     });
   },
 
+  createTeacherAssignmentByStudent(token: string, studentId: string) {
+    return requestJson<TeacherAssignmentItem>("/v1/teacher/assignments", token, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    });
+  },
+
+  listTeacherSchoolRoster(token: string, search?: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<TeacherSchoolRosterResponse>("/v1/teacher/school/roster?" + qs.toString(), token);
+  },
+
   revokeTeacherAssignment(token: string, assignmentId: string) {
     return requestJson<TeacherAssignmentItem>(
       `/v1/teacher/assignments/${assignmentId}/revoke`,
@@ -1561,6 +1626,31 @@ export const mobileApi = {
   endStudentTeacherAssignment(token: string, assignmentId: string) {
     return requestJson<TeacherAssignmentItem>(
       `/v1/student/teacher-assignments/${assignmentId}/end`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  listVerifiedSchools(token: string, search?: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<VerifiedSchoolListResponse>("/v1/student/schools?" + qs.toString(), token);
+  },
+
+  listStudentSchoolMemberships(token: string) {
+    return requestJson<{ items: StudentSchoolMembership[] }>("/v1/student/school-memberships", token);
+  },
+
+  requestStudentSchoolMembership(token: string, schoolId: string) {
+    return requestJson<StudentSchoolMembership>("/v1/student/school-memberships", token, {
+      method: "POST",
+      body: JSON.stringify({ school_id: schoolId }),
+    });
+  },
+
+  withdrawStudentSchoolMembership(token: string, membershipId: string) {
+    return requestJson<StudentSchoolMembership>(
+      "/v1/student/school-memberships/" + membershipId + "/withdraw",
       token,
       { method: "POST" },
     );
@@ -1634,10 +1724,31 @@ export const mobileApi = {
     id: string,
     payload: { status: "verified" | "rejected" | "suspended"; review_note?: string },
   ) {
-    return requestJson<AdminSchool>(`/v1/admin/teachers/schools/${id}`, token, {
+    return requestJson<AdminSchool>("/v1/admin/teachers/schools/" + id, token, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  },
+
+  listAdminStudentSchoolMemberships(token: string, status = "pending", limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminStudentSchoolMembershipListResponse>(
+      "/v1/admin/teachers/school-memberships?" + qs.toString(),
+      token,
+    );
+  },
+
+  reviewAdminStudentSchoolMembership(
+    token: string,
+    id: string,
+    payload: { status: "active" | "rejected"; review_note?: string },
+  ) {
+    return requestJson<AdminStudentSchoolMembership>(
+      "/v1/admin/teachers/school-memberships/" + id,
+      token,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
   },
 
   listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
