@@ -419,7 +419,8 @@ class AIModelRegistryService:
             else:
                 if model.context_window_tokens is None or model.max_output_tokens is None:
                     raise BadRequestError(
-                        f"Model {model.model_key} must define context and output limits before routing."
+                        f"Model {model.model_key} must define context and output limits "
+                        "before routing."
                     )
                 if (
                     payload.max_input_tokens is not None
