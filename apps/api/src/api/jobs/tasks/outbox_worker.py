@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 async def _send_email_or_raise(email_service: EmailService, **kwargs: Any) -> None:
     """Treat provider-reported delivery failures as retryable outbox failures."""
-    delivered = await _send_email_or_raise(email_service, **kwargs)
+    delivered = await email_service.send_email(**kwargs)
     if not delivered:
         category = email_service.last_error_category or "EMAIL_DELIVERY_FAILED"
         raise RuntimeError(f"Email delivery failed: {category}")
