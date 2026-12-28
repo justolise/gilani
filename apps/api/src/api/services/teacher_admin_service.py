@@ -16,6 +16,7 @@ from api.db.models.identity import (
     SchoolMembership,
     TeacherApplication,
     TeacherProfile,
+    TeacherStudentAssignment,
     User,
     UserProfile,
     UserRole,
@@ -194,6 +195,26 @@ class TeacherAdminService:
                     )
                 )
 
+            existing_memberships = (
+                await self._db.execute(
+                    select(SchoolMembership)
+                    .where(
+                        SchoolMembership.user_id == application.user_id,
+                        SchoolMembership.member_role == "teacher",
+                        SchoolMembership.status == "active",
+                    )
+                    .with_for_update()
+                )
+            ).scalars().all()
+            for existing_membership in existing_memberships:
+                if (
+                    application.application_type != "school"
+                    or existing_membership.school_id != application.school_id
+                ):
+                    existing_membership.status = "revoked"
+                    existing_membership.reviewed_by = principal.user_id
+                    existing_membership.reviewed_at = now
+
             if application.application_type == "school" and school:
                 membership_result = await self._db.execute(
                     select(SchoolMembership)
@@ -360,14 +381,29 @@ class TeacherAdminService:
                 select(SchoolMembership)
                 .where(
                     SchoolMembership.school_id == school.id,
-                    SchoolMembership.status == "pending",
+                    SchoolMembership.member_role == "teacher",
+                    SchoolMembership.status.in_(("pending", "active")),
                 )
                 .with_for_update()
             )
             for membership in membership_result.scalars().all():
-                membership.status = "rejected"
+                membership.status = (
+                    "rejected" if membership.status == "pending" else "revoked"
+                )
                 membership.reviewed_by = principal.user_id
                 membership.reviewed_at = now
+
+            assignment_result = await self._db.execute(
+                select(TeacherStudentAssignment)
+                .where(
+                    TeacherStudentAssignment.school_id == school.id,
+                    TeacherStudentAssignment.status.in_(("pending", "active")),
+                )
+                .with_for_update()
+            )
+            for assignment in assignment_result.scalars().all():
+                assignment.status = "revoked"
+                assignment.ended_at = now
 
             application_result = await self._db.execute(
                 select(TeacherApplication)
