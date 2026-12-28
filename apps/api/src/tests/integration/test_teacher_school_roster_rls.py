@@ -431,17 +431,21 @@ async def test_school_roster_isolated_by_verified_membership():
             await student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(student_session, active_student_id)
             own_escalation_ids = (
-                await student_session.execute(
-                    text(
-                        "SELECT id FROM learning.escalations "
-                        "WHERE id IN (:assigned_id, :unassigned_id)"
-                    ),
-                    {
-                        "assigned_id": assigned_escalation_id,
-                        "unassigned_id": unassigned_escalation_id,
-                    },
+                (
+                    await student_session.execute(
+                        text(
+                            "SELECT id FROM learning.escalations "
+                            "WHERE id IN (:assigned_id, :unassigned_id)"
+                        ),
+                        {
+                            "assigned_id": assigned_escalation_id,
+                            "unassigned_id": unassigned_escalation_id,
+                        },
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert set(own_escalation_ids) == {
                 assigned_escalation_id,
                 unassigned_escalation_id,
