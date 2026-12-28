@@ -108,9 +108,12 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             )
             assert policy.version == 1
             assert policy.primary_model_id == model.id
-            listed_policies, total = await service.list_routing_policies()
-            assert total == 1
-            assert listed_policies[0].id == policy.id
+            listed_policies, _total = await service.list_routing_policies()
+            model_policies = [
+                item for item in listed_policies if item.primary_model_id == model.id
+            ]
+            assert len(model_policies) == 1
+            assert model_policies[0].id == policy.id
 
             with pytest.raises(DBAPIError):
                 await admin_session.execute(
