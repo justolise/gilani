@@ -545,12 +545,16 @@ export interface paths {
          * Stream a chat message response (SSE)
          * @description Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
          *
-         *     The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
-         *     - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}\n\n`
-         *     - Final frame: `data: [DONE]\n\n`
+         *         The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
+         *         - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}
          *
-         *     Authentication: Bearer token required.
-         *     Ownership: thread_id must belong to the authenticated user.
+         *     `
+         *         - Final frame: `data: [DONE]
+         *
+         *     `
+         *
+         *         Authentication: Bearer token required.
+         *         Ownership: thread_id must belong to the authenticated user.
          */
         post: operations["send_message_v1_chat__thread_id__message_post"];
         delete?: never;
