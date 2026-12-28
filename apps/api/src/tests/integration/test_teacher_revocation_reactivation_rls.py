@@ -368,8 +368,15 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                 },
             )
             await cleanup.execute(
-                text("DELETE FROM identity.school_memberships WHERE id = ANY(:ids)"),
-                {"ids": membership_ids},
+                text(
+                    "DELETE FROM identity.school_memberships "
+                    "WHERE id IN (:membership_teacher, :role_teacher, :student)"
+                ),
+                {
+                    "membership_teacher": membership_ids[0],
+                    "role_teacher": membership_ids[1],
+                    "student": membership_ids[2],
+                },
             )
             await cleanup.execute(
                 text(
@@ -382,13 +389,29 @@ async def test_teacher_access_does_not_return_after_membership_or_role_reactivat
                 },
             )
             await cleanup.execute(
-                text("DELETE FROM identity.user_roles WHERE user_id = ANY(:ids)"),
-                {"ids": user_ids},
+                text(
+                    "DELETE FROM identity.user_roles "
+                    "WHERE user_id IN (:membership_teacher, :role_teacher, :student, :admin)"
+                ),
+                {
+                    "membership_teacher": membership_teacher_id,
+                    "role_teacher": role_teacher_id,
+                    "student": student_id,
+                    "admin": admin_id,
+                },
             )
             await cleanup.execute(text("DELETE FROM identity.schools WHERE id = :id"), {"id": school_id})
             await cleanup.execute(
-                text("DELETE FROM identity.users WHERE id = ANY(:ids)"),
-                {"ids": user_ids},
+                text(
+                    "DELETE FROM identity.users "
+                    "WHERE id IN (:membership_teacher, :role_teacher, :student, :admin)"
+                ),
+                {
+                    "membership_teacher": membership_teacher_id,
+                    "role_teacher": role_teacher_id,
+                    "student": student_id,
+                    "admin": admin_id,
+                },
             )
             await cleanup.commit()
         await engine.dispose()
