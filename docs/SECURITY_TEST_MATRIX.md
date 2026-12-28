@@ -50,7 +50,7 @@
 
 | Test ID | Scenario | Expected Behavior | Automated Test Location | Status |
 | :-- | :-- | :-- | :-- | :-- |
-| SCH-01 | Verified school teacher reads the school roster | Only active student memberships in that verified school are returned | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-01 | Verified school teacher reads the school roster | Scoped roster function returns minimal details for active students; raw membership rows remain hidden | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
 | SCH-02 | Teacher requests another school's roster | No student records are returned without an active membership in that school | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
 | SCH-03 | Independent teacher requests a school roster | No school roster records are returned | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
 | SCH-04 | Pending student membership is read by a school teacher | Pending students are excluded from the roster | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
