@@ -242,6 +242,8 @@ def test_admin_update_target_user_role_success():
 
     mock_session.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            MagicMock(),
             user_res,
             role_res,
             teacher_profile_res,
