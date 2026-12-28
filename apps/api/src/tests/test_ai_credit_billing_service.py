@@ -228,6 +228,7 @@ async def test_settlement_refunds_unused_reservation_to_original_credit_buckets(
         user_id=user_id,
         balance_tokens=0,
         included_credits_remaining=0,
+        included_period_start=None,
         included_period_end=date.today() + timedelta(days=10),
         billing_hold=False,
     )
