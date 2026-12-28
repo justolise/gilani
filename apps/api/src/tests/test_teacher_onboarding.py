@@ -271,7 +271,7 @@ async def test_school_application_registers_pending_school_and_membership():
 
 
 @pytest.mark.asyncio
-async def test_admin_approval_promotes_student_to_teacher_role():
+async def test_admin_approval_promotes_student_and_preserves_admin_role():
     admin = AuthenticatedPrincipal(
         user_id=uuid.uuid4(),
         email="admin@example.test",
@@ -316,6 +316,14 @@ async def test_admin_approval_promotes_student_to_teacher_role():
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
+    admin_role = UserRole(
+        id=uuid.uuid4(),
+        user_id=applicant_id,
+        role_key="admin",
+        revoked_at=None,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
     old_assignment = TeacherStudentAssignment(
         id=uuid.uuid4(),
         teacher_id=applicant_id,
@@ -340,7 +348,8 @@ async def test_admin_approval_promotes_student_to_teacher_role():
             _result(rows=[]),
             _result(rows=[old_assignment]),
             _result(membership),
-            _result(rows=[student_role]),
+            MagicMock(),
+            _result(rows=[student_role, admin_role]),
             MagicMock(),
             MagicMock(),
             MagicMock(one=MagicMock(return_value=final_row)),
@@ -365,10 +374,11 @@ async def test_admin_approval_promotes_student_to_teacher_role():
     assert old_assignment.status == "revoked"
     assert old_assignment.ended_at is not None
     assert teacher_profile.verification_status == "verified"
-    assert history.previous_role == "student"
-    assert history.new_role == "teacher"
+    assert history.previous_role == "admin,student"
+    assert history.new_role == "admin,teacher"
     assert student_role.revoked_at is not None
-    assert db.execute.await_count == 10
+    assert admin_role.revoked_at is None
+    assert db.execute.await_count == 11
     db.commit.assert_awaited_once()
 
 
