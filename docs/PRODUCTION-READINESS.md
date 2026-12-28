@@ -70,10 +70,10 @@ The harness requires all of the following before it will run:
 - `GILANI_LOAD_TEST_CONFIRM=STAGING`
 - `GILANI_LOAD_TEST_ALLOWED_HOST` set to the exact staging API origin
 - `--host` exactly matching that origin and using HTTPS
-- `GILANI_LOAD_TEST_TOKENS_FILE` pointing to a protected file containing one unique synthetic staging student JWT per line
-- `GILANI_LOAD_TEST_EXPECTED_USERS` matching the Locust user count (default: `1000`)
+- `GILANI_LOAD_TEST_TOKENS_FILE` pointing to a regular, non-symlink file owned by the load-test operator, with mode `0400` or `0600`, containing one unique synthetic staging student JWT per line
+- `GILANI_LOAD_TEST_EXPECTED_USERS` matching the Locust `-u` user count (default: `1000`)
 
-Each virtual user creates a thread and sends one chat turn. The test records full stream duration and a separate first-text-delta timing metric. It does not disable rate limits or safety checks.
+Before creating any test data, the harness verifies the exact HTTPS origin, refuses known production origins, requires a single-process Locust runner, checks that the JWT pool is unique and large enough, and confirms every token resolves to the `student` role through `/v1/me`. Each virtual user creates one thread, sends one chat turn, records full stream duration and a separate first-text-delta timing metric, then deletes its synthetic thread on stop. Cleanup failures are visible in the Locust report. It does not disable rate limits or safety checks, and it does not support distributed Locust workers because each process would otherwise reuse the same token pool.
 
 Example:
 
