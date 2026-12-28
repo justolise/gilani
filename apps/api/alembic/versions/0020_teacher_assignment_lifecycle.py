@@ -24,7 +24,7 @@ def upgrade() -> None:
                 FROM identity.teacher_student_assignments assignment
                 WHERE assignment.student_id = app.current_user_id()
                   AND assignment.teacher_id = teacher_profiles.user_id
-                  AND assignment.status IN ('pending', 'active')
+                  AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
             )
         )
     """)
@@ -37,7 +37,7 @@ def upgrade() -> None:
                 FROM identity.teacher_student_assignments assignment
                 WHERE assignment.student_id = app.current_user_id()
                   AND assignment.teacher_id = user_profiles.user_id
-                  AND assignment.status IN ('pending', 'active')
+                  AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
             )
         )
     """)
