@@ -72,7 +72,9 @@ async def test_usage_history_is_limited_to_safe_learner_fields() -> None:
 
     result = await get_ai_usage_history(
         limit=25,
-        principal=SimpleNamespace(user_id=user_id),
+        principal=AuthenticatedPrincipal(
+            user_id=user_id, email=None, roles=("student",), status="active"
+        ),
         db=db,
     )
 
