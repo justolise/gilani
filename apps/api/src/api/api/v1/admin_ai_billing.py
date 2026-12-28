@@ -407,9 +407,7 @@ async def get_ai_usage_report(
             func.coalesce(func.sum(AIUsageEvent.output_tokens), 0).label("output_tokens"),
             func.coalesce(func.sum(AIUsageEvent.total_tokens), 0).label("total_tokens"),
             func.sum(AIUsageEvent.provider_cost_usd).label("provider_cost_usd"),
-            func.sum(AIUsageEvent.quoted_customer_charge_credits).label(
-                "customer_charge_credits"
-            ),
+            func.sum(AIUsageEvent.quoted_customer_charge_credits).label("customer_charge_credits"),
         )
         .where(*filters)
         .group_by(
