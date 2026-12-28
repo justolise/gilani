@@ -379,6 +379,14 @@ class AICreditBillingService:
             purchased_credits=purchased_reserved,
             included_period_start=period_start if included_reserved else None,
             included_period_end=period_end if included_reserved else None,
+            task_type=task_type,
+            routing_policy_version=(str(routing_policy.version) if routing_policy else None),
+            max_operation_cost_usd=(
+                routing_policy.max_operation_cost_usd if routing_policy else None
+            ),
+            max_operation_credits=operation_cap,
+            max_input_tokens=(routing_policy.max_input_tokens if routing_policy else None),
+            max_output_tokens=(routing_policy.max_output_tokens if routing_policy else None),
             status="reserved",
             expires_at=datetime.now(UTC) + ttl,
             created_at=datetime.now(UTC),
