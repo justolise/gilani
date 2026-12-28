@@ -421,8 +421,10 @@ def upgrade() -> None:
                 )
                 OR OLD.reasoning_usd_per_million IS DISTINCT FROM NEW.reasoning_usd_per_million
                 OR OLD.cache_write_usd_per_million IS DISTINCT FROM NEW.cache_write_usd_per_million
-                OR OLD.input_credits_per_million IS DISTINCT FROM NEW.input_credits_per_million
-                OR OLD.output_credits_per_million IS DISTINCT FROM NEW.output_credits_per_million
+                OR OLD.input_credits_per_million
+                    IS DISTINCT FROM NEW.input_credits_per_million
+                OR OLD.output_credits_per_million
+                    IS DISTINCT FROM NEW.output_credits_per_million
                 OR (
                     OLD.cached_input_credits_per_million
                     IS DISTINCT FROM NEW.cached_input_credits_per_million
