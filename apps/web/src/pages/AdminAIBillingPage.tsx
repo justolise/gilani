@@ -13,6 +13,9 @@ import type {
   AIRoutingTaskType,
   AIReservationReviewItem,
   AIUsageReportRow,
+  AIProviderInvoice,
+  AIProviderInvoiceImportPayload,
+  AIProviderInvoiceReconciliation,
 } from "../api/client";
 
 const TASK_OPTIONS = [
@@ -48,6 +51,16 @@ export const AdminAIBillingPage: React.FC = () => {
   const [routingPolicies, setRoutingPolicies] = useState<AIRoutingPolicyItem[]>([]);
   const [usage, setUsage] = useState<AIUsageReportRow[]>([]);
   const [reservations, setReservations] = useState<AIReservationReviewItem[]>([]);
+  const [providerInvoices, setProviderInvoices] = useState<AIProviderInvoice[]>([]);
+  const [invoiceReconciliation, setInvoiceReconciliation] =
+    useState<AIProviderInvoiceReconciliation | null>(null);
+  const [invoiceProviderKey, setInvoiceProviderKey] =
+    useState<AIProviderInvoiceImportPayload["provider_key"]>("gemini");
+  const [invoiceReference, setInvoiceReference] = useState("");
+  const [invoicePeriodStart, setInvoicePeriodStart] = useState("");
+  const [invoicePeriodEnd, setInvoicePeriodEnd] = useState("");
+  const [invoiceSourceReference, setInvoiceSourceReference] = useState("");
+  const [invoiceLinesText, setInvoiceLinesText] = useState("");
   const [selectedModelId, setSelectedModelId] = useState("");
   const [selectedPlanKey, setSelectedPlanKey] = useState("");
   const [loading, setLoading] = useState(true);
@@ -93,18 +106,20 @@ export const AdminAIBillingPage: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [modelRows, planRows, policyRows, usageRows, reviewRows] = await Promise.all([
+      const [modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows] = await Promise.all([
         api.listAIModels(),
         api.listAIPlanEntitlements(),
         api.listAIRoutingPolicies(),
         api.getAIUsageReport(),
         api.listAIReservationsForReview(),
+        api.listAIProviderInvoices(),
       ]);
       setModels(modelRows);
       setPlans(planRows);
       setRoutingPolicies(policyRows);
       setUsage(usageRows);
       setReservations(reviewRows);
+      setProviderInvoices(invoiceRows);
       setSelectedModelId((current) =>
         current && modelRows.some((item) => item.id === current)
           ? current
@@ -137,14 +152,16 @@ export const AdminAIBillingPage: React.FC = () => {
       api.listAIRoutingPolicies(),
       api.getAIUsageReport(),
       api.listAIReservationsForReview(),
+      api.listAIProviderInvoices(),
     ])
-      .then(([modelRows, planRows, policyRows, usageRows, reviewRows]) => {
+      .then(([modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows]) => {
         if (!active) return;
         setModels(modelRows);
         setPlans(planRows);
         setRoutingPolicies(policyRows);
         setUsage(usageRows);
         setReservations(reviewRows);
+        setProviderInvoices(invoiceRows);
         setSelectedModelId(modelRows[0]?.id ?? "");
         const firstPlan = planRows[0];
         if (firstPlan) {
