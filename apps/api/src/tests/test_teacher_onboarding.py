@@ -270,7 +270,7 @@ async def test_school_application_registers_pending_school_and_membership():
 
 
 @pytest.mark.asyncio
-async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
+async def test_admin_approval_promotes_student_to_teacher_role():
     admin = AuthenticatedPrincipal(
         user_id=uuid.uuid4(),
         email="admin@example.test",
@@ -307,6 +307,14 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
         member_role="teacher",
         status="pending",
     )
+    student_role = UserRole(
+        id=uuid.uuid4(),
+        user_id=applicant_id,
+        role_key="student",
+        revoked_at=None,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
     old_assignment = TeacherStudentAssignment(
         id=uuid.uuid4(),
         teacher_id=applicant_id,
@@ -331,7 +339,7 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
             _result(rows=[]),
             _result(rows=[old_assignment]),
             _result(membership),
-            _result(rows=["student"]),
+            _result(rows=[student_role]),
             MagicMock(),
             MagicMock(),
             MagicMock(one=MagicMock(return_value=final_row)),
@@ -358,7 +366,7 @@ async def test_admin_approval_adds_teacher_role_without_revoking_student_role():
     assert teacher_profile.verification_status == "verified"
     assert history.previous_role == "student"
     assert history.new_role == "teacher"
-    # The active student role is preserved; approval inserts/reactivates teacher only.
+    assert student_role.revoked_at is not None
     assert db.execute.await_count == 10
     db.commit.assert_awaited_once()
 
