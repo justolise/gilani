@@ -104,9 +104,7 @@ async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
             .order_by(AICreditReservation.expires_at.asc())
             .limit(100)
         )
-        candidates = [
-            (row.id, row.user_id, row.operation_id) for row in result.all()
-        ]
+        candidates = [(row.id, row.user_id, row.operation_id) for row in result.all()]
         await scan_session.commit()
 
     reconciled_count = 0
