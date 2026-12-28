@@ -8,7 +8,6 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision: str = "0024_ai_credit_settlement_controls"
 down_revision: str | Sequence[str] | None = "0023_ai_usage_billing_foundation"
