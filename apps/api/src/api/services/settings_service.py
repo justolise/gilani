@@ -736,9 +736,7 @@ class SettingsService:
             .values(user_id=None)
         )
         await self._s.execute(
-            update(Payment)
-            .where(Payment.user_id == principal.user_id)
-            .values(phone_number=None)
+            update(Payment).where(Payment.user_id == principal.user_id).values(phone_number=None)
         )
         await self._s.execute(
             update(OutboxEvent)
@@ -772,8 +770,7 @@ class SettingsService:
                 payload={
                     "user_id": str(principal.user_id),
                     "identities": [
-                        {"issuer": item.issuer, "subject": item.subject}
-                        for item in identities
+                        {"issuer": item.issuer, "subject": item.subject} for item in identities
                     ],
                     "storage_keys": storage_keys,
                 },
