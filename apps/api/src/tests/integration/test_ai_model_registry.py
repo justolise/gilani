@@ -21,6 +21,8 @@ from api.services.ai_model_registry_service import AIModelRegistryService
 def _integration_database_url() -> str | None:
     import os
 
+    if os.getenv("RUN_AI_MODEL_REGISTRY_INTEGRATION") != "1":
+        return None
     return os.getenv("INTEGRATION_DATABASE_URL")
 
 
