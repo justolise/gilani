@@ -1,23 +1,22 @@
-# AI usage metering and billing
+# AI usage metering and customer billing
 
-## Scope of the metering foundation
+## Provider usage metering
 
 Every provider invocation is represented by an immutable `commerce.ai_usage_events`
 row. A logical operation uses one `operation_id`; each provider invocation within
-that operation receives a distinct `provider_call_index`. This preserves fallback
-and continuation costs instead of attributing every call to the last model used.
+that operation receives a distinct `provider_call_index`. This preserves
+continuations and provider fallbacks as separate cost events.
 
-The event stores the owner or billing scope, task type, provider/model, request and
-assistant-message correlation IDs where available, status, latency, raw provider
-usage, normalized token counts, modality metadata, the effective price version,
-provider cost, and a quoted customer-credit amount.
+Each event records its owner or billing scope, task type, provider/model, request
+and assistant-message correlation IDs where available, status, latency, raw
+provider usage, normalized token counts, modality metadata, the effective price
+version, provider cost, and both exact and rounded customer-credit quotes.
 
-## Provider usage normalization
+### Provider normalization
 
 - Gemini: prompt, candidate, cached-content and thought token counts.
 - OpenAI-compatible providers: prompt/completion totals, cached prompt tokens and
-  reasoning-token details. Reasoning is split out of completion tokens before
-  applying its separate rate.
+  reasoning-token details. Reasoning is separated from ordinary completion output.
 - Anthropic: uncached input, output, cache-read and cache-creation input tokens.
 - Groq: OpenAI-compatible usage when returned by the provider.
 
@@ -26,26 +25,31 @@ recorded as `provider_total_only`; a response with no directional token data is
 recorded as `unknown`. Neither is priced as zero. Text-length estimates are not
 substituted for missing provider usage.
 
-Provider costs use the effective-dated price version and decimal arithmetic.
-Cached input, cache-write input and separately reported reasoning are priced
-separately. A missing price version leaves provider cost unknown. Missing customer
-rates leave the quoted customer charge unknown.
+Provider costs use effective-dated price versions and decimal arithmetic.
+Cached input, cache-write input and reasoning can have separate rates. A NULL
+specialized rate inherits the normal input/output rate; an explicit zero is a
+deliberately free rate. Missing price versions leave provider cost unknown.
+Missing customer rates leave the customer quote unknown.
+
+The exact decimal customer quote is retained per provider call. Settlement sums
+the exact values for the entire logical operation and rounds up once, avoiding
+the overcharge that would result from rounding every fallback or continuation
+individually.
 
 ## Metered operations
 
-The current API records usage for:
+The API records usage for:
 
-- Chat provider calls, fallbacks and continuation calls.
+- Chat provider calls and continuations.
 - Quiz and study-plan generation.
 - Background thread-title generation.
 - RAG query embeddings and learner note embeddings.
-- Global curriculum resource embeddings, recorded as platform-scoped usage events.
-- Audio transcription, including provider-native usage where returned and safe
-  modality metadata such as audio byte count and MIME type.
+- Global curriculum resource embeddings as platform-scoped usage events.
+- Audio transcription, including provider usage when returned and safe modality
+  metadata such as audio byte count and MIME type.
 
-Audio transcription is deliberately not priced using ordinary text-token rates.
-It requires provider/model-specific audio duration or modality tariffs before
-provider cost or customer credits can be calculated.
+Audio usage is metered but is not priced as ordinary text tokens. Customer billing
+for audio is blocked until duration/modality tariffs are implemented and verified.
 
 ## User and platform scopes
 
@@ -53,40 +57,79 @@ Learner-originated events use `billing_scope = 'user'` and a non-null user ID.
 Global curriculum ingestion uses `billing_scope = 'platform'` with a null user ID.
 Platform events can only be inserted under the allow-listed
 `curriculum_ingestion` RLS service context and are visible to administrators,
-not learners. The integration test verifies these boundaries.
+not learners.
 
-Usage events are append-only and duplicate provider-call persistence is prevented
+Usage events are append-only. Duplicate provider-call persistence is prevented
 by the unique `(operation_id, provider_call_index)` constraint.
 
-## Billing is not activated by metering
+## Credit reservation and settlement
 
-This foundation does **not** debit a learner's wallet. The quoted customer-credit
-amount is a pricing calculation, not a settlement. Wallet debits must be created
-only by the separate reservation/settlement service and must reference the usage
-event through an idempotent wallet-ledger entry.
+The wallet keeps two separate balances:
 
-The initial plan-entitlement rows have zero included credits, and no model price
-catalogue is seeded. This prevents an unreviewed default price from silently
-charging learners. No production database or payment configuration is changed.
+- `balance_tokens` is the legacy database column for purchased GilaniAI credits.
+  These are not provider tokens and do not expire.
+- `included_credits_remaining` is the current plan's monthly included allowance.
+  It resets by UTC calendar month and is tracked separately from purchased credits.
 
-## Required next phase: customer billing and routing
+A plan's `billing_enabled` flag defaults to false. No model prices are seeded and
+the seeded plan allowances/caps are zero. Therefore existing learners remain in
+metering-only mode until an administrator deliberately configures and enables
+billing.
 
-1. Admin-only model catalogue and effective-dated price management, including
-   modality tariffs and a controlled model allowlist.
-2. Server-side task routing policies for chat, reasoning, marking, quizzes,
-   planning, embeddings and audio, with fallback budget checks.
-3. Pre-generation cost estimation and atomic credit reservations.
-4. Settlement from actual provider usage, release of unused reservations, and
-   explicit partial/failure handling.
-5. Immutable wallet-ledger debits/refunds linked to usage events and idempotent
-   operation keys.
-6. Plan-included monthly credits, expiry/reset rules, purchased credits and
-   M-Pesa top-up application.
-7. Learner usage/credit history and admin cost, margin, provider and model reports.
-8. Provider-invoice reconciliation, pricing drift alerts, spending caps and
-   concurrent-spend tests.
-9. End-to-end coverage for retries, fallback, partial streams, disconnects,
-   duplicate payment callbacks, RLS isolation and pooled connections.
+For an enabled plan:
 
-Do not enable customer charging until model prices, plan entitlements, reservation
-and settlement tests, and provider reconciliation have been reviewed and pass CI.
+1. The API checks that at least one enabled model for the requested task has an
+   active customer price.
+2. Before provider work, it locks the learner wallet and reserves the configured
+   maximum operation allowance (or a smaller explicit reservation).
+3. Included credits are reserved first, then purchased credits.
+4. Each reserve/refund/adjustment is written to the immutable wallet ledger and
+   linked to the reservation. Provider-call attribution rows link the ledger to
+   individual usage events.
+5. After generation, the service sums exact customer quotes for all provider
+   calls and settles the operation. Unused purchased credits are refunded.
+   Unused included credits are refunded only if their original monthly period
+   has not expired.
+6. If usage is unknown/unpriced, or actual charges exceed the reserve and the
+   learner cannot cover the difference, the reservation enters
+   `needs_review` and the wallet is put on billing hold. Unknown usage is never
+   silently treated as free.
+
+Reservations are idempotent by operation ID. Wallet rows are locked during
+reservation and settlement to prevent concurrent requests from spending the
+same balance. Financial ledger rows and provider usage events are append-only.
+
+## Admin and learner controls
+
+Admin-only API routes under `/v1/admin/ai-billing` manage the model catalogue,
+effective-dated model prices, plan credit allowances, per-operation caps,
+billing activation, usage reports and reviewed shortfall write-offs. Price
+versions cannot be edited or deleted after creation; only the previous version's
+effective end may be closed when a replacement price is published.
+
+Learners can view purchased/included balances and billing-hold status through
+the wallet endpoint, and their own provider usage and quoted charges through
+`GET /v1/payments/ai-usage`. Provider cost and other learners' usage are not
+exposed in the learner history.
+
+## Remaining work before customer billing activation
+
+1. Build task-specific model routing policies and an explicit provider/model
+   allowlist so fallback can only use models with active price versions.
+2. Replace the full operation-cap reservation with a bounded preflight estimator
+   based on the actual prompt, context window, output cap, tool steps and fallback
+   budget; retain a strict server-side maximum.
+3. Add duration-based audio tariffs and safely extract/validate audio duration.
+4. Attribute user RAG embedding charges to the parent operation or explicitly
+   designate them as platform overhead; do not leave unreserved user-scoped costs.
+5. Replace hardcoded M-Pesa top-up conversion and plan pricing with admin-managed,
+   effective-dated product prices and auditable fulfilment.
+6. Add scheduled reconciliation for stale reservations and provider invoice
+   comparisons, pricing drift alerts, spending caps and margin reporting.
+7. Add end-to-end tests for retries, fallback attempts, partial streams,
+   disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
+   monthly allowance rollover and account billing holds.
+
+Do not enable customer billing in production until the model catalogue and prices
+are reviewed, task routing is price-aware, all user-scoped provider calls are
+covered by reservations, and the end-to-end reconciliation suite is green.
