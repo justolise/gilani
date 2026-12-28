@@ -137,9 +137,7 @@ async def test_teacher_lookup_rejects_suspended_teacher():
             MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
             MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"])))),
             MagicMock(
-                scalar_one_or_none=MagicMock(
-                    return_value=SimpleNamespace(verification_status="suspended")
-                )
+                scalar_one_or_none=MagicMock(return_value=None)
             ),
         ]
     )
