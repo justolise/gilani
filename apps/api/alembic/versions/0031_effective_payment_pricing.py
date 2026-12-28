@@ -211,9 +211,18 @@ def downgrade() -> None:
     )
     op.drop_column("payments", "topup_credits", schema="commerce")
     op.drop_column("payments", "payment_price_version_id", schema="commerce")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_admin_write ON commerce.payment_price_versions")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_admin_read ON commerce.payment_price_versions")
-    op.execute("DROP POLICY IF EXISTS payment_price_versions_runtime_read ON commerce.payment_price_versions")
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_admin_write "
+        "ON commerce.payment_price_versions"
+    )
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_admin_read "
+        "ON commerce.payment_price_versions"
+    )
+    op.execute(
+        "DROP POLICY IF EXISTS payment_price_versions_runtime_read "
+        "ON commerce.payment_price_versions"
+    )
     op.drop_index(
         "uq_payment_price_versions_current",
         table_name="payment_price_versions",
