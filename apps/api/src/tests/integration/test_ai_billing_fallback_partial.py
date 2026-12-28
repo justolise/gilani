@@ -179,7 +179,7 @@ async def test_failed_primary_and_partial_fallback_settle_only_measured_usage(
                     task_type="chat",
                     plan_key=plan_key,
                     primary_model_id=primary_model_id,
-                    fallback_model_ids=[fallback_model_id],
+                    fallback_model_ids=[str(fallback_model_id)],
                     allow_fallback=True,
                     max_input_tokens=2048,
                     max_output_tokens=256,
