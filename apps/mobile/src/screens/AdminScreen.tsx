@@ -14,7 +14,9 @@ import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import {
   AdminAuditLogItem,
+  AdminDailyActivityItem,
   AdminNotificationHealthResponse,
+  AdminPlatformReportResponse,
   AdminContactMessage,
   AdminFeedbackItem,
   AdminPaymentItem,
@@ -60,6 +62,8 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
   const [notificationHealth, setNotificationHealth] =
     useState<AdminNotificationHealthResponse | null>(null);
+  const [activityReport, setActivityReport] =
+    useState<AdminPlatformReportResponse | null>(null);
   const [statusTarget, setStatusTarget] = useState<AdminUserItem | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
@@ -90,12 +94,14 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
       setLoading(true);
       try {
         if (target === "overview") {
-          const [statsResult, healthResult] = await Promise.allSettled([
+          const [statsResult, healthResult, reportResult] = await Promise.allSettled([
             mobileApi.getAdminStats(accessToken),
             mobileApi.getAdminNotificationHealth(accessToken),
+            mobileApi.getAdminActivityReport(accessToken, 30),
           ]);
           if (statsResult.status === "fulfilled") setStats(statsResult.value);
           if (healthResult.status === "fulfilled") setNotificationHealth(healthResult.value);
+          if (reportResult.status === "fulfilled") setActivityReport(reportResult.value);
         } else if (target === "users") {
           const res = await mobileApi.listAdminUsers(accessToken, search, 50, offset);
           setUsers(res.users);
@@ -325,6 +331,38 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 Oldest pending: {new Date(notificationHealth.oldest_pending_at).toLocaleString()}
               </Text>
             ) : null}
+          </View>
+        ) : null}
+
+        {section === "overview" && activityReport ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Platform activity report · 30 days</Text>
+            <View style={styles.grid}>
+              {[
+                ["New users", activityReport.totals.new_users],
+                ["Conversations", activityReport.totals.conversations],
+                ["Messages", activityReport.totals.messages],
+                ["Quiz attempts", activityReport.totals.quiz_attempts],
+                ["Study tasks", activityReport.totals.completed_study_items],
+                ["Teacher applications", activityReport.pending_teacher_applications],
+                ["School memberships", activityReport.pending_school_memberships],
+              ].map(([label, value]) => (
+                <View key={String(label)} style={styles.statCard}>
+                  <Text style={styles.statVal}>{String(value)}</Text>
+                  <Text style={styles.statLabel}>{String(label)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.cardSub, { marginTop: 10 }]}>Daily activity · last 7 days</Text>
+            {activityReport.daily.slice(-7).reverse().map((day: AdminDailyActivityItem) => (
+              <View key={day.date} style={[styles.row, styles.reportRow]}>
+                <Text style={styles.reportDate}>{day.date}</Text>
+                <Text style={styles.reportMetric}>U {day.new_users}</Text>
+                <Text style={styles.reportMetric}>C {day.conversations}</Text>
+                <Text style={styles.reportMetric}>M {day.messages}</Text>
+                <Text style={styles.reportMetric}>Q {day.quiz_attempts}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -885,6 +923,9 @@ const createStyles = (
       gap: 8,
     },
     cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+    reportRow: { justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    reportDate: { flex: 1.3, fontSize: 10, color: colors.text },
+    reportMetric: { flex: 0.7, fontSize: 10, color: colors.textMuted, textAlign: "right" },
     cardSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
     resourceRow: {
       borderTopWidth: 1,
