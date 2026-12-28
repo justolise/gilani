@@ -23,7 +23,6 @@ from api.core.errors import (
     NotFoundError,
     request_id_ctx,
 )
-from api.db.models.audit import AuditLog
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
@@ -32,6 +31,7 @@ from api.db.models.ai_billing import (
     AIUsageEvent,
     PlanEntitlement,
 )
+from api.db.models.audit import AuditLog
 from api.db.models.commerce import (
     Subscription,
     WalletAccount,
@@ -758,7 +758,9 @@ class AICreditBillingService:
         """Release a reviewed reservation only when no provider usage was recorded."""
         normalized_reason = reason.strip()
         if len(normalized_reason) < 10:
-            raise BadRequestError("A meaningful review reason is required to release unused credits.")
+            raise BadRequestError(
+                "A meaningful review reason is required to release unused credits."
+            )
 
         await self._set_user_context(user_id)
         result = await self._db.execute(
@@ -777,7 +779,8 @@ class AICreditBillingService:
             or reservation.settled_credits > 0
         ):
             raise ConflictError(
-                "Only an unused reviewed reservation without a settled charge or shortfall can be released."
+                "Only an unused reviewed reservation without a settled charge "
+                "or shortfall can be released."
             )
 
         usage_result = await self._db.execute(
