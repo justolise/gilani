@@ -42,9 +42,10 @@ The workflow log still reports upstream Node.js 20 deprecation warnings from old
 This PR adds:
 
 - `scripts/capture-schema-snapshot.sh`
+- `scripts/write-pg-service-file.py`
 - `scripts/supabase-schema-snapshot.sql`
 
-The runner uses `SCHEMA_SNAPSHOT_DATABASE_URL`, enforces PostgreSQL read-only mode, and writes a private local report (directory mode `0700`, file mode `0600`). The SQL reads catalog metadata only: schemas, extensions, role attributes and memberships, table owners and RLS flags, columns, constraints, indexes, enum types, policies, table/schema/default grants, triggers, functions/procedures, views, materialized views and (when pg_cron is installed) scheduled jobs. It does not select application table rows or role password hashes.
+The runner converts `SCHEMA_SNAPSHOT_DATABASE_URL` into a temporary libpq service file (mode `0600` inside a mode `0700` directory), removes the URI from the environment before launching `psql`, and does not put the password in process arguments. TLS is required by default; only `require`, `verify-ca`, and `verify-full` are accepted. It enforces PostgreSQL read-only mode, statement/lock timeouts, and writes a private local report (directory mode `0700`, file mode `0600`). The SQL reads catalog metadata only: schemas, extensions, role attributes and memberships, table owners and RLS flags, columns, constraints, indexes, enum types, policies, table/schema/default grants, triggers, functions/procedures, views, materialized views and (when pg_cron is installed) scheduled jobs. It does not select application table rows or role password hashes. The service-file helper rejects insecure TLS modes, unsupported connection options and attempts to overwrite an existing private service file.
 
 Run it from the repository root after arranging a read-only connection string locally:
 
@@ -127,7 +128,7 @@ export GILANI_STAGING_ADMIN_TOKEN='<synthetic-admin-jwt>'
 bash scripts/staging-smoke.sh
 ```
 
-CI validates shell syntax and tests the production-domain and origin-allowlist refusal paths. A successful CI guard test is not evidence that a live staging environment has passed. Retain the smoke output with the staging release evidence and separately complete the device, payment sandbox, load, backup/restore and rollback gates below.
+CI validates shell syntax and tests the production-domain and origin-allowlist refusal paths. The schema-snapshot connection helper has standard-library tests for credential encoding, private file permissions, TLS enforcement, unsupported options and overwrite refusal. A successful CI guard test is not evidence that a live staging environment has passed. Retain the smoke output with the staging release evidence and separately complete the device, payment sandbox, load, backup/restore and rollback gates below.
 
 ### 3. Encrypted PostgreSQL backup and restore drill
 
