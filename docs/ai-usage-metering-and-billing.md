@@ -133,17 +133,16 @@ exposed in the learner history.
 
 ## Remaining work before customer billing activation
 
-1. Build task-specific model routing policies and an explicit provider/model
-   allowlist so fallback can only use models with active price versions.
-2. Replace the full operation-cap reservation with a bounded preflight estimator
+1. Replace the full operation-cap reservation with a bounded preflight estimator
    based on the actual prompt, context window, output cap, tool steps and fallback
    budget; retain a strict server-side maximum.
-3. Add duration-based audio tariffs and safely extract/validate audio duration.
-4. Attribute user RAG embedding charges to the parent operation or explicitly
-   designate them as platform overhead; do not leave unreserved user-scoped costs.
-5. Add scheduled reconciliation for stale reservations and provider invoice
+2. Add duration-based audio tariffs and safely extract/validate audio duration.
+3. Ensure learner RAG and note embeddings are covered by their own reservations
+   or explicitly designated as platform overhead; do not leave unreserved
+   user-scoped costs.
+4. Add scheduled reconciliation for stale reservations and provider invoice
    comparisons, pricing drift alerts, spending caps and margin reporting.
-6. Add end-to-end tests for retries, fallback attempts, partial streams,
+5. Add end-to-end tests for retries, fallback attempts, partial streams,
    disconnects, duplicate callbacks, concurrent spending, pooled-connection RLS,
    monthly allowance rollover and account billing holds.
 
