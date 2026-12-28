@@ -241,12 +241,16 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
     mock_settings = UserSettings(user_id=student_principal.user_id)
 
     mock_db = AsyncMock()
+    empty_rows = MagicMock()
+    empty_rows.scalars.return_value.all.return_value = []
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile, mock_settings])
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_settings)),
+            *[empty_rows for _ in range(15)],
+        ]
     )
-    mock_db.scalar = AsyncMock(side_effect=[10, 4, 3, 1])
 
     app.dependency_overrides[get_current_principal] = lambda: student_principal
     app.dependency_overrides[get_db] = lambda: mock_db
@@ -256,10 +260,13 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
         resp = await client.get("/v1/settings/export")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["threads_count"] == 10
-        assert data["notes_count"] == 4
-        assert data["quizzes_count"] == 3
-        assert data["plans_count"] == 1
+        assert data["threads_count"] == 0
+        assert data["notes_count"] == 0
+        assert data["quizzes_count"] == 0
+        assert data["plans_count"] == 0
+        assert data["data"]["conversations"] == []
+        assert "messages" in data["data"]
+        assert "payments" in data["data"]
 
 
 @pytest.mark.asyncio
