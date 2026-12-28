@@ -56,6 +56,7 @@ async def test_school_roster_isolated_by_verified_membership():
     invalid_student_conversation_id = uuid.uuid4()
     assigned_escalation_id = uuid.uuid4()
     unassigned_escalation_id = uuid.uuid4()
+    created_escalation_id = uuid.uuid4()
     teacher_assignment_id = uuid.uuid4()
     revoked_assignment_id = uuid.uuid4()
     database_ready = False
@@ -575,7 +576,6 @@ async def test_school_roster_isolated_by_verified_membership():
             ).scalar_one()
             assert student_side_scope is True
 
-            created_escalation_id = uuid.uuid4()
             inserted_escalation_id = (
                 await student_session.execute(
                     text(
