@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from api.db.models.ai_billing import AIUsageEvent, PlanEntitlement
+from api.db.models.ai_billing import AIUsageEvent
 from api.db.models.commerce import WalletAccount, WalletLedgerEntry
 from api.db.models.identity import User
 from api.db.session import set_rls_user_context
@@ -37,7 +37,6 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
     user_id = uuid.uuid4()
     operation_id = uuid.uuid4()
     release_operation_id = uuid.uuid4()
-    plan_key = "free"
     today = datetime.now(UTC).date()
     period_start = today.replace(day=1)
     next_month_year = today.year + (1 if today.month == 12 else 0)
