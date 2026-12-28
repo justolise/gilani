@@ -36,7 +36,7 @@ from api.schemas.commerce import (
     PlanDetailsResponse,
     WalletBalanceResponse,
 )
-from api.services.payment_service import TOPUP_MIN_KES, TOPUP_TOKENS_PER_KES, PaymentService
+from api.services.payment_service import PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -213,7 +213,10 @@ async def get_ai_usage_history(
     summary="List available plans",
     description="Returns public pricing, limits, and feature lists for all plans.",
 )
-async def list_plans() -> Any:
+async def list_plans(
+    service: PaymentService = Depends(get_payment_service),
+) -> Any:
+    pricing = await service.get_public_pricing()
     return [
         PlanDetailsResponse(
             id="free",
@@ -230,8 +233,8 @@ async def list_plans() -> Any:
                 "Standard response speed",
                 "Standard PDF & Word session exports",
             ],
-            topup_tokens_per_kes=TOPUP_TOKENS_PER_KES,
-            topup_min_kes=TOPUP_MIN_KES,
+            topup_tokens_per_kes=pricing["topup_tokens_per_kes"],
+            topup_min_kes=pricing["topup_min_kes"],
             topup_non_expiring=True,
             topup_non_refundable=True,
         ),
@@ -239,7 +242,7 @@ async def list_plans() -> Any:
             id="pro",
             label="Pro Plan",
             description="50 AI tutor messages/day, quizzes, planner, and 5 note summaries/day",
-            price_kes=500,
+            price_kes=pricing["pro_price_kes"],
             daily_messages=50,
             daily_quizzes=10,
             daily_planners=10,
