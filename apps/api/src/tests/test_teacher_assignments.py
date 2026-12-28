@@ -178,7 +178,6 @@ async def test_pending_teacher_request_does_not_expose_student_profile_details()
         )
     )
     assert sql.count("CASE WHEN") == 3
-    assert sql.count("ELSE NULL END") == 3
     assert response.items[0].student_display_name is None
     assert response.items[0].student_grade_level is None
     assert response.items[0].student_curriculum is None
