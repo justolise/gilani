@@ -69,7 +69,7 @@ async def list_teacher_escalations(
     principal: AuthenticatedPrincipal = Depends(require_roles("teacher", "admin")),
     db: AsyncSession = Depends(get_db),
 ) -> list[TeacherEscalationItemResponse]:
-    """List escalations assigned to this teacher or unassigned in the queue."""
+    """List escalations assigned to this teacher; admins can inspect the full queue."""
     learning_repo = LearningRepository(db)
     identity_repo = IdentityRepository(db)
 
@@ -119,7 +119,7 @@ async def get_escalation_messages(
         raise NotFoundError("Escalation not found.")
 
     is_admin = "admin" in principal.roles
-    if not is_admin and escalation.reviewer_id not in (None, principal.user_id):
+    if not is_admin and escalation.reviewer_id != principal.user_id:
         # Do not reveal the existence of an escalation assigned to another teacher.
         raise NotFoundError("Escalation not found.")
 
