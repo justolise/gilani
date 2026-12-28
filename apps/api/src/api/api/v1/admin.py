@@ -28,7 +28,9 @@ from api.db.models.communications import (
 )
 from api.db.models.identity import (
     Role,
+    SchoolMembership,
     TeacherProfile,
+    TeacherStudentAssignment,
     User,
     UserProfile,
     UserRole,
@@ -238,6 +240,70 @@ async def update_user_role(
             )
 
     now = datetime.now(UTC)
+    if "teacher" in active_role_keys and payload.role != "teacher":
+        teacher_profile_result = await db.execute(
+            select(TeacherProfile)
+            .where(TeacherProfile.user_id == user_id)
+            .with_for_update()
+        )
+        teacher_profile = teacher_profile_result.scalar_one_or_none()
+        if teacher_profile:
+            teacher_profile.verification_status = "suspended"
+
+        assignment_result = await db.execute(
+            select(TeacherStudentAssignment)
+            .where(
+                TeacherStudentAssignment.teacher_id == user_id,
+                TeacherStudentAssignment.status.in_(("pending", "active")),
+            )
+            .with_for_update()
+        )
+        affected_assignments = assignment_result.scalars().all()
+        for assignment in affected_assignments:
+            assignment.status = "revoked"
+            assignment.ended_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=assignment.student_id,
+                    title="Teacher access ended",
+                    body="Your teacher's access was ended by an administrator.",
+                    type="teacher_assignment",
+                    link="/app/teachers",
+                    read=False,
+                    created_at=now,
+                )
+            )
+
+        membership_result = await db.execute(
+            select(SchoolMembership)
+            .where(
+                SchoolMembership.user_id == user_id,
+                SchoolMembership.member_role == "teacher",
+                SchoolMembership.status.in_(("pending", "active")),
+            )
+            .with_for_update()
+        )
+        for membership in membership_result.scalars().all():
+            membership.status = "revoked"
+            membership.reviewed_by = principal.user_id
+            membership.reviewed_at = now
+
+        db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="admin.teacher_access.revoked",
+                subject_id=user_id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "reason": payload.reason,
+                    "revoked_assignments": len(affected_assignments),
+                },
+                created_at=now,
+            )
+        )
+
     for role in current_roles:
         role.revoked_at = now
 
