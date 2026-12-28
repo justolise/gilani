@@ -1490,6 +1490,7 @@ async def _stream_chat(
     total_tokens = 0
     usage_metrics: dict[str, int] = {}
     operation_id = uuid.uuid4()
+    credit_reservation = None
     provider_call_records: list[dict[str, Any]] = []
     provider_call_index = 0
     provider_call_started_at = time.perf_counter()
@@ -1558,6 +1559,12 @@ async def _stream_chat(
             )
 
     try:
+        from api.services.ai_credit_billing_service import AICreditBillingService
+
+        credit_reservation = await AICreditBillingService(db).reserve(
+            user_id=principal.user_id,
+            operation_id=operation_id,
+        )
         yield _sse_message_id(str(assistant_msg.id))
         provider = get_llm_provider(redis_client=redis)
         provider_call_started_at = time.perf_counter()
@@ -1844,6 +1851,20 @@ async def _stream_chat(
             )
             await persist_provider_usage(status="interrupted", error_code="client_disconnected")
             await db.commit()
+            if credit_reservation is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                billing = AICreditBillingService(db)
+                if provider is None:
+                    await billing.release(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
+                else:
+                    await billing.settle_from_usage(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
         except Exception:
             logger.exception("[chat] Could not persist cancelled partial response")
         raise
@@ -1883,6 +1904,20 @@ async def _stream_chat(
             )
             await persist_provider_usage(status="failed", error_code="provider_error")
             await db.commit()
+            if credit_reservation is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                billing = AICreditBillingService(db)
+                if provider is None:
+                    await billing.release(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
+                else:
+                    await billing.settle_from_usage(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
         except Exception:
             logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)
@@ -1969,6 +2004,13 @@ async def _stream_chat(
             )
         )
         await db.commit()
+        if credit_reservation is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            await AICreditBillingService(db).settle_from_usage(
+                user_id=principal.user_id,
+                operation_id=operation_id,
+            )
         _log_chat_timing(
             "assistant_persist_and_audit",
             persistence_started_at,
