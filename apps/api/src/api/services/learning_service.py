@@ -361,6 +361,7 @@ class LearningService:
                     Notification(
                         id=uuid.uuid4(),
                         user_id=recipient.id,
+                        student_id=principal.user_id,
                         title="New Student Escalation",
                         body=(
                             f'{student_name} escalated "{thread_title}" for review{reason_preview}.'
