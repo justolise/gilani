@@ -285,10 +285,10 @@ export interface AIModelPriceItem {
   audio_input_credits_per_million: string | null;
   audio_usd_per_minute: string | null;
   audio_credits_per_minute: string | null;
-  audio_input_usd_per_minute: string | null;
-  audio_output_usd_per_minute: string | null;
-  audio_input_credits_per_minute: string | null;
-  audio_output_credits_per_minute: string | null;
+  audio_input_usd_per_minute?: string | null;
+  audio_output_usd_per_minute?: string | null;
+  audio_input_credits_per_minute?: string | null;
+  audio_output_credits_per_minute?: string | null;
   input_credits_per_million: string | null;
   output_credits_per_million: string | null;
   cached_input_credits_per_million: string | null;
