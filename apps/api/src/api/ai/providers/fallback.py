@@ -113,6 +113,7 @@ class FallbackChainProvider(LLMProvider):
     ) -> AsyncIterator[StreamChunk]:
         last_error: Exception | None = None
         self._attempt_records = []
+        effective_max_output_tokens = max_output_tokens or self.max_output_tokens
         preferred = _provider_for_model(model)
         ordered_providers = self._providers
         if preferred and not self._respect_order:
