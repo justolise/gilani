@@ -58,6 +58,20 @@ def upgrade() -> None:
         schema="commerce",
     )
 
+    for column_name in (
+        "cached_input_usd_per_million",
+        "reasoning_usd_per_million",
+        "cache_write_usd_per_million",
+    ):
+        op.alter_column(
+            "ai_model_price_versions",
+            column_name,
+            existing_type=sa.Numeric(20, 10),
+            nullable=True,
+            server_default=None,
+            schema="commerce",
+        )
+
     op.add_column(
         "ai_model_price_versions",
         sa.Column("audio_input_usd_per_minute", sa.Numeric(20, 10), nullable=True),
@@ -239,6 +253,25 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("ai_task_routing_policies", schema="commerce")
+    op.execute("""
+        UPDATE commerce.ai_model_price_versions
+        SET cached_input_usd_per_million = COALESCE(cached_input_usd_per_million, 0),
+            reasoning_usd_per_million = COALESCE(reasoning_usd_per_million, 0),
+            cache_write_usd_per_million = COALESCE(cache_write_usd_per_million, 0)
+    """)
+    for column_name in (
+        "cached_input_usd_per_million",
+        "reasoning_usd_per_million",
+        "cache_write_usd_per_million",
+    ):
+        op.alter_column(
+            "ai_model_price_versions",
+            column_name,
+            existing_type=sa.Numeric(20, 10),
+            nullable=False,
+            server_default="0",
+            schema="commerce",
+        )
     op.drop_constraint(
         "ck_ai_model_price_versions_audio_output_credits_nonnegative",
         "ai_model_price_versions",
