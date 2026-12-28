@@ -10,11 +10,7 @@ import {
   View,
 } from "react-native";
 
-import {
-  mobileApi,
-  type TeacherAssignmentItem,
-  type TeacherSchoolRosterItem,
-} from "../api/client";
+import { mobileApi, type TeacherAssignmentItem, type TeacherSchoolRosterItem } from "../api/client";
 import { useTheme } from "../theme/ThemeContext";
 import type { ThemeColors } from "../theme/colors";
 
@@ -107,7 +103,10 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
     try {
       await mobileApi.createTeacherAssignmentByStudent(accessToken, student.student_id);
       setFilter("all");
-      Alert.alert("Request sent", "The student must accept before you can access their learning profile.");
+      Alert.alert(
+        "Request sent",
+        "The student must accept before you can access their learning profile.",
+      );
       const result = await mobileApi.listTeacherAssignments(accessToken, "all", 100);
       setAssignments(result.items);
     } catch (error) {
@@ -239,7 +238,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
         <View style={styles.panel}>
           <Text style={styles.sectionTitle}>School student roster</Text>
           <Text style={styles.helper}>
-            {schoolName ? `${schoolName} · ` : ""}{schoolRoster.length} active student memberships
+            {schoolName ? `${schoolName} · ` : ""}
+            {schoolRoster.length} active student memberships
           </Text>
           <TextInput
             value={rosterSearch}
@@ -269,7 +269,10 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                   <Pressable
                     disabled={Boolean(existing) || rosterBusyId === student.student_id}
                     onPress={() => void requestRosterStudent(student)}
-                    style={[styles.secondaryButton, (existing || rosterBusyId === student.student_id) && styles.disabledButton]}
+                    style={[
+                      styles.secondaryButton,
+                      (existing || rosterBusyId === student.student_id) && styles.disabledButton,
+                    ]}
                   >
                     <Text style={styles.secondaryButtonText}>
                       {rosterBusyId === student.student_id
@@ -286,7 +289,8 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
             })
           )}
           <Text style={styles.helper}>
-            Roster details are limited to school directory information. Learning activity stays private until the student accepts.
+            Roster details are limited to school directory information. Learning activity stays
+            private until the student accepts.
           </Text>
         </View>
       ) : null}
@@ -548,6 +552,5 @@ function createStyles(colors: ThemeColors) {
       flex: 1,
     },
     secondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-
   });
 }
