@@ -1534,6 +1534,9 @@ async def _stream_chat(
                 "status": status,
             }
         ]
+        from api.db.session import set_rls_user_context
+
+        await set_rls_user_context(db, principal.user_id)
         usage_service = AIUsageService(db)
         for call in calls:
             await usage_service.record_provider_call(
