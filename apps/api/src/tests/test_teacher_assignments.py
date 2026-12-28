@@ -219,6 +219,45 @@ async def test_student_can_accept_own_pending_teacher_request():
 
 
 @pytest.mark.asyncio
+async def test_student_can_end_own_active_teacher_relationship():
+    student = _principal("student")
+    accepted_at = datetime.now(UTC)
+    assignment = SimpleNamespace(
+        id=uuid.uuid4(),
+        student_id=student.user_id,
+        teacher_id=uuid.uuid4(),
+        status="active",
+        accepted_at=accepted_at,
+        ended_at=None,
+    )
+    response = _assignment_response(assignment.teacher_id, student.user_id, "revoked")
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=_result(assignment))
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    service = TeacherAssignmentService(db)
+    with patch.object(service, "_get_item", new_callable=AsyncMock, return_value=response):
+        result = await service.end_as_student(student, assignment.id)
+
+    assert result.status == "revoked"
+    assert assignment.status == "revoked"
+    assert assignment.accepted_at == accepted_at
+    assert assignment.ended_at is not None
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert any(
+        isinstance(item, Notification) and item.user_id == assignment.teacher_id
+        for item in added
+    )
+    assert any(
+        isinstance(item, AuditLog)
+        and item.action == "student.teacher_assignment.revoked"
+        for item in added
+    )
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_student_cannot_respond_to_another_students_request():
     student = _principal("student")
     db = MagicMock()
