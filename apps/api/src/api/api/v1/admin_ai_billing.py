@@ -79,6 +79,9 @@ async def _has_customer_price(db: AsyncSession, model_id: uuid.UUID) -> bool:
         price
         and price.input_credits_per_million is not None
         and price.output_credits_per_million is not None
+        and price.cached_input_credits_per_million is not None
+        and price.reasoning_credits_per_million is not None
+        and price.cache_write_credits_per_million is not None
     )
 
 
