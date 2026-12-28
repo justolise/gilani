@@ -131,6 +131,13 @@ class TeacherAdminService:
         application_id: uuid.UUID,
         payload: AdminTeacherApplicationReviewRequest,
     ) -> AdminTeacherApplicationItem:
+        if payload.status in {"rejected", "needs_information"} and not (
+            payload.review_note or ""
+        ).strip():
+            raise BadRequestError(
+                "A review note is required when rejecting an application or requesting information."
+            )
+
         # Acquire the shared role-transition lock before any row locks so this
         # approval cannot deadlock against an administrator role change.
         await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
@@ -160,7 +167,7 @@ class TeacherAdminService:
         application.status = payload.status
         application.reviewed_by = principal.user_id
         application.reviewed_at = now
-        application.review_note = payload.review_note.strip() if payload.review_note else None
+        application.review_note = (payload.review_note or "").strip() or None
 
         if payload.status == "approved":
             profile_result = await self._db.execute(
@@ -367,6 +374,13 @@ class TeacherAdminService:
         school_id: uuid.UUID,
         payload: AdminSchoolReviewRequest,
     ) -> AdminSchoolItem:
+        if payload.status in {"rejected", "suspended"} and not (
+            payload.review_note or ""
+        ).strip():
+            raise BadRequestError(
+                "A review note is required when rejecting or suspending a school."
+            )
+
         result = await self._db.execute(
             select(School).where(School.id == school_id).with_for_update()
         )
@@ -380,7 +394,7 @@ class TeacherAdminService:
         school.status = payload.status
         school.reviewed_by = principal.user_id
         school.reviewed_at = now
-        school.review_note = payload.review_note.strip() if payload.review_note else None
+        school.review_note = (payload.review_note or "").strip() or None
 
         if payload.status in {"rejected", "suspended"}:
             teacher_profiles = (
