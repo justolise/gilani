@@ -130,7 +130,10 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
     insert_mock = "api.db.repositories.learning_repository.LearningRepository.insert_message"
 
     with (
-        patch("api.api.v1.chat.get_llm_provider", return_value=mock_provider),
+        patch(
+            "api.api.v1.chat.get_task_llm_provider",
+            new=AsyncMock(return_value=mock_provider),
+        ),
         patch(
             "api.api.v1.chat._enqueue_thread_title",
             new=AsyncMock(return_value="Enzymes in Human Digestion"),
