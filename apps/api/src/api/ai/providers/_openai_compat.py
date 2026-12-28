@@ -290,7 +290,7 @@ async def stream_openai_compatible(
 
     steps_limit = max(1, max_steps)
     cumulative_tokens = 0
-    cumulative_usage: dict[str, int] = {}
+    cumulative_usage: dict[str, Any] = {}
     final_step = 1
     last_finish_reason = "stop"
 
@@ -313,7 +313,7 @@ async def stream_openai_compatible(
 
             step_text = ""
             step_tokens = 0
-            step_usage: dict[str, int] = {}
+            step_usage: dict[str, Any] = {}
             step_finish_reason = "stop"
             tool_acc: dict[int, dict[str, str]] = {}
 
@@ -356,17 +356,16 @@ async def stream_openai_compatible(
                             prompt_details = usage_obj.get("prompt_tokens_details") or {}
                             completion_details = usage_obj.get("completion_tokens_details") or {}
                             normalized = {
-                                "prompt_token_count": prompt_tokens,
-                                "candidates_token_count": completion_tokens,
-                                "cached_content_token_count": int(prompt_details.get("cached_tokens") or 0),
-                                "thoughts_token_count": int(completion_details.get("reasoning_tokens") or 0),
-                                "total_token_count": int(
+                                "prompt_tokens": prompt_tokens,
+                                "completion_tokens": completion_tokens,
+                                "total_tokens": int(
                                     usage_obj.get("total_tokens") or prompt_tokens + completion_tokens
                                 ),
+                                "prompt_tokens_details": prompt_details,
+                                "completion_tokens_details": completion_details,
                             }
-                            for metric, value in normalized.items():
-                                step_usage[metric] = max(step_usage.get(metric, 0), value)
-                            step_tokens = max(step_tokens, normalized["total_token_count"])
+                            step_usage.update(normalized)
+                            step_tokens = max(step_tokens, normalized["total_tokens"])
 
                         choices = chunk_data.get("choices", [])
                         if not choices:
