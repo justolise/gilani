@@ -16,11 +16,6 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.execute("""
-        ALTER TABLE identity.school_memberships
-        ADD COLUMN review_note text NULL
-    """)
-
-    op.execute("""
         CREATE OR REPLACE FUNCTION identity.prevent_school_membership_identity_change()
         RETURNS trigger
         LANGUAGE plpgsql
@@ -272,8 +267,4 @@ def downgrade() -> None:
             AND status = 'pending'
             AND member_role IN ('teacher', 'student')
         )
-    """)
-    op.execute("""
-        ALTER TABLE identity.school_memberships
-        DROP COLUMN IF EXISTS review_note
     """)
