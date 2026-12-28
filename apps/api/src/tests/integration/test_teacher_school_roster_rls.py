@@ -642,10 +642,7 @@ async def test_school_roster_isolated_by_verified_membership():
             await set_rls_user_context(former_teacher_session, teacher_id)
 
             hidden_escalations_result = await former_teacher_session.execute(
-                text(
-                    "SELECT id FROM learning.escalations "
-                    "WHERE id IN (:assigned_id, :created_id)"
-                ),
+                text("SELECT id FROM learning.escalations WHERE id IN (:assigned_id, :created_id)"),
                 {
                     "assigned_id": assigned_escalation_id,
                     "created_id": created_escalation_id,
@@ -653,10 +650,7 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             hidden_escalations = hidden_escalations_result.scalars().all()
             hidden_conversations_result = await former_teacher_session.execute(
-                text(
-                    "SELECT id FROM learning.conversations "
-                    "WHERE id IN (:assigned_id, :created_id)"
-                ),
+                text("SELECT id FROM learning.conversations WHERE id IN (:assigned_id, :created_id)"),
                 {
                     "assigned_id": assigned_conversation_id,
                     "created_id": student_created_conversation_id,
@@ -696,10 +690,7 @@ async def test_school_roster_isolated_by_verified_membership():
             await retained_student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(retained_student_session, active_student_id)
             retained_escalations_result = await retained_student_session.execute(
-                text(
-                    "SELECT id FROM learning.escalations "
-                    "WHERE id IN (:assigned_id, :created_id)"
-                ),
+                text("SELECT id FROM learning.escalations WHERE id IN (:assigned_id, :created_id)"),
                 {
                     "assigned_id": assigned_escalation_id,
                     "created_id": created_escalation_id,
@@ -707,10 +698,7 @@ async def test_school_roster_isolated_by_verified_membership():
             )
             retained_escalations = retained_escalations_result.scalars().all()
             retained_conversations_result = await retained_student_session.execute(
-                text(
-                    "SELECT id FROM learning.conversations "
-                    "WHERE id IN (:assigned_id, :created_id)"
-                ),
+                text("SELECT id FROM learning.conversations WHERE id IN (:assigned_id, :created_id)"),
                 {
                     "assigned_id": assigned_conversation_id,
                     "created_id": student_created_conversation_id,
