@@ -12,6 +12,7 @@ class AdminUserProfile(BaseModel):
     curriculum: str | None = None
     grade_level: str | None = None
     role: str
+    status: Literal["active", "suspended"] | str = "active"
     plan_key: str = "free"
     conversation_count: int = 0
     created_at: datetime
@@ -19,6 +20,35 @@ class AdminUserProfile(BaseModel):
 
 class AdminUserListResponse(BaseModel):
     users: list[AdminUserProfile]
+    total: int
+
+
+class UpdateUserStatusRequest(BaseModel):
+    status: Literal["active", "suspended"]
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class UpdateUserStatusResponse(BaseModel):
+    user_id: uuid.UUID
+    previous_status: str
+    new_status: str
+    revoked_assignments: int = 0
+    revoked_memberships: int = 0
+    updated_at: datetime
+
+
+class AdminAuditLogItem(BaseModel):
+    id: uuid.UUID
+    actor_id: uuid.UUID | None = None
+    action: str
+    subject_id: uuid.UUID | None = None
+    request_id: str | None = None
+    metadata: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class AdminAuditLogListResponse(BaseModel):
+    items: list[AdminAuditLogItem]
     total: int
 
 
