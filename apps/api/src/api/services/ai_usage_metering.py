@@ -38,7 +38,10 @@ def _nonnegative_int(value: object) -> int:
     if isinstance(value, bool) or value is None:
         return 0
     if isinstance(value, (int, float, Decimal)):
-        parsed = int(value)
+        try:
+            parsed = int(value)
+        except (ValueError, OverflowError):
+            return 0
     elif isinstance(value, str):
         try:
             parsed = int(value.strip())
