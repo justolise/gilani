@@ -688,7 +688,8 @@ class SettingsService:
 
         # Send email via EmailService
         html_content = (
-            f"<div style='font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px;'>"
+            f"<div style='font-family: sans-serif; max-width: 500px; "
+            f"margin: auto; padding: 20px;'>"
             f"<h2>Account Deletion Confirmation</h2>"
             f"<p>You requested to deactivate your GilaniAI account and erase your personal "
             f"learning data.</p>"
