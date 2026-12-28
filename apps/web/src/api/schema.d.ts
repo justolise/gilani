@@ -2353,21 +2353,12 @@ export interface components {
             input_usd_per_million: number | string;
             /** Output Usd Per Million */
             output_usd_per_million: number | string;
-            /**
-             * Cached Input Usd Per Million
-             * @default 0
-             */
-            cached_input_usd_per_million: number | string;
-            /**
-             * Reasoning Usd Per Million
-             * @default 0
-             */
-            reasoning_usd_per_million: number | string;
-            /**
-             * Cache Write Usd Per Million
-             * @default 0
-             */
-            cache_write_usd_per_million: number | string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million?: number | string | null;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million?: number | string | null;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million?: number | string | null;
             /** Input Credits Per Million */
             input_credits_per_million?: number | string | null;
             /** Output Credits Per Million */
@@ -2419,11 +2410,11 @@ export interface components {
             /** Output Usd Per Million */
             output_usd_per_million: string;
             /** Cached Input Usd Per Million */
-            cached_input_usd_per_million: string;
+            cached_input_usd_per_million: string | null;
             /** Reasoning Usd Per Million */
-            reasoning_usd_per_million: string;
+            reasoning_usd_per_million: string | null;
             /** Cache Write Usd Per Million */
-            cache_write_usd_per_million: string;
+            cache_write_usd_per_million: string | null;
             /** Input Credits Per Million */
             input_credits_per_million: string | null;
             /** Output Credits Per Million */
