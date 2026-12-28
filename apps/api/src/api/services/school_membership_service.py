@@ -46,6 +46,24 @@ class SchoolMembershipService:
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
 
+    async def _lock_and_verify_admin(self, principal: AuthenticatedPrincipal) -> None:
+        """Revalidate administrator authority under the shared role-transition lock."""
+        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
+        result = await self._db.execute(
+            select(UserRole.id)
+            .join(User, User.id == UserRole.user_id)
+            .where(
+                UserRole.user_id == principal.user_id,
+                UserRole.role_key == "admin",
+                UserRole.revoked_at.is_(None),
+                User.status == "active",
+                User.email_verified_at.is_not(None),
+            )
+            .with_for_update(of=UserRole)
+        )
+        if result.scalar_one_or_none() is None:
+            raise ForbiddenError("Administrator access is no longer active.")
+
     async def list_verified_schools(
         self,
         search: str | None = None,
@@ -313,6 +331,7 @@ class SchoolMembershipService:
         membership_id: uuid.UUID,
         payload: AdminSchoolMembershipReviewRequest,
     ) -> AdminSchoolMembershipItem:
+        await self._lock_and_verify_admin(principal)
         result = await self._db.execute(
             select(SchoolMembership)
             .where(
