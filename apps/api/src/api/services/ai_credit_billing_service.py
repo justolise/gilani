@@ -15,11 +15,13 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.core.config import settings
 from api.core.errors import AppError, ConflictError, NotFoundError
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
+    AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
 )
@@ -163,7 +165,57 @@ class AICreditBillingService:
             return None
         if not entitlement.billing_enabled:
             return None
-        if entitlement.max_operation_credits <= 0:
+
+        routing_policy: AITaskRoutingPolicy | None = None
+        allowed_policy_models: set[tuple[str, str]] | None = None
+        if settings.ai_model_routing_enabled:
+            if not task_type:
+                raise AppError(
+                    "AI_ROUTING_POLICY_NOT_CONFIGURED",
+                    "A task type is required when policy-based routing is enabled.",
+                    503,
+                )
+            policy_result = await self._db.execute(
+                select(AITaskRoutingPolicy).where(
+                    AITaskRoutingPolicy.task_type == task_type,
+                    AITaskRoutingPolicy.plan_key == plan_key,
+                    AITaskRoutingPolicy.enabled.is_(True),
+                ).limit(1)
+            )
+            routing_policy = policy_result.scalar_one_or_none()
+            if routing_policy is None:
+                policy_result = await self._db.execute(
+                    select(AITaskRoutingPolicy).where(
+                        AITaskRoutingPolicy.task_type == task_type,
+                        AITaskRoutingPolicy.plan_key == "*",
+                        AITaskRoutingPolicy.enabled.is_(True),
+                    ).limit(1)
+                )
+                routing_policy = policy_result.scalar_one_or_none()
+            if routing_policy is None:
+                raise AppError(
+                    "AI_ROUTING_POLICY_NOT_CONFIGURED",
+                    f"No enabled AI routing policy is configured for {task_type}/{plan_key}.",
+                    503,
+                )
+            policy_model_ids = [routing_policy.primary_model_id]
+            if routing_policy.allow_fallback:
+                policy_model_ids.extend(
+                    uuid.UUID(str(model_id))
+                    for model_id in (routing_policy.fallback_model_ids or [])
+                )
+            policy_models_result = await self._db.execute(
+                select(AIModelCatalog).where(AIModelCatalog.id.in_(policy_model_ids))
+            )
+            allowed_policy_models = {
+                (model.provider_key, model.model_key)
+                for model in policy_models_result.scalars().all()
+            }
+
+        operation_cap = entitlement.max_operation_credits
+        if routing_policy and routing_policy.max_operation_credits is not None:
+            operation_cap = min(operation_cap, routing_policy.max_operation_credits)
+        if operation_cap <= 0:
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
                 "AI billing is enabled but its operation credit cap is not configured.",
@@ -180,6 +232,14 @@ class AICreditBillingService:
                 for provider_name, model_name in candidate_models
             )
         ):
+        if allowed_policy_models is not None and any(
+            candidate not in allowed_policy_models for candidate in candidate_models
+        ):
+            raise AppError(
+                "AI_ROUTING_POLICY_MODEL_MISMATCH",
+                "The selected provider chain does not match the active task routing policy.",
+                503,
+            )
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
                 "The selected provider, model and task must be identified before "
@@ -239,8 +299,8 @@ class AICreditBillingService:
                     503,
                 )
 
-        reserve_amount = requested_credits or entitlement.max_operation_credits
-        if reserve_amount > entitlement.max_operation_credits:
+        reserve_amount = requested_credits or operation_cap
+        if reserve_amount > operation_cap:
             raise AppError(
                 "AI_OPERATION_LIMIT",
                 "This AI operation exceeds the maximum credit allowance.",
