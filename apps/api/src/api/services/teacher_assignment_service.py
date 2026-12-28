@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -416,8 +416,6 @@ class TeacherAssignmentService:
         safe_limit = min(max(limit, 1), 100)
         safe_offset = max(offset, 0)
         student_profile = aliased(UserProfile)
-        teacher_user_profile = aliased(UserProfile)
-
         count_result = await self._db.execute(
             select(func.count()).select_from(TeacherStudentAssignment).where(*filters)
         )
@@ -426,10 +424,30 @@ class TeacherAssignmentService:
         query = (
             select(
                 TeacherStudentAssignment,
-                student_profile.display_name,
-                student_profile.grade_level,
-                student_profile.curriculum,
-                teacher_user_profile.display_name,
+                case(
+                    (
+                        TeacherStudentAssignment.status == "active",
+                        student_profile.display_name,
+                    ),
+                    else_=None,
+                ),
+                case(
+                    (
+                        TeacherStudentAssignment.status == "active",
+                        student_profile.grade_level,
+                    ),
+                    else_=None,
+                ),
+                case(
+                    (
+                        TeacherStudentAssignment.status == "active",
+                        student_profile.curriculum,
+                    ),
+                    else_=None,
+                ),
+                func.identity.assigned_teacher_display_name(
+                    TeacherStudentAssignment.teacher_id
+                ),
                 TeacherProfile.subjects,
                 TeacherProfile.professional_bio,
                 School.name,
@@ -437,10 +455,6 @@ class TeacherAssignmentService:
             .outerjoin(
                 student_profile,
                 student_profile.user_id == TeacherStudentAssignment.student_id,
-            )
-            .outerjoin(
-                teacher_user_profile,
-                teacher_user_profile.user_id == TeacherStudentAssignment.teacher_id,
             )
             .outerjoin(
                 TeacherProfile,
