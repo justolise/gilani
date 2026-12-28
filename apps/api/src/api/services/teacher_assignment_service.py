@@ -223,6 +223,56 @@ class TeacherAssignmentService:
         self._add_status_filter(filters, status_filter)
         return await self._list_items(filters, limit, offset)
 
+    async def end_as_student(
+        self,
+        principal: AuthenticatedPrincipal,
+        assignment_id: uuid.UUID,
+    ) -> TeacherAssignmentItemResponse:
+        if "student" not in principal.roles:
+            raise ForbiddenError("Only student accounts can end teacher relationships.")
+
+        result = await self._db.execute(
+            select(TeacherStudentAssignment)
+            .where(
+                TeacherStudentAssignment.id == assignment_id,
+                TeacherStudentAssignment.student_id == principal.user_id,
+                TeacherStudentAssignment.status == "active",
+            )
+            .with_for_update()
+        )
+        assignment = result.scalar_one_or_none()
+        if not assignment:
+            raise NotFoundError("Active teacher relationship not found.")
+
+        now = datetime.now(UTC)
+        assignment.status = "revoked"
+        assignment.ended_at = now
+        self._db.add(
+            Notification(
+                id=uuid.uuid4(),
+                user_id=assignment.teacher_id,
+                title="Student ended teacher relationship",
+                body="A student ended the teacher relationship.",
+                type="teacher_assignment",
+                link="/teacher/learners",
+                read=False,
+                created_at=now,
+            )
+        )
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="student.teacher_assignment.revoked",
+                subject_id=assignment.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={"teacher_id": str(assignment.teacher_id)},
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        return await self._get_item(assignment.id)
+
     async def respond_as_student(
         self,
         principal: AuthenticatedPrincipal,
