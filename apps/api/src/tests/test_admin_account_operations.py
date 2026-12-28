@@ -325,3 +325,34 @@ async def test_teacher_cannot_read_admin_audit_logs():
     assert response.status_code == 403
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v1/admin/reports/activity",
+        "/v1/admin/notification-health",
+    ],
+)
+@pytest.mark.asyncio
+async def test_non_admin_cannot_access_admin_operational_reports(path):
+    teacher = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="teacher@example.test",
+        roles=("teacher",),
+        status="active",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock()
+    db.scalar = AsyncMock()
+
+    response = await _request_with_admin_overrides(
+        "GET",
+        path,
+        db,
+        teacher,
+    )
+
+    assert response.status_code == 403
+    db.execute.assert_not_awaited()
+    db.scalar.assert_not_awaited()
+
