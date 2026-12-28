@@ -393,10 +393,12 @@ class AICreditBillingService:
         included_refund = included_reserved - included_consumed
         purchased_refund = purchased_reserved - purchased_consumed
         included_period_active = (
-            reservation.included_period_start is not None
-            and reservation.included_period_end is not None
-            and reservation.included_period_start == wallet.included_period_start
+            reservation.included_period_end is not None
             and reservation.included_period_end == wallet.included_period_end
+            and (
+                reservation.included_period_start is None
+                or reservation.included_period_start == wallet.included_period_start
+            )
             and reservation.included_period_end > datetime.now(UTC).date()
         )
         if included_period_active and included_refund:
@@ -549,10 +551,12 @@ class AICreditBillingService:
 
         wallet = await self._wallet_for_update(user_id)
         included_period_active = (
-            reservation.included_period_start is not None
-            and reservation.included_period_end is not None
-            and reservation.included_period_start == wallet.included_period_start
+            reservation.included_period_end is not None
             and reservation.included_period_end == wallet.included_period_end
+            and (
+                reservation.included_period_start is None
+                or reservation.included_period_start == wallet.included_period_start
+            )
             and reservation.included_period_end > datetime.now(UTC).date()
         )
         if reservation.included_credits and included_period_active:
