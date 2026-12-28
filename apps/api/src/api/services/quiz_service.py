@@ -155,6 +155,41 @@ class QuizService:
         messages = [ChatMessage(role="user", content=prompt)]
 
         collected_text = ""
+        async def persist_provider_usage(
+            status: str,
+            error_code: str | None = None,
+        ) -> None:
+            from api.db.session import set_rls_user_context
+            from api.services.ai_usage_service import AIUsageService
+
+            await set_rls_user_context(self._s, user_id)
+            usage_service = AIUsageService(self._s)
+            attempts = getattr(provider, "attempt_records", None)
+            if isinstance(attempts, list) and attempts:
+                await usage_service.record_provider_attempts(
+                    operation_id=operation_id,
+                    user_id=user_id,
+                    task_type="quiz_generation",
+                    attempts=attempts,
+                    request_id=request_id_ctx.get() or None,
+                )
+            else:
+                await usage_service.record_provider_call(
+                    operation_id=operation_id,
+                    provider_call_index=0,
+                    user_id=user_id,
+                    task_type="quiz_generation",
+                    provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+                    model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
+                    raw_usage=provider_usage,
+                    fallback_total_tokens=provider_total_tokens,
+                    request_id=request_id_ctx.get() or None,
+                    status=status,
+                    latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                    error_code=error_code,
+                )
+            await self._s.commit()
+
         system_prompt = (
             "You are a strict JSON quiz generator. "
             "You only output valid JSON with no markdown formatting. "
@@ -176,24 +211,7 @@ class QuizService:
                 if chunk.is_final:
                     provider_usage = dict(chunk.usage)
                     provider_total_tokens = chunk.total_tokens
-            from api.db.session import set_rls_user_context
-            from api.services.ai_usage_service import AIUsageService
-
-            await set_rls_user_context(self._s, user_id)
-            await AIUsageService(self._s).record_provider_call(
-                operation_id=operation_id,
-                provider_call_index=0,
-                user_id=user_id,
-                task_type="quiz_generation",
-                provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
-                model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
-                raw_usage=provider_usage,
-                fallback_total_tokens=provider_total_tokens,
-                request_id=request_id_ctx.get() or None,
-                status="completed",
-                latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
-            )
-            await self._s.commit()
+            await persist_provider_usage("completed")
             if credit_reservation is not None:
                 await AICreditBillingService(self._s).settle_from_usage(
                     user_id=user_id,
@@ -202,25 +220,10 @@ class QuizService:
         except Exception as exc:
             logger.error("LLM quiz generation failed: %s", exc)
             try:
-                from api.db.session import set_rls_user_context
-                from api.services.ai_usage_service import AIUsageService
-
-                await set_rls_user_context(self._s, user_id)
-                await AIUsageService(self._s).record_provider_call(
-                    operation_id=operation_id,
-                    provider_call_index=0,
-                    user_id=user_id,
-                    task_type="quiz_generation",
-                    provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
-                    model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
-                    raw_usage=provider_usage,
-                    fallback_total_tokens=provider_total_tokens,
-                    request_id=request_id_ctx.get() or None,
-                    status="failed",
-                    latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
-                    error_code=getattr(exc, "code", "AI_GENERATION_FAILED"),
+                await persist_provider_usage(
+                    "failed",
+                    getattr(exc, "code", "AI_GENERATION_FAILED"),
                 )
-                await self._s.commit()
                 if credit_reservation is not None:
                     await AICreditBillingService(self._s).settle_from_usage(
                         user_id=user_id,
