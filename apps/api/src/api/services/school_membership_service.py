@@ -53,9 +53,10 @@ class SchoolMembershipService:
         if search and search.strip():
             filters.append(School.name.ilike(f"%{search.strip()}%"))
 
-        total = int(
-            (await self._db.execute(select(func.count()).select_from(School).where(*filters))).scalar_one()
+        count_result = await self._db.execute(
+            select(func.count()).select_from(School).where(*filters)
         )
+        total = int(count_result.scalar_one())
         result = await self._db.execute(
             select(School)
             .where(*filters)
