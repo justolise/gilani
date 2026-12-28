@@ -4,6 +4,7 @@ Transcripts are returned to the caller for hidden conversation context. This
 module never writes audio or transcript content to Notes, embeddings, or RAG.
 """
 
+# isort: skip_file
 from __future__ import annotations
 
 import logging
