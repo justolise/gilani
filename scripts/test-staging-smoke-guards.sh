@@ -9,7 +9,7 @@ expect_refusal() {
   shift
   local output
 
-  if output="$("$@" "$smoke_script" 2>&1)"; then
+  if output="$("$@" bash "$smoke_script" 2>&1)"; then
     echo "Expected staging smoke script to refuse unsafe configuration." >&2
     exit 1
   fi
