@@ -1506,12 +1506,7 @@ export const mobileApi = {
     });
   },
 
-  listTeacherAssignments(
-    token: string,
-    status = "all",
-    limit = 50,
-    offset = 0,
-  ) {
+  listTeacherAssignments(token: string, status = "all", limit = 50, offset = 0) {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (status !== "all") qs.set("status", status);
     return requestJson<TeacherAssignmentListResponse>(
@@ -1543,12 +1538,7 @@ export const mobileApi = {
     );
   },
 
-  listStudentTeacherAssignments(
-    token: string,
-    status = "all",
-    limit = 50,
-    offset = 0,
-  ) {
+  listStudentTeacherAssignments(token: string, status = "all", limit = 50, offset = 0) {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (status !== "all") qs.set("status", status);
     return requestJson<TeacherAssignmentListResponse>(
@@ -1557,11 +1547,7 @@ export const mobileApi = {
     );
   },
 
-  respondToTeacherAssignment(
-    token: string,
-    assignmentId: string,
-    status: "active" | "declined",
-  ) {
+  respondToTeacherAssignment(token: string, assignmentId: string, status: "active" | "declined") {
     return requestJson<TeacherAssignmentItem>(
       `/v1/student/teacher-assignments/${assignmentId}`,
       token,
