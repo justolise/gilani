@@ -210,10 +210,15 @@ jobs:
 
       - name: Validate staging and database operations scripts
         run: |
-          python -m py_compile ../../tests/load/locustfile.py
+          python -m py_compile \
+            ../../tests/load/locustfile.py \
+            ../../scripts/write-pg-service-file.py \
+            ../../tests/scripts/test_pg_service_file.py
+          python ../../tests/scripts/test_pg_service_file.py
           bash -n \
             ../../scripts/backup-postgres.sh \
             ../../scripts/restore-postgres-drill.sh \
+            ../../scripts/capture-schema-snapshot.sh \
             ../../scripts/staging-smoke.sh \
             ../../scripts/test-staging-smoke-guards.sh
           bash ../../scripts/test-staging-smoke-guards.sh
