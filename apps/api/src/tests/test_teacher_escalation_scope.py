@@ -144,14 +144,16 @@ async def test_school_teacher_scope_requires_verified_school_and_both_active_mem
     teacher_user = SimpleNamespace(status="active", email_verified_at=object())
     teacher_profile = SimpleNamespace(application_type="school", school_id=school_id)
     session = AsyncMock()
+    roster_page = MagicMock()
+    roster_page.mappings.return_value.all.return_value = [
+        {"student_id": student_id, "total_count": 1}
+    ]
     session.execute = AsyncMock(
         side_effect=[
             _scope_result(value=teacher_user),
             _scope_result(values=["teacher"]),
             _scope_result(value=teacher_profile),
-            _scope_result(value=school_id),
-            _scope_result(value=uuid.uuid4()),
-            _scope_result(values=[student_id]),
+            roster_page,
         ]
     )
 
