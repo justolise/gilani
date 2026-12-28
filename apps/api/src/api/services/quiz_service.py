@@ -160,7 +160,7 @@ class QuizService:
                 settings.gemini_model,
                 getattr(provider, "provider_name", None) or settings.llm_provider,
             ),
-            prompt_text=f"{system_prompt}\\n{prompt}",
+            prompt_text=f"{system_prompt}\n{prompt}",
             max_tool_steps=1,
         )
         provider_started_at = time.perf_counter()
