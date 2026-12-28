@@ -330,7 +330,11 @@ async def test_unknown_provider_quote_holds_reservation_instead_of_treating_it_a
         included_credits_remaining=0,
         billing_hold=False,
     )
-    unknown_event = SimpleNamespace(id=uuid.uuid4(), quoted_customer_charge_credits=None)
+    unknown_event = SimpleNamespace(
+        id=uuid.uuid4(),
+        quoted_customer_charge_credits=None,
+        quoted_customer_charge_exact=None,
+    )
     db = _db(
         monkeypatch,
         [
