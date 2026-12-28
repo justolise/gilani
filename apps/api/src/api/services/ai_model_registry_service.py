@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -186,7 +187,7 @@ class AIModelRegistryService:
             if field == "supported_tasks" and value is not None:
                 value = self._validate_tasks(value)
             if field == "metadata":
-                model.metadata_ = value or {}
+                setattr(model, "metadata_", value or {})
             else:
                 setattr(model, field, value)
             changes[field] = value
@@ -495,7 +496,7 @@ class AIModelRegistryService:
         )
         return bool(primary or fallback)
 
-    def _validate_tasks(self, tasks: list[str]) -> list[str]:
+    def _validate_tasks(self, tasks: Sequence[str]) -> list[str]:
         if not tasks or any(task not in _ALLOWED_TASKS for task in tasks):
             raise BadRequestError("The model contains an unsupported or empty task list.")
         if len(tasks) != len(set(tasks)):
