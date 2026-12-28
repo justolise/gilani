@@ -77,6 +77,4 @@ async def review_teacher_school(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AdminSchoolItem:
-    return await TeacherAdminService(db).review_school(
-        principal, school_id, payload
-    )
+    return await TeacherAdminService(db).review_school(principal, school_id, payload)
