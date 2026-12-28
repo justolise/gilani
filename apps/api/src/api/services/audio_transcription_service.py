@@ -8,10 +8,12 @@ module never writes audio or transcript content to Notes, embeddings, or RAG.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +49,29 @@ SUPPORTED_AUDIO_MIME_TYPES = frozenset(
         "audio/aac",
     }
 )
+
+
+def _extract_audio_duration(
+    candidates: list[tuple[str, object]],
+) -> tuple[float | None, str | None]:
+    """Return the first finite positive provider-reported duration in seconds.
+
+    Duration is never inferred from file size or text-token counts. Keeping the
+    provider field name makes the source auditable when a quote is reconciled.
+    """
+    for source, value in candidates:
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            duration = Decimal(str(value).strip())
+        except (InvalidOperation, TypeError, ValueError):
+            continue
+        if not duration.is_finite() or duration <= 0:
+            continue
+        seconds = float(duration)
+        if math.isfinite(seconds) and seconds > 0:
+            return seconds, source
+    return None, None
 
 
 def has_valid_audio_signature(data: bytes, mime_type: str) -> bool:
@@ -234,11 +259,23 @@ async def _transcribe_with_gemini(
         )
         if (value := getattr(usage_metadata, field, None)) is not None
     }
-    audio_seconds = getattr(usage_metadata, "audio_seconds", None) or getattr(
-        usage_metadata, "duration_seconds", None
+    audio_seconds, duration_source = _extract_audio_duration(
+        [
+            ("usage_metadata.audio_seconds", getattr(usage_metadata, "audio_seconds", None)),
+            (
+                "usage_metadata.audio_duration_seconds",
+                getattr(usage_metadata, "audio_duration_seconds", None),
+            ),
+            (
+                "usage_metadata.duration_seconds",
+                getattr(usage_metadata, "duration_seconds", None),
+            ),
+            ("usage_metadata.duration", getattr(usage_metadata, "duration", None)),
+        ]
     )
-    if audio_seconds is not None:
-        raw_usage["audio_seconds"] = float(audio_seconds)
+    if audio_seconds is not None and duration_source is not None:
+        raw_usage["audio_seconds"] = audio_seconds
+        raw_usage["audio_duration_source"] = duration_source
     return (getattr(response, "text", None) or "").strip(), raw_usage
 
 
@@ -278,11 +315,19 @@ async def _transcribe_with_openai_compatible(
         )
     usage = payload.get("usage") if isinstance(payload, dict) else None
     raw_usage = dict(usage) if isinstance(usage, dict) else {}
-    audio_seconds = payload.get("duration") if isinstance(payload, dict) else None
-    if audio_seconds is None:
-        audio_seconds = raw_usage.get("audio_seconds") or raw_usage.get("seconds")
-    if isinstance(audio_seconds, (int, float)) and audio_seconds > 0:
-        raw_usage["audio_seconds"] = float(audio_seconds)
+    audio_seconds, duration_source = _extract_audio_duration(
+        [
+            ("response.duration", payload.get("duration")),
+            ("response.audio_duration_seconds", payload.get("audio_duration_seconds")),
+            ("usage.audio_seconds", raw_usage.get("audio_seconds")),
+            ("usage.audio_duration_seconds", raw_usage.get("audio_duration_seconds")),
+            ("usage.duration_seconds", raw_usage.get("duration_seconds")),
+            ("usage.seconds", raw_usage.get("seconds")),
+        ]
+    )
+    if audio_seconds is not None and duration_source is not None:
+        raw_usage["audio_seconds"] = audio_seconds
+        raw_usage["audio_duration_source"] = duration_source
     return transcript.strip(), raw_usage
 
 
