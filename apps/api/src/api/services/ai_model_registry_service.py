@@ -321,12 +321,14 @@ class AIModelRegistryService:
         now = datetime.now(UTC)
         for model_id in model_ids:
             model = model_map[model_id]
-            if not model.enabled:
-                raise BadRequestError(f"Model {model.model_key} is disabled.")
             if payload.task_type not in (model.supported_tasks or []):
                 raise BadRequestError(
                     f"Model {model.model_key} does not support task {payload.task_type}."
                 )
+            if not payload.enabled:
+                continue
+            if not model.enabled:
+                raise BadRequestError(f"Model {model.model_key} is disabled.")
             if (
                 payload.max_input_tokens is not None
                 and model.context_window_tokens is not None
@@ -343,7 +345,7 @@ class AIModelRegistryService:
                 raise BadRequestError(
                     f"Output budget exceeds the configured maximum for {model.model_key}."
                 )
-            if payload.enabled and not self._provider_configured(model.provider_key):
+            if not self._provider_configured(model.provider_key):
                 raise BadRequestError(
                     f"Provider credentials for {model.provider_key} are not configured."
                 )
