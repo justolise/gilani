@@ -281,9 +281,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 await set_rls_user_context(teacher_session, other_teacher_id)
                 unrelated_summary = (
                     await teacher_session.execute(
-                        text(
-                            "SELECT identity.teacher_student_progress_summary(:student_id)"
-                        ),
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                         {"student_id": student_id},
                     )
                 ).scalar_one()
@@ -292,9 +290,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 await set_rls_user_context(teacher_session, school_teacher_id)
                 suspended_school_summary = (
                     await teacher_session.execute(
-                        text(
-                            "SELECT identity.teacher_student_progress_summary(:student_id)"
-                        ),
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                         {"student_id": school_student_id},
                     )
                 ).scalar_one()
