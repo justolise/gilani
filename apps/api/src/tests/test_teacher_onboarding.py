@@ -361,7 +361,6 @@ async def test_teacher_application_route_is_registered_and_authenticated():
             app.dependency_overrides.update(previous)
 
 
-
 @pytest.mark.asyncio
 async def test_applicant_can_withdraw_and_revoke_pending_school_membership():
     principal, _ = _student()
