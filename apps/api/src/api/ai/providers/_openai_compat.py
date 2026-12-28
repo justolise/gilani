@@ -264,6 +264,7 @@ async def stream_openai_compatible(
     system_prompt: str,
     temperature: float,
     max_steps: int,
+    max_output_tokens: int | None,
     tools: dict[str, Any] | None,
     response_schema: type[Any] | None,
 ) -> AsyncIterator[StreamChunk]:
@@ -300,7 +301,7 @@ async def stream_openai_compatible(
             body: dict[str, Any] = {
                 "model": model,
                 "messages": formatted_messages,
-                "max_tokens": 8192,
+                "max_tokens": max_output_tokens or 8192,
                 "temperature": temperature,
                 "stream": True,
                 "stream_options": {"include_usage": True},
