@@ -439,7 +439,7 @@ class TeacherAdminService:
                             "independent teacher."
                         ),
                         type="school_membership",
-                        link="/app/teacher/application",
+                        link="/teacher/affiliation",
                         read=False,
                         created_at=now,
                     )
