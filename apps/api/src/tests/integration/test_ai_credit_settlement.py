@@ -38,7 +38,9 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
     plan_key = f"billing_test_{uuid.uuid4().hex}"
     today = datetime.now(UTC).date()
     period_start = today.replace(day=1)
-    period_end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
+    next_month_year = today.year + (1 if today.month == 12 else 0)
+    next_month = 1 if today.month == 12 else today.month + 1
+    period_end = date(next_month_year, next_month, 1)
 
     try:
         async with AsyncSession(engine, expire_on_commit=False) as setup:
@@ -113,7 +115,8 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
             assert settled.status == "settled"
             assert settled.settled_credits == 75
             # A repeated settlement is a read-only idempotent result.
-            assert (await service.settle(user_id=user_id, operation_id=operation_id)).id == settled.id
+            repeated = await service.settle(user_id=user_id, operation_id=operation_id)
+            assert repeated.id == settled.id
             await session.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as session:
@@ -156,13 +159,26 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
                 operation_id=release_operation_id,
             )
             assert released.status == "released"
-            assert (await service.release(user_id=user_id, operation_id=release_operation_id)).id == released.id
+            repeated = await service.release(
+                user_id=user_id, operation_id=release_operation_id
+            )
+            assert repeated.id == released.id
             await session.commit()
 
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
-            await cleanup.execute(text("ALTER TABLE commerce.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_entries_immutable"))
-            await cleanup.execute(text("ALTER TABLE commerce.ai_usage_events DISABLE TRIGGER ai_usage_events_immutable"))
+            await cleanup.execute(
+                text(
+                    "ALTER TABLE commerce.wallet_ledger_entries "
+                    "DISABLE TRIGGER wallet_ledger_entries_immutable"
+                )
+            )
+            await cleanup.execute(
+                text(
+                    "ALTER TABLE commerce.ai_usage_events "
+                    "DISABLE TRIGGER ai_usage_events_immutable"
+                )
+            )
             await cleanup.execute(
                 text("DELETE FROM commerce.wallet_ledger_entries WHERE user_id = :user_id"),
                 {"user_id": user_id},
@@ -191,7 +207,17 @@ async def test_reserve_settle_and_release_are_atomic_and_idempotent() -> None:
                 text("DELETE FROM identity.users WHERE id = :user_id"),
                 {"user_id": user_id},
             )
-            await cleanup.execute(text("ALTER TABLE commerce.ai_usage_events ENABLE TRIGGER ai_usage_events_immutable"))
-            await cleanup.execute(text("ALTER TABLE commerce.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_entries_immutable"))
+            await cleanup.execute(
+                text(
+                    "ALTER TABLE commerce.ai_usage_events "
+                    "ENABLE TRIGGER ai_usage_events_immutable"
+                )
+            )
+            await cleanup.execute(
+                text(
+                    "ALTER TABLE commerce.wallet_ledger_entries "
+                    "ENABLE TRIGGER wallet_ledger_entries_immutable"
+                )
+            )
             await cleanup.commit()
         await engine.dispose()
