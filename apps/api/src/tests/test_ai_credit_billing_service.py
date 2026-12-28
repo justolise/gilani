@@ -197,12 +197,10 @@ async def test_expired_monthly_allowance_rolls_over_before_new_reservation(
         call.args[0] for call in db.add.call_args_list if hasattr(call.args[0], "entry_type")
     ]
     assert any(
-        entry.entry_type == "monthly_allowance" and entry.delta_tokens == 50
-        for entry in entries
+        entry.entry_type == "monthly_allowance" and entry.delta_tokens == 50 for entry in entries
     )
     assert any(
-        entry.entry_type == "ai_reserve_included" and entry.delta_tokens == -10
-        for entry in entries
+        entry.entry_type == "ai_reserve_included" and entry.delta_tokens == -10 for entry in entries
     )
     db.commit.assert_awaited_once()
 
