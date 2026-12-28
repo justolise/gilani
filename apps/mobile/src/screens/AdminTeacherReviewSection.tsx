@@ -10,14 +10,11 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  AdminSchool,
-  AdminTeacherApplication,
-  mobileApi,
-} from "../api/client";
+import { mobileApi } from "../api/client";
+import type { AdminSchool, AdminTeacherApplication } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import { ThemeColors } from "../theme/colors";
+import type { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
 type ReviewTab = "applications" | "schools";
