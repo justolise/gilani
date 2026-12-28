@@ -28,12 +28,14 @@ from api.schemas.ai_billing import (
     AIModelPriceResponse,
     AIModelResponse,
     AIModelUpdateRequest,
+    AIReservationReleaseRequest,
     AIReservationReviewItem,
     AIReservationWriteOffRequest,
     AIUsageReportRow,
     PlanEntitlementResponse,
     PlanEntitlementUpdateRequest,
 )
+from api.services.ai_credit_billing_service import AICreditBillingService
 from api.services.ai_model_registry_service import AIModelRegistryService
 
 router = APIRouter(
@@ -310,6 +312,33 @@ async def list_ai_reservations_for_review(
         .limit(limit)
     )
     return list(result.scalars().all())
+
+
+@router.post(
+    "/reservations/{reservation_id}/release-unused",
+    response_model=AIReservationReviewItem,
+)
+async def release_unused_ai_reservation(
+    reservation_id: uuid.UUID,
+    payload: AIReservationReleaseRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AICreditReservation:
+    await _admin_context(db, principal)
+    result = await db.execute(
+        select(AICreditReservation)
+        .where(AICreditReservation.id == reservation_id)
+        .with_for_update()
+    )
+    reservation = result.scalar_one_or_none()
+    if reservation is None:
+        raise NotFoundError("AI credit reservation not found.")
+    return await AICreditBillingService(db).release_reviewed_unused(
+        user_id=reservation.user_id,
+        operation_id=reservation.operation_id,
+        admin_actor_id=principal.user_id,
+        reason=payload.reason,
+    )
 
 
 @router.post("/reservations/{reservation_id}/write-off", response_model=AIReservationReviewItem)
