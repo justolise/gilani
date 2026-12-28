@@ -20,7 +20,7 @@ from api.db.models.identity import (
     UserRole,
 )
 from api.db.models.learning import Conversation, Escalation, Message
-from api.db.session import set_rls_user_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 
 pytestmark = pytest.mark.integration
 
@@ -644,6 +644,23 @@ async def test_school_roster_isolated_by_verified_membership():
                 {"notification_id": school_notification_id},
             )
             assert inserted_notification.scalar_one_or_none() is None
+
+        async with AsyncSession(engine, expire_on_commit=False) as contact_notification_session:
+            await contact_notification_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_service_context(contact_notification_session, "contact_form")
+            contact_notification_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=admin_id,
+                    title="New contact inquiry",
+                    body="A public contact inquiry was submitted.",
+                    type="contact",
+                    link="/admin/communications",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await contact_notification_session.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
             await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
