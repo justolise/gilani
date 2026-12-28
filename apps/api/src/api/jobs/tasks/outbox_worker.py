@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
+from api.db.models.communications import Notification
 from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
@@ -202,6 +203,46 @@ async def process_outbox_events(
                         html_content=esc_html,
                         plain_text=esc_text,
                     )
+
+            elif event_type == "subscription.activated":
+                raw_user_id = payload.get("user_id")
+                if not raw_user_id:
+                    raise ValueError("Subscription activation event is missing user_id.")
+                session.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=uuid.UUID(str(raw_user_id)),
+                        title="Subscription activated",
+                        body="Your GilaniAI Pro subscription is now active.",
+                        type="billing",
+                        link="/billing",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+            elif event_type == "wallet.tokens_credited":
+                raw_user_id = payload.get("user_id")
+                if not raw_user_id:
+                    raise ValueError("Wallet credit event is missing user_id.")
+                tokens = int(payload.get("tokens", 0))
+                if tokens <= 0:
+                    raise ValueError("Wallet credit event must contain a positive token amount.")
+                session.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=uuid.UUID(str(raw_user_id)),
+                        title="Wallet credited",
+                        body=f"Your wallet was credited with {tokens:,} tokens.",
+                        type="billing",
+                        link="/billing",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+            else:
+                raise ValueError(f"Unsupported outbox event type: {event_type}")
 
             # Mark processed
             event.status = "processed"
