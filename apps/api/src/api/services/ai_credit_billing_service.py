@@ -8,10 +8,10 @@ credits; all wallet movements use the customer-credit rates captured on usage ev
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,6 +91,35 @@ class AICreditBillingService:
         else:
             end = date(start.year, start.month + 1, 1)
         return start, end
+
+    async def _monthly_credit_spend(
+        self,
+        *,
+        user_id: uuid.UUID,
+        period_start: date,
+        period_end: date,
+        exclude_reservation_id: uuid.UUID | None = None,
+    ) -> int:
+        """Count settled charges and outstanding reservations in one UTC month."""
+        start_at = datetime.combine(period_start, time.min, tzinfo=UTC)
+        end_at = datetime.combine(period_end, time.min, tzinfo=UTC)
+        spent_expression = case(
+            (
+                AICreditReservation.status == "settled",
+                AICreditReservation.settled_credits,
+            ),
+            else_=AICreditReservation.reserved_credits,
+        )
+        statement = select(func.coalesce(func.sum(spent_expression), 0)).where(
+            AICreditReservation.user_id == user_id,
+            AICreditReservation.created_at >= start_at,
+            AICreditReservation.created_at < end_at,
+            AICreditReservation.status.in_(["reserved", "settled", "needs_review"]),
+        )
+        if exclude_reservation_id is not None:
+            statement = statement.where(AICreditReservation.id != exclude_reservation_id)
+        result = await self._db.execute(statement)
+        return int(result.scalar_one() or 0)
 
     def _add_ledger_entry(
         self,
@@ -349,6 +378,19 @@ class AICreditBillingService:
 
         today = datetime.now(UTC).date()
         period_start, period_end = self._month_window(today)
+        if entitlement.monthly_credit_spend_cap is not None:
+            monthly_spent = await self._monthly_credit_spend(
+                user_id=user_id,
+                period_start=period_start,
+                period_end=period_end,
+            )
+            if monthly_spent + reserve_amount > entitlement.monthly_credit_spend_cap:
+                await self._db.rollback()
+                raise AppError(
+                    "AI_MONTHLY_CREDIT_LIMIT",
+                    "This operation would exceed your monthly AI credit spending limit.",
+                    402,
+                )
         included_available = wallet.included_credits_remaining
         allowance_refresh = (
             wallet.included_period_end is None or wallet.included_period_end <= today
@@ -401,6 +443,7 @@ class AICreditBillingService:
                 routing_policy.max_operation_cost_usd if routing_policy else None
             ),
             max_operation_credits=operation_cap,
+            monthly_credit_spend_cap=entitlement.monthly_credit_spend_cap,
             max_input_tokens=(routing_policy.max_input_tokens if routing_policy else None),
             max_output_tokens=(routing_policy.max_output_tokens if routing_policy else None),
             status="reserved",
@@ -479,6 +522,23 @@ class AICreditBillingService:
             return reservation
 
         wallet = await self._wallet_for_update(user_id)
+        if reservation.monthly_credit_spend_cap is not None:
+            spend_period_start, spend_period_end = self._month_window(
+                reservation.created_at.astimezone(UTC).date()
+            )
+            monthly_spent = await self._monthly_credit_spend(
+                user_id=user_id,
+                period_start=spend_period_start,
+                period_end=spend_period_end,
+                exclude_reservation_id=reservation.id,
+            )
+            if monthly_spent + actual_credits > reservation.monthly_credit_spend_cap:
+                reservation.status = "needs_review"
+                reservation.settled_at = datetime.now(UTC)
+                wallet.billing_hold = True
+                await self._db.commit()
+                return reservation
+
         included_reserved = reservation.included_credits
         purchased_reserved = reservation.purchased_credits
         included_consumed = min(actual_credits, included_reserved)
