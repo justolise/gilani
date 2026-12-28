@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import logging
 import re
+import time
 import uuid
 import zipfile
 from typing import TYPE_CHECKING
@@ -646,10 +647,23 @@ class KnowledgeService:
                 raise UnprocessableEntityError("Text uploads must be valid UTF-8.") from exc
 
     @staticmethod
-    async def _embed(text: str, *, task_type: str = "RETRIEVAL_QUERY") -> list[float] | None:
-        """Embed a single text (default: a search query). Returns None on failure."""
+    async def _embed(
+        text: str,
+        *,
+        task_type: str = "RETRIEVAL_QUERY",
+        db: AsyncSession | None = None,
+        user_id: uuid.UUID | None = None,
+        billing_task_type: str = "rag_query_embedding",
+    ) -> list[float] | None:
+        """Embed one text and optionally persist provider usage for its owner."""
         try:
-            results = await KnowledgeService._embed_batch([text], task_type=task_type)
+            results = await KnowledgeService._embed_batch(
+                [text],
+                task_type=task_type,
+                db=db,
+                user_id=user_id,
+                billing_task_type=billing_task_type,
+            )
         except EmbeddingQuotaExceededError:
             logging.getLogger(__name__).warning(
                 "Embedding quota is exhausted; skipping note-context retrieval for this request."
@@ -659,7 +673,13 @@ class KnowledgeService:
 
     @staticmethod
     async def _embed_batch(
-        texts: list[str], *, task_type: str = "RETRIEVAL_DOCUMENT"
+        texts: list[str],
+        *,
+        task_type: str = "RETRIEVAL_DOCUMENT",
+        db: AsyncSession | None = None,
+        user_id: uuid.UUID | None = None,
+        billing_task_type: str = "note_embedding",
+        operation_id: uuid.UUID | None = None,
     ) -> list[list[float] | None]:
         """
         Embed many texts in batches of up to 100 per API call.
@@ -690,15 +710,39 @@ class KnowledgeService:
             output_dimensionality=768,
         )
         size = _EMBED_BATCH_SIZE
+        usage_operation_id = operation_id or uuid.uuid4()
 
-        for start in range(0, len(texts), size):
+        for batch_index, start in enumerate(range(0, len(texts), size)):
             batch = texts[start : start + size]
+            provider_started_at = time.perf_counter()
             try:
                 response = await client.aio.models.embed_content(
                     model=settings.embedding_model,
                     contents=batch,
                     config=config,
                 )
+                if db is not None and user_id is not None:
+                    from api.db.session import set_rls_user_context
+                    from api.services.ai_usage_service import AIUsageService
+
+                    usage_metadata = getattr(response, "usage_metadata", None)
+                    raw_usage = {
+                        field: int(value)
+                        for field in ("prompt_token_count", "total_token_count")
+                        if (value := getattr(usage_metadata, field, None)) is not None
+                    }
+                    await set_rls_user_context(db, user_id)
+                    await AIUsageService(db).record_provider_call(
+                        operation_id=usage_operation_id,
+                        provider_call_index=batch_index,
+                        user_id=user_id,
+                        task_type=billing_task_type,
+                        provider_key="gemini",
+                        model_key=settings.embedding_model,
+                        raw_usage=raw_usage or None,
+                        status="completed",
+                        latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                    )
                 raw_embeddings = response.embeddings or []
                 vectors: list[list[float] | None] = [
                     list(e.values) if e.values is not None else None for e in raw_embeddings
@@ -712,6 +756,28 @@ class KnowledgeService:
                     continue
                 out[start : start + len(batch)] = vectors
             except Exception as exc:
+                if db is not None and user_id is not None:
+                    try:
+                        from api.db.session import set_rls_user_context
+                        from api.services.ai_usage_service import AIUsageService
+
+                        await set_rls_user_context(db, user_id)
+                        await AIUsageService(db).record_provider_call(
+                            operation_id=usage_operation_id,
+                            provider_call_index=batch_index,
+                            user_id=user_id,
+                            task_type=billing_task_type,
+                            provider_key="gemini",
+                            model_key=settings.embedding_model,
+                            raw_usage=None,
+                            status="failed",
+                            latency_ms=int(
+                                (time.perf_counter() - provider_started_at) * 1000
+                            ),
+                            error_code="EMBEDDING_PROVIDER_ERROR",
+                        )
+                    except Exception:
+                        log.exception("Could not persist failed embedding usage")
                 if _is_embedding_quota_error(exc):
                     log.error(
                         "Embedding quota exhausted; note ingestion must wait for quota reset "
