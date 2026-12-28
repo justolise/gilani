@@ -83,6 +83,8 @@ def upgrade() -> None:
         "plan_entitlements",
         "ai_usage_events",
         "ai_credit_reservations",
+        "ai_provider_invoices",
+        "ai_provider_invoice_lines",
         "ai_task_routing_policies",
         "payment_price_versions",
     }
