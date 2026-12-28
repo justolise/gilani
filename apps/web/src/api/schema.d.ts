@@ -1470,6 +1470,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/payments/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the authenticated learner's AI usage and credit charges */
+        get: operations["get_ai_usage_history_v1_payments_ai_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payments/plans": {
         parameters: {
             query?: never;
@@ -1830,6 +1847,144 @@ export interface paths {
         put?: never;
         /** Send newsletter email and push/in-app broadcasts (Admin only) */
         post: operations["broadcast_admin_notification_v1_admin_notifications_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_v1_admin_ai_billing_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_v1_admin_ai_billing_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_v1_admin_ai_billing_models__model_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models/{model_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Prices */
+        get: operations["list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get"];
+        put?: never;
+        /** Create Ai Model Price */
+        post: operations["create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Plan Entitlements */
+        get: operations["list_ai_plan_entitlements_v1_admin_ai_billing_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/plans/{plan_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Ai Plan Entitlement */
+        put: operations["update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Usage Report */
+        get: operations["get_ai_usage_report_v1_admin_ai_billing_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/reservations/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Reservations For Review */
+        get: operations["list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/reservations/{reservation_id}/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write Off Ai Reservation Shortfall */
+        post: operations["write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2227,6 +2382,276 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIModelCreateRequest */
+        AIModelCreateRequest: {
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: string[];
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            };
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Routing Priority
+             * @default 100
+             */
+            routing_priority: number;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AIModelPriceCreateRequest */
+        AIModelPriceCreateRequest: {
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /** Input Usd Per Million */
+            input_usd_per_million: number | string;
+            /** Output Usd Per Million */
+            output_usd_per_million: number | string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million?: number | string | null;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million?: number | string | null;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million?: number | string | null;
+            /** Input Credits Per Million */
+            input_credits_per_million: number | string;
+            /** Output Credits Per Million */
+            output_credits_per_million: number | string;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million?: number | string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million?: number | string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million?: number | string | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from?: string;
+            /** Source Reference */
+            source_reference?: string | null;
+        };
+        /** AIModelPriceResponse */
+        AIModelPriceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Version */
+            version: number;
+            /** Currency */
+            currency: string;
+            /** Input Usd Per Million */
+            input_usd_per_million: string;
+            /** Output Usd Per Million */
+            output_usd_per_million: string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million: string | null;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million: string | null;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million: string | null;
+            /** Input Credits Per Million */
+            input_credits_per_million: string | null;
+            /** Output Credits Per Million */
+            output_credits_per_million: string | null;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million: string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million: string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million: string | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string | null;
+            /** Source Reference */
+            source_reference: string | null;
+        };
+        /** AIModelResponse */
+        AIModelResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: string[];
+            /** Capabilities */
+            capabilities: {
+                [key: string]: unknown;
+            };
+            /** Context Window Tokens */
+            context_window_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Routing Priority */
+            routing_priority: number;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+        };
+        /** AIModelUpdateRequest */
+        AIModelUpdateRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Supported Tasks */
+            supported_tasks?: string[] | null;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            } | null;
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Routing Priority */
+            routing_priority?: number | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AIReservationReviewItem */
+        AIReservationReviewItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Plan Key */
+            plan_key: string;
+            /** Reserved Credits */
+            reserved_credits: number;
+            /** Settled Credits */
+            settled_credits: number;
+            /** Unpaid Credits */
+            unpaid_credits: number;
+            /** Status */
+            status: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AIReservationWriteOffRequest */
+        AIReservationWriteOffRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** AIUsageHistoryItem */
+        AIUsageHistoryItem: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Task Type */
+            task_type: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Status */
+            status: string;
+            /** Usage Source */
+            usage_source: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Quoted Customer Charge Credits */
+            quoted_customer_charge_credits: number | null;
+            /** Quoted Customer Charge Exact */
+            quoted_customer_charge_exact: string | null;
+        };
+        /** AIUsageReportRow */
+        AIUsageReportRow: {
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Task Type */
+            task_type: string;
+            /** Call Count */
+            call_count: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Provider Cost Usd */
+            provider_cost_usd: string | null;
+            /** Customer Charge Credits */
+            customer_charge_credits: number | null;
+        };
         /**
          * AccountDeletionResponse
          * @description Confirmation response upon successful account deletion.
@@ -3717,6 +4142,36 @@ export interface components {
              */
             topup_non_refundable: boolean;
         };
+        /** PlanEntitlementResponse */
+        PlanEntitlementResponse: {
+            /** Plan Key */
+            plan_key: string;
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Billing Enabled */
+            billing_enabled: boolean;
+        };
+        /** PlanEntitlementUpdateRequest */
+        PlanEntitlementUpdateRequest: {
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Billing Enabled
+             * @default false
+             */
+            billing_enabled: boolean;
+        };
         /** PushSubscribeRequest */
         PushSubscribeRequest: {
             /**
@@ -5115,11 +5570,22 @@ export interface components {
         };
         /**
          * WalletBalanceResponse
-         * @description User wallet token balance and subscription status.
+         * @description User wallet credit balances and subscription status.
          */
         WalletBalanceResponse: {
             /** Balance Tokens */
             balance_tokens: number;
+            /** Purchased Credits */
+            purchased_credits: number;
+            /** Included Credits Remaining */
+            included_credits_remaining: number;
+            /**
+             * Billing Hold
+             * @default false
+             */
+            billing_hold: boolean;
+            /** Included Period End */
+            included_period_end?: string | null;
             /** Active Plan */
             active_plan: string;
             /** Plan Expires At */
@@ -7824,6 +8290,38 @@ export interface operations {
             };
         };
     };
+    get_ai_usage_history_v1_payments_ai_usage_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageHistoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_plans_v1_payments_plans_get: {
         parameters: {
             query?: never;
@@ -8449,6 +8947,313 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_models_v1_admin_ai_billing_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"][];
+                };
+            };
+        };
+    };
+    create_ai_model_v1_admin_ai_billing_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_v1_admin_ai_billing_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelPriceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_plan_entitlements_v1_admin_ai_billing_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEntitlementResponse"][];
+                };
+            };
+        };
+    };
+    update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanEntitlementUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEntitlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_usage_report_v1_admin_ai_billing_usage_get: {
+        parameters: {
+            query?: {
+                start_at?: string | null;
+                end_at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageReportRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIReservationWriteOffRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"];
                 };
             };
             /** @description Validation Error */
