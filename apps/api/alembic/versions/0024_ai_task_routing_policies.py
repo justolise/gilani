@@ -27,11 +27,6 @@ EXISTS (
 
 
 def upgrade() -> None:
-    op.add_column(
-        "ai_model_catalog",
-        sa.Column("provider_key", sa.String(length=40), nullable=False),
-        schema="commerce",
-    )
     op.create_check_constraint(
         "ck_ai_model_catalog_supported_provider",
         "ai_model_catalog",
@@ -272,4 +267,3 @@ def downgrade() -> None:
         schema="commerce",
         type_="check",
     )
-    op.drop_column("ai_model_catalog", "provider_key", schema="commerce")
