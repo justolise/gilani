@@ -238,7 +238,7 @@ def upgrade() -> None:
                 NEW.accepted_at := OLD.accepted_at;
                 NEW.ended_at := now();
             ELSE
-                RAISE EXCEPTION 'Only assignment participants or admins can change relationship status'
+                RAISE EXCEPTION 'Unauthorized assignment status change'
                     USING ERRCODE = '42501';
             END IF;
 
