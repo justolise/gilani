@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import cast
 from datetime import UTC, datetime
 from typing import Literal, cast
 
@@ -34,7 +33,6 @@ from api.schemas.school_memberships import (
     StudentSchoolMembershipItem,
     StudentSchoolMembershipListResponse,
     StudentSchoolMembershipRequest,
-    SchoolMembershipStatus,
     TeacherSchoolRosterItem,
     TeacherSchoolRosterResponse,
     VerifiedSchoolItem,
