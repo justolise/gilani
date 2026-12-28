@@ -171,3 +171,41 @@ class AIUsageService:
         ):
             raise RuntimeError("AI usage operation ID was reused across different billing scopes.")
         return existing
+
+
+    async def record_provider_attempts(
+        self,
+        *,
+        operation_id: uuid.UUID,
+        user_id: uuid.UUID,
+        task_type: str,
+        attempts: list[dict[str, Any]],
+        assistant_message_id: uuid.UUID | None = None,
+        request_id: str | None = None,
+    ) -> list[AIUsageEvent]:
+        """Persist every fallback attempt under a distinct provider-call index."""
+        events: list[AIUsageEvent] = []
+        for index, attempt in enumerate(attempts):
+            raw_usage = attempt.get("raw_usage")
+            events.append(
+                await self.record_provider_call(
+                    operation_id=operation_id,
+                    provider_call_index=index,
+                    user_id=user_id,
+                    task_type=task_type,
+                    provider_key=str(attempt.get("provider_key") or "unknown"),
+                    model_key=str(attempt.get("model_key") or "unknown"),
+                    raw_usage=raw_usage if isinstance(raw_usage, dict) else None,
+                    fallback_total_tokens=int(attempt.get("fallback_total_tokens") or 0),
+                    assistant_message_id=assistant_message_id,
+                    request_id=request_id,
+                    status=str(attempt.get("status") or "unknown"),
+                    latency_ms=attempt.get("latency_ms"),
+                    error_code=attempt.get("error_code"),
+                    metadata={
+                        "finish_reason": attempt.get("finish_reason"),
+                        "fallback_attempt": True,
+                    },
+                )
+            )
+        return events
