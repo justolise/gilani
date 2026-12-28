@@ -47,11 +47,25 @@ class FallbackChainProvider(LLMProvider):
         providers: list[tuple[str, LLMProvider]],
         *,
         allow_unlisted_model: bool = True,
+        respect_order: bool = False,
+        routing_policy_version: str | None = None,
+        max_input_tokens: int | None = None,
+        max_output_tokens: int | None = None,
+        max_operation_cost_usd: Any | None = None,
+        max_operation_credits: int | None = None,
+        allow_fallback: bool = True,
     ) -> None:
         if not providers:
             raise ValueError("FallbackChainProvider requires at least one provider.")
         self._providers = providers
         self._allow_unlisted_model = allow_unlisted_model
+        self._respect_order = respect_order
+        self.routing_policy_version = routing_policy_version
+        self.max_input_tokens = max_input_tokens
+        self.max_output_tokens = max_output_tokens
+        self.max_operation_cost_usd = max_operation_cost_usd
+        self.max_operation_credits = max_operation_credits
+        self.allow_fallback = allow_fallback
         self._active_provider_name: str | None = None
         self._active_provider: LLMProvider | None = None
         self._attempt_records: list[dict[str, Any]] = []
@@ -100,7 +114,7 @@ class FallbackChainProvider(LLMProvider):
         self._attempt_records = []
         preferred = _provider_for_model(model)
         ordered_providers = self._providers
-        if preferred:
+        if preferred and not self._respect_order:
             ordered_providers = sorted(
                 self._providers,
                 key=lambda item: item[0] != preferred,
