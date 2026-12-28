@@ -682,7 +682,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               </View>
             ))
           ))}
-        
+
         {section === "payments" && (
           <>
             <Pressable
