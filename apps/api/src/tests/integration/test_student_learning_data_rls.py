@@ -13,6 +13,7 @@ from api.db.models.identity import User, UserRole
 from api.db.models.learning import (
     Conversation,
     Message,
+    MessageFeedback,
     Quiz,
     QuizAttempt,
     StudyPlan,
@@ -49,6 +50,7 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
     other_plan_id = uuid.uuid4()
     own_user_message_id = uuid.uuid4()
     own_assistant_message_id = uuid.uuid4()
+    other_assistant_message_id = uuid.uuid4()
     now = datetime.now(UTC)
     database_ready = False
 
@@ -104,6 +106,17 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
                         id=other_conversation_id,
                         user_id=other_student_id,
                         title="Other conversation",
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                    Message(
+                        id=other_assistant_message_id,
+                        conversation_id=other_conversation_id,
+                        user_id=other_student_id,
+                        role="assistant",
+                        content="Other learner's tutor response",
+                        status="complete",
+                        usage={"provider": "test"},
                         created_at=now,
                         updated_at=now,
                     ),
@@ -228,6 +241,59 @@ async def test_student_learning_records_are_scoped_to_owned_parents() -> None:
             ).scalar_one()
             assistant_message.content = "Updated by chat workflow"
             await session.commit()
+
+        # Feedback is allowed only for an assistant message in the learner's own thread.
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            await session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(session, student_id)
+            session.add(
+                MessageFeedback(
+                    id=uuid.uuid4(),
+                    message_id=own_assistant_message_id,
+                    user_id=student_id,
+                    rating=1,
+                    comment="Helpful explanation",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            await session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(session, student_id)
+            session.add(
+                MessageFeedback(
+                    id=uuid.uuid4(),
+                    message_id=own_user_message_id,
+                    user_id=student_id,
+                    rating=1,
+                    comment="Invalid feedback target",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await session.flush()
+            await session.rollback()
+
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            await session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(session, student_id)
+            session.add(
+                MessageFeedback(
+                    id=uuid.uuid4(),
+                    message_id=other_assistant_message_id,
+                    user_id=student_id,
+                    rating=1,
+                    comment="Cross-user feedback",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await session.flush()
+            await session.rollback()
 
         # A user_id owned by the caller cannot be attached to another user's conversation.
         async with AsyncSession(engine, expire_on_commit=False) as session:
