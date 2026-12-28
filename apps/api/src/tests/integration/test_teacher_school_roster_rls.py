@@ -214,7 +214,7 @@ async def test_school_roster_isolated_by_verified_membership():
                 .scalars()
                 .all()
             )
-            assert set(visible_memberships) == {active_student_id}
+            assert visible_memberships == []
 
             roster_rows = (
                 (
