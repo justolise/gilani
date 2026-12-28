@@ -73,9 +73,9 @@ class AIModelPriceResponse(BaseModel):
     currency: str
     input_usd_per_million: Decimal
     output_usd_per_million: Decimal
-    cached_input_usd_per_million: Decimal
-    reasoning_usd_per_million: Decimal
-    cache_write_usd_per_million: Decimal
+    cached_input_usd_per_million: Decimal | None
+    reasoning_usd_per_million: Decimal | None
+    cache_write_usd_per_million: Decimal | None
     input_credits_per_million: Decimal | None
     output_credits_per_million: Decimal | None
     cached_input_credits_per_million: Decimal | None
