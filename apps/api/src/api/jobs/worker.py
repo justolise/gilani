@@ -88,6 +88,7 @@ async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
     provider call may have completed just before a worker crashed.
     """
     now = datetime.now(UTC)
+    reconciliation_cutoff = now - timedelta(minutes=10)
     async with async_session_factory() as scan_session:
         await set_rls_service_context(scan_session, "billing_reconciliation")
         result = await scan_session.execute(
@@ -98,7 +99,7 @@ async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
             )
             .where(
                 AICreditReservation.status == "reserved",
-                AICreditReservation.expires_at <= now,
+                AICreditReservation.expires_at <= reconciliation_cutoff,
             )
             .order_by(AICreditReservation.expires_at.asc())
             .limit(100)
@@ -123,7 +124,7 @@ async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
                 if (
                     reservation is None
                     or reservation.status != "reserved"
-                    or reservation.expires_at > now
+                    or reservation.expires_at > reconciliation_cutoff
                 ):
                     continue
 
