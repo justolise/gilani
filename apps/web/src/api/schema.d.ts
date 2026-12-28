@@ -1700,6 +1700,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/reports/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a date-bounded daily platform activity report */
+        get: operations["get_admin_activity_report_v1_admin_reports_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/stats": {
         parameters: {
             query?: never;
@@ -2393,6 +2410,36 @@ export interface components {
              */
             created_at: string;
         };
+        /** AdminDailyActivityItem */
+        AdminDailyActivityItem: {
+            /** Date */
+            date: string;
+            /**
+             * New Users
+             * @default 0
+             */
+            new_users: number;
+            /**
+             * Conversations
+             * @default 0
+             */
+            conversations: number;
+            /**
+             * Messages
+             * @default 0
+             */
+            messages: number;
+            /**
+             * Quiz Attempts
+             * @default 0
+             */
+            quiz_attempts: number;
+            /**
+             * Completed Study Items
+             * @default 0
+             */
+            completed_study_items: number;
+        };
         /** AdminEscalationItem */
         AdminEscalationItem: {
             /**
@@ -2516,6 +2563,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AdminPlatformReportResponse */
+        AdminPlatformReportResponse: {
+            /** Period Days */
+            period_days: number;
+            totals: components["schemas"]["AdminDailyActivityItem"];
+            /** Daily */
+            daily: components["schemas"]["AdminDailyActivityItem"][];
+            /** Pending Teacher Applications */
+            pending_teacher_applications: number;
+            /** Pending School Memberships */
+            pending_school_memberships: number;
         };
         /** AdminPlatformStats */
         AdminPlatformStats: {
@@ -8140,6 +8199,37 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_activity_report_v1_admin_reports_activity_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformReportResponse"];
                 };
             };
             /** @description Validation Error */
