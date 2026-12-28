@@ -1,0 +1,188 @@
+"""Provider-neutral token usage normalization and deterministic cost calculation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import ROUND_CEILING, Decimal
+from typing import Any
+
+
+MILLION = Decimal(1_000_000)
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizedUsage:
+    """Normalized text-token usage while retaining provider-specific raw details."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+    total_tokens: int = 0
+    usage_source: str = "unknown"
+    provider_usage: dict[str, Any] | None = None
+    modality_usage: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UsageCost:
+    """Provider spend and customer credit charge, kept as separate amounts."""
+
+    provider_cost_usd: Decimal | None
+    customer_charge_credits: int | None
+
+
+def _nonnegative_int(value: object) -> int:
+    try:
+        parsed = int(value) if value is not None else 0
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return max(parsed, 0)
+
+
+def normalize_provider_usage(
+    provider_key: str,
+    raw_usage: dict[str, Any] | None,
+    *,
+    fallback_total_tokens: int = 0,
+) -> NormalizedUsage:
+    """Normalize known Gemini, OpenAI-compatible and Anthropic usage schemas.
+
+    Cached and reasoning tokens are subsets of input/output tokens, respectively.
+    Provider-specific fields are retained for future modality-specific pricing.
+    """
+    if not isinstance(raw_usage, dict) or not raw_usage:
+        total = _nonnegative_int(fallback_total_tokens)
+        return NormalizedUsage(
+            total_tokens=total,
+            usage_source="provider_total_only" if total else "unknown",
+        )
+
+    provider = provider_key.strip().lower()
+    modality: dict[str, Any] = {}
+
+    if provider in {"openai", "groq"}:
+        input_tokens = _nonnegative_int(raw_usage.get("prompt_tokens"))
+        output_tokens = _nonnegative_int(raw_usage.get("completion_tokens"))
+        total_tokens = _nonnegative_int(raw_usage.get("total_tokens"))
+        prompt_details = raw_usage.get("prompt_tokens_details") or {}
+        completion_details = raw_usage.get("completion_tokens_details") or {}
+        cached_tokens = _nonnegative_int(
+            prompt_details.get("cached_tokens")
+            if isinstance(prompt_details, dict)
+            else 0
+        )
+        reasoning_tokens = _nonnegative_int(
+            completion_details.get("reasoning_tokens")
+            if isinstance(completion_details, dict)
+            else 0
+        )
+        if isinstance(prompt_details, dict):
+            modality["prompt_tokens_details"] = prompt_details
+        if isinstance(completion_details, dict):
+            modality["completion_tokens_details"] = completion_details
+    elif provider == "gemini":
+        input_tokens = _nonnegative_int(raw_usage.get("prompt_token_count"))
+        output_tokens = _nonnegative_int(raw_usage.get("candidates_token_count"))
+        total_tokens = _nonnegative_int(raw_usage.get("total_token_count"))
+        cached_tokens = _nonnegative_int(raw_usage.get("cached_content_token_count"))
+        reasoning_tokens = _nonnegative_int(raw_usage.get("thoughts_token_count"))
+        modality.update(
+            {
+                key: _nonnegative_int(raw_usage.get(key))
+                for key in ("tool_use_prompt_token_count", "traffic_type")
+                if raw_usage.get(key) is not None
+            }
+        )
+    elif provider == "anthropic":
+        input_tokens = _nonnegative_int(raw_usage.get("input_tokens"))
+        output_tokens = _nonnegative_int(raw_usage.get("output_tokens"))
+        cached_tokens = _nonnegative_int(raw_usage.get("cache_read_input_tokens"))
+        cache_write_tokens = _nonnegative_int(raw_usage.get("cache_creation_input_tokens"))
+        reasoning_tokens = _nonnegative_int(raw_usage.get("reasoning_tokens"))
+        total_tokens = _nonnegative_int(raw_usage.get("total_tokens")) or (
+            input_tokens + output_tokens
+        )
+        if cache_write_tokens:
+            modality["cache_creation_input_tokens"] = cache_write_tokens
+        if raw_usage.get("server_tool_use") is not None:
+            modality["server_tool_use"] = raw_usage["server_tool_use"]
+    else:
+        input_tokens = _nonnegative_int(raw_usage.get("input_tokens"))
+        output_tokens = _nonnegative_int(raw_usage.get("output_tokens"))
+        cached_tokens = _nonnegative_int(raw_usage.get("cached_input_tokens"))
+        reasoning_tokens = _nonnegative_int(raw_usage.get("reasoning_tokens"))
+        total_tokens = _nonnegative_int(raw_usage.get("total_tokens")) or (
+            input_tokens + output_tokens
+        )
+
+    # Some provider usage formats omit total_tokens but report input/output.
+    total_tokens = total_tokens or input_tokens + output_tokens
+    return NormalizedUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cached_input_tokens=min(cached_tokens, input_tokens),
+        reasoning_tokens=min(reasoning_tokens, output_tokens),
+        total_tokens=max(total_tokens, input_tokens + output_tokens),
+        usage_source="provider",
+        provider_usage=dict(raw_usage),
+        modality_usage=modality,
+    )
+
+
+def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
+    """Calculate provider USD cost and customer credits using immutable price data.
+
+    A missing customer rate means customer billing is not configured for this model.
+    Cached/reasoning rates fall back to their normal token rate when omitted or zero,
+    preventing accidentally free usage from an incomplete price configuration.
+    """
+    if price is None:
+        return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
+
+    regular_input = max(usage.input_tokens - usage.cached_input_tokens, 0)
+    regular_output = max(usage.output_tokens - usage.reasoning_tokens, 0)
+
+    input_rate = Decimal(price.input_usd_per_million)
+    output_rate = Decimal(price.output_usd_per_million)
+    cached_rate = Decimal(price.cached_input_usd_per_million or 0) or input_rate
+    reasoning_rate = Decimal(price.reasoning_usd_per_million or 0) or output_rate
+
+    provider_cost = (
+        Decimal(regular_input) * input_rate
+        + Decimal(usage.cached_input_tokens) * cached_rate
+        + Decimal(regular_output) * output_rate
+        + Decimal(usage.reasoning_tokens) * reasoning_rate
+    ) / MILLION
+
+    customer_rates = (
+        price.input_credits_per_million,
+        price.output_credits_per_million,
+    )
+    if any(rate is None for rate in customer_rates):
+        customer_charge = None
+    else:
+        input_credit_rate = Decimal(price.input_credits_per_million)
+        output_credit_rate = Decimal(price.output_credits_per_million)
+        cached_credit_rate = (
+            Decimal(price.cached_input_credits_per_million)
+            if price.cached_input_credits_per_million is not None
+            else input_credit_rate
+        )
+        reasoning_credit_rate = (
+            Decimal(price.reasoning_credits_per_million)
+            if price.reasoning_credits_per_million is not None
+            else output_credit_rate
+        )
+        credit_cost = (
+            Decimal(regular_input) * input_credit_rate
+            + Decimal(usage.cached_input_tokens) * cached_credit_rate
+            + Decimal(regular_output) * output_credit_rate
+            + Decimal(usage.reasoning_tokens) * reasoning_credit_rate
+        ) / MILLION
+        customer_charge = int(credit_cost.to_integral_value(rounding=ROUND_CEILING))
+
+    return UsageCost(
+        provider_cost_usd=provider_cost.quantize(Decimal("0.0000000001")),
+        customer_charge_credits=customer_charge,
+    )
