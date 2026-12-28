@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,14 @@ from api.email.templates import (
 from api.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
+
+
+async def _send_email_or_raise(email_service: EmailService, **kwargs: Any) -> None:
+    """Treat provider-reported delivery failures as retryable outbox failures."""
+    delivered = await _send_email_or_raise(email_service, **kwargs)
+    if not delivered:
+        category = email_service.last_error_category or "EMAIL_DELIVERY_FAILED"
+        raise RuntimeError(f"Email delivery failed: {category}")
 
 
 async def process_outbox_events(
@@ -80,7 +89,7 @@ async def process_outbox_events(
                         category=category,
                         message=message,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=settings.email_admin_address,
                         subject=adm_sub,
                         html_content=adm_html,
@@ -94,7 +103,7 @@ async def process_outbox_events(
                         subject_text=str(subject_text) if subject_text else None,
                         category=category,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=email,
                         subject=rep_sub,
                         html_content=rep_html,
@@ -105,7 +114,7 @@ async def process_outbox_events(
                 email = str(payload.get("email", ""))
                 if email:
                     nl_sub, nl_html, nl_text = newsletter_welcome_email(email=email)
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=email,
                         subject=nl_sub,
                         html_content=nl_html,
@@ -136,7 +145,7 @@ async def process_outbox_events(
                     )
                     uid_raw = payload.get("user_id")
                     uid = uuid.UUID(str(uid_raw)) if uid_raw else None
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=email,
                         subject=pay_sub,
                         html_content=pay_html,
@@ -160,7 +169,7 @@ async def process_outbox_events(
                         resolution_notes=str(notes) if notes else None,
                         conversation_id=str(convo_id) if convo_id else None,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=email,
                         subject=esc_sub,
                         html_content=esc_html,
@@ -181,7 +190,7 @@ async def process_outbox_events(
                         conversation_title=convo_title,
                         reason=str(reason) if reason else None,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(email_service, 
                         to=email,
                         subject=esc_sub,
                         html_content=esc_html,
