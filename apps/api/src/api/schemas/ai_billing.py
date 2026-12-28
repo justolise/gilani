@@ -1,4 +1,5 @@
 """Public learner-facing billing and usage response schemas."""
+
 from __future__ import annotations
 
 import uuid
