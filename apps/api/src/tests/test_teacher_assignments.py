@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.api.v1.admin import update_user_role
@@ -129,6 +130,54 @@ async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
         for item in added
     )
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_pending_teacher_request_does_not_expose_student_profile_details():
+    teacher = _principal("teacher")
+    assignment = SimpleNamespace(
+        id=uuid.uuid4(),
+        teacher_id=teacher.user_id,
+        student_id=uuid.uuid4(),
+        school_id=None,
+        requested_by=teacher.user_id,
+        status="pending",
+        accepted_at=None,
+        ended_at=None,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    count_result = MagicMock()
+    count_result.scalar_one.return_value = 1
+    rows_result = MagicMock()
+    rows_result.all.return_value = [
+        (
+            assignment,
+            None,
+            None,
+            None,
+            None,
+            ["Mathematics"],
+            "A verified teacher supporting secondary learners.",
+            None,
+        )
+    ]
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[count_result, rows_result])
+
+    response = await TeacherAssignmentService(db)._list_items(
+        [TeacherStudentAssignment.teacher_id == teacher.user_id],
+        limit=50,
+        offset=0,
+    )
+
+    query = db.execute.await_args_list[1].args[0]
+    sql = str(query.compile(dialect=postgresql.dialect()))
+    assert "CASE WHEN identity.teacher_student_assignments.status = 'active'" in sql
+    assert response.items[0].student_display_name is None
+    assert response.items[0].student_grade_level is None
+    assert response.items[0].student_curriculum is None
+    assert response.items[0].teacher_subjects == ["Mathematics"]
 
 
 @pytest.mark.asyncio
