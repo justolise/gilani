@@ -192,11 +192,15 @@ async def test_rejection_requires_an_administrator_note():
 @pytest.mark.asyncio
 async def test_independent_teacher_cannot_read_school_roster():
     teacher = _principal("teacher")
-    teacher_profile = SimpleNamespace(application_type="independent", school_id=None)
+    teacher_profile = SimpleNamespace(
+        application_type="independent",
+        school_id=None,
+        verification_status="verified",
+    )
     db = MagicMock()
     db.execute = AsyncMock(return_value=_result(teacher_profile))
 
     with pytest.raises(ForbiddenError, match="verified school affiliation"):
         await SchoolMembershipService(db).list_teacher_school_roster(teacher)
 
-    db.execute.assert_not_awaited()
+    db.execute.assert_awaited_once()
