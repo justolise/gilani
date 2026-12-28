@@ -107,7 +107,19 @@ request() {
 
 teacher_token="$GILANI_STAGING_TEACHER_TOKEN"
 student_token="$GILANI_STAGING_STUDENT_TOKEN"
-student_email="$GILANI_STAGING_STUDENT_EMAIL"
+student_email="${GILANI_STAGING_STUDENT_EMAIL,,}"
+
+request GET "Student token resolves to the configured synthetic student" \
+  "/v1/me" "$student_token" 200
+jq -e --arg email "$student_email" \
+  '.email != null and (.email | ascii_downcase) == $email and (.roles | index("student") != null)' \
+  "$tmp_dir/response.json" >/dev/null \
+  || fail "Student JWT does not resolve to the configured student account and role."
+
+request GET "Teacher token has the teacher role" \
+  "/v1/me" "$teacher_token" 200
+jq -e '.roles | index("teacher") != null' "$tmp_dir/response.json" >/dev/null \
+  || fail "Teacher JWT does not resolve to an account with the teacher role."
 
 jq -n --arg email "$student_email" '{student_email: $email}' > "$tmp_dir/create-assignment.json"
 chmod 600 "$tmp_dir/create-assignment.json"
