@@ -359,7 +359,8 @@ async def stream_openai_compatible(
                                 "prompt_tokens": prompt_tokens,
                                 "completion_tokens": completion_tokens,
                                 "total_tokens": int(
-                                    usage_obj.get("total_tokens") or prompt_tokens + completion_tokens
+                                    usage_obj.get("total_tokens")
+                                    or prompt_tokens + completion_tokens
                                 ),
                                 "prompt_tokens_details": prompt_details,
                                 "completion_tokens_details": completion_details,
