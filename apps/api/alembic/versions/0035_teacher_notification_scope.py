@@ -3,6 +3,7 @@
 Revision ID: 0035_teacher_notification_scope
 Revises: 0034_teacher_revoke_boundary
 """
+
 from collections.abc import Sequence
 
 from alembic import op
