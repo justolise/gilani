@@ -125,14 +125,14 @@ class AIModelPriceVersion(Base):
     )
     input_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
     output_usd_per_million: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
-    cached_input_usd_per_million: Mapped[Decimal] = mapped_column(
-        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    cached_input_usd_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
     )
-    reasoning_usd_per_million: Mapped[Decimal] = mapped_column(
-        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    reasoning_usd_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
     )
-    cache_write_usd_per_million: Mapped[Decimal] = mapped_column(
-        Numeric(20, 10), nullable=False, default=Decimal("0"), server_default="0"
+    cache_write_usd_per_million: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True, default=None
     )
     input_credits_per_million: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     output_credits_per_million: Mapped[Decimal | None] = mapped_column(
