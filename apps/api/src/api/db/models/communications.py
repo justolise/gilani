@@ -30,11 +30,11 @@ class Notification(TimestampMixin, Base):
     )
     # Set only when this notification is addressed to a teacher/admin about
     # a particular learner; RLS rechecks the live relationship on every read.
+    # The FK and index are installed by migration 0035. Keeping them out of
+    # baseline metadata prevents create_all from racing that migration.
     student_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("identity.users.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
