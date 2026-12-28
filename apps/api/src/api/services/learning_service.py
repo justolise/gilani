@@ -389,9 +389,6 @@ class LearningService:
                                 "teacher_id": str(recipient.id),
                                 "student_id": str(principal.user_id),
                                 "recipient_name": rec_profile or "Teacher",
-                                "student_name": student_name,
-                                "conversation_title": thread_title,
-                                "reason": payload.reason,
                             },
                             status="pending",
                         )
