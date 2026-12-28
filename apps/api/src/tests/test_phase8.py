@@ -204,7 +204,14 @@ def test_admin_broadcast_to_digest_and_notification_subscribers():
 
 def test_admin_cannot_revoke_own_admin():
     """Admin cannot remove their own admin role."""
-    client = _setup_client(principal=ADMIN_PRINCIPAL)
+    mock_session = MagicMock(spec=AsyncSession)
+    mock_session.commit = AsyncMock()
+    active_admin_result = MagicMock()
+    active_admin_result.scalar_one_or_none.return_value = ADMIN_ID
+    mock_session.execute = AsyncMock(
+        side_effect=[MagicMock(), active_admin_result]
+    )
+    client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
     resp = client.patch(
         f"/v1/admin/users/{ADMIN_ID}/role",
         json={"role": "student", "reason": "Testing final administrator protection."},
