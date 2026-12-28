@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class TeacherApplicationCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    application_type: str
+    application_type: Literal["independent", "school"]
     school_id: uuid.UUID | None = None
     school_name: str | None = Field(default=None, max_length=180)
     school_contact_email: str | None = Field(default=None, max_length=320)
