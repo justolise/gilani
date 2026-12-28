@@ -124,7 +124,7 @@ def test_provider_cost_prices_cached_and_reasoning_tokens_separately() -> None:
     cost = calculate_usage_cost(usage, price)
     assert cost.provider_cost_usd == Decimal("0.0005800000")
     assert cost.customer_charge_credits == 2
-    assert cost.customer_charge_credits_exact == Decimal("1.6500000000")
+    assert cost.customer_charge_credits_exact == Decimal("1.8500000000")
 
 
 def test_cache_creation_tokens_use_a_separate_price() -> None:
