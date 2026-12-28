@@ -175,7 +175,10 @@ class AICreditBillingService:
         if (
             not task_type
             or not candidate_models
-            or any(not provider_name or not model_name for provider_name, model_name in candidate_models)
+            or any(
+                not provider_name or not model_name
+                for provider_name, model_name in candidate_models
+            )
         ):
             raise AppError(
                 "AI_BILLING_NOT_CONFIGURED",
