@@ -97,6 +97,19 @@ async def list_student_teacher_assignments(
     )
 
 
+@student_router.post(
+    "/teacher-assignments/{assignment_id}/end",
+    response_model=TeacherAssignmentItemResponse,
+    summary="End an active teacher relationship as the student",
+)
+async def end_student_teacher_assignment(
+    assignment_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(require_roles("student")),
+    db: AsyncSession = Depends(get_db),
+) -> TeacherAssignmentItemResponse:
+    return await TeacherAssignmentService(db).end_as_student(principal, assignment_id)
+
+
 @student_router.patch(
     "/teacher-assignments/{assignment_id}",
     response_model=TeacherAssignmentItemResponse,
