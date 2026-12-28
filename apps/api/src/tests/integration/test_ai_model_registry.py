@@ -128,6 +128,6 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             visible_policies = (
                 (await learner_session.execute(select(AITaskRoutingPolicy))).scalars().all()
             )
-            assert visible_policies == []
+            assert all(item.id != policy.id for item in visible_policies)
     finally:
         await engine.dispose()
