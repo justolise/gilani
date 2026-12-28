@@ -46,6 +46,21 @@
 
 ---
 
+---
+
+## 3.1 Teacher, School, and Student Relationship Isolation
+
+| Test ID | Scenario | Expected Behavior | Automated Test Location | Status |
+| :-- | :-- | :-- | :-- | :-- |
+| SCH-01 | Verified school teacher reads the school roster | Only active student memberships in that verified school are returned | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-02 | Teacher requests another school's roster | No student records are returned without an active membership in that school | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-03 | Independent teacher requests a school roster | No school roster records are returned | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-04 | Pending student membership is read by a school teacher | Pending students are excluded from the roster | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-05 | Student attempts to approve their own pending school membership | Database RLS prevents the status change; only an administrator can approve | `integration/test_teacher_school_roster_rls.py` | 🟡 CI integration |
+| SCH-06 | Teacher requests a student from the roster | A separate student-accepted teacher relationship is required before learning profile access | `test_teacher_assignments.py` | 🟢 VERIFIED |
+
+---
+
 ## 4. Financial & Payment Integrity Matrix
 
 | Test ID    | Scenario                                        | Expected Behavior                                                   | Automated Test Location                                       | Status      |
