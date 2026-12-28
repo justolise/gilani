@@ -178,7 +178,6 @@ async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeyp
     email_service.send_email.assert_not_awaited()
 
 
-
 @pytest.mark.asyncio
 async def test_account_deletion_outbox_removes_owned_files_and_auth_identity(monkeypatch):
     user_id = uuid.uuid4()
@@ -214,9 +213,7 @@ async def test_account_deletion_outbox_removes_owned_files_and_auth_identity(mon
 
     assert processed == 1
     assert event.status == "processed"
-    storage.delete_object.assert_awaited_once_with(
-        key="private-notes/user-123/note-1.pdf"
-    )
+    storage.delete_object.assert_awaited_once_with(key="private-notes/user-123/note-1.pdf")
     auth_client.delete_user.assert_awaited_once_with("provider-user-123")
     session.commit.assert_awaited_once()
 
