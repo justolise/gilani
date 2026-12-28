@@ -120,6 +120,27 @@ def upgrade() -> None:
     """)
 
     op.execute("""
+        CREATE POLICY teacher_assignments_student_end_active
+        ON identity.teacher_student_assignments
+        FOR UPDATE
+        USING (
+            student_id = app.current_user_id()
+            AND status = 'active'
+        )
+        WITH CHECK (
+            student_id = app.current_user_id()
+            AND status = 'revoked'
+            AND EXISTS (
+                SELECT 1
+                FROM identity.user_roles student_role
+                WHERE student_role.user_id = app.current_user_id()
+                  AND student_role.role_key = 'student'
+                  AND student_role.revoked_at IS NULL
+            )
+        )
+    """)
+
+    op.execute("""
         CREATE OR REPLACE FUNCTION identity.prevent_teacher_assignment_identity_change()
         RETURNS trigger
         LANGUAGE plpgsql
@@ -163,19 +184,20 @@ def upgrade() -> None:
             END IF;
 
             IF actor_id = OLD.student_id THEN
-                IF OLD.status <> 'pending'
-                    OR NEW.status NOT IN ('active', 'declined')
-                THEN
-                    RAISE EXCEPTION 'Students can only accept or decline pending teacher requests'
-                        USING ERRCODE = '42501';
-                END IF;
-
-                IF NEW.status = 'active' THEN
-                    NEW.accepted_at := now();
-                    NEW.ended_at := NULL;
-                ELSE
-                    NEW.accepted_at := NULL;
+                IF OLD.status = 'pending' AND NEW.status IN ('active', 'declined') THEN
+                    IF NEW.status = 'active' THEN
+                        NEW.accepted_at := now();
+                        NEW.ended_at := NULL;
+                    ELSE
+                        NEW.accepted_at := NULL;
+                        NEW.ended_at := now();
+                    END IF;
+                ELSIF OLD.status = 'active' AND NEW.status = 'revoked' THEN
+                    NEW.accepted_at := OLD.accepted_at;
                     NEW.ended_at := now();
+                ELSE
+                    RAISE EXCEPTION 'Students can accept or decline pending requests and end active relationships'
+                        USING ERRCODE = '42501';
                 END IF;
             ELSIF actor_id = OLD.teacher_id THEN
                 IF OLD.status NOT IN ('pending', 'active')
@@ -232,6 +254,10 @@ def downgrade() -> None:
         $function$;
     """)
 
+    op.execute("""
+        DROP POLICY IF EXISTS teacher_assignments_student_end_active
+        ON identity.teacher_student_assignments
+    """)
     op.execute("""
         DROP POLICY IF EXISTS student_assigned_teacher_profile_read
         ON identity.teacher_profiles
