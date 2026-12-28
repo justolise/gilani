@@ -20,7 +20,7 @@ from api.db.models.ai_billing import (
     AITaskRoutingPolicy,
     PlanEntitlement,
 )
-from api.db.models.commerce import WalletAccount, WalletLedgerEntry
+from api.db.models.commerce import Subscription, WalletAccount, WalletLedgerEntry
 from api.db.models.identity import User, UserRole
 from api.db.session import set_rls_user_context
 from api.schemas.ai_billing import AIProviderInvoiceImportRequest
@@ -48,6 +48,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
     price_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
+    plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
     now = datetime.now(UTC)
     period_day = now.date()
 
@@ -59,12 +60,19 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
                     User(id=learner_id, email=f"{learner_id}@billing-e2e.test", status="active"),
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
                     PlanEntitlement(
-                        plan_key="free",
+                        plan_key=plan_key,
                         monthly_included_credits=500,
                         max_operation_credits=500,
                         enabled=True,
                         billing_enabled=True,
                         updated_by=admin_id,
+                    ),
+                    Subscription(
+                        id=uuid.uuid4(),
+                        user_id=learner_id,
+                        plan_key=plan_key,
+                        status="active",
+                        expires_at=now + timedelta(days=1),
                     ),
                     AIModelCatalog(
                         id=model_id,
@@ -108,7 +116,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
                     AITaskRoutingPolicy(
                         id=uuid.uuid4(),
                         task_type="chat",
-                        plan_key="free",
+                        plan_key=plan_key,
                         primary_model_id=model_id,
                         fallback_model_ids=[],
                         allow_fallback=False,
