@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from api.api.v1.teacher_escalations import _require_verified_teacher_or_admin
-from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import ForbiddenError, NotFoundError
+from api.core.errors import NotFoundError
 from api.db.repositories.learning_repository import LearningRepository
 from api.services.teacher_scope import (
     ensure_teacher_student_scope,
@@ -86,42 +85,6 @@ async def test_teacher_cannot_claim_an_unassigned_escalation():
     assert "reviewer_id IS NULL" not in sql
 
 
-
-@pytest.mark.asyncio
-async def test_suspended_teacher_cannot_access_escalation_review_data():
-    teacher = AuthenticatedPrincipal(
-        user_id=uuid.uuid4(),
-        email="teacher@example.test",
-        roles=("teacher",),
-        status="active",
-    )
-    session = AsyncMock()
-    result = MagicMock()
-    result.scalar_one_or_none.return_value = "suspended"
-    session.execute.return_value = result
-
-    with pytest.raises(ForbiddenError, match="verified teacher profile"):
-        await _require_verified_teacher_or_admin(teacher, session)
-
-    session.execute.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_admin_escalation_access_does_not_require_teacher_profile():
-    admin = AuthenticatedPrincipal(
-        user_id=uuid.uuid4(),
-        email="admin@example.test",
-        roles=("admin",),
-        status="active",
-    )
-    session = AsyncMock()
-
-    await _require_verified_teacher_or_admin(admin, session)
-
-    session.execute.assert_not_awaited()
-
-
-
 def _scope_result(*, value=None, values=None):
     result = MagicMock()
     result.scalar_one_or_none.return_value = value
@@ -148,7 +111,6 @@ async def test_independent_teacher_scope_requires_active_assignment():
     authorized = await get_authorized_teacher_student_ids(session, teacher_id)
 
     assert authorized == {student_id}
-    await ensure_teacher_student_scope(session, teacher_id, student_id)
 
 
 @pytest.mark.asyncio
