@@ -761,22 +761,10 @@ class AICreditBillingService:
             )
         )
         events = list(result.scalars().all())
-        # A failed fallback attempt with no measured usage is retained for audit, but it
-        # must not make a later priced successful fallback look unpriced. Failed attempts
-        # that do contain measured usage or a quote remain billable and fail closed.
-        billable_events = [
-            event
-            for event in events
-            if event.status != "failed"
-            or event.quoted_customer_charge_exact is not None
-            or event.quoted_customer_charge_credits is not None
-            or getattr(event, "provider_cost_usd", None) is not None
-            or int(getattr(event, "total_tokens", 0)) > 0
-        ]
-        if not events or not billable_events or any(
+        if not events or any(
             event.quoted_customer_charge_exact is None
             and event.quoted_customer_charge_credits is None
-            for event in billable_events
+            for event in events
         ):
             reservation_result = await self._db.execute(
                 select(AICreditReservation)
@@ -818,7 +806,7 @@ class AICreditBillingService:
         provider_cost_unknown = False
         total_input_tokens = 0
         total_output_tokens = 0
-        for event in billable_events:
+        for event in events:
             event_provider_cost = getattr(event, "provider_cost_usd", None)
             if event_provider_cost is None:
                 provider_cost_unknown = True
@@ -835,7 +823,7 @@ class AICreditBillingService:
             reservation.routing_policy_version
             and any(
                 getattr(event, "routing_policy_version", None) != reservation.routing_policy_version
-                for event in billable_events
+                for event in events
             )
         )
         policy_budget_exceeded = (
@@ -883,7 +871,7 @@ class AICreditBillingService:
                 idempotency_key=f"ai-usage:{event.id}",
             )
         exact_total = Decimal("0")
-        for event in billable_events:
+        for event in events:
             event_charge = (
                 Decimal(event.quoted_customer_charge_exact)
                 if event.quoted_customer_charge_exact is not None
