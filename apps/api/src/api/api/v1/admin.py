@@ -182,6 +182,11 @@ async def update_user_role(
     if not user:
         raise NotFoundError("User not found.")
 
+    # Serialize role transitions before taking per-user/admin row locks.
+    # Otherwise two concurrent demotions can each lock their own admin row,
+    # then wait on the other row while acquiring the global admin lock set.
+    await db.execute(select(func.pg_advisory_xact_lock(731204001)))
+
     current_roles = (
         (
             await db.execute(
