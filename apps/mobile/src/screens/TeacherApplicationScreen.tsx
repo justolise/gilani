@@ -11,7 +11,6 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  AdminSchool,
   TeacherApplication,
   TeacherApplicationType,
   TeacherSchoolOption,
