@@ -26,11 +26,11 @@ from api.api.v1.revision import router as revision_router
 from api.api.v1.search import router as search_router
 from api.api.v1.settings import router as settings_router
 from api.api.v1.study_plans import router as study_plans_router
-from api.api.v1.teacher_assignments import student_router as student_assignments_router
-from api.api.v1.teacher_assignments import teacher_router as teacher_assignments_router
 from api.api.v1.school_memberships import admin_router as admin_school_memberships_router
 from api.api.v1.school_memberships import student_router as student_school_memberships_router
 from api.api.v1.school_memberships import teacher_router as teacher_school_roster_router
+from api.api.v1.teacher_assignments import student_router as student_assignments_router
+from api.api.v1.teacher_assignments import teacher_router as teacher_assignments_router
 from api.api.v1.teacher_escalations import router as teacher_escalations_router
 from api.api.v1.teacher_onboarding import router as teacher_onboarding_router
 from api.api.v1.threads import router as threads_router
