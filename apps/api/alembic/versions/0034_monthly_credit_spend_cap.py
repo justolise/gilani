@@ -30,8 +30,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_plan_entitlements_monthly_cap_covers_allowance",
         "plan_entitlements",
-        "monthly_credit_spend_cap IS NULL "
-        "OR monthly_credit_spend_cap >= monthly_included_credits",
+        "monthly_credit_spend_cap IS NULL OR monthly_credit_spend_cap >= monthly_included_credits",
         schema="commerce",
     )
 
