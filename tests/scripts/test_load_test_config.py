@@ -15,7 +15,7 @@ SPEC.loader.exec_module(load_config)
 class LoadTestConfigurationTests(unittest.TestCase):
     def write_tokens(self, directory: str, tokens: list[str], mode: int = 0o600) -> Path:
         path = Path(directory) / "synthetic-jwts.txt"
-        path.write_text("\\n".join(tokens) + "\\n", encoding="utf-8")
+        path.write_text("\n".join(tokens) + "\n", encoding="utf-8")
         path.chmod(mode)
         return path
 
