@@ -255,9 +255,7 @@ async def update_user_role(
             .scalars()
             .all()
         )
-        target_is_active_admin = any(
-            role.user_id == user_id for role in active_admin_roles
-        )
+        target_is_active_admin = any(role.user_id == user_id for role in active_admin_roles)
         if target_is_active_admin and len(active_admin_roles) <= 1:
             raise BadRequestError("Cannot remove the final active administrator.")
 
