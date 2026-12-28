@@ -171,7 +171,10 @@ async def test_pending_teacher_request_does_not_expose_student_profile_details()
     )
 
     query = db.execute.await_args_list[1].args[0]
-    sql = str(query.compile(dialect=postgresql.dialect()))
+    sql = str(query.compile(
+        dialect=postgresql.dialect(),
+        compile_kwargs={"literal_binds": True},
+    ))
     assert "CASE WHEN identity.teacher_student_assignments.status = 'active'" in sql
     assert response.items[0].student_display_name is None
     assert response.items[0].student_grade_level is None
