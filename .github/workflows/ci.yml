@@ -211,10 +211,13 @@ jobs:
       - name: Validate staging and database operations scripts
         run: |
           python -m py_compile \
+            ../../tests/load/config.py \
             ../../tests/load/locustfile.py \
             ../../scripts/write-pg-service-file.py \
-            ../../tests/scripts/test_pg_service_file.py
+            ../../tests/scripts/test_pg_service_file.py \
+            ../../tests/scripts/test_load_test_config.py
           python ../../tests/scripts/test_pg_service_file.py
+          python ../../tests/scripts/test_load_test_config.py
           bash -n \
             ../../scripts/backup-postgres.sh \
             ../../scripts/restore-postgres-drill.sh \
