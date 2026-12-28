@@ -1812,9 +1812,7 @@ async def _stream_chat(
                         "model_key": call_model,
                         "raw_usage": None,
                         "status": "interrupted",
-                        "latency_ms": int(
-                            (time.perf_counter() - provider_call_started_at) * 1000
-                        ),
+                        "latency_ms": int((time.perf_counter() - provider_call_started_at) * 1000),
                         "finish_reason": "cancelled",
                         "request_id": request_id_ctx.get() or None,
                     }
