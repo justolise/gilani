@@ -357,14 +357,10 @@ async def test_student_can_end_own_active_teacher_relationship():
     assert assignment.accepted_at == accepted_at
     assert assignment.ended_at is not None
     added = [call.args[0] for call in db.add.call_args_list]
-    assert any(
-        isinstance(item, Notification) and item.user_id == assignment.teacher_id
-        for item in added
-    )
-    assert any(
-        isinstance(item, AuditLog) and item.action == "student.teacher_assignment.revoked"
-        for item in added
-    )
+    notifications = [item for item in added if isinstance(item, Notification)]
+    audit_entries = [item for item in added if isinstance(item, AuditLog)]
+    assert any(item.user_id == assignment.teacher_id for item in notifications)
+    assert any(item.action == "student.teacher_assignment.revoked" for item in audit_entries)
     db.commit.assert_awaited_once()
 
 
