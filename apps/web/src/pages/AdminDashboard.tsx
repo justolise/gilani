@@ -31,6 +31,7 @@ export const AdminDashboard: React.FC = () => {
   const [users, setUsers] = useState<AdminUserProfile[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
   const [promoRole, setPromoRole] = useState<AdminUserProfile["role"]>("teacher");
+  const [promoRoleReason, setPromoRoleReason] = useState("");
   const [promoPlan, setPromoPlan] = useState<"pro" | "free">("pro");
   const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
@@ -89,9 +90,17 @@ export const AdminDashboard: React.FC = () => {
 
   const handleQuickPromoteRole = async () => {
     if (!selectedUserId) return;
+    if (!promoRoleReason.trim()) {
+      toast.error("Enter a reason for this role change.");
+      return;
+    }
     setPromoting(true);
     try {
-      await api.updateAdminUserRole(selectedUserId, { role: promoRole });
+      await api.updateAdminUserRole(selectedUserId, {
+        role: promoRole,
+        reason: promoRoleReason.trim(),
+      });
+      setPromoRoleReason("");
       setUsers((prev) =>
         prev.map((u) => (u.user_id === selectedUserId ? { ...u, role: promoRole } : u)),
       );
@@ -365,6 +374,18 @@ export const AdminDashboard: React.FC = () => {
                   <option value="teacher">Teacher</option>
                   <option value="admin">Admin</option>
                 </select>
+              </div>
+              <div className="flex-1 min-w-40 space-y-1">
+                <label className="block text-xs font-medium text-foreground-muted">
+                  Audit reason (required)
+                </label>
+                <input
+                  value={promoRoleReason}
+                  onChange={(e) => setPromoRoleReason(e.target.value)}
+                  maxLength={500}
+                  placeholder="Why is this role change necessary?"
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
               </div>
               <Button
                 variant="secondary"
