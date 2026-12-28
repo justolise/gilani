@@ -72,9 +72,7 @@ def normalize_provider_usage(
         prompt_details = raw_usage.get("prompt_tokens_details") or {}
         completion_details = raw_usage.get("completion_tokens_details") or {}
         cached_tokens = _nonnegative_int(
-            prompt_details.get("cached_tokens")
-            if isinstance(prompt_details, dict)
-            else 0
+            prompt_details.get("cached_tokens") if isinstance(prompt_details, dict) else 0
         )
         reasoning_tokens = _nonnegative_int(
             completion_details.get("reasoning_tokens")
