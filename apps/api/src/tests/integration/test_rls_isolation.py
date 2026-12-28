@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import AIUsageEvent
@@ -323,7 +324,8 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
 
 
 @pytest.mark.asyncio
-async def test_platform_ai_usage_is_insertable_only_by_curriculum_worker_and_admin_readable() -> None:
+async def test_platform_ai_usage_is_insertable_only_by_curriculum_worker_and_admin_readable(
+) -> None:
     db_url = _live_database_url()
     if not db_url:
         pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
@@ -406,7 +408,7 @@ async def test_platform_ai_usage_is_insertable_only_by_curriculum_worker_and_adm
                     created_at=datetime.now(UTC),
                 )
             )
-            with pytest.raises(Exception):
+            with pytest.raises(DBAPIError):
                 await unauthorized_session.commit()
             await unauthorized_session.rollback()
     finally:
