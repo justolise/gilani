@@ -154,6 +154,7 @@ class TeacherAdminService:
             raise BadRequestError("This teacher application has already been closed.")
 
         now = datetime.now(UTC)
+        review_note = (payload.review_note or "").strip() or None
         school: School | None = None
         if application.application_type == "school":
             school_result = await self._db.execute(
@@ -168,7 +169,7 @@ class TeacherAdminService:
         application.status = payload.status
         application.reviewed_by = principal.user_id
         application.reviewed_at = now
-        application.review_note = (payload.review_note or "").strip() or None
+        application.review_note = review_note
 
         if payload.status == "approved":
             profile_result = await self._db.execute(
@@ -344,8 +345,7 @@ class TeacherAdminService:
                         actor_id=principal.user_id,
                         previous_role=",".join(active_roles) or None,
                         new_role=",".join(new_roles),
-                        reason=payload.review_note
-                        or "Teacher application approved by an administrator.",
+                        reason=review_note or "Teacher application approved by an administrator.",
                         created_at=now,
                     )
                 )
@@ -378,7 +378,7 @@ class TeacherAdminService:
                     "application_type": application.application_type,
                     "decision": payload.status,
                     "school_id": str(application.school_id) if application.school_id else None,
-                    "review_note": payload.review_note,
+                    "review_note": review_note,
                 },
                 created_at=now,
             )
@@ -407,10 +407,11 @@ class TeacherAdminService:
             raise BadRequestError("This school is already verified.")
 
         now = datetime.now(UTC)
+        review_note = (payload.review_note or "").strip() or None
         school.status = payload.status
         school.reviewed_by = principal.user_id
         school.reviewed_at = now
-        school.review_note = (payload.review_note or "").strip() or None
+        school.review_note = review_note
 
         if payload.status in {"rejected", "suspended"}:
             teacher_profiles = (
@@ -549,7 +550,7 @@ class TeacherAdminService:
                 metadata_={
                     "decision": payload.status,
                     "school_name": school.name,
-                    "review_note": payload.review_note,
+                    "review_note": review_note,
                 },
                 created_at=now,
             )
