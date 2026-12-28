@@ -46,8 +46,6 @@
 
 ---
 
----
-
 ## 3.1 Teacher, School, and Student Relationship Isolation
 
 | Test ID | Scenario | Expected Behavior | Automated Test Location | Status |
