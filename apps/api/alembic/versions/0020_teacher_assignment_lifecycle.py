@@ -16,15 +16,37 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.execute("""
+        CREATE OR REPLACE FUNCTION identity.has_teacher_assignment_relationship(
+            teacher_user_id uuid,
+            student_user_id uuid
+        )
+        RETURNS boolean
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = pg_catalog, identity
+        SET row_security = off
+        AS $function$
+            SELECT EXISTS (
+                SELECT 1
+                FROM identity.teacher_student_assignments assignment
+                WHERE assignment.teacher_id = teacher_user_id
+                  AND assignment.student_id = student_user_id
+                  AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
+            );
+        $function$;
+        REVOKE ALL ON FUNCTION
+            identity.has_teacher_assignment_relationship(uuid, uuid) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION
+            identity.has_teacher_assignment_relationship(uuid, uuid) TO gilani_runtime;
+    """)
+
+    op.execute("""
         CREATE POLICY student_assigned_teacher_profile_read
         ON identity.teacher_profiles
         FOR SELECT USING (
-            EXISTS (
-                SELECT 1
-                FROM identity.teacher_student_assignments assignment
-                WHERE assignment.student_id = app.current_user_id()
-                  AND assignment.teacher_id = teacher_profiles.user_id
-                  AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
+            identity.has_teacher_assignment_relationship(
+                teacher_profiles.user_id, app.current_user_id()
             )
         )
     """)
@@ -32,12 +54,8 @@ def upgrade() -> None:
         CREATE POLICY student_assigned_teacher_user_profile_read
         ON identity.user_profiles
         FOR SELECT USING (
-            EXISTS (
-                SELECT 1
-                FROM identity.teacher_student_assignments assignment
-                WHERE assignment.student_id = app.current_user_id()
-                  AND assignment.teacher_id = user_profiles.user_id
-                  AND assignment.status IN ('pending', 'active', 'declined', 'revoked')
+            identity.has_teacher_assignment_relationship(
+                user_profiles.user_id, app.current_user_id()
             )
         )
     """)
@@ -217,6 +235,9 @@ def downgrade() -> None:
     op.execute("""
         DROP POLICY IF EXISTS student_assigned_teacher_profile_read
         ON identity.teacher_profiles
+    """)
+    op.execute("""
+        DROP FUNCTION IF EXISTS identity.has_teacher_assignment_relationship(uuid, uuid)
     """)
     op.execute("""
         DROP POLICY IF EXISTS student_assigned_teacher_user_profile_read
