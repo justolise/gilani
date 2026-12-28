@@ -1827,10 +1827,7 @@ export const mobileApi = {
   },
 
   getAdminNotificationHealth(token: string) {
-    return requestJson<AdminNotificationHealthResponse>(
-      "/v1/admin/notification-health",
-      token,
-    );
+    return requestJson<AdminNotificationHealthResponse>("/v1/admin/notification-health", token);
   },
 
   listAdminAuditLogs(
