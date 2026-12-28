@@ -22,7 +22,8 @@ def upgrade() -> None:
         "audio_usd_per_minute",
         "audio_credits_per_minute",
     ):
-        precision = 10 if column.endswith("usd_per_million") or column.endswith("usd_per_minute") else 6
+        is_usd_rate = column.endswith("usd_per_million") or column.endswith("usd_per_minute")
+        precision = 10 if is_usd_rate else 6
         op.add_column(
             "ai_model_price_versions",
             sa.Column(column, sa.Numeric(20, precision), nullable=True),
