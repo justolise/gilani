@@ -30,7 +30,7 @@ def _live_database_url() -> str | None:
 
 
 @pytest.mark.asyncio
-async def test_teacher_school_roster_isolated_by_verified_school_and_active_membership():
+async def test_school_roster_isolated_by_verified_membership():
     db_url = _live_database_url()
     if not db_url:
         pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live school RLS test.")
