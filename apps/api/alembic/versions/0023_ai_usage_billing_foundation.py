@@ -215,8 +215,14 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.CheckConstraint("monthly_included_credits >= 0", name="ck_plan_entitlements_monthly_credits_nonnegative"),  # noqa: E501
-        sa.CheckConstraint("max_operation_credits >= 0", name="ck_plan_entitlements_operation_cap_nonnegative"),  # noqa: E501
+        sa.CheckConstraint(
+            "monthly_included_credits >= 0",
+            name="ck_plan_entitlements_monthly_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "max_operation_credits >= 0",
+            name="ck_plan_entitlements_operation_cap_nonnegative",
+        ),
         schema="commerce",
     )
     op.execute("""
@@ -265,8 +271,16 @@ def upgrade() -> None:
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("error_code", sa.String(80), nullable=True),
         sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),  # noqa: E501
-        sa.CheckConstraint("provider_call_index >= 0", name="ck_ai_usage_events_provider_call_index_nonnegative"),  # noqa: E501
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+        sa.CheckConstraint(
+            "provider_call_index >= 0",
+            name="ck_ai_usage_events_provider_call_index_nonnegative",
+        ),
         sa.CheckConstraint(
             "billing_scope IN ('user', 'platform')",
             name="ck_ai_usage_events_valid_billing_scope",
@@ -277,13 +291,22 @@ def upgrade() -> None:
             name="ck_ai_usage_events_billing_scope_user_consistency",
         ),
         sa.CheckConstraint("input_tokens >= 0", name="ck_ai_usage_events_input_tokens_nonnegative"),
-        sa.CheckConstraint("output_tokens >= 0", name="ck_ai_usage_events_output_tokens_nonnegative"),  # noqa: E501
-        sa.CheckConstraint("cached_input_tokens >= 0", name="ck_ai_usage_events_cached_input_tokens_nonnegative"),  # noqa: E501
+        sa.CheckConstraint(
+            "output_tokens >= 0",
+            name="ck_ai_usage_events_output_tokens_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "cached_input_tokens >= 0",
+            name="ck_ai_usage_events_cached_input_tokens_nonnegative",
+        ),
         sa.CheckConstraint(
             "cache_write_input_tokens >= 0",
             name="ck_ai_usage_events_cache_write_input_tokens_nonnegative",
         ),
-        sa.CheckConstraint("reasoning_tokens >= 0", name="ck_ai_usage_events_reasoning_tokens_nonnegative"),  # noqa: E501
+        sa.CheckConstraint(
+            "reasoning_tokens >= 0",
+            name="ck_ai_usage_events_reasoning_tokens_nonnegative",
+        ),
         sa.CheckConstraint("total_tokens >= 0", name="ck_ai_usage_events_total_tokens_nonnegative"),
         sa.CheckConstraint(
             "quoted_customer_charge_credits >= 0",
@@ -297,7 +320,11 @@ def upgrade() -> None:
             "usage_source IN ('provider', 'provider_total_only', 'estimated', 'unknown')",
             name="ck_ai_usage_events_valid_usage_source",
         ),
-        sa.UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),  # noqa: E501
+        sa.UniqueConstraint(
+            "operation_id",
+            "provider_call_index",
+            name="uq_ai_usage_operation_call",
+        ),
         schema="commerce",
     )
     op.create_index(
@@ -331,10 +358,22 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),  # noqa: E501
-        sa.CheckConstraint("reserved_credits >= 0", name="ck_ai_credit_reservations_reserved_credits_nonnegative"),  # noqa: E501
-        sa.CheckConstraint("settled_credits >= 0", name="ck_ai_credit_reservations_settled_credits_nonnegative"),  # noqa: E501
-        sa.CheckConstraint("included_credits >= 0", name="ck_ai_credit_reservations_included_credits_nonnegative"),  # noqa: E501
-        sa.CheckConstraint("purchased_credits >= 0", name="ck_ai_credit_reservations_purchased_credits_nonnegative"),  # noqa: E501
+        sa.CheckConstraint(
+            "reserved_credits >= 0",
+            name="ck_ai_credit_reservations_reserved_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "settled_credits >= 0",
+            name="ck_ai_credit_reservations_settled_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "included_credits >= 0",
+            name="ck_ai_credit_reservations_included_credits_nonnegative",
+        ),
+        sa.CheckConstraint(
+            "purchased_credits >= 0",
+            name="ck_ai_credit_reservations_purchased_credits_nonnegative",
+        ),
         sa.UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
         schema="commerce",
     )
@@ -541,7 +580,9 @@ def downgrade() -> None:
     )
     op.execute("DROP FUNCTION IF EXISTS commerce.protect_ai_model_price_history()")
     op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
-    op.execute("DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerce.wallet_ledger_entries")  # noqa: E501
+    op.execute(
+        "DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerce.wallet_ledger_entries",
+    )
     op.execute("DROP FUNCTION IF EXISTS commerce.reject_financial_record_mutation()")
     for table in ("ai_usage_events", "ai_credit_reservations"):
         op.execute(f"DROP POLICY IF EXISTS {table}_owner_read ON commerce.{table}")
@@ -569,11 +610,27 @@ def downgrade() -> None:
     )
     op.drop_column("wallet_ledger_entries", "idempotency_key", schema="commerce")
     op.drop_column("wallet_ledger_entries", "ai_usage_event_id", schema="commerce")
-    op.drop_index("ix_ai_credit_reservations_user_id", table_name="ai_credit_reservations", schema="commerce")  # noqa: E501
-    op.drop_index("ix_ai_usage_provider_model_created", table_name="ai_usage_events", schema="commerce")  # noqa: E501
+    op.drop_index(
+        "ix_ai_credit_reservations_user_id",
+        table_name="ai_credit_reservations",
+        schema="commerce",
+    )
+    op.drop_index(
+        "ix_ai_usage_provider_model_created",
+        table_name="ai_usage_events",
+        schema="commerce",
+    )
     op.drop_index("ix_ai_usage_user_created", table_name="ai_usage_events", schema="commerce")
-    op.drop_index("uq_ai_model_price_current", table_name="ai_model_price_versions", schema="commerce")  # noqa: E501
-    op.drop_index("ix_ai_model_price_effective", table_name="ai_model_price_versions", schema="commerce")  # noqa: E501
+    op.drop_index(
+        "uq_ai_model_price_current",
+        table_name="ai_model_price_versions",
+        schema="commerce",
+    )
+    op.drop_index(
+        "ix_ai_model_price_effective",
+        table_name="ai_model_price_versions",
+        schema="commerce",
+    )
     for table in (
         "ai_credit_reservations",
         "ai_usage_events",
