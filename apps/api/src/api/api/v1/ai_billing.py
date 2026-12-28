@@ -68,12 +68,16 @@ async def get_ai_credit_summary(
         and wallet.included_period_end == current_period_end
     )
 
+    included_remaining = (
+        wallet.included_credits_remaining
+        if wallet is not None and wallet_period_is_current
+        else monthly_allowance
+    )
+
     return AICreditSummaryResponse(
         active_plan=plan_key,
         purchased_credits=wallet.balance_tokens if wallet else 0,
-        included_credits_remaining=(
-            wallet.included_credits_remaining if wallet_period_is_current else monthly_allowance
-        ),
+        included_credits_remaining=included_remaining,
         included_period_start=current_period_start,
         included_period_end=current_period_end,
         monthly_included_credits=monthly_allowance,
