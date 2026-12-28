@@ -45,6 +45,9 @@ _ALLOWED_TASKS = frozenset(
         "audio_transcription",
     }
 )
+_ALLOWED_ROUTING_TASKS = frozenset(
+    {"chat", "quiz_generation", "study_plan_generation", "thread_title", "audio_transcription"}
+)
 
 
 class AIModelRegistryService:
@@ -327,7 +330,7 @@ class AIModelRegistryService:
         payload: AITaskRoutingPolicyUpsertRequest,
         actor_id: uuid.UUID,
     ) -> AITaskRoutingPolicy:
-        if payload.task_type not in _ALLOWED_TASKS:
+        if payload.task_type not in _ALLOWED_ROUTING_TASKS:
             raise BadRequestError("Unsupported AI task type.")
         if payload.plan_key != "*":
             plan_result = await self._db.execute(
