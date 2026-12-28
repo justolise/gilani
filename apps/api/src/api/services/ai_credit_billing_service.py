@@ -93,12 +93,14 @@ class AICreditBillingService:
         delta: int,
         entry_type: str,
         idempotency_key: str,
+        usage_event_id: uuid.UUID | None = None,
     ) -> None:
         self._db.add(
             WalletLedgerEntry(
                 id=uuid.uuid4(),
                 user_id=user_id,
                 ai_credit_reservation_id=reservation_id,
+                ai_usage_event_id=usage_event_id,
                 delta_tokens=delta,
                 entry_type=entry_type,
                 idempotency_key=idempotency_key,
@@ -438,11 +440,38 @@ class AICreditBillingService:
                 raise NotFoundError("AI credit reservation not found.")
             if reservation.status == "reserved":
                 wallet = await self._wallet_for_update(user_id)
+                for event in events:
+                    self._add_ledger_entry(
+                        user_id=user_id,
+                        reservation_id=reservation.id,
+                        usage_event_id=event.id,
+                        delta=0,
+                        entry_type="ai_usage_attribution",
+                        idempotency_key=f"ai-usage:{event.id}",
+                    )
                 reservation.status = "needs_review"
                 wallet.billing_hold = True
                 await self._db.commit()
             return reservation
 
+        reservation_result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        reservation = reservation_result.scalar_one_or_none()
+        if reservation is None or reservation.user_id != user_id:
+            raise NotFoundError("AI credit reservation not found.")
+        if reservation.status == "reserved":
+            for event in events:
+                self._add_ledger_entry(
+                    user_id=user_id,
+                    reservation_id=reservation.id,
+                    usage_event_id=event.id,
+                    delta=0,
+                    entry_type="ai_usage_attribution",
+                    idempotency_key=f"ai-usage:{event.id}",
+                )
         exact_total = sum(
             (
                 Decimal(event.quoted_customer_charge_exact)
