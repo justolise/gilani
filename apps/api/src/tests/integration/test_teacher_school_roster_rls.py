@@ -382,4 +382,3 @@ async def test_teacher_school_roster_isolated_by_verified_school_and_active_memb
                 )
         finally:
             await engine.dispose()
-        await engine.dispose()
