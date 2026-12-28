@@ -669,6 +669,40 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
     assert wallet.included_credits_remaining == 99
 
 
+def test_embedding_reservation_estimate_uses_input_only_rates_and_safety_buffer() -> None:
+    model = SimpleNamespace(context_window_tokens=2048, model_key="gemini-embedding-001")
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("1000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+    )
+
+    estimate = AICreditBillingService._estimate_embedding_operation_credits(
+        "0123456789",
+        [(model, price)],
+        policy_max_input_tokens=100,
+    )
+
+    # Ten UTF-8 bytes estimate to five input tokens, then apply the 20% buffer.
+    assert estimate == 6
+
+
+def test_embedding_reservation_estimate_rejects_input_over_policy_budget() -> None:
+    model = SimpleNamespace(context_window_tokens=2048, model_key="gemini-embedding-001")
+    price = SimpleNamespace(
+        input_credits_per_million=Decimal("1000000"),
+        cached_input_credits_per_million=None,
+        cache_write_credits_per_million=None,
+    )
+
+    with pytest.raises(AppError, match="embedding input exceeds the configured task policy limit"):
+        AICreditBillingService._estimate_embedding_operation_credits(
+            "0123456789",
+            [(model, price), (model, price)],
+            policy_max_input_tokens=9,
+        )
+
+
 @pytest.mark.asyncio
 async def test_wallet_billing_hold_blocks_ai_even_when_plan_billing_is_off(
     monkeypatch: pytest.MonkeyPatch,
