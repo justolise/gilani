@@ -129,7 +129,7 @@ async def _transcribe_with_gemini(
         config=gtypes.GenerateContentConfig(temperature=0),
     )
     usage_metadata = getattr(response, "usage_metadata", None)
-    raw_usage = {
+    raw_usage: dict[str, Any] = {
         field: int(value)
         for field in (
             "prompt_token_count",
