@@ -1722,32 +1722,31 @@ async def _stream_chat(
                         }
                     )
                     active_step = None
-                if chunk.is_final and not callable(
-                    getattr(provider, "get_provider_models", None)
-                ):
-                    call_provider = getattr(provider, "provider_name", None)
-                    if not isinstance(call_provider, str):
-                        call_provider = settings.llm_provider
-                    call_model = getattr(provider, "resolved_model", None)
-                    if not isinstance(call_model, str) or not call_model:
-                        call_model = model
-                    provider_call_records.append(
-                        {
-                            "provider_call_index": provider_call_index,
-                            "provider_key": call_provider,
-                            "model_key": call_model,
-                            "raw_usage": dict(chunk.usage),
-                            "fallback_total_tokens": chunk.total_tokens,
-                            "status": "completed",
-                            "latency_ms": int(
-                                (time.perf_counter() - provider_call_started_at) * 1000
-                            ),
-                            "finish_reason": chunk.finish_reason or "stop",
-                            "request_id": request_id_ctx.get() or None,
-                        }
-                    )
-                    provider_call_index += 1
-                    provider_call_completed = True
+                if chunk.is_final:
+                    if not callable(getattr(provider, "get_provider_models", None)):
+                        call_provider = getattr(provider, "provider_name", None)
+                        if not isinstance(call_provider, str):
+                            call_provider = settings.llm_provider
+                        call_model = getattr(provider, "resolved_model", None)
+                        if not isinstance(call_model, str) or not call_model:
+                            call_model = model
+                        provider_call_records.append(
+                            {
+                                "provider_call_index": provider_call_index,
+                                "provider_key": call_provider,
+                                "model_key": call_model,
+                                "raw_usage": dict(chunk.usage),
+                                "fallback_total_tokens": chunk.total_tokens,
+                                "status": "completed",
+                                "latency_ms": int(
+                                    (time.perf_counter() - provider_call_started_at) * 1000
+                                ),
+                                "finish_reason": chunk.finish_reason or "stop",
+                                "request_id": request_id_ctx.get() or None,
+                            }
+                        )
+                        provider_call_index += 1
+                        provider_call_completed = True
                     total_tokens = chunk.total_tokens
                     for metric, value in chunk.usage.items():
                         usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
@@ -1807,32 +1806,31 @@ async def _stream_chat(
                             await db.commit()
                             last_checkpoint_length = len(full_text)
                         yield _sse_text_delta(cont_chunk.text)
-                    if cont_chunk.is_final and not callable(
-                        getattr(provider, "get_provider_models", None)
-                    ):
-                        call_provider = getattr(provider, "provider_name", None)
-                        if not isinstance(call_provider, str):
-                            call_provider = settings.llm_provider
-                        call_model = getattr(provider, "resolved_model", None)
-                        if not isinstance(call_model, str) or not call_model:
-                            call_model = model
-                        provider_call_records.append(
-                            {
-                                "provider_call_index": provider_call_index,
-                                "provider_key": call_provider,
-                                "model_key": call_model,
-                                "raw_usage": dict(cont_chunk.usage),
-                                "fallback_total_tokens": cont_chunk.total_tokens,
-                                "status": "completed",
-                                "latency_ms": int(
-                                    (time.perf_counter() - provider_call_started_at) * 1000
-                                ),
-                                "finish_reason": cont_chunk.finish_reason or "stop",
-                                "request_id": request_id_ctx.get() or None,
-                            }
-                        )
-                        provider_call_index += 1
-                        provider_call_completed = True
+                    if cont_chunk.is_final:
+                        if not callable(getattr(provider, "get_provider_models", None)):
+                            call_provider = getattr(provider, "provider_name", None)
+                            if not isinstance(call_provider, str):
+                                call_provider = settings.llm_provider
+                            call_model = getattr(provider, "resolved_model", None)
+                            if not isinstance(call_model, str) or not call_model:
+                                call_model = model
+                            provider_call_records.append(
+                                {
+                                    "provider_call_index": provider_call_index,
+                                    "provider_key": call_provider,
+                                    "model_key": call_model,
+                                    "raw_usage": dict(cont_chunk.usage),
+                                    "fallback_total_tokens": cont_chunk.total_tokens,
+                                    "status": "completed",
+                                    "latency_ms": int(
+                                        (time.perf_counter() - provider_call_started_at) * 1000
+                                    ),
+                                    "finish_reason": cont_chunk.finish_reason or "stop",
+                                    "request_id": request_id_ctx.get() or None,
+                                }
+                            )
+                            provider_call_index += 1
+                            provider_call_completed = True
                         total_tokens += cont_chunk.total_tokens
                         for metric, value in cont_chunk.usage.items():
                             usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
