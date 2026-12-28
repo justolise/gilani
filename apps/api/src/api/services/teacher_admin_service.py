@@ -432,22 +432,6 @@ class TeacherAdminService:
                 assignment.status = "revoked"
                 assignment.ended_at = now
 
-            application_result = await self._db.execute(
-                select(TeacherApplication)
-                .where(
-                    TeacherApplication.school_id == school.id,
-                    TeacherApplication.status == "pending",
-                )
-                .with_for_update()
-            )
-            for application in application_result.scalars().all():
-                application.status = "needs_information"
-                application.reviewed_by = principal.user_id
-                application.reviewed_at = now
-                application.review_note = "The school affiliation is not currently verified. " + (
-                    school.review_note or "Contact support for assistance."
-                )
-
         self._db.add(
             AuditLog(
                 actor_id=principal.user_id,
