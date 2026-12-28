@@ -140,7 +140,7 @@ export const AdminUsersPage: React.FC = () => {
     try {
       await api.updateAdminUserRole(roleTarget.user_id, {
         role: selectedRole,
-        reason: roleReason.trim() || undefined,
+        reason: roleReason.trim(),
       });
       setRoleTarget(null);
       const msg = `Updated ${roleTarget.email || roleTarget.display_name || "user"} role to ${selectedRole}.`;
