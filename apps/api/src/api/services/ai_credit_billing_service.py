@@ -493,14 +493,14 @@ class AICreditBillingService:
                     entry_type="ai_usage_attribution",
                     idempotency_key=f"ai-usage:{event.id}",
                 )
-        exact_total = sum(
-            (
+        exact_total = Decimal("0")
+        for event in events:
+            event_charge = (
                 Decimal(event.quoted_customer_charge_exact)
                 if event.quoted_customer_charge_exact is not None
                 else Decimal(event.quoted_customer_charge_credits or 0)
             )
-            for event in events
-        )
+            exact_total += event_charge
         actual_credits = int(exact_total.to_integral_value(rounding=ROUND_CEILING))
         return await self.settle(
             user_id=user_id,
