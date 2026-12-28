@@ -190,8 +190,8 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     """Calculate provider USD cost and customer credits using immutable price data.
 
     A missing customer rate means customer billing is not configured for this model.
-    Cached/reasoning rates fall back to their normal token rate when omitted or zero,
-    preventing accidentally free usage from an incomplete price configuration.
+    Omitted cached/reasoning rates fall back to their normal token rate; an explicit
+    zero rate is respected as a deliberate free tier for that token category.
     """
     if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
         return UsageCost(provider_cost_usd=None, customer_charge_credits=None)
@@ -206,9 +206,21 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
 
     input_rate = Decimal(price.input_usd_per_million)
     output_rate = Decimal(price.output_usd_per_million)
-    cached_rate = Decimal(price.cached_input_usd_per_million or 0) or input_rate
-    reasoning_rate = Decimal(price.reasoning_usd_per_million or 0) or output_rate
-    cache_write_rate = Decimal(price.cache_write_usd_per_million or 0) or input_rate
+    cached_rate = (
+        input_rate
+        if price.cached_input_usd_per_million is None
+        else Decimal(price.cached_input_usd_per_million)
+    )
+    reasoning_rate = (
+        output_rate
+        if price.reasoning_usd_per_million is None
+        else Decimal(price.reasoning_usd_per_million)
+    )
+    cache_write_rate = (
+        input_rate
+        if price.cache_write_usd_per_million is None
+        else Decimal(price.cache_write_usd_per_million)
+    )
 
     provider_cost = (
         Decimal(regular_input) * input_rate
