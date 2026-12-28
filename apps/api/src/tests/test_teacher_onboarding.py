@@ -342,13 +342,13 @@ async def test_admin_approval_promotes_student_and_preserves_admin_role():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
             _result(application),
             _result(school),
             _result(None),
             _result(rows=[]),
             _result(rows=[old_assignment]),
             _result(membership),
-            MagicMock(),
             _result(rows=[student_role, admin_role]),
             MagicMock(),
             MagicMock(),
@@ -413,7 +413,7 @@ async def test_admin_cannot_approve_school_teacher_before_school_verification():
         submitted_at=datetime.now(UTC),
     )
     db = MagicMock()
-    db.execute = AsyncMock(side_effect=[_result(application), _result(school)])
+    db.execute = AsyncMock(side_effect=[MagicMock(), _result(application), _result(school)])
     db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="Verify the school"):
