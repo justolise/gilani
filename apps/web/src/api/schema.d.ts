@@ -4618,6 +4618,8 @@ export interface components {
             monthly_included_credits: number;
             /** Max Operation Credits */
             max_operation_credits: number;
+            /** Monthly Credit Spend Cap */
+            monthly_credit_spend_cap: number | null;
             /** Enabled */
             enabled: boolean;
             /** Billing Enabled */
@@ -4629,6 +4631,8 @@ export interface components {
             monthly_included_credits: number;
             /** Max Operation Credits */
             max_operation_credits: number;
+            /** Monthly Credit Spend Cap */
+            monthly_credit_spend_cap?: number | null;
             /**
              * Enabled
              * @default true
