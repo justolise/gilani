@@ -160,10 +160,12 @@ class TeacherOnboardingService:
         if payload.application_type == "school":
             if payload.school_id:
                 school_result = await self._db.execute(
-                    select(School).where(
+                    select(School)
+                    .where(
                         School.id == payload.school_id,
                         School.status == "verified",
                     )
+                    .with_for_update()
                 )
                 school = school_result.scalar_one_or_none()
                 if not school:
