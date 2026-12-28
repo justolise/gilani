@@ -9,7 +9,7 @@ import pytest
 
 from api.auth.provisioning import _parse_uuid_or_new, provision_or_resolve_user
 from api.auth.token_verifier import TokenClaims
-from api.core.errors import UnauthorizedError
+from api.core.errors import ForbiddenError, UnauthorizedError
 from api.services.auth_service import AuthService
 
 
@@ -35,6 +35,30 @@ async def test_provisioning_rejects_access_token_issued_before_revocation():
     )
 
     with pytest.raises(UnauthorizedError, match="session has been revoked"):
+        await provision_or_resolve_user(session, claims)
+
+
+@pytest.mark.asyncio
+async def test_provisioning_rejects_suspended_account_even_with_valid_token():
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="learner@example.test",
+        status="suspended",
+        tokens_valid_after=None,
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = user
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=result)
+    claims = TokenClaims(
+        issuer="https://auth.example.test",
+        subject=str(user.id),
+        email=user.email,
+        email_verified=True,
+        issued_at=int(datetime.now(UTC).timestamp()),
+    )
+
+    with pytest.raises(ForbiddenError, match="Account is not active"):
         await provision_or_resolve_user(session, claims)
 
 
