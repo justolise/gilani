@@ -136,6 +136,7 @@ export const API_ENDPOINTS = {
     updatePlan: (userId: string) => `/v1/admin/users/${userId}/plan`,
     auditLogs: "/v1/admin/audit-logs",
     notificationHealth: "/v1/admin/notification-health",
+    activityReport: "/v1/admin/reports/activity",
     teacherApplications: "/v1/admin/teachers/applications",
     teacherApplication: (id: string) => `/v1/admin/teachers/applications/${id}`,
     schools: "/v1/admin/teachers/schools",
