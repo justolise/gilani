@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.dependencies import get_current_principal, require_roles
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
-from api.core.errors import ConflictError, NotFoundError
+from api.core.errors import BadRequestError, ConflictError, NotFoundError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
@@ -32,6 +32,11 @@ from api.services.teacher_scope import (
 )
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
+
+
+def _validate_escalation_transition(current_status: str, next_status: str) -> None:
+    if current_status in {"open", "pending"} and next_status in {"resolved", "closed"}:
+        raise BadRequestError("Move the escalation to in_review before resolving or closing it.")
 
 
 @router.get("/lookup", response_model=TeacherLookupResponse)
@@ -168,6 +173,7 @@ async def review_escalation(
     esc = await learning_repo.get_escalation_by_id(escalation_id)
     if not esc:
         raise NotFoundError("Escalation not found")
+    _validate_escalation_transition(esc.status, payload.status)
     if "admin" not in principal.roles:
         await ensure_teacher_student_scope(db, principal.user_id, esc.user_id)
 
