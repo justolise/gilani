@@ -64,7 +64,7 @@ unset SCHEMA_SNAPSHOT_DATABASE_URL
 echo "Capturing PostgreSQL catalog metadata in a read-only transaction..."
 PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c default_transaction_read_only=on -c statement_timeout=120000 -c lock_timeout=5000" \
 PGSERVICEFILE="$service_file" \
-PGSERVICE=gilani_snapshot \
+PGSERVICE=gilani_private \
   psql \
     --no-password \
     --no-psqlrc \
