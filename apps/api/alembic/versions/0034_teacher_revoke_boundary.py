@@ -47,6 +47,15 @@ def upgrade() -> None:
             identity.clear_teacher_escalations(uuid, uuid)
             FROM PUBLIC;
 
+        -- Remove stale reviewer links already left by earlier revocation paths.
+        -- Active administrators remain valid reviewers through the helper.
+        UPDATE learning.escalations
+        SET
+            reviewer_id = NULL,
+            updated_at = pg_catalog.clock_timestamp()
+        WHERE reviewer_id IS NOT NULL
+          AND NOT identity.teacher_can_review_student(reviewer_id, user_id);
+
         CREATE OR REPLACE FUNCTION
             identity.clear_escalations_after_school_membership_end()
         RETURNS trigger
