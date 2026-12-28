@@ -442,7 +442,7 @@ export const AdminUsersPage: React.FC = () => {
           </div>
 
           <Input
-            label="Audit Reason (optional)"
+            label="Audit Reason (required)"
             value={roleReason}
             onChange={(e) => setRoleReason(e.target.value)}
             placeholder="e.g. Verified secondary school mathematics teacher"
