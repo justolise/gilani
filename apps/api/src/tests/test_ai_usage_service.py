@@ -103,10 +103,10 @@ def test_missing_usage_is_not_fabricated_from_text_length() -> None:
 def test_provider_cost_prices_cached_and_reasoning_tokens_separately() -> None:
     usage = NormalizedUsage(
         input_tokens=100,
-        output_tokens=40,
+        output_tokens=30,
         cached_input_tokens=40,
         reasoning_tokens=10,
-        total_tokens=150,
+        total_tokens=140,
         usage_source="provider",
     )
     price = SimpleNamespace(
