@@ -352,6 +352,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/billing/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Credit Summary
+         * @description Return the learner's purchased balance and current monthly allowance.
+         */
+        get: operations["get_ai_credit_summary_v1_billing_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Usage History
+         * @description Return only the authenticated learner's provider usage events.
+         */
+        get: operations["get_ai_usage_history_v1_billing_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -2227,6 +2267,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AICreditSummaryResponse */
+        AICreditSummaryResponse: {
+            /** Active Plan */
+            active_plan: string;
+            /** Purchased Credits */
+            purchased_credits: number;
+            /** Included Credits Remaining */
+            included_credits_remaining: number;
+            /** Included Period Start */
+            included_period_start: string | null;
+            /** Included Period End */
+            included_period_end: string | null;
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+        };
+        /** AIUsageHistoryResponse */
+        AIUsageHistoryResponse: {
+            /** Items */
+            items: components["schemas"]["AIUsageItemResponse"][];
+            /** Limit */
+            limit: number;
+        };
+        /** AIUsageItemResponse */
+        AIUsageItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Task Type */
+            task_type: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Status */
+            status: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Customer Charge Credits */
+            customer_charge_credits: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * AccountDeletionResponse
          * @description Confirmation response upon successful account deletion.
@@ -5614,6 +5711,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_credit_summary_v1_billing_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AICreditSummaryResponse"];
+                };
+            };
+        };
+    };
+    get_ai_usage_history_v1_billing_usage_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageHistoryResponse"];
                 };
             };
             /** @description Validation Error */
