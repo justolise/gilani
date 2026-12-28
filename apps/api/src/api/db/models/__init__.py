@@ -1,8 +1,8 @@
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
-    AITaskRoutingPolicy,
     AIModelPriceVersion,
+    AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
 )
@@ -57,8 +57,8 @@ from api.db.models.learning import (
 __all__ = [
     "AICreditReservation",
     "AIModelCatalog",
-    "AITaskRoutingPolicy",
     "AIModelPriceVersion",
+    "AITaskRoutingPolicy",
     "AIUsageEvent",
     "AnalyticsEvent",
     "AuditLog",
