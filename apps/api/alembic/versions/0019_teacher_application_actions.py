@@ -132,7 +132,10 @@ def downgrade() -> None:
     )
     op.execute("DROP FUNCTION IF EXISTS identity.prevent_teacher_application_identity_change()")
     op.execute("DROP FUNCTION IF EXISTS identity.prevent_school_membership_identity_change()")
-    op.execute("DROP POLICY IF EXISTS school_memberships_reapply_own ON identity.school_memberships")
+    op.execute(
+        "DROP POLICY IF EXISTS school_memberships_reapply_own "
+        "ON identity.school_memberships"
+    )
     op.execute(
         "DROP POLICY IF EXISTS school_memberships_withdraw_own_pending "
         "ON identity.school_memberships"
