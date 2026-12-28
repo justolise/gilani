@@ -198,7 +198,7 @@ async def test_teacher_school_roster_isolated_by_verified_school_and_active_memb
                     {"school_id": school_a_id},
                 )
             ).scalars().all()
-            assert visible_memberships == [active_student_id]
+            assert set(visible_memberships) == {active_student_id}
 
             roster_rows = (
                 await teacher_session.execute(
@@ -282,102 +282,104 @@ async def test_teacher_school_roster_isolated_by_verified_school_and_active_memb
             ).scalar_one()
             assert pending_status == "pending"
     finally:
-        async with engine.begin() as cleanup:
-            await cleanup.execute(
-                text(
-                    """
-                    DELETE FROM identity.school_memberships
-                    WHERE user_id IN (
-                        :teacher_id,
-                        :independent_teacher_id,
-                        :active_student_id,
-                        :pending_student_id,
-                        :other_school_student_id
-                    )
-                    OR school_id IN (:school_a_id, :school_b_id)
-                    """
-                ),
-                {
-                    "teacher_id": teacher_id,
-                    "independent_teacher_id": independent_teacher_id,
-                    "active_student_id": active_student_id,
-                    "pending_student_id": pending_student_id,
-                    "other_school_student_id": other_school_student_id,
-                    "school_a_id": school_a_id,
-                    "school_b_id": school_b_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    """
-                    DELETE FROM identity.teacher_profiles
-                    WHERE user_id IN (:teacher_id, :independent_teacher_id)
-                    """
-                ),
-                {"teacher_id": teacher_id, "independent_teacher_id": independent_teacher_id},
-            )
-            await cleanup.execute(
-                text(
-                    """
-                    DELETE FROM identity.user_profiles
-                    WHERE user_id IN (
-                        :active_student_id,
-                        :pending_student_id,
-                        :other_school_student_id
-                    )
-                    """
-                ),
-                {
-                    "active_student_id": active_student_id,
-                    "pending_student_id": pending_student_id,
-                    "other_school_student_id": other_school_student_id,
-                },
-            )
-            await cleanup.execute(
-                text(
-                    """
-                    DELETE FROM identity.user_roles
-                    WHERE user_id IN (
-                        :teacher_id,
-                        :independent_teacher_id,
-                        :active_student_id,
-                        :pending_student_id,
-                        :other_school_student_id
-                    )
-                    """
-                ),
-                {
-                    "teacher_id": teacher_id,
-                    "independent_teacher_id": independent_teacher_id,
-                    "active_student_id": active_student_id,
-                    "pending_student_id": pending_student_id,
-                    "other_school_student_id": other_school_student_id,
-                },
-            )
-            await cleanup.execute(
-                text("DELETE FROM identity.schools WHERE id IN (:school_a_id, :school_b_id)"),
-                {"school_a_id": school_a_id, "school_b_id": school_b_id},
-            )
-            await cleanup.execute(
-                text(
-                    """
-                    DELETE FROM identity.users
-                    WHERE id IN (
-                        :teacher_id,
-                        :independent_teacher_id,
-                        :active_student_id,
-                        :pending_student_id,
-                        :other_school_student_id
-                    )
-                    """
-                ),
-                {
-                    "teacher_id": teacher_id,
-                    "independent_teacher_id": independent_teacher_id,
-                    "active_student_id": active_student_id,
-                    "pending_student_id": pending_student_id,
-                    "other_school_student_id": other_school_student_id,
-                },
-            )
-    finally:
+        try:
+            async with engine.begin() as cleanup:
+                await cleanup.execute(
+                    text(
+                        """
+                        DELETE FROM identity.school_memberships
+                        WHERE user_id IN (
+                            :teacher_id,
+                            :independent_teacher_id,
+                            :active_student_id,
+                            :pending_student_id,
+                            :other_school_student_id
+                        )
+                        OR school_id IN (:school_a_id, :school_b_id)
+                        """
+                    ),
+                    {
+                        "teacher_id": teacher_id,
+                        "independent_teacher_id": independent_teacher_id,
+                        "active_student_id": active_student_id,
+                        "pending_student_id": pending_student_id,
+                        "other_school_student_id": other_school_student_id,
+                        "school_a_id": school_a_id,
+                        "school_b_id": school_b_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        """
+                        DELETE FROM identity.teacher_profiles
+                        WHERE user_id IN (:teacher_id, :independent_teacher_id)
+                        """
+                    ),
+                    {"teacher_id": teacher_id, "independent_teacher_id": independent_teacher_id},
+                )
+                await cleanup.execute(
+                    text(
+                        """
+                        DELETE FROM identity.user_profiles
+                        WHERE user_id IN (
+                            :active_student_id,
+                            :pending_student_id,
+                            :other_school_student_id
+                        )
+                        """
+                    ),
+                    {
+                        "active_student_id": active_student_id,
+                        "pending_student_id": pending_student_id,
+                        "other_school_student_id": other_school_student_id,
+                    },
+                )
+                await cleanup.execute(
+                    text(
+                        """
+                        DELETE FROM identity.user_roles
+                        WHERE user_id IN (
+                            :teacher_id,
+                            :independent_teacher_id,
+                            :active_student_id,
+                            :pending_student_id,
+                            :other_school_student_id
+                        )
+                        """
+                    ),
+                    {
+                        "teacher_id": teacher_id,
+                        "independent_teacher_id": independent_teacher_id,
+                        "active_student_id": active_student_id,
+                        "pending_student_id": pending_student_id,
+                        "other_school_student_id": other_school_student_id,
+                    },
+                )
+                await cleanup.execute(
+                    text("DELETE FROM identity.schools WHERE id IN (:school_a_id, :school_b_id)"),
+                    {"school_a_id": school_a_id, "school_b_id": school_b_id},
+                )
+                await cleanup.execute(
+                    text(
+                        """
+                        DELETE FROM identity.users
+                        WHERE id IN (
+                            :teacher_id,
+                            :independent_teacher_id,
+                            :active_student_id,
+                            :pending_student_id,
+                            :other_school_student_id
+                        )
+                        """
+                    ),
+                    {
+                        "teacher_id": teacher_id,
+                        "independent_teacher_id": independent_teacher_id,
+                        "active_student_id": active_student_id,
+                        "pending_student_id": pending_student_id,
+                        "other_school_student_id": other_school_student_id,
+                    },
+                )
+        finally:
+            await engine.dispose()
         await engine.dispose()
