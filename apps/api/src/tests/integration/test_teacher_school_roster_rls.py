@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     School,
     SchoolMembership,
@@ -17,6 +18,7 @@ from api.db.models.identity import (
     UserProfile,
     UserRole,
 )
+from api.db.models.learning import Conversation, Escalation, Message
 from api.db.session import set_rls_user_context
 
 pytestmark = pytest.mark.integration
@@ -41,10 +43,15 @@ async def test_school_roster_isolated_by_verified_membership():
     school_a_id = uuid.uuid4()
     school_b_id = uuid.uuid4()
     teacher_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
     independent_teacher_id = uuid.uuid4()
     active_student_id = uuid.uuid4()
     pending_student_id = uuid.uuid4()
     other_school_student_id = uuid.uuid4()
+    assigned_conversation_id = uuid.uuid4()
+    unassigned_conversation_id = uuid.uuid4()
+    assigned_escalation_id = uuid.uuid4()
+    unassigned_escalation_id = uuid.uuid4()
     database_ready = False
 
     try:
@@ -73,6 +80,12 @@ async def test_school_roster_isolated_by_verified_membership():
                     User(
                         id=teacher_id,
                         email=f"{teacher_id}@school-test.local",
+                        status="active",
+                        email_verified_at=datetime.now(UTC),
+                    ),
+                    User(
+                        id=admin_id,
+                        email=f"{admin_id}@school-test.local",
                         status="active",
                         email_verified_at=datetime.now(UTC),
                     ),
@@ -117,6 +130,7 @@ async def test_school_roster_isolated_by_verified_membership():
             setup.add_all(
                 [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
+                    UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
                     UserRole(
                         id=uuid.uuid4(),
                         user_id=independent_teacher_id,
@@ -197,6 +211,56 @@ async def test_school_roster_isolated_by_verified_membership():
                     ),
                 ]
             )
+            await setup.flush()
+            setup.add_all(
+                [
+                    Conversation(
+                        id=assigned_conversation_id,
+                        user_id=active_student_id,
+                        title="Assigned escalation",
+                    ),
+                    Conversation(
+                        id=unassigned_conversation_id,
+                        user_id=active_student_id,
+                        title="Unassigned escalation",
+                    ),
+                ]
+            )
+            await setup.flush()
+            setup.add_all(
+                [
+                    Message(
+                        id=uuid.uuid4(),
+                        conversation_id=assigned_conversation_id,
+                        user_id=active_student_id,
+                        role="user",
+                        content="Assigned private student message.",
+                    ),
+                    Message(
+                        id=uuid.uuid4(),
+                        conversation_id=unassigned_conversation_id,
+                        user_id=active_student_id,
+                        role="user",
+                        content="Unassigned private student message.",
+                    ),
+                    Escalation(
+                        id=assigned_escalation_id,
+                        conversation_id=assigned_conversation_id,
+                        user_id=active_student_id,
+                        reviewer_id=teacher_id,
+                        status="open",
+                        reason="Please review this assigned session.",
+                    ),
+                    Escalation(
+                        id=unassigned_escalation_id,
+                        conversation_id=unassigned_conversation_id,
+                        user_id=active_student_id,
+                        reviewer_id=None,
+                        status="open",
+                        reason="Please review this unassigned session.",
+                    ),
+                ]
+            )
             await setup.commit()
 
         async with AsyncSession(engine, expire_on_commit=False) as teacher_session:
@@ -258,6 +322,48 @@ async def test_school_roster_isolated_by_verified_membership():
             assert same_school_scope is True
             assert other_school_scope is False
 
+            visible_escalations = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT id FROM learning.escalations "
+                        "WHERE id IN (:assigned_id, :unassigned_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_escalation_id,
+                        "unassigned_id": unassigned_escalation_id,
+                    },
+                )
+            ).scalars().all()
+            assert visible_escalations == [assigned_escalation_id]
+
+            visible_conversations = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT id FROM learning.conversations "
+                        "WHERE id IN (:assigned_id, :unassigned_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "unassigned_id": unassigned_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            assert visible_conversations == [assigned_conversation_id]
+
+            visible_messages = (
+                await teacher_session.execute(
+                    text(
+                        "SELECT conversation_id FROM learning.messages "
+                        "WHERE conversation_id IN (:assigned_id, :unassigned_id)"
+                    ),
+                    {
+                        "assigned_id": assigned_conversation_id,
+                        "unassigned_id": unassigned_conversation_id,
+                    },
+                )
+            ).scalars().all()
+            assert visible_messages == [assigned_conversation_id]
+
             other_school_rows = (
                 await teacher_session.execute(
                     text(
@@ -273,6 +379,43 @@ async def test_school_roster_isolated_by_verified_membership():
             ).all()
             assert other_school_rows == []
 
+            await teacher_session.execute(
+                text(
+                    "UPDATE learning.escalations SET status = 'in_review' "
+                    "WHERE id = :escalation_id"
+                ),
+                {"escalation_id": assigned_escalation_id},
+            )
+            await teacher_session.execute(
+                text(
+                    "UPDATE learning.escalations SET status = 'resolved', "
+                    "resolved_at = now() WHERE id = :escalation_id"
+                ),
+                {"escalation_id": assigned_escalation_id},
+            )
+            teacher_session.add(
+                Message(
+                    id=uuid.uuid4(),
+                    conversation_id=assigned_conversation_id,
+                    user_id=active_student_id,
+                    role="assistant",
+                    content="Review guidance for the student.",
+                )
+            )
+            teacher_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=active_student_id,
+                    title="Teacher review available",
+                    body="Your teacher has responded.",
+                    type="escalation",
+                    link="/teacher/escalations",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await teacher_session.commit()
+
         async with AsyncSession(engine, expire_on_commit=False) as student_session:
             await student_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(student_session, active_student_id)
@@ -283,6 +426,61 @@ async def test_school_roster_isolated_by_verified_membership():
                 )
             ).scalar_one()
             assert student_side_scope is True
+            student_session.add_all(
+                [
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=teacher_id,
+                        title="New Student Escalation",
+                        body="A student requested review.",
+                        type="escalation",
+                        link="/teacher/escalations",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=admin_id,
+                        title="New Student Escalation",
+                        body="An unassigned student escalation needs review.",
+                        type="escalation",
+                        link="/admin/escalations",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    ),
+                ]
+            )
+            await student_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as unauthorized_notification_session:
+            await unauthorized_notification_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(unauthorized_notification_session, active_student_id)
+            unauthorized_notification_session.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=independent_teacher_id,
+                    title="Unauthorized escalation",
+                    body="This recipient has no review scope.",
+                    type="escalation",
+                    link="/teacher/escalations",
+                    read=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await unauthorized_notification_session.commit()
+            await unauthorized_notification_session.rollback()
+
+        async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+            await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(admin_session, admin_id)
+            admin_unassigned = (
+                await admin_session.execute(
+                    text("SELECT id FROM learning.escalations WHERE id = :id"),
+                    {"id": unassigned_escalation_id},
+                )
+            ).scalar_one()
+            assert admin_unassigned == unassigned_escalation_id
 
         async with AsyncSession(engine, expire_on_commit=False) as independent_session:
             await independent_session.execute(text("SET LOCAL ROLE gilani_runtime"))
@@ -343,9 +541,64 @@ async def test_school_roster_isolated_by_verified_membership():
                     await cleanup.execute(
                         text(
                             """
+                            DELETE FROM communications.notifications
+                            WHERE user_id IN (
+                                :teacher_id, :admin_id, :independent_teacher_id, :active_student_id
+                            )
+                            """
+                        ),
+                        {
+                            "teacher_id": teacher_id,
+                            "admin_id": admin_id,
+                            "independent_teacher_id": independent_teacher_id,
+                            "active_student_id": active_student_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM learning.messages
+                            WHERE conversation_id IN (
+                                :assigned_conversation_id, :unassigned_conversation_id
+                            )
+                            """
+                        ),
+                        {
+                            "assigned_conversation_id": assigned_conversation_id,
+                            "unassigned_conversation_id": unassigned_conversation_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM learning.escalations
+                            WHERE id IN (:assigned_id, :unassigned_id)
+                            """
+                        ),
+                        {
+                            "assigned_id": assigned_escalation_id,
+                            "unassigned_id": unassigned_escalation_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
+                            DELETE FROM learning.conversations
+                            WHERE id IN (:assigned_id, :unassigned_id)
+                            """
+                        ),
+                        {
+                            "assigned_id": assigned_conversation_id,
+                            "unassigned_id": unassigned_conversation_id,
+                        },
+                    )
+                    await cleanup.execute(
+                        text(
+                            """
                             DELETE FROM identity.school_memberships
                             WHERE user_id IN (
                                 :teacher_id,
+                                :admin_id,
                                 :independent_teacher_id,
                                 :active_student_id,
                                 :pending_student_id,
@@ -356,6 +609,7 @@ async def test_school_roster_isolated_by_verified_membership():
                         ),
                         {
                             "teacher_id": teacher_id,
+                            "admin_id": admin_id,
                             "independent_teacher_id": independent_teacher_id,
                             "active_student_id": active_student_id,
                             "pending_student_id": pending_student_id,
