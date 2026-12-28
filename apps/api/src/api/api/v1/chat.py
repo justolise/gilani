@@ -1559,6 +1559,22 @@ async def _stream_chat(
                 error_code=call.get("error_code") or error_code,
             )
 
+    def capture_fallback_attempts() -> bool:
+        nonlocal provider_call_index
+        attempts = getattr(provider, "attempt_records", None)
+        if not isinstance(attempts, list) or not attempts:
+            return False
+        for attempt in attempts:
+            provider_call_records.append(
+                {
+                    **attempt,
+                    "provider_call_index": provider_call_index,
+                    "request_id": request_id_ctx.get() or None,
+                }
+            )
+            provider_call_index += 1
+        return True
+
     try:
         from api.services.ai_credit_billing_service import AICreditBillingService
 
@@ -1706,7 +1722,9 @@ async def _stream_chat(
                         }
                     )
                     active_step = None
-                if chunk.is_final:
+                if chunk.is_final and not callable(
+                    getattr(provider, "get_provider_models", None)
+                ):
                     call_provider = getattr(provider, "provider_name", None)
                     if not isinstance(call_provider, str):
                         call_provider = settings.llm_provider
@@ -1743,6 +1761,10 @@ async def _stream_chat(
                             }
                         )
                         active_step = None
+
+            if callable(getattr(provider, "get_provider_models", None)):
+                if capture_fallback_attempts():
+                    provider_call_completed = True
 
             # Auto-continue if the model hit max_tokens mid-sentence or mid-formula
             for _cont_attempt in range(2):
@@ -1785,7 +1807,9 @@ async def _stream_chat(
                             await db.commit()
                             last_checkpoint_length = len(full_text)
                         yield _sse_text_delta(cont_chunk.text)
-                    if cont_chunk.is_final:
+                    if cont_chunk.is_final and not callable(
+                        getattr(provider, "get_provider_models", None)
+                    ):
                         call_provider = getattr(provider, "provider_name", None)
                         if not isinstance(call_provider, str):
                             call_provider = settings.llm_provider
@@ -1814,6 +1838,10 @@ async def _stream_chat(
                             usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                         final_finish_reason = cont_chunk.finish_reason or "stop"
 
+                if callable(getattr(provider, "get_provider_models", None)):
+                    if capture_fallback_attempts():
+                        provider_call_completed = True
+
             if active_step is not None:
                 yield _sse_data(
                     {
@@ -1829,7 +1857,12 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
-            if provider is not None and provider_call_started and not provider_call_completed:
+            if (
+                provider is not None
+                and provider_call_started
+                and not provider_call_completed
+                and not capture_fallback_attempts()
+            ):
                 call_provider = getattr(provider, "provider_name", None)
                 if not isinstance(call_provider, str):
                     call_provider = settings.llm_provider
