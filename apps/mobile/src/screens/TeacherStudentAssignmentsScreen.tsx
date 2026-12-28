@@ -10,7 +10,12 @@ import {
   View,
 } from "react-native";
 
-import { mobileApi, type TeacherAssignmentItem, type TeacherSchoolRosterItem } from "../api/client";
+import {
+  mobileApi,
+  type TeacherAssignmentItem,
+  type TeacherLearnerProgressResponse,
+  type TeacherSchoolRosterItem,
+} from "../api/client";
 import { useTheme } from "../theme/ThemeContext";
 import type { ThemeColors } from "../theme/colors";
 
@@ -37,6 +42,11 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   const { colors } = useTheme();
   const styles = createStyles(colors);
   const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
+  const [progressByStudent, setProgressByStudent] = useState<
+    Record<string, TeacherLearnerProgressResponse>
+  >({});
+  const [expandedProgressId, setExpandedProgressId] = useState<string | null>(null);
+  const [progressLoadingId, setProgressLoadingId] = useState<string | null>(null);
   const [studentEmail, setStudentEmail] = useState("");
   const [schoolName, setSchoolName] = useState<string | null>(null);
   const [schoolRoster, setSchoolRoster] = useState<TeacherSchoolRosterItem[] | null>(null);
@@ -194,6 +204,32 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
     mode === "teacher"
       ? "Request a learning relationship with a verified student. Students must accept before their learning profile is shared."
       : "Review teacher requests. A teacher can access your permitted learning profile only after you accept.";
+
+  const toggleProgress = async (assignment: TeacherAssignmentItem) => {
+    if (expandedProgressId === assignment.id) {
+      setExpandedProgressId(null);
+      return;
+    }
+    setExpandedProgressId(assignment.id);
+    if (progressByStudent[assignment.student_id]) return;
+
+    setProgressLoadingId(assignment.id);
+    try {
+      const progress = await mobileApi.getTeacherLearnerProgress(
+        accessToken,
+        assignment.student_id,
+      );
+      setProgressByStudent((current) => ({
+        ...current,
+        [assignment.student_id]: progress,
+      }));
+    } catch (error) {
+      setExpandedProgressId(null);
+      Alert.alert("Unable to load progress", errorMessage(error, "Please try again."));
+    } finally {
+      setProgressLoadingId(null);
+    }
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -377,18 +413,80 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
 
               <Text style={styles.dateText}>Requested {formatDate(assignment.created_at)}</Text>
 
-              {mode === "teacher" && ["pending", "active"].includes(assignment.status) ? (
+              {mode === "student" && assignment.status === "active" ? (
+                <Text style={styles.helper}>
+                  Your teacher can view aggregate quiz performance, study-task completion and
+                  upcoming study tasks, but not your chat messages or conversation content.
+                </Text>
+              ) : null}
+
+              {mode === "teacher" && expandedProgressId === assignment.id ? (
+                <View style={styles.panel}>
+                  <Text style={styles.sectionTitle}>Learning progress</Text>
+                  {progressLoadingId === assignment.id ? (
+                    <ActivityIndicator color={colors.primary} />
+                  ) : progressByStudent[assignment.student_id] ? (
+                    <>
+                      <Text style={styles.helper}>
+                        Quiz attempts: {progressByStudent[assignment.student_id].quiz_attempts}
+                        {" · "}Average accuracy:{" "}
+                        {progressByStudent[assignment.student_id].quiz_average_accuracy_percent.toFixed(1)}%
+                      </Text>
+                      <Text style={styles.helper}>
+                        Study tasks: {progressByStudent[assignment.student_id].study_tasks_completed}/
+                        {progressByStudent[assignment.student_id].study_tasks_total} completed
+                        {" · "}{progressByStudent[assignment.student_id].study_tasks_completion_percent.toFixed(1)}%
+                      </Text>
+                      <Text style={styles.helper}>
+                        Upcoming study tasks: {progressByStudent[assignment.student_id].upcoming_study_tasks}
+                      </Text>
+                      <Text style={styles.helper}>
+                        Last activity:{" "}
+                        {progressByStudent[assignment.student_id].last_activity_at
+                          ? new Date(
+                              progressByStudent[assignment.student_id].last_activity_at!,
+                            ).toLocaleString()
+                          : "No activity recorded"}
+                      </Text>
+                      <Text style={styles.helper}>
+                        Aggregate metrics only. Chat messages and conversation content remain private.
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {mode === "teacher" && assignment.status === "active" ? (
+                <View style={styles.actionRow}>
+                  <Pressable
+                    onPress={() => void toggleProgress(assignment)}
+                    disabled={progressLoadingId === assignment.id}
+                    style={styles.secondaryButton}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      {expandedProgressId === assignment.id ? "Hide progress" : "View progress"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void revoke(assignment)}
+                    disabled={busyId === assignment.id}
+                    style={styles.secondaryButton}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      {busyId === assignment.id ? "Saving…" : "End relationship"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {mode === "teacher" && assignment.status === "pending" ? (
                 <Pressable
                   onPress={() => void revoke(assignment)}
                   disabled={busyId === assignment.id}
                   style={styles.secondaryButton}
                 >
                   <Text style={styles.secondaryButtonText}>
-                    {busyId === assignment.id
-                      ? "Saving…"
-                      : assignment.status === "pending"
-                        ? "Cancel request"
-                        : "End relationship"}
+                    {busyId === assignment.id ? "Saving…" : "Cancel request"}
                   </Text>
                 </Pressable>
               ) : null}
