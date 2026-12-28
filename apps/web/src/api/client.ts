@@ -304,6 +304,8 @@ export type AIRoutingTaskType =
   | "quiz_generation"
   | "study_plan_generation"
   | "thread_title"
+  | "rag_query_embedding"
+  | "note_embedding"
   | "audio_transcription";
 
 export interface AIRoutingPolicyItem {
