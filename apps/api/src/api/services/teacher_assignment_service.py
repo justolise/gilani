@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.errors import (
@@ -280,7 +280,9 @@ class TeacherAssignmentService:
         payload: TeacherAssignmentRespondRequest,
     ) -> TeacherAssignmentItemResponse:
         if "student" not in principal.roles:
-            raise ForbiddenError("Only student accounts can respond to teacher relationship requests.")
+            raise ForbiddenError(
+                "Only student accounts can respond to teacher relationship requests."
+            )
 
         result = await self._db.execute(
             select(TeacherStudentAssignment)
