@@ -264,13 +264,21 @@ class TeacherAdminService:
                     )
 
             active_roles_result = await self._db.execute(
-                select(UserRole.role_key).where(
+                select(UserRole)
+                .where(
                     UserRole.user_id == application.user_id,
                     UserRole.revoked_at.is_(None),
                 )
+                .with_for_update()
             )
-            active_roles = sorted(active_roles_result.scalars().all())
+            active_role_rows = active_roles_result.scalars().all()
+            active_roles = sorted(role.role_key for role in active_role_rows)
             teacher_role_active = "teacher" in active_roles
+            for role in active_role_rows:
+                if role.role_key != "teacher":
+                    role.revoked_at = now
+                    role.updated_at = now
+
             await self._db.execute(
                 pg_insert(Role)
                 .values(
