@@ -119,7 +119,7 @@ class AICreditBillingService:
         if exclude_reservation_id is not None:
             statement = statement.where(AICreditReservation.id != exclude_reservation_id)
         result = await self._db.execute(statement)
-        return int(result.scalar_one() or 0)
+        return int(result.scalar_one_or_none() or 0)
 
     def _add_ledger_entry(
         self,
