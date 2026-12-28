@@ -1,0 +1,425 @@
+"""Atomic AI credit reservations, settlement and refunds.
+
+The service owns its transaction boundaries because a reservation must be durable
+before an external AI provider is called. It never treats provider tokens as wallet
+credits; all wallet movements use the customer-credit rates captured on usage events.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.core.errors import AppError, ConflictError, NotFoundError
+from api.db.models.ai_billing import AICreditReservation, AIUsageEvent, PlanEntitlement
+from api.db.models.commerce import (
+    Subscription,
+    WalletAccount,
+    WalletLedgerEntry,
+)
+
+
+class AICreditBillingService:
+    """Reserve credits before generation and settle only from captured provider usage."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self._db = db
+
+    async def _set_user_context(self, user_id: uuid.UUID) -> None:
+        from api.db.session import set_rls_user_context
+
+        await set_rls_user_context(self._db, user_id)
+
+    async def _wallet_for_update(self, user_id: uuid.UUID) -> WalletAccount:
+        statement = (
+            insert(WalletAccount)
+            .values(
+                user_id=user_id,
+                balance_tokens=0,
+                included_credits_remaining=0,
+                billing_hold=False,
+            )
+            .on_conflict_do_nothing(index_elements=[WalletAccount.user_id])
+        )
+        await self._db.execute(statement)
+        result = await self._db.execute(
+            select(WalletAccount)
+            .where(WalletAccount.user_id == user_id)
+            .with_for_update()
+        )
+        wallet = result.scalar_one_or_none()
+        if wallet is None:
+            raise RuntimeError("Could not lock the learner wallet.")
+        return wallet
+
+    async def _active_plan_key(self, user_id: uuid.UUID) -> str:
+        now = datetime.now(UTC)
+        result = await self._db.execute(
+            select(Subscription.plan_key)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.status == "active",
+                (Subscription.expires_at.is_(None)) | (Subscription.expires_at > now),
+            )
+            .order_by(Subscription.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none() or "free"
+
+    def _month_window(self, today: date) -> tuple[date, date]:
+        start = today.replace(day=1)
+        if start.month == 12:
+            end = date(start.year + 1, 1, 1)
+        else:
+            end = date(start.year, start.month + 1, 1)
+        return start, end
+
+    def _add_ledger_entry(
+        self,
+        *,
+        user_id: uuid.UUID,
+        reservation_id: uuid.UUID | None,
+        delta: int,
+        entry_type: str,
+        idempotency_key: str,
+    ) -> None:
+        self._db.add(
+            WalletLedgerEntry(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                ai_credit_reservation_id=reservation_id,
+                delta_tokens=delta,
+                entry_type=entry_type,
+                idempotency_key=idempotency_key,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+    async def reserve(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+        requested_credits: int | None = None,
+        ttl: timedelta = timedelta(minutes=20),
+    ) -> AICreditReservation | None:
+        """Reserve the plan's operation cap (or a lower estimate) before provider work.
+
+        Returns None while the plan's billing switch is off. This keeps the metering
+        rollout safe: no learner is charged until an administrator enables a fully
+        configured plan entitlement.
+        """
+        if requested_credits is not None and requested_credits <= 0:
+            raise ValueError("Requested reservation credits must be positive.")
+        if ttl <= timedelta(0):
+            raise ValueError("Reservation TTL must be positive.")
+
+        await self._set_user_context(user_id)
+        existing_result = await self._db.execute(
+            select(AICreditReservation).where(
+                AICreditReservation.operation_id == operation_id
+            )
+        )
+        existing = existing_result.scalar_one_or_none()
+        if existing is not None:
+            if existing.user_id != user_id:
+                raise ConflictError("This AI operation is already reserved for another account.")
+            if existing.status == "reserved":
+                if requested_credits is not None and requested_credits != existing.reserved_credits:
+                    raise ConflictError("The AI operation reservation amount cannot be changed.")
+                return existing
+            raise ConflictError("This AI operation has already been settled or released.")
+
+        plan_key = await self._active_plan_key(user_id)
+        entitlement_result = await self._db.execute(
+            select(PlanEntitlement).where(PlanEntitlement.plan_key == plan_key)
+        )
+        entitlement = entitlement_result.scalar_one_or_none()
+        if entitlement is None or not entitlement.enabled:
+            raise AppError(
+                "AI_PLAN_UNAVAILABLE",
+                "AI usage is not enabled for the current plan.",
+                403,
+            )
+        if not entitlement.billing_enabled:
+            return None
+        if entitlement.max_operation_credits <= 0:
+            raise AppError(
+                "AI_BILLING_NOT_CONFIGURED",
+                "AI billing is enabled but its operation credit cap is not configured.",
+                503,
+            )
+
+        reserve_amount = requested_credits or entitlement.max_operation_credits
+        if reserve_amount > entitlement.max_operation_credits:
+            raise AppError(
+                "AI_OPERATION_LIMIT",
+                "This AI operation exceeds the maximum credit allowance.",
+                402,
+            )
+
+        wallet = await self._wallet_for_update(user_id)
+        if wallet.billing_hold:
+            raise AppError(
+                "AI_BILLING_REVIEW_REQUIRED",
+                "AI usage is temporarily paused while a previous charge is reviewed.",
+                402,
+            )
+
+        today = datetime.now(UTC).date()
+        period_start, period_end = self._month_window(today)
+        included_available = wallet.included_credits_remaining
+        allowance_refresh = (
+            wallet.included_period_end is None or wallet.included_period_end <= today
+        )
+        if allowance_refresh:
+            included_available = entitlement.monthly_included_credits
+
+        included_reserved = min(reserve_amount, included_available)
+        purchased_reserved = reserve_amount - included_reserved
+        purchased_available = wallet.balance_tokens
+        if purchased_reserved > purchased_available:
+            await self._db.rollback()
+            raise AppError(
+                "INSUFFICIENT_AI_CREDITS",
+                "There are not enough AI credits for this operation. Top up your wallet or wait for the monthly allowance to renew.",
+                402,
+            )
+
+        if allowance_refresh:
+            wallet.included_credits_remaining = entitlement.monthly_included_credits
+            wallet.included_period_start = period_start
+            wallet.included_period_end = period_end
+            if entitlement.monthly_included_credits:
+                self._add_ledger_entry(
+                    user_id=user_id,
+                    reservation_id=None,
+                    delta=entitlement.monthly_included_credits,
+                    entry_type="monthly_allowance",
+                    idempotency_key=f"ai-allowance:{user_id}:{period_start.isoformat()}",
+                )
+
+        wallet.included_credits_remaining -= included_reserved
+        wallet.balance_tokens -= purchased_reserved
+        reservation = AICreditReservation(
+            id=uuid.uuid4(),
+            operation_id=operation_id,
+            user_id=user_id,
+            plan_key=plan_key,
+            reserved_credits=reserve_amount,
+            settled_credits=0,
+            unpaid_credits=0,
+            included_credits=included_reserved,
+            purchased_credits=purchased_reserved,
+            included_period_end=period_end if included_reserved else None,
+            status="reserved",
+            expires_at=datetime.now(UTC) + ttl,
+            created_at=datetime.now(UTC),
+        )
+        self._db.add(reservation)
+        await self._db.flush()
+
+        if included_reserved:
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=-included_reserved,
+                entry_type="ai_reserve_included",
+                idempotency_key=f"ai-reserve:{operation_id}:included",
+            )
+        if purchased_reserved:
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=-purchased_reserved,
+                entry_type="ai_reserve_purchased",
+                idempotency_key=f"ai-reserve:{operation_id}:purchased",
+            )
+        await self._db.commit()
+        return reservation
+
+    async def settle(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+        actual_credits: int,
+    ) -> AICreditReservation:
+        """Settle actual customer credits, refund unused reserve, and record any debt."""
+        if actual_credits < 0:
+            raise ValueError("Actual AI credits cannot be negative.")
+        await self._set_user_context(user_id)
+        result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        reservation = result.scalar_one_or_none()
+        if reservation is None or reservation.user_id != user_id:
+            raise NotFoundError("AI credit reservation not found.")
+        if reservation.status in {"settled", "needs_review", "released", "expired"}:
+            return reservation
+        if reservation.status != "reserved":
+            raise ConflictError("AI credit reservation is not settleable.")
+
+        wallet = await self._wallet_for_update(user_id)
+        included_reserved = reservation.included_credits
+        purchased_reserved = reservation.purchased_credits
+        included_consumed = min(actual_credits, included_reserved)
+        purchased_consumed = min(max(actual_credits - included_reserved, 0), purchased_reserved)
+        extra_needed = max(actual_credits - reservation.reserved_credits, 0)
+
+        extra_included = min(extra_needed, wallet.included_credits_remaining)
+        wallet.included_credits_remaining -= extra_included
+        extra_needed -= extra_included
+        extra_purchased = min(extra_needed, wallet.balance_tokens)
+        wallet.balance_tokens -= extra_purchased
+        extra_unpaid = extra_needed - extra_purchased
+
+        included_refund = included_reserved - included_consumed
+        purchased_refund = purchased_reserved - purchased_consumed
+        included_period_active = (
+            reservation.included_period_end is not None
+            and reservation.included_period_end > datetime.now(UTC).date()
+        )
+        if included_period_active and included_refund:
+            wallet.included_credits_remaining += included_refund
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=included_refund,
+                entry_type="ai_reservation_release_included",
+                idempotency_key=f"ai-settle:{operation_id}:refund-included",
+            )
+        if purchased_refund:
+            wallet.balance_tokens += purchased_refund
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=purchased_refund,
+                entry_type="ai_reservation_release_purchased",
+                idempotency_key=f"ai-settle:{operation_id}:refund-purchased",
+            )
+        if extra_included:
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=-extra_included,
+                entry_type="ai_settlement_extra_included",
+                idempotency_key=f"ai-settle:{operation_id}:extra-included",
+            )
+        if extra_purchased:
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=-extra_purchased,
+                entry_type="ai_settlement_extra_purchased",
+                idempotency_key=f"ai-settle:{operation_id}:extra-purchased",
+            )
+
+        reservation.settled_credits = actual_credits
+        reservation.unpaid_credits = extra_unpaid
+        reservation.settled_at = datetime.now(UTC)
+        reservation.status = "needs_review" if extra_unpaid else "settled"
+        if extra_unpaid:
+            wallet.billing_hold = True
+        await self._db.commit()
+        return reservation
+
+    async def settle_from_usage(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+    ) -> AICreditReservation:
+        """Settle only when every provider call has a known customer quote.
+
+        Unknown or unpriced provider usage keeps the reserve held and places the
+        wallet on billing hold; it is never silently treated as a free operation.
+        """
+        await self._set_user_context(user_id)
+        result = await self._db.execute(
+            select(AIUsageEvent).where(
+                AIUsageEvent.operation_id == operation_id,
+                AIUsageEvent.user_id == user_id,
+                AIUsageEvent.billing_scope == "user",
+            )
+        )
+        events = list(result.scalars().all())
+        if not events or any(event.quoted_customer_charge_credits is None for event in events):
+            reservation_result = await self._db.execute(
+                select(AICreditReservation)
+                .where(AICreditReservation.operation_id == operation_id)
+                .with_for_update()
+            )
+            reservation = reservation_result.scalar_one_or_none()
+            if reservation is None or reservation.user_id != user_id:
+                raise NotFoundError("AI credit reservation not found.")
+            if reservation.status == "reserved":
+                wallet = await self._wallet_for_update(user_id)
+                reservation.status = "needs_review"
+                wallet.billing_hold = True
+                await self._db.commit()
+            return reservation
+
+        actual_credits = sum(event.quoted_customer_charge_credits or 0 for event in events)
+        return await self.settle(
+            user_id=user_id,
+            operation_id=operation_id,
+            actual_credits=actual_credits,
+        )
+
+    async def release(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+        expired: bool = False,
+    ) -> AICreditReservation:
+        """Release an unused reservation after a confirmed pre-provider failure."""
+        await self._set_user_context(user_id)
+        result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        reservation = result.scalar_one_or_none()
+        if reservation is None or reservation.user_id != user_id:
+            raise NotFoundError("AI credit reservation not found.")
+        if reservation.status in {"released", "expired", "settled", "needs_review"}:
+            return reservation
+        if reservation.status != "reserved":
+            raise ConflictError("AI credit reservation cannot be released.")
+
+        wallet = await self._wallet_for_update(user_id)
+        included_period_active = (
+            reservation.included_period_end is not None
+            and reservation.included_period_end > datetime.now(UTC).date()
+        )
+        if reservation.included_credits and included_period_active:
+            wallet.included_credits_remaining += reservation.included_credits
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=reservation.included_credits,
+                entry_type="ai_reservation_release_included",
+                idempotency_key=f"ai-release:{operation_id}:included",
+            )
+        if reservation.purchased_credits:
+            wallet.balance_tokens += reservation.purchased_credits
+            self._add_ledger_entry(
+                user_id=user_id,
+                reservation_id=reservation.id,
+                delta=reservation.purchased_credits,
+                entry_type="ai_reservation_release_purchased",
+                idempotency_key=f"ai-release:{operation_id}:purchased",
+            )
+        reservation.status = "expired" if expired else "released"
+        reservation.settled_at = datetime.now(UTC)
+        await self._db.commit()
+        return reservation
