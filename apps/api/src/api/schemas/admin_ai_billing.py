@@ -1,4 +1,5 @@
 """Administrator-controlled AI model, price and entitlement schemas."""
+
 from __future__ import annotations
 
 import uuid
