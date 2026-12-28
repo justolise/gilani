@@ -81,19 +81,13 @@ def test_reservation_estimator_accounts_for_tool_steps_and_fallback_models() -> 
         routing_priority=2,
         metadata_={},
     )
-    primary_price = SimpleNamespace(
+    primary_price = AIModelPriceVersion(
         input_credits_per_million=Decimal("1000000"),
         output_credits_per_million=Decimal("2000000"),
-        cached_input_credits_per_million=None,
-        cache_write_credits_per_million=None,
-        reasoning_credits_per_million=None,
     )
-    fallback_price = SimpleNamespace(
+    fallback_price = AIModelPriceVersion(
         input_credits_per_million=Decimal("2000000"),
         output_credits_per_million=Decimal("1000000"),
-        cached_input_credits_per_million=None,
-        cache_write_credits_per_million=None,
-        reasoning_credits_per_million=None,
     )
 
     estimate = AICreditBillingService._estimate_operation_credits(
@@ -123,12 +117,9 @@ def test_reservation_estimator_rejects_policy_budget_overflow() -> None:
         routing_priority=1,
         metadata_={},
     )
-    price = SimpleNamespace(
+    price = AIModelPriceVersion(
         input_credits_per_million=Decimal("1000000"),
         output_credits_per_million=Decimal("1000000"),
-        cached_input_credits_per_million=None,
-        cache_write_credits_per_million=None,
-        reasoning_credits_per_million=None,
     )
 
     with pytest.raises(AppError, match="input-token budget"):
