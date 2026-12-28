@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, status
@@ -378,6 +378,8 @@ async def get_ai_usage_cost_report(
         raise BadRequestError("Report date filters must include timezones.")
     if start_at >= end_at:
         raise BadRequestError("start_at must be earlier than end_at.")
+    if end_at - start_at > timedelta(days=366):
+        raise BadRequestError("AI cost reports are limited to 366 days per request.")
 
     stmt = (
         select(
