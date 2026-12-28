@@ -117,6 +117,7 @@ async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
     db.execute = AsyncMock(
         side_effect=[
             _result(user),
+            MagicMock(),
             _result(rows=[teacher_role]),
             _result(teacher_profile),
             _result(rows=[assignment]),
