@@ -411,7 +411,10 @@ async def stream_openai_compatible(
 
             cumulative_tokens += step_tokens
             for metric, value in step_usage.items():
-                cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
+                if isinstance(value, dict):
+                    cumulative_usage[metric] = value
+                else:
+                    cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
 
             if tool_acc and tools and step < steps_limit:
                 ordered = [tool_acc[i] for i in sorted(tool_acc)]
