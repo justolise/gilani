@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, BookOpen, CheckCircle2, Clock3, Mail, RefreshCw, UserRound } from "lucide-react";
+import { AlertCircle, BookOpen, CheckCircle2, Clock3, Mail, RefreshCw, Search, UserRound } from "lucide-react";
 import { Badge, Button, Card, Loader } from "../components/ui";
 import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { TeacherAssignmentItem } from "../api/client";
+import type { TeacherAssignmentItem, TeacherSchoolRosterItem } from "../api/client";
 
 type AssignmentFilter = "all" | "pending" | "active" | "declined" | "revoked";
 
@@ -20,6 +20,10 @@ export const TeacherAssignmentsPage: React.FC = () => {
   const toast = useToast();
   const [assignments, setAssignments] = useState<TeacherAssignmentItem[]>([]);
   const [studentEmail, setStudentEmail] = useState("");
+  const [schoolName, setSchoolName] = useState<string | null>(null);
+  const [schoolRoster, setSchoolRoster] = useState<TeacherSchoolRosterItem[] | null>(null);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [rosterBusyId, setRosterBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<AssignmentFilter>("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -66,6 +70,49 @@ export const TeacherAssignmentsPage: React.FC = () => {
       active = false;
     };
   }, [applyResult, load]);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .listTeacherSchoolRoster({ limit: 100 })
+      .then((result) => {
+        if (!active) return;
+        setSchoolName(result.school_name);
+        setSchoolRoster(result.students);
+      })
+      .catch(() => {
+        if (active) setSchoolRoster(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  const filteredRoster = useMemo(() => {
+    const query = rosterSearch.trim().toLowerCase();
+    if (!query) return schoolRoster ?? [];
+    return (schoolRoster ?? []).filter((student) =>
+      [student.display_name, student.grade_level, student.curriculum]
+        .filter(Boolean)
+        .some((value) => value?.toLowerCase().includes(query)),
+    );
+  }, [rosterSearch, schoolRoster]);
+
+  const requestRosterStudent = async (student: TeacherSchoolRosterItem) => {
+    setRosterBusyId(student.student_id);
+    setError(null);
+    try {
+      await api.createTeacherAssignment({ student_id: student.student_id });
+      toast.success("Relationship request sent. The student must accept it.");
+      await refresh();
+    } catch (err) {
+      const message = getFriendlyErrorMessage(err, "Could not request this student.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setRosterBusyId(null);
+    }
+  };
 
   const stats = useMemo(
     () => ({
@@ -184,6 +231,67 @@ export const TeacherAssignmentsPage: React.FC = () => {
           </Button>
         </form>
       </Card>
+
+      {schoolRoster !== null ? (
+        <Card className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-semibold text-foreground">School student roster</h2>
+              <p className="mt-1 text-xs text-foreground-muted">
+                {schoolName ? `${schoolName} · ` : ""}{schoolRoster.length} active student memberships
+              </p>
+            </div>
+            <label className="relative block w-full sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" />
+              <input
+                value={rosterSearch}
+                onChange={(event) => setRosterSearch(event.target.value)}
+                placeholder="Search roster"
+                className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm text-foreground"
+              />
+            </label>
+          </div>
+          {filteredRoster.length === 0 ? (
+            <p className="text-sm text-foreground-muted">No active students match this search.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {filteredRoster.map((student) => (
+                <div key={student.student_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-foreground">{student.display_name}</p>
+                    <p className="text-xs text-foreground-muted">
+                      {[student.grade_level, student.curriculum].filter(Boolean).join(" · ") || "Student profile details not shared"}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={rosterBusyId === student.student_id || assignments.some(
+                      (item) => item.student_id === student.student_id && ["pending", "active"].includes(item.status),
+                    )}
+                    onClick={() => void requestRosterStudent(student)}
+                  >
+                    {rosterBusyId === student.student_id
+                      ? "Sending…"
+                      : assignments.some(
+                          (item) => item.student_id === student.student_id && item.status === "active",
+                        )
+                        ? "Connected"
+                        : assignments.some(
+                            (item) => item.student_id === student.student_id && item.status === "pending",
+                          )
+                          ? "Awaiting consent"
+                          : "Request relationship"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-foreground-muted">
+            The school roster shows limited school-directory details only. Learning activity remains unavailable until a student accepts your request.
+          </p>
+        </Card>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-foreground-muted">{assignments.length} relationships loaded</p>
