@@ -330,12 +330,20 @@ class AIModelRegistryService:
         if payload.task_type not in _ALLOWED_TASKS:
             raise BadRequestError("Unsupported AI task type.")
         if payload.plan_key != "*":
-            plan_is_enabled = await self._db.scalar(
-                select(PlanEntitlement.enabled).where(PlanEntitlement.plan_key == payload.plan_key)
+            plan_result = await self._db.execute(
+                select(PlanEntitlement).where(PlanEntitlement.plan_key == payload.plan_key)
             )
-            if plan_is_enabled is not True:
+            plan = plan_result.scalar_one_or_none()
+            if plan is None or not plan.enabled:
                 raise BadRequestError(
                     "The routing policy plan key is not an enabled plan entitlement."
+                )
+            if (
+                payload.max_operation_credits is not None
+                and payload.max_operation_credits > plan.max_operation_credits
+            ):
+                raise BadRequestError(
+                    "The routing policy credit cap cannot exceed the plan operation cap."
                 )
         if payload.primary_model_id in payload.fallback_model_ids:
             raise BadRequestError("The primary model cannot also be a fallback model.")
