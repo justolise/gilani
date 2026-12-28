@@ -390,6 +390,7 @@ async def test_operation_rounds_aggregate_decimal_quotes_once(
             quoted_customer_charge_exact=Decimal("0.4000000000"),
         ),
         SimpleNamespace(
+            id=uuid.uuid4(),
             quoted_customer_charge_credits=1,
             quoted_customer_charge_exact=Decimal("0.4000000000"),
         ),
