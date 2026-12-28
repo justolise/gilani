@@ -56,11 +56,6 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [progressByStudent, setProgressByStudent] = useState<
-    Record<string, TeacherLearnerProgressResponse>
-  >({});
-  const [expandedProgressId, setExpandedProgressId] = useState<string | null>(null);
-  const [progressLoadingId, setProgressLoadingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (mode === "teacher") {
@@ -112,29 +107,6 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
         .some((value) => value?.toLowerCase().includes(query)),
     );
   }, [rosterSearch, schoolRoster]);
-
-  const toggleLearnerProgress = async (studentId: string) => {
-    if (expandedProgressId === studentId) {
-      setExpandedProgressId(null);
-      return;
-    }
-    setExpandedProgressId(studentId);
-    if (progressByStudent[studentId]) return;
-
-    setProgressLoadingId(studentId);
-    try {
-      const summary = await mobileApi.getTeacherLearnerProgress(accessToken, studentId);
-      setProgressByStudent((current) => ({ ...current, [studentId]: summary }));
-    } catch (error) {
-      Alert.alert(
-        "Progress unavailable",
-        errorMessage(error, "This learner's progress could not be loaded."),
-      );
-      setExpandedProgressId(null);
-    } finally {
-      setProgressLoadingId(null);
-    }
-  };
 
   const requestRosterStudent = async (student: TeacherSchoolRosterItem) => {
     setRosterBusyId(student.student_id);
@@ -439,67 +411,6 @@ export function TeacherStudentAssignmentsScreen({ accessToken, mode, onBack }: P
                 </Text>
               ) : null}
 
-              {mode === "teacher" && assignment.status === "active" ? (
-                <View style={styles.progressSection}>
-                  <Pressable
-                    onPress={() => void toggleLearnerProgress(assignment.student_id)}
-                    disabled={progressLoadingId === assignment.student_id}
-                    style={styles.secondaryButton}
-                  >
-                    <Text style={styles.secondaryButtonText}>
-                      {progressLoadingId === assignment.student_id
-                        ? "Loading progress…"
-                        : expandedProgressId === assignment.student_id
-                          ? "Hide learning progress"
-                          : "View learning progress"}
-                    </Text>
-                  </Pressable>
-                  {expandedProgressId === assignment.student_id &&
-                  progressByStudent[assignment.student_id] ? (
-                    <View style={styles.progressPanel}>
-                      <View style={styles.progressMetric}>
-                        <Text style={styles.helper}>Quiz accuracy</Text>
-                        <Text style={styles.progressValue}>
-                          {progressByStudent[assignment.student_id].quiz_average_accuracy_percent}%
-                        </Text>
-                        <Text style={styles.helper}>
-                          {progressByStudent[assignment.student_id].quiz_attempts} attempts
-                        </Text>
-                      </View>
-                      <View style={styles.progressMetric}>
-                        <Text style={styles.helper}>Study tasks</Text>
-                        <Text style={styles.progressValue}>
-                          {progressByStudent[assignment.student_id].study_tasks_completed}/
-                          {progressByStudent[assignment.student_id].study_tasks_total}
-                        </Text>
-                        <Text style={styles.helper}>
-                          {progressByStudent[assignment.student_id].study_tasks_completion_percent}%
-                          completed
-                        </Text>
-                      </View>
-                      <View style={styles.progressMetric}>
-                        <Text style={styles.helper}>Upcoming tasks</Text>
-                        <Text style={styles.progressValue}>
-                          {progressByStudent[assignment.student_id].upcoming_study_tasks}
-                        </Text>
-                      </View>
-                      <Text style={styles.helper}>
-                        Last activity:{" "}
-                        {progressByStudent[assignment.student_id].last_activity_at
-                          ? new Date(
-                              progressByStudent[assignment.student_id].last_activity_at as string,
-                            ).toLocaleString()
-                          : "No recorded activity"}
-                      </Text>
-                      <Text style={styles.helper}>
-                        Aggregate learning metrics only. Private answers, chat messages, and study
-                        topics are not shared.
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
-
               <Text style={styles.dateText}>Requested {formatDate(assignment.created_at)}</Text>
 
               {mode === "student" && assignment.status === "active" ? (
@@ -702,15 +613,6 @@ function createStyles(colors: ThemeColors) {
       paddingVertical: 10,
     },
     actionRow: { flexDirection: "row", gap: 8 },
-    progressSection: { gap: 8 },
-    progressPanel: {
-      padding: 12,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceMuted,
-      gap: 10,
-    },
-    progressMetric: { gap: 2 },
-    progressValue: { color: colors.text, fontSize: 19, fontWeight: "800" },
     assignmentCard: {
       padding: 14,
       borderRadius: 14,
