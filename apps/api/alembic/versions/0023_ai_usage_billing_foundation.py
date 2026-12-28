@@ -29,7 +29,12 @@ EXISTS (
 def upgrade() -> None:
     op.add_column(
         "wallet_accounts",
-        sa.Column("included_credits_remaining", sa.BigInteger(), nullable=False, server_default="0"),
+        sa.Column(
+            "included_credits_remaining",
+            sa.BigInteger(),
+            nullable=False,
+            server_default="0"
+        ),
         schema="commerce",
     )
     op.add_column(
@@ -56,8 +61,18 @@ def upgrade() -> None:
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("routing_priority", sa.Integer(), nullable=False, server_default="100"),
         sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("provider_key", "model_key", name="uq_ai_model_provider_model"),
         schema="commerce",
     )
@@ -75,9 +90,24 @@ def upgrade() -> None:
         sa.Column("currency", sa.String(3), nullable=False, server_default="USD"),
         sa.Column("input_usd_per_million", sa.Numeric(20, 10), nullable=False),
         sa.Column("output_usd_per_million", sa.Numeric(20, 10), nullable=False),
-        sa.Column("cached_input_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
-        sa.Column("reasoning_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
-        sa.Column("cache_write_usd_per_million", sa.Numeric(20, 10), nullable=False, server_default="0"),
+        sa.Column(
+            "cached_input_usd_per_million",
+            sa.Numeric(20, 10),
+            nullable=False,
+            server_default="0"
+        ),
+        sa.Column(
+            "reasoning_usd_per_million",
+            sa.Numeric(20, 10),
+            nullable=False,
+            server_default="0"
+        ),
+        sa.Column(
+            "cache_write_usd_per_million",
+            sa.Numeric(20, 10),
+            nullable=False,
+            server_default="0"
+        ),
         sa.Column("input_credits_per_million", sa.Numeric(20, 6), nullable=True),
         sa.Column("output_credits_per_million", sa.Numeric(20, 6), nullable=True),
         sa.Column("cached_input_credits_per_million", sa.Numeric(20, 6), nullable=True),
@@ -87,13 +117,33 @@ def upgrade() -> None:
         sa.Column("effective_to", sa.DateTime(timezone=True), nullable=True),
         sa.Column("source_reference", sa.String(500), nullable=True),
         sa.Column("created_by", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
         sa.CheckConstraint("version > 0", name="ck_ai_model_price_versions_version_positive"),
-        sa.CheckConstraint("input_usd_per_million >= 0", name="ck_ai_model_price_versions_input_price_nonnegative"),
-        sa.CheckConstraint("output_usd_per_million >= 0", name="ck_ai_model_price_versions_output_price_nonnegative"),
-        sa.CheckConstraint("cached_input_usd_per_million >= 0", name="ck_ai_model_price_versions_cached_price_nonnegative"),
-        sa.CheckConstraint("reasoning_usd_per_million >= 0", name="ck_ai_model_price_versions_reasoning_price_nonnegative"),
-        sa.CheckConstraint("cache_write_usd_per_million >= 0", name="ck_ai_model_price_versions_cache_write_price_nonnegative"),
+        sa.CheckConstraint(
+            "input_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_input_price_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "output_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_output_price_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "cached_input_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_cached_price_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "reasoning_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_reasoning_price_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "cache_write_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_cache_write_price_nonnegative"
+        ),
         sa.CheckConstraint(
             "effective_to IS NULL OR effective_to > effective_from",
             name="ck_ai_model_price_versions_valid_effective_range",
@@ -123,10 +173,26 @@ def upgrade() -> None:
         sa.Column("max_operation_credits", sa.BigInteger(), nullable=False, server_default="0"),
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("updated_by", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.CheckConstraint("monthly_included_credits >= 0", name="ck_plan_entitlements_monthly_credits_nonnegative"),
-        sa.CheckConstraint("max_operation_credits >= 0", name="ck_plan_entitlements_operation_cap_nonnegative"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
+        sa.CheckConstraint(
+            "monthly_included_credits >= 0",
+            name="ck_plan_entitlements_monthly_credits_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "max_operation_credits >= 0",
+            name="ck_plan_entitlements_operation_cap_nonnegative"
+        ),
         schema="commerce",
     )
     op.execute("""
@@ -174,16 +240,43 @@ def upgrade() -> None:
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("error_code", sa.String(80), nullable=True),
         sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.CheckConstraint("provider_call_index >= 0", name="ck_ai_usage_events_provider_call_index_nonnegative"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
+        sa.CheckConstraint(
+            "provider_call_index >= 0",
+            name="ck_ai_usage_events_provider_call_index_nonnegative"
+        ),
         sa.CheckConstraint("input_tokens >= 0", name="ck_ai_usage_events_input_tokens_nonnegative"),
-        sa.CheckConstraint("output_tokens >= 0", name="ck_ai_usage_events_output_tokens_nonnegative"),
-        sa.CheckConstraint("cached_input_tokens >= 0", name="ck_ai_usage_events_cached_input_tokens_nonnegative"),
-        sa.CheckConstraint("cache_write_input_tokens >= 0", name="ck_ai_usage_events_cache_write_input_tokens_nonnegative"),
-        sa.CheckConstraint("reasoning_tokens >= 0", name="ck_ai_usage_events_reasoning_tokens_nonnegative"),
+        sa.CheckConstraint(
+            "output_tokens >= 0",
+            name="ck_ai_usage_events_output_tokens_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "cached_input_tokens >= 0",
+            name="ck_ai_usage_events_cached_input_tokens_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "cache_write_input_tokens >= 0",
+            name="ck_ai_usage_events_cache_write_input_tokens_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "reasoning_tokens >= 0",
+            name="ck_ai_usage_events_reasoning_tokens_nonnegative"
+        ),
         sa.CheckConstraint("total_tokens >= 0", name="ck_ai_usage_events_total_tokens_nonnegative"),
-        sa.CheckConstraint("customer_charge_credits >= 0", name="ck_ai_usage_events_customer_charge_nonnegative"),
-        sa.UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),
+        sa.CheckConstraint(
+            "customer_charge_credits >= 0",
+            name="ck_ai_usage_events_customer_charge_nonnegative"
+        ),
+        sa.UniqueConstraint(
+            "operation_id",
+            "provider_call_index",
+            name="uq_ai_usage_operation_call"
+        ),
         schema="commerce",
     )
     op.create_index(
@@ -216,11 +309,28 @@ def upgrade() -> None:
         sa.Column("status", sa.String(24), nullable=False, server_default="reserved"),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.CheckConstraint("reserved_credits >= 0", name="ck_ai_credit_reservations_reserved_credits_nonnegative"),
-        sa.CheckConstraint("settled_credits >= 0", name="ck_ai_credit_reservations_settled_credits_nonnegative"),
-        sa.CheckConstraint("included_credits >= 0", name="ck_ai_credit_reservations_included_credits_nonnegative"),
-        sa.CheckConstraint("purchased_credits >= 0", name="ck_ai_credit_reservations_purchased_credits_nonnegative"),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now()
+        ),
+        sa.CheckConstraint(
+            "reserved_credits >= 0",
+            name="ck_ai_credit_reservations_reserved_credits_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "settled_credits >= 0",
+            name="ck_ai_credit_reservations_settled_credits_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "included_credits >= 0",
+            name="ck_ai_credit_reservations_included_credits_nonnegative"
+        ),
+        sa.CheckConstraint(
+            "purchased_credits >= 0",
+            name="ck_ai_credit_reservations_purchased_credits_nonnegative"
+        ),
         sa.UniqueConstraint("operation_id", name="uq_ai_credit_reservation_operation"),
         schema="commerce",
     )
@@ -330,7 +440,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS ai_usage_events_immutable ON commerce.ai_usage_events")
-    op.execute("DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerce.wallet_ledger_entries")
+    op.execute(
+        "DROP TRIGGER IF EXISTS wallet_ledger_entries_immutable ON commerc"
+        "e.wallet_ledger_entries"
+    )
     op.execute("DROP FUNCTION IF EXISTS commerce.reject_financial_record_mutation()")
     for table in (
         "ai_usage_events",
@@ -359,11 +472,27 @@ def downgrade() -> None:
     )
     op.drop_column("wallet_ledger_entries", "idempotency_key", schema="commerce")
     op.drop_column("wallet_ledger_entries", "ai_usage_event_id", schema="commerce")
-    op.drop_index("ix_ai_credit_reservations_user_id", table_name="ai_credit_reservations", schema="commerce")
-    op.drop_index("ix_ai_usage_provider_model_created", table_name="ai_usage_events", schema="commerce")
+    op.drop_index(
+        "ix_ai_credit_reservations_user_id",
+        table_name="ai_credit_reservations",
+        schema="commerce"
+    )
+    op.drop_index(
+        "ix_ai_usage_provider_model_created",
+        table_name="ai_usage_events",
+        schema="commerce"
+    )
     op.drop_index("ix_ai_usage_user_created", table_name="ai_usage_events", schema="commerce")
-    op.drop_index("uq_ai_model_price_current", table_name="ai_model_price_versions", schema="commerce")
-    op.drop_index("ix_ai_model_price_effective", table_name="ai_model_price_versions", schema="commerce")
+    op.drop_index(
+        "uq_ai_model_price_current",
+        table_name="ai_model_price_versions",
+        schema="commerce"
+    )
+    op.drop_index(
+        "ix_ai_model_price_effective",
+        table_name="ai_model_price_versions",
+        schema="commerce"
+    )
     for table in (
         "ai_credit_reservations",
         "ai_usage_events",
