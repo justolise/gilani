@@ -75,9 +75,7 @@ async def revoke_teacher_assignment(
     principal: AuthenticatedPrincipal = Depends(require_roles("teacher")),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherAssignmentItemResponse:
-    return await TeacherAssignmentService(db).revoke_for_teacher(
-        principal, assignment_id
-    )
+    return await TeacherAssignmentService(db).revoke_for_teacher(principal, assignment_id)
 
 
 @student_router.get(
@@ -121,6 +119,4 @@ async def respond_to_teacher_assignment(
     principal: AuthenticatedPrincipal = Depends(require_roles("student")),
     db: AsyncSession = Depends(get_db),
 ) -> TeacherAssignmentItemResponse:
-    return await TeacherAssignmentService(db).respond_as_student(
-        principal, assignment_id, payload
-    )
+    return await TeacherAssignmentService(db).respond_as_student(principal, assignment_id, payload)
