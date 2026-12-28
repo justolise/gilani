@@ -31,7 +31,8 @@ import { ADMIN_RESOURCE_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
-type AdminSection = "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms";
+type AdminSection =
+  "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms";
 
 function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;

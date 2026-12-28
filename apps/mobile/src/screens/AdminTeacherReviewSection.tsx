@@ -44,11 +44,7 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
         );
         setApplications(result.items ?? []);
       } else {
-        const result = await mobileApi.listAdminTeacherSchools(
-          accessToken,
-          schoolStatus,
-          100,
-        );
+        const result = await mobileApi.listAdminTeacherSchools(accessToken, schoolStatus, 100);
         setSchools(result.items ?? []);
       }
     } catch (err) {
@@ -68,10 +64,17 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
   ) => {
     const note = (applicationNotes[application.id] ?? "").trim();
     if ((status === "rejected" || status === "needs_information") && !note) {
-      Alert.alert("Review note required", "Add a note before rejecting or requesting more information.");
+      Alert.alert(
+        "Review note required",
+        "Add a note before rejecting or requesting more information.",
+      );
       return;
     }
-    if (status === "approved" && application.application_type === "school" && application.school_status !== "verified") {
+    if (
+      status === "approved" &&
+      application.application_type === "school" &&
+      application.school_status !== "verified"
+    ) {
       Alert.alert("School not verified", "Verify the school before approving this teacher.");
       return;
     }
@@ -81,7 +84,13 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
         status,
         ...(note ? { review_note: note } : {}),
       });
-      toast.success(status === "approved" ? "Teacher approved." : status === "rejected" ? "Application rejected." : "More information requested.");
+      toast.success(
+        status === "approved"
+          ? "Teacher approved."
+          : status === "rejected"
+            ? "Application rejected."
+            : "More information requested.",
+      );
       await load();
     } catch (err) {
       Alert.alert("Review failed", getFriendlyErrorMessage(err));
@@ -105,7 +114,13 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
         status,
         ...(note ? { review_note: note } : {}),
       });
-      toast.success(status === "verified" ? "School verified." : status === "rejected" ? "School rejected." : "School suspended.");
+      toast.success(
+        status === "verified"
+          ? "School verified."
+          : status === "rejected"
+            ? "School rejected."
+            : "School suspended.",
+      );
       await load();
     } catch (err) {
       Alert.alert("School review failed", getFriendlyErrorMessage(err));
@@ -132,14 +147,25 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
 
       <View style={styles.filters}>
         {(tab === "applications"
-          ? [["pending", "Pending"], ["needs_information", "Needs info"], ["all", "All"]]
-          : [["pending", "Pending"], ["verified", "Verified"], ["all", "All"]]
+          ? [
+              ["pending", "Pending"],
+              ["needs_information", "Needs info"],
+              ["all", "All"],
+            ]
+          : [
+              ["pending", "Pending"],
+              ["verified", "Verified"],
+              ["all", "All"],
+            ]
         ).map(([value, label]) => {
-          const active = tab === "applications" ? applicationStatus === value : schoolStatus === value;
+          const active =
+            tab === "applications" ? applicationStatus === value : schoolStatus === value;
           return (
             <Pressable
               key={value}
-              onPress={() => tab === "applications" ? setApplicationStatus(value) : setSchoolStatus(value)}
+              onPress={() =>
+                tab === "applications" ? setApplicationStatus(value) : setSchoolStatus(value)
+              }
               style={[styles.filter, active && styles.filterActive]}
             >
               <Text style={[styles.filterText, active && styles.filterTextActive]}>{label}</Text>
@@ -161,94 +187,146 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
           {tab === "applications" ? (
             applications.length === 0 ? (
               <Text style={styles.empty}>No teacher applications match this filter.</Text>
-            ) : applications.map((application) => (
-              <View key={application.id} style={styles.card}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.cardTitle}>
-                    {application.user_display_name || application.user_email || application.user_id}
+            ) : (
+              applications.map((application) => (
+                <View key={application.id} style={styles.card}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.cardTitle}>
+                      {application.user_display_name ||
+                        application.user_email ||
+                        application.user_id}
+                    </Text>
+                    <Text style={[styles.status, statusStyle(application.status, colors)]}>
+                      {application.status.replaceAll("_", " ")}
+                    </Text>
+                  </View>
+                  <Text style={styles.muted}>{application.user_email || application.user_id}</Text>
+                  <Text style={styles.body}>
+                    {application.application_type === "independent"
+                      ? "Independent teacher"
+                      : application.school_name || "School-affiliated teacher"}
+                    {" · "}
+                    {application.years_experience} years
                   </Text>
-                  <Text style={[styles.status, statusStyle(application.status, colors)]}>{application.status.replaceAll("_", " ")}</Text>
+                  <Text style={styles.body}>Subjects: {application.subjects.join(", ")}</Text>
+                  <Text style={styles.body}>
+                    Qualifications: {application.qualifications.join(", ")}
+                  </Text>
+                  <Text style={styles.body}>{application.professional_bio}</Text>
+                  {application.application_type === "school" ? (
+                    <Text style={styles.muted}>
+                      School status: {application.school_status || "unknown"}
+                    </Text>
+                  ) : null}
+                  {application.review_note ? (
+                    <Text style={styles.note}>{application.review_note}</Text>
+                  ) : null}
+                  {["pending", "needs_information"].includes(application.status) ? (
+                    <>
+                      <TextInput
+                        value={applicationNotes[application.id] ?? ""}
+                        onChangeText={(value) =>
+                          setApplicationNotes((current) => ({
+                            ...current,
+                            [application.id]: value,
+                          }))
+                        }
+                        placeholder="Administrator note (required for rejection or information request)"
+                        placeholderTextColor={colors.textMuted}
+                        multiline
+                        style={styles.input}
+                      />
+                      <View style={styles.actions}>
+                        <Pressable
+                          disabled={
+                            busyId === application.id ||
+                            (application.application_type === "school" &&
+                              application.school_status !== "verified")
+                          }
+                          onPress={() => void reviewApplication(application, "approved")}
+                          style={[styles.action, styles.approve, styles.actionFlex]}
+                        >
+                          <Text style={styles.actionText}>
+                            {busyId === application.id ? "Saving…" : "Approve"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={busyId === application.id}
+                          onPress={() => void reviewApplication(application, "needs_information")}
+                          style={[styles.action, styles.neutral, styles.actionFlex]}
+                        >
+                          <Text style={styles.actionText}>Request info</Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={busyId === application.id}
+                          onPress={() => void reviewApplication(application, "rejected")}
+                          style={[styles.action, styles.reject, styles.actionFlex]}
+                        >
+                          <Text style={styles.actionText}>Reject</Text>
+                        </Pressable>
+                      </View>
+                    </>
+                  ) : null}
                 </View>
-                <Text style={styles.muted}>{application.user_email || application.user_id}</Text>
-                <Text style={styles.body}>
-                  {application.application_type === "independent" ? "Independent teacher" : application.school_name || "School-affiliated teacher"}
-                  {" · "}{application.years_experience} years
-                </Text>
-                <Text style={styles.body}>Subjects: {application.subjects.join(", ")}</Text>
-                <Text style={styles.body}>Qualifications: {application.qualifications.join(", ")}</Text>
-                <Text style={styles.body}>{application.professional_bio}</Text>
-                {application.application_type === "school" ? (
-                  <Text style={styles.muted}>School status: {application.school_status || "unknown"}</Text>
-                ) : null}
-                {application.review_note ? <Text style={styles.note}>{application.review_note}</Text> : null}
-                {["pending", "needs_information"].includes(application.status) ? (
-                  <>
-                    <TextInput
-                      value={applicationNotes[application.id] ?? ""}
-                      onChangeText={(value) => setApplicationNotes((current) => ({ ...current, [application.id]: value }))}
-                      placeholder="Administrator note (required for rejection or information request)"
-                      placeholderTextColor={colors.textMuted}
-                      multiline
-                      style={styles.input}
-                    />
-                    <View style={styles.actions}>
-                      <Pressable
-                        disabled={busyId === application.id || (application.application_type === "school" && application.school_status !== "verified")}
-                        onPress={() => void reviewApplication(application, "approved")}
-                        style={[styles.action, styles.approve, styles.actionFlex]}
-                      >
-                        <Text style={styles.actionText}>{busyId === application.id ? "Saving…" : "Approve"}</Text>
-                      </Pressable>
-                      <Pressable disabled={busyId === application.id} onPress={() => void reviewApplication(application, "needs_information")} style={[styles.action, styles.neutral, styles.actionFlex]}>
-                        <Text style={styles.actionText}>Request info</Text>
-                      </Pressable>
-                      <Pressable disabled={busyId === application.id} onPress={() => void reviewApplication(application, "rejected")} style={[styles.action, styles.reject, styles.actionFlex]}>
-                        <Text style={styles.actionText}>Reject</Text>
-                      </Pressable>
-                    </View>
-                  </>
-                ) : null}
-              </View>
-            ))
+              ))
+            )
           ) : schools.length === 0 ? (
             <Text style={styles.empty}>No schools match this filter.</Text>
-          ) : schools.map((school) => (
-            <View key={school.id} style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>{school.name}</Text>
-                <Text style={[styles.status, statusStyle(school.status, colors)]}>{school.status}</Text>
+          ) : (
+            schools.map((school) => (
+              <View key={school.id} style={styles.card}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.cardTitle}>{school.name}</Text>
+                  <Text style={[styles.status, statusStyle(school.status, colors)]}>
+                    {school.status}
+                  </Text>
+                </View>
+                <Text style={styles.muted}>{school.contact_email || "No contact email"}</Text>
+                {school.website ? <Text style={styles.muted}>{school.website}</Text> : null}
+                {school.address ? <Text style={styles.body}>{school.address}</Text> : null}
+                {school.review_note ? <Text style={styles.note}>{school.review_note}</Text> : null}
+                <TextInput
+                  value={schoolNotes[school.id] ?? ""}
+                  onChangeText={(value) =>
+                    setSchoolNotes((current) => ({ ...current, [school.id]: value }))
+                  }
+                  placeholder="Administrator note (required for rejection or suspension)"
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  style={styles.input}
+                />
+                <View style={styles.actions}>
+                  {school.status !== "verified" ? (
+                    <Pressable
+                      disabled={busyId === school.id}
+                      onPress={() => void reviewSchool(school, "verified")}
+                      style={[styles.action, styles.approve]}
+                    >
+                      <Text style={styles.actionText}>Verify</Text>
+                    </Pressable>
+                  ) : null}
+                  {school.status !== "rejected" ? (
+                    <Pressable
+                      disabled={busyId === school.id}
+                      onPress={() => void reviewSchool(school, "rejected")}
+                      style={[styles.action, styles.neutral]}
+                    >
+                      <Text style={styles.actionText}>Reject</Text>
+                    </Pressable>
+                  ) : null}
+                  {school.status !== "suspended" ? (
+                    <Pressable
+                      disabled={busyId === school.id}
+                      onPress={() => void reviewSchool(school, "suspended")}
+                      style={[styles.action, styles.reject]}
+                    >
+                      <Text style={styles.actionText}>Suspend</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
-              <Text style={styles.muted}>{school.contact_email || "No contact email"}</Text>
-              {school.website ? <Text style={styles.muted}>{school.website}</Text> : null}
-              {school.address ? <Text style={styles.body}>{school.address}</Text> : null}
-              {school.review_note ? <Text style={styles.note}>{school.review_note}</Text> : null}
-              <TextInput
-                value={schoolNotes[school.id] ?? ""}
-                onChangeText={(value) => setSchoolNotes((current) => ({ ...current, [school.id]: value }))}
-                placeholder="Administrator note (required for rejection or suspension)"
-                placeholderTextColor={colors.textMuted}
-                multiline
-                style={styles.input}
-              />
-              <View style={styles.actions}>
-                {school.status !== "verified" ? (
-                  <Pressable disabled={busyId === school.id} onPress={() => void reviewSchool(school, "verified")} style={[styles.action, styles.approve]}>
-                    <Text style={styles.actionText}>Verify</Text>
-                  </Pressable>
-                ) : null}
-                {school.status !== "rejected" ? (
-                  <Pressable disabled={busyId === school.id} onPress={() => void reviewSchool(school, "rejected")} style={[styles.action, styles.neutral]}>
-                    <Text style={styles.actionText}>Reject</Text>
-                  </Pressable>
-                ) : null}
-                {school.status !== "suspended" ? (
-                  <Pressable disabled={busyId === school.id} onPress={() => void reviewSchool(school, "suspended")} style={[styles.action, styles.reject]}>
-                    <Text style={styles.actionText}>Suspend</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          ))}
+            ))
+          )}
         </ScrollView>
       )}
     </View>
@@ -256,8 +334,10 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
 }
 
 function statusStyle(status: string, colors: ThemeColors) {
-  if (status === "approved" || status === "verified") return { color: colors.success, borderColor: colors.success };
-  if (status === "rejected" || status === "suspended") return { color: colors.danger, borderColor: colors.danger };
+  if (status === "approved" || status === "verified")
+    return { color: colors.success, borderColor: colors.success };
+  if (status === "rejected" || status === "suspended")
+    return { color: colors.danger, borderColor: colors.danger };
   return { color: colors.warning, borderColor: colors.warning };
 }
 
@@ -265,28 +345,84 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     root: { flex: 1, gap: 8 },
     tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingTop: 6 },
-    tab: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
+    tab: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     tabActive: { backgroundColor: colors.primary + "18", borderColor: colors.primary },
     tabText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
     tabTextActive: { color: colors.primary },
     filters: { flexDirection: "row", gap: 6, alignItems: "center", paddingHorizontal: 14 },
-    filter: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    filter: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 18,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     filterActive: { backgroundColor: colors.primary + "18", borderColor: colors.primary },
     filterText: { color: colors.textMuted, fontSize: 11, fontWeight: "700" },
     filterTextActive: { color: colors.primary },
     refresh: { marginLeft: "auto", padding: 8 },
     loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
     content: { padding: 14, gap: 10, paddingBottom: 32 },
-    card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, gap: 8 },
-    rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    card: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      padding: 13,
+      gap: 8,
+    },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
     cardTitle: { color: colors.text, fontSize: 14, fontWeight: "800", flexShrink: 1 },
     body: { color: colors.text, fontSize: 12, lineHeight: 18 },
     muted: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-    status: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: "800", overflow: "hidden", textTransform: "capitalize" },
-    note: { color: colors.text, backgroundColor: colors.bg, borderRadius: 9, padding: 9, fontSize: 12 },
-    input: { minHeight: 42, borderWidth: 1, borderColor: colors.border, borderRadius: 9, color: colors.text, padding: 10, backgroundColor: colors.bg, fontSize: 12 },
+    status: {
+      borderWidth: 1,
+      borderRadius: 20,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      fontSize: 10,
+      fontWeight: "800",
+      overflow: "hidden",
+      textTransform: "capitalize",
+    },
+    note: {
+      color: colors.text,
+      backgroundColor: colors.bg,
+      borderRadius: 9,
+      padding: 9,
+      fontSize: 12,
+    },
+    input: {
+      minHeight: 42,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 9,
+      color: colors.text,
+      padding: 10,
+      backgroundColor: colors.bg,
+      fontSize: 12,
+    },
     actions: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-    action: { minHeight: 36, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+    action: {
+      minHeight: 36,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     actionFlex: { flex: 1 },
     approve: { backgroundColor: colors.primary },
     neutral: { backgroundColor: colors.border },

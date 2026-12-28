@@ -32,7 +32,14 @@ type TeacherProfileSummary = {
 };
 
 function splitItems(value: string): string[] {
-  return [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function TeacherApplicationScreen({ accessToken }: { accessToken: string }) {
@@ -121,7 +128,12 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
       setError("Your professional summary must contain at least 30 characters.");
       return;
     }
-    if (applicationType === "school" && !isOpen && !schoolId && (!schoolName.trim() || !schoolEmail.trim())) {
+    if (
+      applicationType === "school" &&
+      !isOpen &&
+      !schoolId &&
+      (!schoolName.trim() || !schoolEmail.trim())
+    ) {
       setError("Select a verified school or provide the school's name and contact email.");
       return;
     }
@@ -199,14 +211,17 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
       <View style={styles.card}>
         <View style={styles.row}>
           <Ionicons name="school-outline" size={22} color={colors.primary} />
-          <Text style={styles.title}>{isApproved ? "Teacher affiliation" : "Become a teacher"}</Text>
+          <Text style={styles.title}>
+            {isApproved ? "Teacher affiliation" : "Become a teacher"}
+          </Text>
         </View>
         <Text style={styles.muted}>
           Apply as an independent teacher or request affiliation with a verified school.
           Administrators review every application before teacher access is granted.
         </Text>
         <Text style={styles.helper}>
-          Teacher applications are available to adult accounts. Your age declaration and onboarding status are checked by GilaniAI.
+          Teacher applications are available to adult accounts. Your age declaration and onboarding
+          status are checked by GilaniAI.
         </Text>
       </View>
 
@@ -221,7 +236,9 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
             </Text>
           </View>
           <Text style={styles.body}>
-            {application.application_type === "independent" ? "Independent teacher" : application.school_name || "School-affiliated teacher"}
+            {application.application_type === "independent"
+              ? "Independent teacher"
+              : application.school_name || "School-affiliated teacher"}
           </Text>
           <Text style={styles.muted}>
             Submitted {new Date(application.submitted_at).toLocaleString()}
@@ -247,15 +264,22 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
             </Text>
           </View>
           <Text style={styles.body}>
-            {teacherProfile.application_type === "independent" ? "Independent teacher" : "School-affiliated teacher"}
-            {" · "}{teacherProfile.subjects.join(", ")}
+            {teacherProfile.application_type === "independent"
+              ? "Independent teacher"
+              : "School-affiliated teacher"}
+            {" · "}
+            {teacherProfile.subjects.join(", ")}
           </Text>
         </View>
       ) : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>
-          {isOpen ? "Update your application" : isApproved ? "Request an affiliation change" : "Application details"}
+          {isOpen
+            ? "Update your application"
+            : isApproved
+              ? "Request an affiliation change"
+              : "Application details"}
         </Text>
         {!isOpen ? (
           <>
@@ -270,7 +294,9 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
                   }}
                   style={[styles.choice, applicationType === type && styles.choiceActive]}
                 >
-                  <Text style={[styles.choiceText, applicationType === type && styles.choiceTextActive]}>
+                  <Text
+                    style={[styles.choiceText, applicationType === type && styles.choiceTextActive]}
+                  >
                     {type === "independent" ? "Independent" : "School-affiliated"}
                   </Text>
                 </Pressable>
@@ -278,7 +304,9 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
             </View>
           </>
         ) : (
-          <Text style={styles.helper}>Application type and school cannot be changed while review is in progress.</Text>
+          <Text style={styles.helper}>
+            Application type and school cannot be changed while review is in progress.
+          </Text>
         )}
 
         {applicationType === "school" && !isOpen ? (
@@ -302,30 +330,81 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
                 onPress={() => setSchoolId(school.id)}
                 style={[styles.schoolOption, schoolId === school.id && styles.choiceActive]}
               >
-                <Ionicons name={schoolId === school.id ? "radio-button-on" : "radio-button-off"} size={18} color={colors.primary} />
+                <Ionicons
+                  name={schoolId === school.id ? "radio-button-on" : "radio-button-off"}
+                  size={18}
+                  color={colors.primary}
+                />
                 <Text style={styles.body}>{school.name}</Text>
               </Pressable>
             ))}
-            <Pressable onPress={() => setSchoolId("")} style={[styles.schoolOption, !schoolId && styles.choiceActive]}>
-              <Ionicons name={!schoolId ? "radio-button-on" : "radio-button-off"} size={18} color={colors.primary} />
+            <Pressable
+              onPress={() => setSchoolId("")}
+              style={[styles.schoolOption, !schoolId && styles.choiceActive]}
+            >
+              <Ionicons
+                name={!schoolId ? "radio-button-on" : "radio-button-off"}
+                size={18}
+                color={colors.primary}
+              />
               <Text style={styles.body}>My school is not listed — register it</Text>
             </Pressable>
             {!schoolId ? (
               <>
-                <TextInput value={schoolName} onChangeText={setSchoolName} placeholder="School name" placeholderTextColor={colors.textMuted} style={styles.input} />
-                <TextInput value={schoolEmail} onChangeText={setSchoolEmail} placeholder="School contact email" keyboardType="email-address" autoCapitalize="none" placeholderTextColor={colors.textMuted} style={styles.input} />
-                <TextInput value={schoolWebsite} onChangeText={setSchoolWebsite} placeholder="School website (optional, https://…)" autoCapitalize="none" placeholderTextColor={colors.textMuted} style={styles.input} />
+                <TextInput
+                  value={schoolName}
+                  onChangeText={setSchoolName}
+                  placeholder="School name"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                />
+                <TextInput
+                  value={schoolEmail}
+                  onChangeText={setSchoolEmail}
+                  placeholder="School contact email"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                />
+                <TextInput
+                  value={schoolWebsite}
+                  onChangeText={setSchoolWebsite}
+                  placeholder="School website (optional, https://…)"
+                  autoCapitalize="none"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                />
               </>
             ) : null}
           </View>
         ) : null}
 
         <Text style={styles.label}>Subjects (comma-separated)</Text>
-        <TextInput value={subjects} onChangeText={setSubjects} placeholder="Mathematics, Physics, Chemistry" placeholderTextColor={colors.textMuted} style={styles.input} />
+        <TextInput
+          value={subjects}
+          onChangeText={setSubjects}
+          placeholder="Mathematics, Physics, Chemistry"
+          placeholderTextColor={colors.textMuted}
+          style={styles.input}
+        />
         <Text style={styles.label}>Qualifications (comma-separated)</Text>
-        <TextInput value={qualifications} onChangeText={setQualifications} placeholder="BEd, PGDE, BSc Mathematics" placeholderTextColor={colors.textMuted} style={styles.input} />
+        <TextInput
+          value={qualifications}
+          onChangeText={setQualifications}
+          placeholder="BEd, PGDE, BSc Mathematics"
+          placeholderTextColor={colors.textMuted}
+          style={styles.input}
+        />
         <Text style={styles.label}>Years of experience</Text>
-        <TextInput value={yearsExperience} onChangeText={setYearsExperience} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.textMuted} style={styles.input} />
+        <TextInput
+          value={yearsExperience}
+          onChangeText={setYearsExperience}
+          keyboardType="number-pad"
+          placeholder="0"
+          placeholderTextColor={colors.textMuted}
+          style={styles.input}
+        />
         <Text style={styles.label}>Professional summary (minimum 30 characters)</Text>
         <TextInput
           value={professionalBio}
@@ -339,12 +418,28 @@ export function TeacherApplicationScreen({ accessToken }: { accessToken: string 
         />
         <Text style={styles.muted}>{professionalBio.trim().length}/2000 characters</Text>
 
-        <Pressable disabled={saving || withdrawing} onPress={submit} style={[styles.primaryButton, (saving || withdrawing) && styles.disabled]}>
-          {saving ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>{isOpen ? "Update application" : "Submit application"}</Text>}
+        <Pressable
+          disabled={saving || withdrawing}
+          onPress={submit}
+          style={[styles.primaryButton, (saving || withdrawing) && styles.disabled]}
+        >
+          {saving ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.primaryButtonText}>
+              {isOpen ? "Update application" : "Submit application"}
+            </Text>
+          )}
         </Pressable>
         {isOpen ? (
-          <Pressable disabled={saving || withdrawing} onPress={withdraw} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>{withdrawing ? "Withdrawing…" : "Withdraw application"}</Text>
+          <Pressable
+            disabled={saving || withdrawing}
+            onPress={withdraw}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {withdrawing ? "Withdrawing…" : "Withdraw application"}
+            </Text>
           </Pressable>
         ) : null}
         <Pressable onPress={() => void load()} style={styles.secondaryButton}>
@@ -369,31 +464,125 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 16, gap: 12, paddingBottom: 36 },
-    center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.bg },
-    card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10 },
-    subCard: { backgroundColor: colors.bg, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 9 },
+    center: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.bg,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 14,
+      gap: 10,
+    },
+    subCard: {
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 12,
+      gap: 9,
+    },
     row: { flexDirection: "row", alignItems: "center", gap: 8 },
-    rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    rowBetween: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
     title: { color: colors.text, fontSize: 19, fontWeight: "800" },
     cardTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
     body: { color: colors.text, fontSize: 14, lineHeight: 20 },
     muted: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
-    helper: { color: colors.textMuted, fontSize: 12, lineHeight: 18, backgroundColor: colors.bg, padding: 10, borderRadius: 10 },
+    helper: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 18,
+      backgroundColor: colors.bg,
+      padding: 10,
+      borderRadius: 10,
+    },
     label: { color: colors.text, fontSize: 13, fontWeight: "700", marginTop: 4 },
-    input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, backgroundColor: colors.bg, fontSize: 14 },
+    input: {
+      minHeight: 44,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: colors.text,
+      backgroundColor: colors.bg,
+      fontSize: 14,
+    },
     multiline: { minHeight: 112, paddingTop: 12 },
-    choice: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, alignItems: "center" },
+    choice: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 10,
+      alignItems: "center",
+    },
     choiceActive: { borderColor: colors.primary, backgroundColor: colors.primary + "18" },
     choiceText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
     choiceTextActive: { color: colors.primary },
-    schoolOption: { flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 10 },
-    smallButton: { backgroundColor: colors.primary, borderRadius: 10, minWidth: 44, alignItems: "center", justifyContent: "center" },
-    primaryButton: { minHeight: 46, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", padding: 12, marginTop: 4 },
+    schoolOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 9,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 9,
+      padding: 10,
+    },
+    smallButton: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      minWidth: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    primaryButton: {
+      minHeight: 46,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 12,
+      marginTop: 4,
+    },
     primaryButtonText: { color: colors.white, fontSize: 14, fontWeight: "800" },
-    secondaryButton: { minHeight: 42, borderWidth: 1, borderColor: colors.border, borderRadius: 10, alignItems: "center", justifyContent: "center", padding: 10 },
+    secondaryButton: {
+      minHeight: 42,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 10,
+    },
     secondaryButtonText: { color: colors.text, fontSize: 13, fontWeight: "700" },
     disabled: { opacity: 0.55 },
-    status: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: "800", overflow: "hidden", textTransform: "capitalize" },
+    status: {
+      borderWidth: 1,
+      borderRadius: 20,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      fontSize: 11,
+      fontWeight: "800",
+      overflow: "hidden",
+      textTransform: "capitalize",
+    },
     note: { backgroundColor: colors.bg, borderRadius: 10, padding: 10, gap: 5 },
-    error: { color: colors.danger, fontSize: 13, backgroundColor: colors.danger + "18", padding: 10, borderRadius: 10 },
+    error: {
+      color: colors.danger,
+      fontSize: 13,
+      backgroundColor: colors.danger + "18",
+      padding: 10,
+      borderRadius: 10,
+    },
   });
