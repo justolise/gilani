@@ -16,8 +16,8 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
-    text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -57,34 +57,50 @@ class AIModelPriceVersion(Base):
     __tablename__ = "ai_model_price_versions"
     __table_args__ = (
         UniqueConstraint("model_id", "version", name="uq_ai_model_price_version"),
-        CheckConstraint("version > 0", name="version_positive"),
-        CheckConstraint("input_usd_per_million >= 0", name="input_price_nonnegative"),
-        CheckConstraint("output_usd_per_million >= 0", name="output_price_nonnegative"),
-        CheckConstraint("cached_input_usd_per_million >= 0", name="cached_price_nonnegative"),
-        CheckConstraint("reasoning_usd_per_million >= 0", name="reasoning_price_nonnegative"),
-        CheckConstraint("cache_write_usd_per_million >= 0", name="cache_write_price_nonnegative"),
+        CheckConstraint("version > 0", name="ck_ai_model_price_versions_version_positive"),
+        CheckConstraint(
+            "input_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_input_price_nonnegative",
+        ),
+        CheckConstraint(
+            "output_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_output_price_nonnegative",
+        ),
+        CheckConstraint(
+            "cached_input_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_cached_price_nonnegative",
+        ),
+        CheckConstraint(
+            "reasoning_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_reasoning_price_nonnegative",
+        ),
+        CheckConstraint(
+            "cache_write_usd_per_million >= 0",
+            name="ck_ai_model_price_versions_cache_write_price_nonnegative",
+        ),
         CheckConstraint(
             "input_credits_per_million IS NULL OR input_credits_per_million >= 0",
-            name="input_credits_nonnegative",
+            name="ck_ai_model_price_versions_input_credits_nonnegative",
         ),
         CheckConstraint(
             "output_credits_per_million IS NULL OR output_credits_per_million >= 0",
-            name="output_credits_nonnegative",
+            name="ck_ai_model_price_versions_output_credits_nonnegative",
         ),
         CheckConstraint(
             "cached_input_credits_per_million IS NULL OR cached_input_credits_per_million >= 0",
-            name="cached_credits_nonnegative",
+            name="ck_ai_model_price_versions_cached_credits_nonnegative",
         ),
         CheckConstraint(
             "reasoning_credits_per_million IS NULL OR reasoning_credits_per_million >= 0",
-            name="reasoning_credits_nonnegative",
+            name="ck_ai_model_price_versions_reasoning_credits_nonnegative",
         ),
         CheckConstraint(
             "cache_write_credits_per_million IS NULL OR cache_write_credits_per_million >= 0",
-            name="cache_write_credits_nonnegative",
+            name="ck_ai_model_price_versions_cache_write_credits_nonnegative",
         ),
         CheckConstraint(
-            "effective_to IS NULL OR effective_to > effective_from", name="valid_effective_range"
+            "effective_to IS NULL OR effective_to > effective_from",
+            name="ck_ai_model_price_versions_valid_effective_range",
         ),
         Index("ix_ai_model_price_effective", "model_id", "effective_from", "effective_to"),
         Index(
@@ -172,32 +188,54 @@ class AIUsageEvent(Base):
     __tablename__ = "ai_usage_events"
     __table_args__ = (
         UniqueConstraint("operation_id", "provider_call_index", name="uq_ai_usage_operation_call"),
-        CheckConstraint("provider_call_index >= 0", name="provider_call_index_nonnegative"),
+        CheckConstraint(
+            "provider_call_index >= 0",
+            name="ck_ai_usage_events_provider_call_index_nonnegative",
+        ),
         CheckConstraint(
             "billing_scope IN ('user', 'platform')",
-            name="valid_billing_scope",
+            name="ck_ai_usage_events_valid_billing_scope",
         ),
         CheckConstraint(
             "(billing_scope = 'user' AND user_id IS NOT NULL) OR "
             "(billing_scope = 'platform' AND user_id IS NULL)",
-            name="billing_scope_user_consistency",
+            name="ck_ai_usage_events_billing_scope_user_consistency",
         ),
-        CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
-        CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
-        CheckConstraint("cached_input_tokens >= 0", name="cached_input_tokens_nonnegative"),
         CheckConstraint(
-            "cache_write_input_tokens >= 0", name="cache_write_input_tokens_nonnegative"
+            "input_tokens >= 0",
+            name="ck_ai_usage_events_input_tokens_nonnegative",
         ),
-        CheckConstraint("reasoning_tokens >= 0", name="reasoning_tokens_nonnegative"),
-        CheckConstraint("total_tokens >= 0", name="total_tokens_nonnegative"),
-        CheckConstraint("quoted_customer_charge_credits >= 0", name="customer_charge_nonnegative"),
+        CheckConstraint(
+            "output_tokens >= 0",
+            name="ck_ai_usage_events_output_tokens_nonnegative",
+        ),
+        CheckConstraint(
+            "cached_input_tokens >= 0",
+            name="ck_ai_usage_events_cached_input_tokens_nonnegative",
+        ),
+        CheckConstraint(
+            "cache_write_input_tokens >= 0",
+            name="ck_ai_usage_events_cache_write_input_tokens_nonnegative",
+        ),
+        CheckConstraint(
+            "reasoning_tokens >= 0",
+            name="ck_ai_usage_events_reasoning_tokens_nonnegative",
+        ),
+        CheckConstraint(
+            "total_tokens >= 0",
+            name="ck_ai_usage_events_total_tokens_nonnegative",
+        ),
+        CheckConstraint(
+            "quoted_customer_charge_credits >= 0",
+            name="ck_ai_usage_events_customer_charge_nonnegative",
+        ),
         CheckConstraint(
             "status IN ('completed', 'interrupted', 'failed', 'partial')",
-            name="valid_status",
+            name="ck_ai_usage_events_valid_status",
         ),
         CheckConstraint(
             "usage_source IN ('provider', 'provider_total_only', 'estimated', 'unknown')",
-            name="valid_usage_source",
+            name="ck_ai_usage_events_valid_usage_source",
         ),
         Index("ix_ai_usage_user_created", "user_id", "created_at"),
         Index("ix_ai_usage_provider_model_created", "provider_key", "model_key", "created_at"),
