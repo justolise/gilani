@@ -396,6 +396,7 @@ class TeacherAdminService:
             )
             for teacher_profile in teacher_profiles:
                 teacher_profile.verification_status = "suspended"
+                teacher_profile.updated_at = now
                 self._db.add(
                     Notification(
                         id=uuid.uuid4(),
@@ -454,6 +455,8 @@ class TeacherAdminService:
                 membership.status = "rejected" if previous_status == "pending" else "revoked"
                 membership.reviewed_by = principal.user_id
                 membership.reviewed_at = now
+                membership.review_note = f"School {school.status} by an administrator."
+                membership.updated_at = now
                 if membership.member_role == "student":
                     notified_student_ids.add(membership.user_id)
                     self._db.add(
@@ -489,6 +492,7 @@ class TeacherAdminService:
             for assignment in assignment_result.scalars().all():
                 assignment.status = "revoked"
                 assignment.ended_at = now
+                assignment.updated_at = now
                 if assignment.student_id not in notified_student_ids:
                     self._db.add(
                         Notification(
