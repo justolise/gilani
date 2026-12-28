@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,8 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import (
     AICreditReservation,
+    AIModelCatalog,
+    AIModelPriceVersion,
     AIProviderInvoice,
     AIUsageEvent,
+    AITaskRoutingPolicy,
     PlanEntitlement,
 )
 from api.db.models.commerce import WalletAccount, WalletLedgerEntry
@@ -41,6 +44,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
     admin_id = uuid.uuid4()
     learner_id = uuid.uuid4()
     operation_id = uuid.uuid4()
+    model_id = uuid.uuid4()
+    price_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     now = datetime.now(UTC)
@@ -59,6 +64,61 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
                         max_operation_credits=500,
                         enabled=True,
                         billing_enabled=True,
+                        updated_by=admin_id,
+                    ),
+                    AIModelCatalog(
+                        id=model_id,
+                        provider_key="gemini",
+                        model_key=model_key,
+                        display_name="Billing E2E model",
+                        supported_tasks=["chat"],
+                        capabilities={},
+                        context_window_tokens=32768,
+                        max_output_tokens=4096,
+                        enabled=True,
+                        routing_priority=10,
+                        metadata_={"integration_test": True},
+                    ),
+                ]
+            )
+            await setup_session.commit()
+            setup_session.add_all(
+                [
+                    AIModelPriceVersion(
+                        id=price_id,
+                        model_id=model_id,
+                        version=1,
+                        currency="USD",
+                        input_usd_per_million=Decimal("1.00"),
+                        output_usd_per_million=Decimal("2.00"),
+                        cached_input_usd_per_million=Decimal("0"),
+                        reasoning_usd_per_million=Decimal("0"),
+                        cache_write_usd_per_million=Decimal("0"),
+                        input_credits_per_million=Decimal("1000"),
+                        output_credits_per_million=Decimal("2000"),
+                        cached_input_credits_per_million=Decimal("0"),
+                        reasoning_credits_per_million=Decimal("0"),
+                        cache_write_credits_per_million=Decimal("0"),
+                        effective_from=now - timedelta(days=1),
+                        effective_to=None,
+                        source_reference="https://provider.example/pricing",
+                        created_by=admin_id,
+                        created_at=now,
+                    ),
+                    AITaskRoutingPolicy(
+                        id=uuid.uuid4(),
+                        task_type="chat",
+                        plan_key="free",
+                        primary_model_id=model_id,
+                        fallback_model_ids=[],
+                        allow_fallback=False,
+                        max_input_tokens=8192,
+                        max_output_tokens=2048,
+                        max_operation_cost_usd=Decimal("1.00"),
+                        max_operation_credits=500,
+                        version=1,
+                        enabled=True,
+                        created_by=admin_id,
                         updated_by=admin_id,
                     ),
                 ]
@@ -101,6 +161,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice() ->
                     provider_cost_usd=Decimal("0.25"),
                     quoted_customer_charge_credits=125,
                     quoted_customer_charge_exact=Decimal("125"),
+                    price_version_id=price_id,
+                    routing_policy_version="1",
                     created_at=now,
                 )
             )
