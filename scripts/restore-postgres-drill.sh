@@ -3,55 +3,87 @@ set -Eeuo pipefail
 
 : "${BACKUP_FILE:?Set BACKUP_FILE to the downloaded encrypted .dump.gpg file}"
 : "${BACKUP_ENCRYPTION_KEY_FILE:?Set BACKUP_ENCRYPTION_KEY_FILE to the protected GPG passphrase file}"
-: "${RESTORE_DATABASE_URL:?Set RESTORE_DATABASE_URL to an EMPTY disposable PostgreSQL database}"
+: "${RESTORE_DATABASE_URL:?Set RESTORE_DATABASE_URL to an EMPTY disposable PostgreSQL connection URI}"
 : "${RESTORE_TARGET_CONFIRM:?Set RESTORE_TARGET_CONFIRM=EMPTY_DISPOSABLE_DATABASE to proceed}"
+: "${RESTORE_TARGET_ALLOWED_HOST:?Set RESTORE_TARGET_ALLOWED_HOST to the exact approved restore host}"
+: "${RESTORE_TARGET_ALLOWED_DATABASE:?Set RESTORE_TARGET_ALLOWED_DATABASE to the exact disposable database name}"
 
 [[ "$RESTORE_TARGET_CONFIRM" == "EMPTY_DISPOSABLE_DATABASE" ]] || {
   echo "Restore refused: explicit disposable-database confirmation is required." >&2
   exit 1
 }
-[[ -f "$BACKUP_FILE" && -r "$BACKUP_FILE" ]] || {
-  echo "Backup file does not exist or is not readable." >&2
+[[ -f "$BACKUP_FILE" && ! -L "$BACKUP_FILE" && -r "$BACKUP_FILE" ]] || {
+  echo "Backup file must be a readable regular file, not a symlink." >&2
   exit 1
 }
-[[ -r "$BACKUP_ENCRYPTION_KEY_FILE" ]] || {
-  echo "Backup encryption key file is not readable." >&2
+[[ -f "$BACKUP_ENCRYPTION_KEY_FILE" && ! -L "$BACKUP_ENCRYPTION_KEY_FILE" && -r "$BACKUP_ENCRYPTION_KEY_FILE" ]] || {
+  echo "Backup encryption key must be a readable regular file, not a symlink." >&2
+  exit 1
+}
+key_mode="$(stat -c '%a' "$BACKUP_ENCRYPTION_KEY_FILE")"
+if (( (8#$key_mode & 077) != 0 )); then
+  echo "Backup encryption key permissions must not grant group or other access." >&2
+  exit 1
+fi
+[[ "$(stat -c '%u' "$BACKUP_ENCRYPTION_KEY_FILE")" == "$(id -u)" ]] || {
+  echo "Backup encryption key must be owned by the current restore identity." >&2
   exit 1
 }
 
-for command in gpg pg_restore psql sha256sum mktemp; do
+for command in gpg pg_restore psql sha256sum mktemp python3 chmod stat id; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "Required command not found: $command" >&2
     exit 1
   }
 done
 
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+service_helper="$script_dir/write-pg-service-file.py"
+[[ -r "$service_helper" ]] || {
+  echo "PostgreSQL service-file helper is missing or unreadable." >&2
+  exit 1
+}
+
 checksum_file="$BACKUP_FILE.sha256"
-[[ -f "$checksum_file" ]] || {
-  echo "Missing checksum file: $checksum_file" >&2
+[[ -f "$checksum_file" && ! -L "$checksum_file" ]] || {
+  echo "Missing checksum file or checksum path is a symlink: $checksum_file" >&2
   exit 1
 }
 (
-  cd "$(dirname "$BACKUP_FILE")"
-  sha256sum --check "$(basename "$checksum_file")"
+  cd "$(dirname -- "$BACKUP_FILE")"
+  sha256sum --check "$(basename -- "$checksum_file")"
 )
-
-existing_objects="$(psql "$RESTORE_DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 -c "
-  SELECT count(*)
-  FROM pg_class AS c
-  JOIN pg_namespace AS n ON n.oid = c.relnamespace
-  WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
-    AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-")"
-[[ "$existing_objects" == "0" ]] || {
-  echo "Restore refused: target database contains $existing_objects user objects." >&2
-  exit 1
-}
 
 umask 077
 tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/gilani-db-restore.XXXXXX")"
-trap 'rm -rf "$tmp_dir"' EXIT
+chmod 700 "$tmp_dir"
+trap 'rm -rf -- "$tmp_dir"' EXIT
+service_file="$tmp_dir/pg_service.conf"
 plain_dump="$tmp_dir/restore.dump"
+
+echo "Preparing private disposable-database connection settings..."
+SCHEMA_SNAPSHOT_DATABASE_URL="$RESTORE_DATABASE_URL" \
+GILANI_PG_SERVICE_ALLOW_LOCAL_INSECURE=1 \
+GILANI_PG_SERVICE_EXPECTED_HOST="$RESTORE_TARGET_ALLOWED_HOST" \
+GILANI_PG_SERVICE_EXPECTED_DATABASE="$RESTORE_TARGET_ALLOWED_DATABASE" \
+  python3 "$service_helper" "$service_file"
+unset RESTORE_DATABASE_URL SCHEMA_SNAPSHOT_DATABASE_URL
+
+echo "Checking that the approved restore target is empty..."
+existing_objects="$(
+  PGSERVICEFILE="$service_file" PGSERVICE=gilani_private \
+    psql --no-password -XAtq -v ON_ERROR_STOP=1 -c "
+      SELECT count(*)
+      FROM pg_class AS c
+      JOIN pg_namespace AS n ON n.oid = c.relnamespace
+      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+    "
+)"
+[[ "$existing_objects" == "0" ]] || {
+  echo "Restore refused: approved target contains $existing_objects user objects." >&2
+  exit 1
+}
 
 echo "Decrypting backup into a private temporary directory..."
 gpg --batch --yes --pinentry-mode loopback \
@@ -60,20 +92,25 @@ gpg --batch --yes --pinentry-mode loopback \
 
 pg_restore --list "$plain_dump" >/dev/null
 echo "Restoring into the confirmed empty disposable database..."
-pg_restore \
-  --exit-on-error \
-  --single-transaction \
-  --no-owner \
-  --no-acl \
-  --dbname="$RESTORE_DATABASE_URL" \
-  "$plain_dump"
+PGSERVICEFILE="$service_file" \
+  pg_restore \
+    --no-password \
+    --exit-on-error \
+    --single-transaction \
+    --no-owner \
+    --no-acl \
+    --dbname="service=gilani_private" \
+    "$plain_dump"
 
-restored_tables="$(psql "$RESTORE_DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 -c "
-  SELECT count(*)
-  FROM pg_tables
-  WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
-")"
-[[ "$restored_tables" -gt 0 ]] || {
+restored_tables="$(
+  PGSERVICEFILE="$service_file" PGSERVICE=gilani_private \
+    psql --no-password -XAtq -v ON_ERROR_STOP=1 -c "
+      SELECT count(*)
+      FROM pg_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+    "
+)"
+[[ "$restored_tables" =~ ^[0-9]+$ && "$restored_tables" -gt 0 ]] || {
   echo "Restore finished but no user tables were found." >&2
   exit 1
 }
