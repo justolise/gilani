@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  ClipboardList,
   GraduationCap,
   Bell,
   CreditCard,
@@ -115,6 +116,7 @@ export const AppLayout: React.FC = () => {
   const adminLinks = [
     { label: "Dashboard", to: "/admin", icon: LayoutDashboard, section: "Overview" },
     { label: "Users & Roles", to: "/admin/users", icon: ShieldCheck, section: "People" },
+    { label: "Audit Log", to: "/admin/audit", icon: ClipboardList, section: "Controls" },
     { label: "Teacher Applications", to: "/admin/teachers", icon: GraduationCap, section: "People" },
     { label: "Escalations", to: "/admin/escalations", icon: GraduationCap, section: "Operations" },
     { label: "Payments", to: "/admin/payments", icon: CreditCard, section: "Operations" },
