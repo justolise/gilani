@@ -139,6 +139,7 @@ export const API_ENDPOINTS = {
       reservationsForReview: "/v1/admin/ai-billing/reservations/review",
       writeOffReservation: (id: string) =>
         `/v1/admin/ai-billing/reservations/${id}/write-off`,
+      routingPolicies: "/v1/admin/ai/routing-policies",
     },
     resources: "/v1/admin/resources",
     resource: (id: string) => `/v1/admin/resources/${id}`,
