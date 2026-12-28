@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
 from api.core.errors import BadRequestError, NotFoundError, request_id_ctx
 from api.db.models.audit import AuditLog
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     Role,
     School,
@@ -447,6 +448,21 @@ class TeacherAdminService:
             for assignment in assignment_result.scalars().all():
                 assignment.status = "revoked"
                 assignment.ended_at = now
+                self._db.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=assignment.student_id,
+                        title="Teacher access ended",
+                        body=(
+                            "Your teacher's school affiliation was suspended, "
+                            "so this learning relationship has ended."
+                        ),
+                        type="teacher_assignment",
+                        link="/app/teachers",
+                        read=False,
+                        created_at=now,
+                    )
+                )
 
         self._db.add(
             AuditLog(
