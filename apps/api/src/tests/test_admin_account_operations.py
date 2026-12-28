@@ -13,7 +13,8 @@ from api.auth.guards import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.db.models.audit import AuditLog
-from api.db.models.identity import User
+from api.db.models.communications import Notification
+from api.db.models.identity import SchoolMembership, TeacherStudentAssignment, User
 from api.main import app
 
 
@@ -218,3 +219,85 @@ async def test_admin_audit_log_list_redacts_unapproved_metadata():
     assert "email" not in item["metadata"]
     assert "password" not in item["metadata"]
     assert "prompt" not in item["metadata"]
+
+
+@pytest.mark.asyncio
+async def test_suspending_teacher_revokes_relationships_and_school_memberships():
+    admin = _admin()
+    teacher_id = uuid.uuid4()
+    student_id = uuid.uuid4()
+    school_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    user = User(id=teacher_id, email="teacher@example.test", status="active")
+    assignment = TeacherStudentAssignment(
+        id=uuid.uuid4(),
+        teacher_id=teacher_id,
+        student_id=student_id,
+        school_id=school_id,
+        requested_by=teacher_id,
+        status="active",
+        accepted_at=now,
+    )
+    membership = SchoolMembership(
+        id=uuid.uuid4(),
+        school_id=school_id,
+        user_id=teacher_id,
+        member_role="teacher",
+        status="active",
+    )
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(scalar=user),
+            _result(scalars=["teacher"]),
+            _result(scalars=[assignment]),
+            _result(scalars=[membership]),
+        ]
+    )
+    db.commit = AsyncMock()
+
+    response = await _request_with_admin_overrides(
+        "PATCH",
+        f"/v1/admin/users/{teacher_id}/status",
+        db,
+        admin,
+        json={"status": "suspended", "reason": "Verified safeguarding investigation"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["revoked_assignments"] == 1
+    assert response.json()["revoked_memberships"] == 1
+    assert assignment.status == "revoked"
+    assert assignment.ended_at is not None
+    assert membership.status == "revoked"
+    assert membership.reviewed_by == admin.user_id
+    assert membership.review_note == "Verified safeguarding investigation"
+
+    added = [call.args[0] for call in db.add.call_args_list]
+    assert any(
+        isinstance(item, Notification) and item.user_id == student_id for item in added
+    )
+    audit = next(item for item in added if isinstance(item, AuditLog))
+    assert audit.metadata_["revoked_assignments"] == 1
+    assert audit.metadata_["revoked_memberships"] == 1
+
+
+@pytest.mark.asyncio
+async def test_audit_log_rejects_inverted_date_range():
+    admin = _admin()
+    db = MagicMock()
+    db.execute = AsyncMock()
+
+    response = await _request_with_admin_overrides(
+        "GET",
+        "/v1/admin/audit-logs",
+        db,
+        admin,
+        params={
+            "start_at": "2026-12-28T12:00:00Z",
+            "end_at": "2026-12-27T12:00:00Z",
+        },
+    )
+
+    assert response.status_code == 400
+    db.execute.assert_not_awaited()
