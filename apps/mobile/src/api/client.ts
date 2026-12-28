@@ -1818,7 +1818,13 @@ export const mobileApi = {
 
   listAdminAuditLogs(
     token: string,
-    params?: { action?: string; actor_id?: string; subject_id?: string; limit?: number; offset?: number },
+    params?: {
+      action?: string;
+      actor_id?: string;
+      subject_id?: string;
+      limit?: number;
+      offset?: number;
+    },
   ) {
     const qs = new URLSearchParams();
     if (params?.action) qs.set("action", params.action);
