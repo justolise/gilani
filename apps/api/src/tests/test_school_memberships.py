@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import ConflictError, ForbiddenError
+from api.core.errors import BadRequestError, ConflictError, ForbiddenError
 from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
 from api.db.models.identity import SchoolMembership
@@ -176,7 +176,7 @@ async def test_rejection_requires_an_administrator_note():
     db = MagicMock()
     db.execute = AsyncMock(return_value=_result(membership))
 
-    with pytest.raises(Exception, match="review note is required"):
+    with pytest.raises(BadRequestError, match="review note is required"):
         await SchoolMembershipService(db).review_student_membership(
             admin,
             membership.id,
