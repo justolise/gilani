@@ -191,8 +191,8 @@ def calculate_usage_cost(usage: NormalizedUsage, price: Any) -> UsageCost:
     """Calculate provider USD cost and customer credits using immutable price data.
 
     A missing customer rate means customer billing is not configured for this model.
-    Cached/reasoning rates fall back to their normal token rate when omitted or zero,
-    preventing accidentally free usage from an incomplete price configuration.
+    Cached/reasoning rates inherit their normal token rate only when omitted (NULL).
+    An explicit zero rate remains free, which supports provider-specific price schedules.
     """
     if price is None or usage.usage_source != "provider" or usage.total_tokens <= 0:
         return UsageCost(
