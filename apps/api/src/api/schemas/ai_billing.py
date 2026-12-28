@@ -150,3 +150,4 @@ class AIUsageHistoryItem(BaseModel):
     reasoning_tokens: int
     total_tokens: int
     quoted_customer_charge_credits: int | None
+    quoted_customer_charge_exact: Decimal | None
