@@ -148,6 +148,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 pytest.fail("The billing-enabled learner plan did not create a reservation.")
             assert reservation.status == "reserved"
             assert reservation.reserved_credits == 200
+            assert reservation.max_operation_credits is not None
             assert reservation.reserved_credits < reservation.max_operation_credits
             assert reservation.included_credits == 200
             assert reservation.purchased_credits == 0
