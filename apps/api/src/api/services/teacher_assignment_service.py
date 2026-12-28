@@ -374,7 +374,9 @@ class TeacherAssignmentService:
             raise ForbiddenError("A verified school affiliation is required for this teacher.")
 
         school_result = await self._db.execute(
-            select(School.id).where(School.id == school_id, School.status == "verified")
+            select(School.id)
+            .where(School.id == school_id, School.status == "verified")
+            .with_for_update()
         )
         if school_result.scalar_one_or_none() is None:
             raise ForbiddenError("The teacher's school is not currently verified.")
