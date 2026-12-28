@@ -29,8 +29,8 @@ class MpesaInitiateRequest(BaseModel):
     )
     amount: int | None = Field(
         default=None,
-        ge=10,
-        description="Amount in KES (required and minimum KES 10 if plan='topup')",
+        ge=1,
+        description="Amount in KES; the active server-owned top-up minimum is enforced at checkout.",
     )
 
     @field_validator("phone")
