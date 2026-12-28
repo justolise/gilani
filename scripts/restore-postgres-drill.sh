@@ -75,11 +75,52 @@ echo "Checking that the approved restore target is empty..."
 existing_objects="$(
   PGSERVICEFILE="$service_file" PGSERVICE=gilani_private \
     psql --no-password -XAtq -v ON_ERROR_STOP=1 -c "
-      SELECT count(*)
-      FROM pg_class AS c
-      JOIN pg_namespace AS n ON n.oid = c.relnamespace
-      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
-        AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+      SELECT
+        (SELECT count(*)
+         FROM pg_class AS c
+         JOIN pg_namespace AS n ON n.oid = c.relnamespace
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_depend AS d
+             WHERE d.classid = 'pg_class'::regclass
+               AND d.objid = c.oid
+               AND d.deptype = 'e'
+           ))
+        +
+        (SELECT count(*)
+         FROM pg_namespace AS n
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'public')
+           AND n.nspname NOT LIKE 'pg_toast%'
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_depend AS d
+             WHERE d.classid = 'pg_namespace'::regclass
+               AND d.objid = n.oid
+               AND d.deptype = 'e'
+           ))
+        +
+        (SELECT count(*)
+         FROM pg_proc AS p
+         JOIN pg_namespace AS n ON n.oid = p.pronamespace
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_depend AS d
+             WHERE d.classid = 'pg_proc'::regclass
+               AND d.objid = p.oid
+               AND d.deptype = 'e'
+           ))
+        +
+        (SELECT count(*)
+         FROM pg_type AS t
+         JOIN pg_namespace AS n ON n.oid = t.typnamespace
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND t.typtype IN ('c', 'd', 'e')
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_depend AS d
+             WHERE d.classid = 'pg_type'::regclass
+               AND d.objid = t.oid
+               AND d.deptype = 'e'
+           ))
     "
 )"
 [[ "$existing_objects" == "0" ]] || {
@@ -108,8 +149,16 @@ restored_tables="$(
   PGSERVICEFILE="$service_file" PGSERVICE=gilani_private \
     psql --no-password -XAtq -v ON_ERROR_STOP=1 -c "
       SELECT count(*)
-      FROM pg_tables
-      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+      FROM pg_class AS c
+      JOIN pg_namespace AS n ON n.oid = c.relnamespace
+      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND c.relkind IN ('r', 'p')
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_depend AS d
+          WHERE d.classid = 'pg_class'::regclass
+            AND d.objid = c.oid
+            AND d.deptype = 'e'
+        )
     "
 )"
 [[ "$restored_tables" =~ ^[0-9]+$ && "$restored_tables" -gt 0 ]] || {
