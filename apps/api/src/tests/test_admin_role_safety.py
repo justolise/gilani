@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from sqlalchemy.dialects import postgresql
+
+from api.api.v1.admin import update_user_role
+from api.auth.provisioning import AuthenticatedPrincipal
+from api.core.errors import BadRequestError
+from api.schemas.admin import UpdateUserRoleRequest
+
+
+def _result(*, scalar=None, value=None, rows=None):
+    result = MagicMock()
+    result.scalar_one.return_value = scalar
+    result.scalar_one_or_none.return_value = value
+    result.scalars.return_value.all.return_value = rows or []
+    return result
+
+
+@pytest.mark.asyncio
+async def test_role_change_locks_active_admin_rows_before_final_admin_check():
+    actor_id = uuid.uuid4()
+    target_id = uuid.uuid4()
+    target_admin_role = SimpleNamespace(role_key="admin", revoked_at=None)
+    target_user = SimpleNamespace(id=target_id)
+
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(value=target_user),
+            _result(rows=[target_admin_role]),
+            _result(rows=[target_admin_role]),
+        ]
+    )
+    db.commit = AsyncMock()
+
+    actor = AuthenticatedPrincipal(
+        user_id=actor_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with pytest.raises(BadRequestError, match="final active administrator"):
+        await update_user_role(
+            target_id,
+            UpdateUserRoleRequest(
+                role="student",
+                reason="Administrator access is no longer required.",
+            ),
+            principal=actor,
+            db=db,
+        )
+
+    admin_lock_statement = db.execute.await_args_list[2].args[0]
+    compiled = str(
+        admin_lock_statement.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    assert "FROM identity.user_roles" in compiled or "FROM user_roles" in compiled
+    assert "role_key = 'admin'" in compiled
+    assert "revoked_at IS NULL" in compiled
+    assert "FOR UPDATE" in compiled
+    db.commit.assert_not_awaited()
