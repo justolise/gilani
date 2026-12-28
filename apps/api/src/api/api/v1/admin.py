@@ -244,11 +244,14 @@ async def list_admin_audit_logs(
     items = []
     for row in rows:
         raw_metadata = row.metadata_ if isinstance(row.metadata_, dict) else {}
-        safe_metadata = {
-            key: value
-            for key, value in raw_metadata.items()
-            if key in _SAFE_AUDIT_METADATA_KEYS and isinstance(value, (str, int, float, bool))
-        }
+        safe_metadata: dict[str, str | int | float | bool | None] = {}
+        for key, value in raw_metadata.items():
+            if (
+                isinstance(key, str)
+                and key in _SAFE_AUDIT_METADATA_KEYS
+                and isinstance(value, (str, int, float, bool))
+            ):
+                safe_metadata[key] = value
         items.append(
             AdminAuditLogItem(
                 id=row.id,
