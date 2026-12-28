@@ -8,9 +8,12 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,6 +25,13 @@ class PaymentPriceVersion(Base):
     __tablename__ = "payment_price_versions"
     __table_args__ = (
         UniqueConstraint("plan_key", "version", name="uq_payment_price_version_plan"),
+        Index("ix_payment_price_versions_plan_effective", "plan_key", "effective_from", "effective_to"),
+        Index(
+            "uq_payment_price_versions_current",
+            "plan_key",
+            unique=True,
+            postgresql_where=text("effective_to IS NULL"),
+        ),
         CheckConstraint("version > 0", name="ck_payment_price_versions_version_positive"),
         CheckConstraint(
             "plan_key IN ('pro', 'topup')",
@@ -44,7 +54,9 @@ class PaymentPriceVersion(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     plan_key: Mapped[str] = mapped_column(String(64), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="KES")
+    currency: Mapped[str] = mapped_column(
+        String(3), nullable=False, default="KES", server_default="KES"
+    )
     amount_kes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tokens_per_kes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     minimum_amount_kes: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -52,7 +64,9 @@ class PaymentPriceVersion(Base):
     effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class Payment(TimestampMixin, Base):
