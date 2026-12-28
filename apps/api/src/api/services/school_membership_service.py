@@ -8,10 +8,23 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal
-from api.core.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError, request_id_ctx
+from api.core.errors import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    request_id_ctx,
+)
 from api.db.models.audit import AuditLog
 from api.db.models.communications import Notification
-from api.db.models.identity import School, SchoolMembership, TeacherProfile, User, UserProfile, UserRole
+from api.db.models.identity import (
+    School,
+    SchoolMembership,
+    TeacherProfile,
+    User,
+    UserProfile,
+    UserRole,
+)
 from api.schemas.school_memberships import (
     AdminSchoolMembershipItem,
     AdminSchoolMembershipListResponse,
@@ -41,7 +54,11 @@ class SchoolMembershipService:
             filters.append(School.name.ilike(f"%{search.strip()}%"))
 
         total = int(
-            (await self._db.execute(select(func.count()).select_from(School).where(*filters))).scalar_one()
+            (
+                await self._db.execute(
+                    select(func.count()).select_from(School).where(*filters)
+                )
+            ).scalar_one()
         )
         result = await self._db.execute(
             select(School)
@@ -96,7 +113,9 @@ class SchoolMembershipService:
 
         if membership:
             if membership.status in {"pending", "active"}:
-                raise ConflictError("You already have a pending or active membership for this school.")
+                raise ConflictError(
+                    "You already have a pending or active membership for this school."
+                )
             membership.status = "pending"
             membership.reviewed_by = None
             membership.reviewed_at = None
@@ -356,7 +375,10 @@ class SchoolMembershipService:
                 body=(
                     f"Your request to join {school.name} was approved."
                     if payload.status == "active"
-                    else f"Your request to join {school.name} was not approved. Review the note for next steps."
+                    else (
+                        f"Your request to join {school.name} was not approved. "
+                        "Review the note for next steps."
+                    )
                 ),
                 type="school_membership",
                 link="/app/school",
@@ -388,7 +410,9 @@ class SchoolMembershipService:
             student_id=student.id,
             student_email=student.email,
             student_display_name=(
-                profile.display_name if profile and profile.display_name else student.email.split("@")[0]
+                profile.display_name
+                if profile and profile.display_name
+                else student.email.split("@")[0]
             ),
             grade_level=profile.grade_level if profile else None,
             curriculum=profile.curriculum if profile else None,
@@ -415,8 +439,14 @@ class SchoolMembershipService:
             )
         )
         teacher_profile = profile_result.scalar_one_or_none()
-        if not teacher_profile or teacher_profile.application_type != "school" or not teacher_profile.school_id:
-            raise ForbiddenError("A verified school affiliation is required to view a school roster.")
+        if (
+            not teacher_profile
+            or teacher_profile.application_type != "school"
+            or not teacher_profile.school_id
+        ):
+            raise ForbiddenError(
+                "A verified school affiliation is required to view a school roster."
+            )
 
         school_result = await self._db.execute(
             select(School).where(
