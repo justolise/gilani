@@ -27,26 +27,34 @@ EXISTS (
 
 
 def upgrade() -> None:
-    op.add_column(
-        "wallet_accounts",
-        sa.Column(
-            "included_credits_remaining",
-            sa.BigInteger(),
-            nullable=False,
-            server_default="0",
-        ),
-        schema="commerce",
-    )
-    op.add_column(
-        "wallet_accounts",
-        sa.Column("included_period_start", sa.Date(), nullable=True),
-        schema="commerce",
-    )
-    op.add_column(
-        "wallet_accounts",
-        sa.Column("included_period_end", sa.Date(), nullable=True),
-        schema="commerce",
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    wallet_columns = {
+        column["name"] for column in inspector.get_columns("wallet_accounts", schema="commerce")
+    }
+    if "included_credits_remaining" not in wallet_columns:
+        op.add_column(
+            "wallet_accounts",
+            sa.Column(
+                "included_credits_remaining",
+                sa.BigInteger(),
+                nullable=False,
+                server_default="0",
+            ),
+            schema="commerce",
+        )
+    if "included_period_start" not in wallet_columns:
+        op.add_column(
+            "wallet_accounts",
+            sa.Column("included_period_start", sa.Date(), nullable=True),
+            schema="commerce",
+        )
+    if "included_period_end" not in wallet_columns:
+        op.add_column(
+            "wallet_accounts",
+            sa.Column("included_period_end", sa.Date(), nullable=True),
+            schema="commerce",
+        )
 
     op.create_table(
         "ai_model_catalog",
@@ -341,32 +349,54 @@ def upgrade() -> None:
         schema="commerce",
     )
 
-    op.add_column(
-        "wallet_ledger_entries",
-        sa.Column("ai_usage_event_id", postgresql.UUID(as_uuid=True), nullable=True),
-        schema="commerce",
-    )
-    op.add_column(
-        "wallet_ledger_entries",
-        sa.Column("idempotency_key", sa.String(160), nullable=True),
-        schema="commerce",
-    )
-    op.create_foreign_key(
-        "fk_wallet_ledger_entries_ai_usage_event_id_ai_usage_events",
-        "wallet_ledger_entries",
-        "ai_usage_events",
-        ["ai_usage_event_id"],
-        ["id"],
-        source_schema="commerce",
-        referent_schema="commerce",
-        ondelete="RESTRICT",
-    )
-    op.create_unique_constraint(
-        "uq_wallet_ledger_entries_idempotency_key",
-        "wallet_ledger_entries",
-        ["idempotency_key"],
-        schema="commerce",
-    )
+    ledger_columns = {
+        column["name"]
+        for column in inspector.get_columns("wallet_ledger_entries", schema="commerce")
+    }
+    if "ai_usage_event_id" not in ledger_columns:
+        op.add_column(
+            "wallet_ledger_entries",
+            sa.Column("ai_usage_event_id", postgresql.UUID(as_uuid=True), nullable=True),
+            schema="commerce",
+        )
+    if "idempotency_key" not in ledger_columns:
+        op.add_column(
+            "wallet_ledger_entries",
+            sa.Column("idempotency_key", sa.String(160), nullable=True),
+            schema="commerce",
+        )
+
+    ledger_foreign_keys = {
+        foreign_key["name"]
+        for foreign_key in inspector.get_foreign_keys(
+            "wallet_ledger_entries", schema="commerce"
+        )
+    }
+    if "fk_wallet_ledger_entries_ai_usage_event_id_ai_usage_events" not in ledger_foreign_keys:
+        op.create_foreign_key(
+            "fk_wallet_ledger_entries_ai_usage_event_id_ai_usage_events",
+            "wallet_ledger_entries",
+            "ai_usage_events",
+            ["ai_usage_event_id"],
+            ["id"],
+            source_schema="commerce",
+            referent_schema="commerce",
+            ondelete="RESTRICT",
+        )
+
+    ledger_unique_constraints = {
+        constraint["name"]
+        for constraint in inspector.get_unique_constraints(
+            "wallet_ledger_entries", schema="commerce"
+        )
+    }
+    if "uq_wallet_ledger_entries_idempotency_key" not in ledger_unique_constraints:
+        op.create_unique_constraint(
+            "uq_wallet_ledger_entries_idempotency_key",
+            "wallet_ledger_entries",
+            ["idempotency_key"],
+            schema="commerce",
+        )
 
     for table in ("ai_usage_events", "ai_credit_reservations"):
         op.execute(f"ALTER TABLE commerce.{table} ENABLE ROW LEVEL SECURITY")
