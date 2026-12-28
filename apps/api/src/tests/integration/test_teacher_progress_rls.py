@@ -243,17 +243,19 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 await set_rls_user_context(teacher_session, teacher_id)
 
                 raw_attempts = (
-                    await teacher_session.execute(
-                        select(QuizAttempt).where(QuizAttempt.user_id == student_id)
+                    (
+                        await teacher_session.execute(
+                            select(QuizAttempt).where(QuizAttempt.user_id == student_id)
+                        )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert raw_attempts == []
 
                 summary = (
                     await teacher_session.execute(
-                        text(
-                            "SELECT identity.teacher_student_progress_summary(:student_id)"
-                        ),
+                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                         {"student_id": student_id},
                     )
                 ).scalar_one()
