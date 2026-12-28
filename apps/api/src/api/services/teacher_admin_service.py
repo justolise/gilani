@@ -213,6 +213,28 @@ class TeacherAdminService:
                     existing_membership.reviewed_by = principal.user_id
                     existing_membership.reviewed_at = now
 
+            active_assignments = (
+                (
+                    await self._db.execute(
+                        select(TeacherStudentAssignment)
+                        .where(
+                            TeacherStudentAssignment.teacher_id == application.user_id,
+                            TeacherStudentAssignment.status.in_(("pending", "active")),
+                        )
+                        .with_for_update()
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for assignment in active_assignments:
+                if assignment.school_id is not None and (
+                    application.application_type != "school"
+                    or assignment.school_id != application.school_id
+                ):
+                    assignment.status = "revoked"
+                    assignment.ended_at = now
+
             if application.application_type == "school" and school:
                 membership_result = await self._db.execute(
                     select(SchoolMembership)
@@ -358,13 +380,15 @@ class TeacherAdminService:
             for teacher_profile in teacher_profiles:
                 teacher_profile.verification_status = "suspended"
 
-            approved_applications = (
+            affected_applications = (
                 (
                     await self._db.execute(
                         select(TeacherApplication)
                         .where(
                             TeacherApplication.school_id == school.id,
-                            TeacherApplication.status == "approved",
+                            TeacherApplication.status.in_(
+                                ("pending", "needs_information", "approved")
+                            ),
                         )
                         .with_for_update()
                     )
@@ -372,13 +396,14 @@ class TeacherAdminService:
                 .scalars()
                 .all()
             )
-            for application in approved_applications:
-                application.status = "needs_information"
+            for application in affected_applications:
+                application.status = "rejected"
                 application.reviewed_by = principal.user_id
                 application.reviewed_at = now
                 application.review_note = (
-                    "The school affiliation is suspended. Contact the administrator "
-                    "before teacher access can be restored."
+                    f"The school affiliation was {school.status}. "
+                    "You may submit a new application using another school "
+                    "or as an independent teacher."
                 )
 
             membership_result = await self._db.execute(
