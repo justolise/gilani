@@ -259,6 +259,15 @@ def upgrade() -> None:
             "provider_call_index >= 0",
             name="ck_ai_usage_events_provider_call_index_nonnegative"
         ),
+        sa.CheckConstraint(
+            "billing_scope IN ('user', 'platform')",
+            name="ck_ai_usage_events_valid_billing_scope",
+        ),
+        sa.CheckConstraint(
+            "(billing_scope = 'user' AND user_id IS NOT NULL) OR "
+            "(billing_scope = 'platform' AND user_id IS NULL)",
+            name="ck_ai_usage_events_billing_scope_user_consistency",
+        ),
         sa.CheckConstraint("input_tokens >= 0", name="ck_ai_usage_events_input_tokens_nonnegative"),
         sa.CheckConstraint(
             "output_tokens >= 0",
@@ -278,7 +287,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("total_tokens >= 0", name="ck_ai_usage_events_total_tokens_nonnegative"),
         sa.CheckConstraint(
-            "customer_charge_credits >= 0",
+            "quoted_customer_charge_credits >= 0",
             name="ck_ai_usage_events_customer_charge_nonnegative"
         ),
         sa.UniqueConstraint(
