@@ -238,6 +238,19 @@ class AICreditService:
             return reservation
 
         actual_credits = sum(event.quoted_customer_charge_credits or 0 for event in events)
+        plan_key = await self._active_plan(user_id)
+        entitlement_result = await self._db.execute(
+            select(PlanEntitlement).where(
+                PlanEntitlement.plan_key == plan_key,
+                PlanEntitlement.enabled.is_(True),
+            )
+        )
+        entitlement = entitlement_result.scalar_one_or_none()
+        if entitlement is None or actual_credits > entitlement.max_operation_credits:
+            reservation.status = "needs_review"
+            await self._db.flush()
+            return reservation
+
         wallet = await self._lock_wallet(user_id)
         now = datetime.now(UTC)
         included_reserved = reservation.included_credits
@@ -327,7 +340,7 @@ class AICreditService:
         )
         reservation = result.scalar_one_or_none()
         if reservation is None:
-            raise LookupError("AI credit reservation was not found.")
+            raise NotFoundError("AI credit reservation was not found.")
         if reservation.status == "released":
             return reservation
         if reservation.status not in {"reserved", "expired"}:
