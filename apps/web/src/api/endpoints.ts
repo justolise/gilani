@@ -82,6 +82,13 @@ export const API_ENDPOINTS = {
     escalationMessages: (id: string) => `/v1/teacher/escalations/${id}/messages`,
     assignments: "/v1/teacher/assignments",
     learners: "/v1/teacher/learners",
+    schoolRoster: (params?: { search?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.search) qs.set("search", params.search);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/teacher/school/roster${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
     revokeAssignment: (id: string) => `/v1/teacher/assignments/${id}/revoke`,
     application: "/v1/teacher/application",
     schools: (search?: string) =>
@@ -94,6 +101,15 @@ export const API_ENDPOINTS = {
     teacherAssignments: "/v1/student/teacher-assignments",
     teacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}`,
     endTeacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}/end`,
+    schools: (params?: { search?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.search) qs.set("search", params.search);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/student/schools${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
+    schoolMemberships: "/v1/student/school-memberships",
+    withdrawSchoolMembership: (id: string) => `/v1/student/school-memberships/${id}/withdraw`,
   },
   payments: {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
@@ -119,6 +135,14 @@ export const API_ENDPOINTS = {
     teacherApplication: (id: string) => `/v1/admin/teachers/applications/${id}`,
     schools: "/v1/admin/teachers/schools",
     school: (id: string) => `/v1/admin/teachers/schools/${id}`,
+    schoolMemberships: (params?: { status?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set("status", params.status);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/admin/teachers/school-memberships${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
+    schoolMembership: (id: string) => `/v1/admin/teachers/school-memberships/${id}`,
     escalations: "/v1/admin/escalations",
     payments: "/v1/admin/payments",
     rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
