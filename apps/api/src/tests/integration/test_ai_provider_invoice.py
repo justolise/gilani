@@ -114,15 +114,17 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
             )
             await setup_session.commit()
 
-        payload = AIProviderInvoiceImportRequest(
-            provider_key="gemini",
-            invoice_reference=invoice_reference,
-            period_start=period_day,
-            period_end=period_day,
-            lines=[
-                {"model_key": priced_model, "reported_cost_usd": Decimal("1.25")},
-                {"model_key": missing_model, "reported_cost_usd": Decimal("0.50")},
-            ],
+        payload = AIProviderInvoiceImportRequest.model_validate(
+            {
+                "provider_key": "gemini",
+                "invoice_reference": invoice_reference,
+                "period_start": period_day,
+                "period_end": period_day,
+                "lines": [
+                    {"model_key": priced_model, "reported_cost_usd": Decimal("1.25")},
+                    {"model_key": missing_model, "reported_cost_usd": Decimal("0.50")},
+                ],
+            }
         )
 
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
