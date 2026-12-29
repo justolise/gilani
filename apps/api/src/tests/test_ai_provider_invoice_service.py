@@ -214,8 +214,7 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
     assert len(audits) == 3
     assert any(audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits)
     assert any(
-        audit.action == "ai_billing.provider_invoice_reconciliation_incomplete"
-        for audit in audits
+        audit.action == "ai_billing.provider_invoice_reconciliation_incomplete" for audit in audits
     )
     db.commit.assert_awaited_once()
 
