@@ -204,7 +204,7 @@ export function MoreScreen({
   }, [initialSection]);
 
   const loadBilling = useCallback(async () => {
-    const [w, p, usage] = await Promise.allSettled([
+    const [w, p, usage, budget] = await Promise.allSettled([
       mobileApi.getWallet(accessToken),
       mobileApi.listPlans(accessToken),
       mobileApi.getAIUsageHistory(accessToken, 50),
@@ -577,6 +577,30 @@ export function MoreScreen({
                   </Text>
                   <Text style={styles.cardSub}>
                     Token Balance: {wallet?.balance_tokens ?? 0} tokens
+                  </Text>
+                </View>
+
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Monthly AI credit spending</Text>
+                  <Text style={styles.cardSub}>
+                    {aiMonthlySpend
+                      ? `${aiMonthlySpend.spent_credits.toLocaleString()} credits used this month`
+                      : "Monthly spending information is unavailable."}
+                  </Text>
+                  {aiMonthlySpend?.monthly_credit_spend_cap != null ? (
+                    <>
+                      <Text style={styles.cardSub}>
+                        Cap: {aiMonthlySpend.monthly_credit_spend_cap.toLocaleString()} credits
+                      </Text>
+                      <Text style={styles.cardSub}>
+                        Remaining: {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()} credits
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={styles.cardSub}>No monthly spending cap is configured for this plan.</Text>
+                  )}
+                  <Text style={styles.cardSub}>
+                    Included monthly allowance: {aiMonthlySpend?.monthly_included_credits.toLocaleString() ?? "—"} credits
                   </Text>
                 </View>
 
