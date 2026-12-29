@@ -215,6 +215,36 @@ async def process_outbox_events(
                         user_id=uid,
                     )
 
+            elif event_type == "admin.account_deletion.stalled":
+                attempts = int(payload.get("attempts", 0))
+                event_id = str(payload.get("deletion_event_id", "unknown"))
+                stage = str(payload.get("stage", "unknown"))
+                error_category = str(payload.get("error_category", "unknown"))
+                delivered = await email_service.send_email(
+                    to=settings.email_admin_address,
+                    subject="GilaniAI account deletion job needs attention",
+                    html_content=(
+                        "<p>An account-deletion background job has repeatedly failed.</p>"
+                        f"<p>Job: <code>{event_id}</code><br>"
+                        f"Attempts: {attempts}<br>"
+                        f"Stage: {stage}<br>"
+                        f"Last error category: {error_category}</p>"
+                        "<p>Open the administrator console to inspect the job and retry it "
+                        "after investigating the cause. No learner content is included.</p>"
+                    ),
+                    plain_text=(
+                        "A GilaniAI account-deletion job has repeatedly failed. "
+                        f"Job: {event_id}; attempts: {attempts}; stage: {stage}; "
+                        f"last error category: {error_category}. "
+                        "Inspect the job in the administrator console. "
+                        "No learner content is included."
+                    ),
+                )
+                if not delivered:
+                    raise RuntimeError(
+                        email_service.last_error_category or "ADMIN_ALERT_EMAIL_FAILED"
+                    )
+
             elif event_type == "learning.escalation_resolved":
                 email = str(payload.get("email", ""))
                 if email:
@@ -311,6 +341,29 @@ async def process_outbox_events(
             if event.event_type == "account.deletion.execute":
                 event.processing_stage = "retry_wait"
                 event.last_error_category = type(exc).__name__[:80]
+                # Notify administrators once after repeated failures. The alert
+                # contains operational metadata only, never the learner identity
+                # or private account payload. The source event is row-locked, so
+                # this flag and alert insertion commit atomically.
+                if event.attempts >= 3 and not payload.get("stalled_alert_queued"):
+                    event.payload = {**payload, "stalled_alert_queued": True}
+                    session.add(
+                        OutboxEvent(
+                            id=uuid.uuid4(),
+                            event_type="admin.account_deletion.stalled",
+                            payload={
+                                "deletion_event_id": str(event.id),
+                                "attempts": event.attempts,
+                                "stage": event.processing_stage,
+                                "error_category": event.last_error_category,
+                            },
+                            status="pending",
+                            attempts=0,
+                            next_attempt_at=None,
+                            processed_at=None,
+                            created_at=datetime.now(UTC),
+                        )
+                    )
             if event.event_type == "account.deletion.execute":
                 # Deletion jobs remain retryable until external and database cleanup succeeds.
                 event.status = "pending"
