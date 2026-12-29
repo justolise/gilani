@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -29,7 +30,7 @@ pytestmark = pytest.mark.integration
 
 
 def _database_url() -> str | None:
-    url = __import__("os").environ.get("INTEGRATION_DATABASE_URL")
+    url = os.environ.get("INTEGRATION_DATABASE_URL")
     if url and url.startswith("postgresql://"):
         return url.replace("postgresql://", "postgresql+asyncpg://", 1)
     return url
@@ -112,6 +113,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
     attachment_id = uuid.uuid4()
     redis = _FakeRedis()
     storage = _FakeStorage()
+    duplicate_id: uuid.UUID | None = None
     principal = AuthenticatedPrincipal(
         user_id=user_id,
         email="deletion-lifecycle@example.test",
@@ -187,7 +189,6 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 return_value=storage,
             ),
             patch("api.jobs.tasks.outbox_worker.EmailService"),
-            patch("api.services.settings_service.EmailService"),
         ):
             email_service.return_value.send_email = AsyncMock(return_value=True)
             async with AsyncClient(
@@ -246,7 +247,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
 
             # First attempt: provider failure is persisted as retryable state.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
-                assert await process_outbox_events(worker_session, limit=50) >= 1
+                assert await process_outbox_events(worker_session, limit=50) == 0
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 event = await db.get(OutboxEvent, event_id)
                 assert event is not None
@@ -363,6 +364,8 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     OutboxEvent.payload["user_id"].astext == str(user_id)
                 )
             )
+            if duplicate_id is not None:
+                await cleanup.execute(delete(OutboxEvent).where(OutboxEvent.id == duplicate_id))
             await cleanup.execute(
                 delete(AuditLog).where(
                     or_(AuditLog.actor_id == user_id, AuditLog.subject_id == user_id)
