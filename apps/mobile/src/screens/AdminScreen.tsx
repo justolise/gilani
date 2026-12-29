@@ -125,6 +125,70 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
     void loadSection(section, userSearch);
   }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const inspectAccountDeletion = async (userId: string, email?: string | null) => {
+    try {
+      const status = await mobileApi.getAdminAccountDeletionStatus(accessToken, userId);
+      const details = [
+        `Status: ${status.status}`,
+        `Stage: ${status.stage || "—"}`,
+        `Attempts: ${status.attempts}`,
+        `Last failure: ${status.last_error_category || "None"}`,
+        `Next retry: ${status.next_attempt_at ? new Date(status.next_attempt_at).toLocaleString() : "Not scheduled"}`,
+      ].join("\n");
+      const canRetry =
+        Boolean(status.event_id) &&
+        ["pending", "failed"].includes(status.status) &&
+        status.attempts > 0;
+      Alert.alert(
+        "Account deletion status",
+        `${email || userId}\n\n${details}`,
+        canRetry
+          ? [
+              { text: "Close", style: "cancel" },
+              {
+                text: "Retry now",
+                style: "destructive",
+                onPress: () => {
+                  const reason = roleChangeReason.trim();
+                  if (reason.length < 10) {
+                    Alert.alert(
+                      "Audit reason required",
+                      "Enter an administrator audit reason of at least 10 characters in the field above.",
+                    );
+                    return;
+                  }
+                  Alert.alert(
+                    "Confirm deletion retry",
+                    "This queues the existing deletion job immediately. It does not create a new request or bypass owner confirmation.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Retry",
+                        style: "destructive",
+                        onPress: () => {
+                          void mobileApi
+                            .retryAdminAccountDeletion(accessToken, status.event_id!, reason)
+                            .then(() => {
+                              setRoleChangeReason("");
+                              toast.success("Deletion job queued for immediate retry.");
+                            })
+                            .catch((err) =>
+                              Alert.alert("Retry failed", getFriendlyErrorMessage(err)),
+                            );
+                        },
+                      },
+                    ],
+                  );
+                },
+              },
+            ]
+          : [{ text: "Close" }],
+      );
+    } catch (err) {
+      Alert.alert("Deletion status unavailable", getFriendlyErrorMessage(err));
+    }
+  };
+
   const updateEscalation = async (
     escalationId: string,
     status: "in_review" | "resolved" | "closed",
@@ -302,15 +366,15 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               </Pressable>
             </View>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Role change audit reason</Text>
+              <Text style={styles.cardTitle}>Administrator action audit reason</Text>
               <Text style={styles.cardSub}>
-                Required when changing an account role. This is saved in the administrator audit
-                history.
+                Required for role changes and manual deletion retries. The reason is saved in the
+                administrator audit history.
               </Text>
               <TextInput
                 value={roleChangeReason}
                 onChangeText={setRoleChangeReason}
-                placeholder="Explain why this role change is necessary"
+                placeholder="Explain why this administrator action is necessary"
                 placeholderTextColor={colors.textMuted}
                 multiline
                 style={[styles.input, { minHeight: 76, textAlignVertical: "top" }]}
@@ -389,6 +453,14 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                       <Text style={styles.chipText}>{role}</Text>
                     </Pressable>
                   ))}
+                  {u.role !== "admin" ? (
+                    <Pressable
+                      style={styles.chip}
+                      onPress={() => void inspectAccountDeletion(u.user_id, u.email)}
+                    >
+                      <Text style={styles.chipText}>Deletion Status</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     style={styles.chip}
                     onPress={() =>

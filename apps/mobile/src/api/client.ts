@@ -519,6 +519,17 @@ export interface AdminUserListResponse {
   total: number;
 }
 
+export interface AdminAccountDeletionStatus {
+  event_id: string | null;
+  status: string;
+  stage: string | null;
+  attempts: number;
+  requested_at: string | null;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+  last_error_category: string | null;
+}
+
 export interface AdminResourceItem {
   id: string;
   title: string;
@@ -1779,6 +1790,24 @@ export const mobileApi = {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (search?.trim()) qs.set("search", search.trim());
     return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
+  },
+
+  getAdminAccountDeletionStatus(token: string, userId: string) {
+    return requestJson<AdminAccountDeletionStatus>(
+      `/v1/admin/account-lifecycle/users/${encodeURIComponent(userId)}/deletion-status`,
+      token,
+    );
+  },
+
+  retryAdminAccountDeletion(token: string, eventId: string, reason: string) {
+    return requestJson<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/jobs/${encodeURIComponent(eventId)}/retry`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
   },
 
   updateAdminUserRole(
