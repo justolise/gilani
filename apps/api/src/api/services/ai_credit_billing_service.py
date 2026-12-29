@@ -345,7 +345,7 @@ class AICreditBillingService:
         for provider_key in provider_checks:
             totals_result = await self._db.execute(
                 text(
-                    "SELECT actual_cost_usd, reserved_cost_usd, unbounded_reservations "
+                    "SELECT actual_cost_usd, reserved_cost_usd, unbounded_reservation_count "
                     "FROM commerce.get_ai_provider_spend_totals("
                     ":provider_key, :period_start, :period_end)"
                 ),
