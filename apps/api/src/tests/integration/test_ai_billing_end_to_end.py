@@ -239,6 +239,18 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
         async with AsyncSession(engine, expire_on_commit=False) as budget_setup_session:
             await budget_setup_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(budget_setup_session, admin_id)
+            current_user_result = await budget_setup_session.execute(
+                text("SELECT app.current_user_id()")
+            )
+            assert current_user_result.scalar_one() == admin_id
+            admin_role_result = await budget_setup_session.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM identity.user_roles "
+                    "WHERE user_id = app.current_user_id() "
+                    "AND role_key = 'admin' AND revoked_at IS NULL)"
+                )
+            )
+            assert admin_role_result.scalar_one()
             global_limit = await budget_setup_session.get(AIProviderSpendLimit, "*")
             assert global_limit is not None
             global_limit.monthly_limit_usd = Decimal("0.50")
