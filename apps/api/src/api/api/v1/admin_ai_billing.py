@@ -16,6 +16,7 @@ from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
+    AIProviderSpendLimit,
     AIUsageEvent,
     PlanEntitlement,
 )
@@ -31,6 +32,8 @@ from api.schemas.ai_billing import (
     AIProviderInvoiceImportRequest,
     AIProviderInvoiceReconciliationResponse,
     AIProviderInvoiceResponse,
+    AIProviderSpendLimitResponse,
+    AIProviderSpendLimitUpdateRequest,
     AIReservationReleaseRequest,
     AIReservationReviewItem,
     AIReservationWriteOffRequest,
@@ -440,6 +443,65 @@ async def write_off_ai_reservation_shortfall(
     await db.commit()
     await db.refresh(reservation)
     return reservation
+
+
+
+@router.get("/spend-limits", response_model=list[AIProviderSpendLimitResponse])
+async def list_ai_provider_spend_limits(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> list[AIProviderSpendLimit]:
+    await _admin_context(db, principal)
+    result = await db.execute(
+        select(AIProviderSpendLimit).order_by(AIProviderSpendLimit.provider_key)
+    )
+    return list(result.scalars().all())
+
+
+@router.put(
+    "/spend-limits/{provider_key}",
+    response_model=AIProviderSpendLimitResponse,
+)
+async def update_ai_provider_spend_limit(
+    provider_key: str,
+    payload: AIProviderSpendLimitUpdateRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AIProviderSpendLimit:
+    await _admin_context(db, principal)
+    normalized_provider = "*" if provider_key == "global" else provider_key
+    if normalized_provider not in {"*", "gemini", "openai", "anthropic", "groq"}:
+        raise BadRequestError("Unsupported AI provider spend-limit key.")
+
+    # Coordinate configuration changes with in-flight reservation checks.
+    await db.execute(select(func.pg_advisory_xact_lock(74125, 1)))
+    result = await db.execute(
+        select(AIProviderSpendLimit)
+        .where(AIProviderSpendLimit.provider_key == normalized_provider)
+        .with_for_update()
+    )
+    limit = result.scalar_one_or_none()
+    if limit is None:
+        limit = AIProviderSpendLimit(provider_key=normalized_provider)
+        db.add(limit)
+
+    limit.monthly_limit_usd = payload.monthly_limit_usd
+    limit.enabled = payload.enabled
+    limit.updated_by = principal.user_id
+    _audit(
+        db,
+        principal,
+        "ai_billing.provider_spend_limit_updated",
+        None,
+        {
+            "provider_key": normalized_provider,
+            "monthly_limit_usd": str(payload.monthly_limit_usd),
+            "enabled": payload.enabled,
+        },
+    )
+    await db.commit()
+    await db.refresh(limit)
+    return limit
 
 
 @router.post(
