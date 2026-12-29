@@ -24,21 +24,22 @@ jobs:
     environment: staging
     timeout-minutes: 15
 
-    env:
-      GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
-      GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
-      GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
-      GILANI_STAGING_STUDENT_EMAIL: ${{ vars.GILANI_STAGING_STUDENT_EMAIL }}
-      GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
-      GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
-      GILANI_STAGING_ADMIN_TOKEN: ${{ secrets.GILANI_STAGING_ADMIN_TOKEN }}
-
     steps:
       - name: Checkout Candidate
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Validate Staging Environment Configuration
         shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_EMAIL: ${{ vars.GILANI_STAGING_STUDENT_EMAIL }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
+          GILANI_STAGING_ADMIN_TOKEN: ${{ secrets.GILANI_STAGING_ADMIN_TOKEN }}
         run: |
           set -Eeuo pipefail
           [[ "$GILANI_STAGING_CONFIRM" == "STAGING" ]]
@@ -52,9 +53,25 @@ jobs:
           printf 'Staging acceptance configured for candidate %s.\n' "$GITHUB_SHA"
 
       - name: Run Read-Only Student, Teacher and Admin Smoke Checks
+        shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
+          GILANI_STAGING_ADMIN_TOKEN: ${{ secrets.GILANI_STAGING_ADMIN_TOKEN }}
         run: bash scripts/staging-smoke.sh
 
       - name: Run Synthetic Student–Teacher Relationship Journey
+        shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_EMAIL: ${{ vars.GILANI_STAGING_STUDENT_EMAIL }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
         run: bash scripts/staging-journey-smoke.sh
 
       - name: Record Acceptance Evidence
