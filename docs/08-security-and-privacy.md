@@ -72,13 +72,16 @@ GilaniAI serves secondary-school learners, many of whom may be minors.
 
 ## 7. Account export, deletion and retention
 
-- `GET /v1/settings/export` returns the authenticated user's account, learning, notes, teacher/school relationship, notification, analytics, audit and financial records. Export responses use `Cache-Control: no-store, private`.
-- Account deletion requires an email OTP stored in Redis. Requests have a resend cooldown, a short expiry, a five-attempt limit, and atomic single-use verification. The flow fails closed if Redis is unavailable.
+- `GET /v1/settings/export` returns the authenticated user's account, learning, notes, teacher/school relationship, notification, analytics, audit and financial records as JSON.
+- `GET /v1/settings/export/archive` returns the same JSON data plus original private note uploads, chat attachments, and original files uploaded by the account to shared learning resources. The ZIP includes `files/manifest.json`; attachments are capped at 100 MiB in total.
+- Both export formats use `Cache-Control: no-store, private` and create an `account.data_exported` audit record containing the format, actor and subject. Exported credentials, one-time tokens and vector embeddings are excluded.
+- Self-service deletion requires an email OTP stored in Redis. Requests have a resend cooldown, a short expiry, a five-attempt limit, and atomic single-use verification. The flow fails closed if Redis is unavailable.
+- Administrators can initiate assisted deletion through `POST /v1/admin/account-lifecycle/users/{user_id}/request-deletion`, supplying a mandatory reason. The reason, initiating administrator and target are audited. The account owner receives a one-time code and must sign in and confirm it; administrator initiation alone does not erase data.
+- Administrator accounts are excluded from this workflow and require a separately governed process.
 - The deletion workflow removes the linked Supabase Auth identity, revokes application sessions, disables the local account, erases user-owned learning/profile data and private note/chat attachment objects, and scrubs user-linked queued email payloads.
 - Financial records and wallet/ledger references are retained under the stable internal account ID for reconciliation. Direct account email and payment phone fields are cleared; immutable audit records are retained.
 - Guardian-consent evidence is retained with guardian identifiers removed and its one-time token invalidated. Shared schools and published learning resources are retained; creator/contact references are anonymized where they identify the deleted account.
 - Account deletion uses a dedicated transaction-local RLS service context. It is set only after OTP verification and upstream identity deletion; ordinary requests retain their normal owner/admin RLS policies.
-- Administrator self-deletion is not available through the learner OTP flow. It requires a separately authorized operational process.
 - Retention periods for financial, audit and guardian-consent evidence still require documented approval under the applicable Kenyan legal and regulatory requirements. This implementation does not itself establish those retention periods or constitute legal advice.
 
 ## 8. Secrets and environment variables

@@ -32,6 +32,25 @@ from api.services.settings_service import SettingsService
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 
+async def _record_export_audit(
+    db: AsyncSession,
+    principal: AuthenticatedPrincipal,
+    export_format: str,
+) -> None:
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="account.data_exported",
+            subject_id=principal.user_id,
+            request_id=None,
+            metadata_={"format": export_format},
+            created_at=datetime.now(UTC),
+        )
+    )
+    await db.commit()
+
+
 def _get_settings_service(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis),
@@ -70,10 +89,13 @@ async def export_user_data(
     response: Response,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: SettingsService = Depends(_get_settings_service),
+    db: AsyncSession = Depends(get_db),
 ) -> AccountExportResponse:
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
-    return await service.export_data(principal)
+    export = await service.export_data(principal)
+    await _record_export_audit(db, principal, "json")
+    return export
 
 
 @router.get("/export/archive")
@@ -84,6 +106,7 @@ async def export_user_data_archive(
 ) -> Response:
     export = await service.export_data(principal)
     archive = await build_account_export_archive(db, principal, export)
+    await _record_export_audit(db, principal, "zip")
     return Response(
         content=archive,
         media_type="application/zip",
