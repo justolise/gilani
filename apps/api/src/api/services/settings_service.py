@@ -378,18 +378,18 @@ class SettingsService:
                 )
             )
             rows = result.scalars().all()
-            return [
-                {
-                    attribute.columns[0].name: _sanitize_export_value(
+            records: list[dict[str, Any]] = []
+            for row in rows:
+                record: dict[str, Any] = {}
+                for attribute in inspect(model).column_attrs:
+                    column_name = attribute.columns[0].name
+                    if _is_sensitive_export_field(column_name):
+                        continue
+                    record[column_name] = _sanitize_export_value(
                         getattr(row, attribute.key)
                     )
-                    for attribute in inspect(model).column_attrs
-                    if not _is_sensitive_export_field(
-                        attribute.columns[0].name
-                    )
-                }
-                for row in rows
-            ]
+                records.append(record)
+            return records
 
         assignment_result = await self._s.execute(
             select(TeacherStudentAssignment).where(
