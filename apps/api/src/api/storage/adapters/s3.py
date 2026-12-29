@@ -16,7 +16,8 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from api.core.config import settings
-from api.storage.base import StorageAdapter, StoredObject
+from api.core.errors import ServiceUnavailableError
+from api.storage.base import StorageAdapter, StoredObject, validate_account_storage_prefix
 
 if TYPE_CHECKING:
     pass
@@ -94,6 +95,31 @@ class S3StorageAdapter:
         async with self._client() as s3:
             await s3.delete_object(Bucket=self._bucket, Key=key)
         logger.debug("s3.delete_object bucket=%s key=%s", self._bucket, key)
+
+    async def delete_prefix(self, *, prefix: str) -> int:
+        """Delete every object in one validated account-owned namespace."""
+        safe_prefix = validate_account_storage_prefix(prefix)
+        deleted = 0
+        async with self._client() as s3:
+            paginator = s3.get_paginator("list_objects_v2")
+            async for page in paginator.paginate(Bucket=self._bucket, Prefix=safe_prefix):
+                objects = [{"Key": item["Key"]} for item in page.get("Contents", []) if item.get("Key")]
+                for start in range(0, len(objects), 1000):
+                    batch = objects[start : start + 1000]
+                    if not batch:
+                        continue
+                    response = await s3.delete_objects(
+                        Bucket=self._bucket,
+                        Delete={"Objects": batch, "Quiet": True},
+                    )
+                    errors = response.get("Errors", [])
+                    if errors:
+                        raise ServiceUnavailableError(
+                            "Some account uploads could not be removed from file storage."
+                        )
+                    deleted += len(batch)
+        logger.info("s3.delete_prefix bucket=%s prefix=%s deleted=%d", self._bucket, safe_prefix, deleted)
+        return deleted
 
     # ------------------------------------------------------------------
     # Internal helpers

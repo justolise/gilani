@@ -16,7 +16,7 @@ from typing import Any, TypeVar
 
 from api.core.config import settings
 from api.core.errors import ServiceUnavailableError
-from api.storage.base import StorageAdapter, StoredObject
+from api.storage.base import StorageAdapter, StoredObject, validate_account_storage_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +105,53 @@ class SupabaseStorageAdapter:
         client = self._get_client()
         await anyio.to_thread.run_sync(lambda: client.storage.from_(self._bucket).remove([key]))
         logger.debug("supabase_storage.remove bucket=%s key=%s", self._bucket, key)
+
+    async def delete_prefix(self, *, prefix: str) -> int:
+        """Recursively remove every object in one validated account namespace."""
+        safe_prefix = validate_account_storage_prefix(prefix)
+        client = self._get_client()
+        object_keys: list[str] = []
+
+        async def collect(folder: str) -> None:
+            offset = 0
+            while True:
+                entries = await self._run_storage_op(
+                    f"list bucket={self._bucket} prefix={folder}",
+                    lambda: client.storage.from_(self._bucket).list(
+                        path=folder,
+                        options={"limit": 100, "offset": offset},
+                    ),
+                )
+                if not entries:
+                    return
+                for entry in entries:
+                    name = entry.get("name")
+                    if not isinstance(name, str) or not name or name in {".", ".."}:
+                        continue
+                    child = f"{folder}/{name}"
+                    if entry.get("id") is None and entry.get("metadata") is None:
+                        await collect(child)
+                    else:
+                        object_keys.append(child)
+                if len(entries) < 100:
+                    return
+                offset += len(entries)
+
+        await collect(safe_prefix.rstrip("/"))
+        storage = client.storage.from_(self._bucket)
+        for start in range(0, len(object_keys), 100):
+            batch = object_keys[start : start + 100]
+            await self._run_storage_op(
+                f"remove bucket={self._bucket} prefix={safe_prefix}",
+                lambda: storage.remove(batch),
+            )
+        logger.info(
+            "supabase_storage.delete_prefix bucket=%s prefix=%s deleted=%d",
+            self._bucket,
+            safe_prefix,
+            len(object_keys),
+        )
+        return len(object_keys)
 
     # ------------------------------------------------------------------
     # Helpers
