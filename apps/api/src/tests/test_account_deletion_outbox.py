@@ -49,6 +49,8 @@ async def test_worker_finalizes_owner_confirmed_deletion():
     assert processed == 1
     assert event.status == "processed"
     assert event.processed_at is not None
+    assert event.processing_stage == "completed"
+    assert event.last_error_category is None
     finalize.assert_awaited_once()
     awaited = finalize.await_args
     assert awaited is not None
@@ -82,4 +84,6 @@ async def test_worker_retries_provider_failure_without_dead_lettering_deletion()
     assert event.attempts == 1
     assert event.status == "pending"
     assert event.next_attempt_at is not None
+    assert event.processing_stage == "retry_wait"
+    assert event.last_error_category == "RuntimeError"
     session.commit.assert_awaited_once()
