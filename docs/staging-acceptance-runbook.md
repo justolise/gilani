@@ -36,6 +36,22 @@ Before running journeys, the release owner verifies:
 
 Do not mark this gate passed if any item is unknown. Record the blocker and owner.
 
+## Automation readiness
+
+The staging smoke scripts and the protected manual GitHub Actions workflow are separate release components. Before dispatching an automated journey, verify that the exact candidate branch contains the scripts and workflow being invoked. In particular, the workflow proposed in PR #195 is still a separate, unmerged change and is not included merely because this runbook exists.
+
+When the protected workflow is available on the candidate branch:
+
+- Configure the GitHub environment named `staging`.
+- Set `GILANI_STAGING_API_ORIGIN`, `GILANI_STAGING_ALLOWED_ORIGIN` and `GILANI_STAGING_STUDENT_EMAIL` as environment variables.
+- Set `GILANI_STAGING_STUDENT_TOKEN`, `GILANI_STAGING_TEACHER_TOKEN` and `GILANI_STAGING_ADMIN_TOKEN` as environment secrets.
+- Require an authorized reviewer through environment protection rules.
+- Dispatch only with the explicit `STAGING` confirmation.
+- Confirm the workflow candidate SHA matches the intended release candidate.
+- Never expose tokens in logs, job summaries, artifacts or issue comments.
+
+A workflow file being present or CI-valid does not mean the staging environment has been configured or that a live staging journey has passed.
+
 ## Synthetic account set
 
 Create fresh, clearly labelled synthetic accounts for each acceptance cycle:
@@ -133,7 +149,7 @@ Use a disposable synthetic student account with known synthetic records.
 - [ ] Stalled-job alert is delivered without learner identity or account payload.
 - [ ] No legal-hold or retention-protected record is erased unless the approved policy permits it.
 
-Do not treat this journey as legally accepted until retention periods, legal-hold rules and the treatment of financial records have been approved.
+The current deletion implementation has documented technical retention behaviour, but the retention periods and legal-hold policy still require approval. Do not mark legal deletion acceptance complete until those decisions are approved and any required hold controls are implemented and tested. Synthetic technical deletion tests may proceed only within the currently documented behaviour and with disposable accounts.
 
 ### G. Observability and recovery
 
