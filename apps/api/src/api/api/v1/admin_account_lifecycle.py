@@ -23,8 +23,10 @@ from api.core.errors import (
     ServiceUnavailableError,
 )
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserRole
 from api.services.email_service import EmailService
+from api.db.session import set_rls_service_context
 
 router = APIRouter(
     prefix="/admin/account-lifecycle",
@@ -148,4 +150,65 @@ async def request_admin_assisted_deletion(
     return {
         "status": "awaiting_owner_confirmation",
         "message": "The account owner has been sent a confirmation code. No data has been deleted.",
+    }
+
+
+@router.get("/users/{user_id}/deletion-status", response_model=dict[str, object])
+async def get_admin_account_deletion_status(
+    user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    """Allow active administrators to inspect one account's deletion job state."""
+    await set_rls_service_context(db, "account_deletion")
+    event = await db.scalar(
+        select(OutboxEvent)
+        .where(
+            OutboxEvent.event_type == "account.deletion.execute",
+            OutboxEvent.payload["user_id"].astext == str(user_id),
+        )
+        .order_by(OutboxEvent.created_at.desc())
+        .limit(1)
+    )
+    if event is None:
+        return {"status": "not_requested", "stage": None, "attempts": 0}
+    return {
+        "status": event.status,
+        "stage": event.processing_stage,
+        "attempts": event.attempts,
+        "requested_at": event.created_at,
+        "next_attempt_at": event.next_attempt_at,
+        "completed_at": event.processed_at,
+        "last_error_category": event.last_error_category,
+    }
+
+
+@router.get("/queue-health", response_model=dict[str, object])
+async def get_account_deletion_queue_health(
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    """Return aggregate queue health without exposing account identifiers."""
+    await set_rls_service_context(db, "account_deletion")
+    pending_count = await db.scalar(
+        select(func.count(OutboxEvent.id)).where(
+            OutboxEvent.event_type == "account.deletion.execute",
+            OutboxEvent.status == "pending",
+        )
+    )
+    retrying_count = await db.scalar(
+        select(func.count(OutboxEvent.id)).where(
+            OutboxEvent.event_type == "account.deletion.execute",
+            OutboxEvent.status == "pending",
+            OutboxEvent.attempts >= 5,
+        )
+    )
+    oldest_pending = await db.scalar(
+        select(func.min(OutboxEvent.created_at)).where(
+            OutboxEvent.event_type == "account.deletion.execute",
+            OutboxEvent.status == "pending",
+        )
+    )
+    return {
+        "pending_count": int(pending_count or 0),
+        "retrying_over_five_attempts": int(retrying_count or 0),
+        "oldest_pending_at": oldest_pending,
     }
