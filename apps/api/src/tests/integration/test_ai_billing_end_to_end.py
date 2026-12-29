@@ -236,7 +236,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 )
             )
             await setup_session.commit()
-
         async with AsyncSession(engine, expire_on_commit=False) as budget_setup_session:
             await budget_setup_session.execute(text("SET ROLE gilani_runtime"))
             await set_rls_user_context(budget_setup_session, admin_id)
