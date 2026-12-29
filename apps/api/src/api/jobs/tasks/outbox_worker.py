@@ -19,7 +19,7 @@ from api.core.cache import CacheService
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User
-from api.db.session import async_session_factory
+from api.db.session import async_session_factory, set_rls_service_context
 from api.email.templates import (
     contact_admin_notification_email,
     contact_auto_reply_email,
@@ -104,6 +104,7 @@ async def process_outbox_events(
                 if not user_id_raw:
                     raise ValueError("Account deletion event is missing its user ID.")
                 user_id = uuid.UUID(str(user_id_raw))
+                await set_rls_service_context(session, "account_deletion")
                 user = await session.scalar(select(User).where(User.id == user_id))
                 if user is None or user.status == "deleted":
                     event.payload = {
