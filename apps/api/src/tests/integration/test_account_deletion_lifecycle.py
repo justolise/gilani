@@ -220,9 +220,10 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 )
                 assert event is not None
                 event_id = event.id
-                assert event.payload["status_token_hash"] == hashlib.sha256(
-                    status_token.encode()
-                ).hexdigest()
+                assert (
+                    event.payload["status_token_hash"]
+                    == hashlib.sha256(status_token.encode()).hexdigest()
+                )
                 assert status_token not in json.dumps(event.payload)
 
             # The ordinary learner context cannot read the deletion job.
@@ -230,9 +231,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_user_context(rls_session, user_id)
                 hidden_count = await rls_session.scalar(
-                    select(func.count())
-                    .select_from(OutboxEvent)
-                    .where(OutboxEvent.id == event_id)
+                    select(func.count()).select_from(OutboxEvent).where(OutboxEvent.id == event_id)
                 )
                 assert hidden_count == 0
 
@@ -247,6 +246,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
 
             # First attempt: provider failure is persisted as retryable state.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) == 0
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 event = await db.get(OutboxEvent, event_id)
@@ -261,6 +261,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
             # Second attempt completes provider work, but a failed DB commit rolls
             # back the database deletion and leaves the durable job retryable.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 with patch.object(
                     worker_session,
                     "commit",
@@ -288,6 +289,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
             # Third attempt commits the erasure; retrying the worker afterwards is
             # a no-op and does not call external providers again.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) >= 1
 
             async with AsyncSession(engine, expire_on_commit=False) as db:
@@ -295,16 +297,19 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 assert user is not None
                 assert user.status == "deleted"
                 assert user.email is None
-                assert await db.scalar(
-                    select(UserIdentity).where(UserIdentity.user_id == user_id)
-                ) is None
-                assert await db.scalar(
-                    select(UserProfile).where(UserProfile.user_id == user_id)
-                ) is None
+                assert (
+                    await db.scalar(select(UserIdentity).where(UserIdentity.user_id == user_id))
+                    is None
+                )
+                assert (
+                    await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
+                    is None
+                )
                 assert await db.scalar(select(Note).where(Note.user_id == user_id)) is None
-                assert await db.scalar(
-                    select(Conversation).where(Conversation.user_id == user_id)
-                ) is None
+                assert (
+                    await db.scalar(select(Conversation).where(Conversation.user_id == user_id))
+                    is None
+                )
                 assert await db.scalar(select(Message).where(Message.user_id == user_id)) is None
                 event = await db.get(OutboxEvent, event_id)
                 assert event is not None
@@ -346,6 +351,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 )
                 await db.commit()
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) >= 1
             assert delete_auth_user.await_count == 3
             async with AsyncSession(engine, expire_on_commit=False) as db:
@@ -360,9 +366,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
         app.dependency_overrides.clear()
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
             await cleanup.execute(
-                delete(OutboxEvent).where(
-                    OutboxEvent.payload["user_id"].astext == str(user_id)
-                )
+                delete(OutboxEvent).where(OutboxEvent.payload["user_id"].astext == str(user_id))
             )
             if duplicate_id is not None:
                 await cleanup.execute(delete(OutboxEvent).where(OutboxEvent.id == duplicate_id))
@@ -402,13 +406,14 @@ async def test_outbox_skip_locked_prevents_two_workers_claiming_same_deletion() 
             AsyncSession(engine, expire_on_commit=False) as first_worker,
             AsyncSession(engine, expire_on_commit=False) as second_worker,
         ):
+            await first_worker.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_service_context(first_worker, "outbox_worker")
             await first_worker.execute(
-                select(OutboxEvent)
-                .where(OutboxEvent.id == event_id)
-                .with_for_update()
+                select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
             )
             # process_outbox_events uses FOR UPDATE SKIP LOCKED. A second worker
             # must not see or process the row while the first transaction owns it.
+            await second_worker.execute(text("SET LOCAL ROLE gilani_runtime"))
             assert await process_outbox_events(second_worker, limit=50) == 0
             await first_worker.rollback()
 

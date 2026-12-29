@@ -82,6 +82,7 @@ _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
         "contact_form",
         "chat_completion",
         "account_deletion",
+        "outbox_worker",
     }
 )
 

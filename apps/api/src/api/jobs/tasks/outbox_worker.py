@@ -44,6 +44,10 @@ async def process_outbox_events(
     Returns the count of successfully processed events.
     """
     now = datetime.now(UTC)
+    # The outbox contains private payloads. Only the dedicated worker context
+    # can claim/update rows; account deletion switches to its narrower context
+    # only while erasing the associated user's records.
+    await set_rls_service_context(session, "outbox_worker")
     stmt = (
         select(OutboxEvent)
         .where(
@@ -129,6 +133,7 @@ async def process_outbox_events(
                     deleted_user_ids.append(user_id)
                     event.processing_stage = "completed"
                     event.last_error_category = None
+                await set_rls_service_context(session, "outbox_worker")
 
             elif event_type == "notification.contact_form_submitted":
                 name = str(payload.get("name", "Student"))
@@ -294,6 +299,8 @@ async def process_outbox_events(
             processed_count += 1
 
         except Exception as exc:
+            if event.event_type == "account.deletion.execute":
+                await set_rls_service_context(session, "outbox_worker")
             logger.error(
                 "Error processing outbox event %s (%s): %s",
                 event.id,

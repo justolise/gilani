@@ -59,6 +59,10 @@ def upgrade() -> None:
     for schema, table in _ACCOUNT_DELETION_TABLES:
         policy = f"{table}_account_deletion_access"
         op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
+    op.execute(
+        'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
+    )
+    op.execute("ALTER TABLE commerce.outbox_events DISABLE ROW LEVEL SECURITY")
         op.execute(
             f"""
             CREATE POLICY "{policy}" ON {schema}.{table}
@@ -67,6 +71,22 @@ def upgrade() -> None:
             WITH CHECK (current_setting('app.service_context', true) = 'account_deletion')
             """
         )
+
+    # Outbox rows contain private payloads and are worker-only. The table was
+    # not included in the original RLS rollout, so enable RLS here and grant
+    # access only to the worker context or the narrower deletion context.
+    op.execute("ALTER TABLE commerce.outbox_events ENABLE ROW LEVEL SECURITY")
+    op.execute(
+        'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_worker_access" ON commerce.outbox_events
+        FOR ALL
+        USING (current_setting('app.service_context', true) = 'outbox_worker')
+        WITH CHECK (current_setting('app.service_context', true) = 'outbox_worker')
+        """
+    )
 
 
 def downgrade() -> None:
