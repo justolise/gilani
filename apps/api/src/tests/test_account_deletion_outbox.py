@@ -89,7 +89,6 @@ async def test_worker_retries_provider_failure_without_dead_lettering_deletion()
     session.commit.assert_awaited_once()
 
 
-
 @pytest.mark.asyncio
 async def test_worker_queues_one_private_admin_alert_after_repeated_deletion_failures():
     user_id = uuid.uuid4()
