@@ -285,6 +285,8 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
     mock_settings = UserSettings(user_id=student_principal.user_id)
 
     mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+    mock_db.commit = AsyncMock()
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
             scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile, mock_settings])
@@ -306,6 +308,10 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
         assert "messages" in data["records"]
         assert "payments" in data["records"]
         assert "audit_events" in data["records"]
+        audit_event = mock_db.add.call_args.args[0]
+        assert audit_event.action == "account.data_exported"
+        assert audit_event.metadata_ == {"format": "json"}
+        mock_db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
