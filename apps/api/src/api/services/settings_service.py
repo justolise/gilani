@@ -491,7 +491,12 @@ class SettingsService:
         }
 
     async def confirm_delete_account(
-        self, principal: AuthenticatedPrincipal, otp: str
+        self,
+        principal: AuthenticatedPrincipal,
+        otp: str,
+        *,
+        otp_preverified: bool = False,
+        commit: bool = True,
     ) -> AccountDeletionResponse:
         """
         Disable the account, erase user-owned learning/profile data, and retain
@@ -500,30 +505,85 @@ class SettingsService:
         if "admin" in set(principal.roles):
             raise ForbiddenError("Admin accounts cannot be deleted.")
 
-        if self._cache is None:
-            raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
-
         cache_key = f"deletion_otp:{principal.user_id}"
-        candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
-        consumed = await self._cache.compare_and_delete_json_field(
-            cache_key, "hash", candidate_hash
-        )
-        if consumed is None:
-            raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
-        if not consumed:
-            attempts = await self._cache.increment_counter(
-                f"deletion_otp_attempts:{principal.user_id}",
-                ttl_seconds=DELETION_OTP_TTL_SECONDS,
-            )
-            if attempts is None:
+        if not otp_preverified:
+            if self._cache is None:
                 raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
-            if attempts >= 5:
-                await self._cache.delete(cache_key)
-            raise BadRequestError("Invalid or expired verification code.")
+            candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
+            consumed = await self._cache.compare_and_delete_json_field(
+                cache_key, "hash", candidate_hash
+            )
+            if consumed is None:
+                raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+            if not consumed:
+                attempts = await self._cache.increment_counter(
+                    f"deletion_otp_attempts:{principal.user_id}",
+                    ttl_seconds=DELETION_OTP_TTL_SECONDS,
+                )
+                if attempts is None:
+                    raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+                if attempts >= 5:
+                    await self._cache.delete(cache_key)
+                raise BadRequestError("Invalid or expired verification code.")
 
         user = await self._identity_repo.get_user_by_id(principal.user_id)
         if user is None:
             raise NotFoundError("User account not found.")
+
+        if not otp_preverified:
+            if user.status != "active":
+                raise BadRequestError("This account already has a deletion request in progress.")
+            now = datetime.now(UTC)
+            await set_rls_service_context(self._s, "account_deletion")
+            self._s.add(
+                OutboxEvent(
+                    id=uuid.uuid4(),
+                    event_type="account.deletion.execute",
+                    payload={
+                        "user_id": str(principal.user_id),
+                        "requested_at": now.isoformat(),
+                    },
+                    status="pending",
+                    attempts=0,
+                    next_attempt_at=None,
+                    processed_at=None,
+                    created_at=now,
+                )
+            )
+            self._s.add(
+                AuditLog(
+                    id=uuid.uuid4(),
+                    actor_id=principal.user_id,
+                    action="account.deletion.pending",
+                    subject_id=principal.user_id,
+                    request_id=request_id_ctx.get() or None,
+                    metadata_={
+                        "reason": "user_confirmed_via_email_otp",
+                        "status": "pending",
+                        "provider_cleanup_is_retryable": True,
+                    },
+                    created_at=now,
+                )
+            )
+            user.status = "deletion_pending"
+            user.tokens_valid_after = now
+            user.updated_at = now
+            await self._s.commit()
+            if self._cache is not None:
+                await self._cache.delete(f"deletion_otp_attempts:{principal.user_id}")
+                await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
+                await self._cache.delete_prefix(f"user:{principal.user_id}:")
+                await self._cache.delete_prefix(f"principal:{principal.user_id}:")
+            invalidate_principal_cache(principal.user_id)
+            logger.info("Account %s queued for deletion finalization", principal.user_id)
+            return AccountDeletionResponse(
+                deleted=False,
+                user_id=principal.user_id,
+                message=(
+                    "Your deletion request is confirmed. Your account has been disabled, "
+                    "and secure removal of linked data is being finalized."
+                ),
+            )
 
         # Purge private uploaded objects before removing their database references.
         # Object keys are always reconstructed inside this user's storage namespace.
@@ -727,15 +787,18 @@ class SettingsService:
             update(Payment).where(Payment.user_id == principal.user_id).values(phone_number=None)
         )
 
-        await self._cache.delete(cache_key)
-        await self._cache.delete(f"deletion_otp_attempts:{principal.user_id}")
-        await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
-        await self._cache.delete_prefix(f"user:{principal.user_id}:")
-        await self._cache.delete_prefix(f"principal:{principal.user_id}:")
+        if self._cache is not None:
+            await self._cache.delete(cache_key)
+            await self._cache.delete(f"deletion_otp_attempts:{principal.user_id}")
+            await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
+            await self._cache.delete_prefix(f"user:{principal.user_id}:")
+            await self._cache.delete_prefix(f"principal:{principal.user_id}:")
 
-        await self._s.commit()
-        invalidate_principal_cache(principal.user_id)
-        logger.info("Account %s successfully anonymized and disabled", principal.user_id)
+        if commit:
+            await self._s.commit()
+            invalidate_principal_cache(principal.user_id)
+        if commit:
+            logger.info("Account %s successfully anonymized and disabled", principal.user_id)
 
         return AccountDeletionResponse(
             deleted=True,

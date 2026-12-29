@@ -10,12 +10,16 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import redis.asyncio as redis
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
+from api.core.cache import CacheService
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User
+from api.services.settings_service import SettingsService
 from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
@@ -33,6 +37,7 @@ logger = logging.getLogger(__name__)
 async def process_outbox_events(
     session: AsyncSession,
     limit: int = 50,
+    cache: CacheService | None = None,
 ) -> int:
     """
     Fetch and process up to `limit` pending outbox events.
@@ -58,6 +63,7 @@ async def process_outbox_events(
 
     email_service = EmailService(session=session)
     processed_count = 0
+    deleted_user_ids: list[uuid.UUID] = []
 
     for event in events:
         event.attempts = (event.attempts or 0) + 1
@@ -68,7 +74,7 @@ async def process_outbox_events(
             # Account-linked email events are re-authorized at delivery time.
             # Deletion can revoke an event after it was originally queued.
             owner_id_raw = payload.get("user_id")
-            if owner_id_raw:
+            if owner_id_raw and event_type != "account.deletion.execute":
                 try:
                     owner_id = uuid.UUID(str(owner_id_raw))
                 except (ValueError, TypeError):
@@ -93,7 +99,34 @@ async def process_outbox_events(
                     processed_count += 1
                     continue
 
-            if event_type == "notification.contact_form_submitted":
+            if event_type == "account.deletion.execute":
+                user_id_raw = payload.get("user_id")
+                if not user_id_raw:
+                    raise ValueError("Account deletion event is missing its user ID.")
+                user_id = uuid.UUID(str(user_id_raw))
+                user = await session.scalar(select(User).where(User.id == user_id))
+                if user is None or user.status == "deleted":
+                    event.payload = {
+                        "suppressed": True,
+                        "reason": "account_already_deleted",
+                    }
+                else:
+                    principal = AuthenticatedPrincipal(
+                        user_id=user_id,
+                        email=user.email,
+                        roles=("student",),
+                        status=user.status,
+                    )
+                    deletion_service = SettingsService(session=session, cache=cache)
+                    await deletion_service.confirm_delete_account(
+                        principal,
+                        "",
+                        otp_preverified=True,
+                        commit=False,
+                    )
+                    deleted_user_ids.append(user_id)
+
+            elif event_type == "notification.contact_form_submitted":
                 name = str(payload.get("name", "Student"))
                 email = str(payload.get("email", ""))
                 subject_text = payload.get("subject")
@@ -260,23 +293,40 @@ async def process_outbox_events(
                 event.event_type,
                 exc,
             )
-            if event.attempts >= 8:
+            delay_seconds = min(3600, 30 * (2 ** min(event.attempts - 1, 7)))
+            if event.event_type == "account.deletion.execute":
+                # Deletion jobs remain retryable until external and database cleanup succeeds.
+                event.status = "pending"
+                event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
+            elif event.attempts >= 8:
                 event.status = "failed"
                 event.next_attempt_at = None
             else:
-                # Bounded exponential backoff; the Arq worker retries this event.
-                delay_seconds = min(3600, 30 * (2 ** (event.attempts - 1)))
                 event.status = "pending"
                 event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
 
     await session.commit()
+    for user_id in deleted_user_ids:
+        invalidate_principal_cache(user_id)
     return processed_count
 
 
 async def dispatch_outbox_in_background(limit: int = 20) -> None:
     """Best-effort immediate outbox processor for FastAPI BackgroundTasks."""
+    redis_client = redis.from_url(
+        settings.redis_url,
+        socket_connect_timeout=settings.redis_timeout_seconds,
+        socket_timeout=settings.redis_timeout_seconds,
+        health_check_interval=30,
+    )
     try:
         async with async_session_factory() as session:
-            await process_outbox_events(session, limit=limit)
+            await process_outbox_events(
+                session,
+                limit=limit,
+                cache=CacheService(redis_client),
+            )
     except Exception as exc:
         logger.warning("Background outbox dispatch failed: %s", exc)
+    finally:
+        await redis_client.aclose()

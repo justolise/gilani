@@ -15,6 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db, get_redis
+from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserIdentity, UserProfile, UserSettings
 from api.main import app
 
@@ -328,8 +329,8 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
     mock_db.execute = AsyncMock(
         side_effect=[
             user_result,
-            user_result,
             empty_result,
+            user_result,
             empty_result,
             identity_result,
             *([empty_result] * 40),
@@ -369,14 +370,21 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
             )
             assert confirm_resp.status_code == 200
             data = confirm_resp.json()
-            assert data["deleted"] is True
+            assert data["deleted"] is False
             assert str(student_principal.user_id) == data["user_id"]
-            assert mock_user.status == "deleted"
-            assert mock_user.email is None
+            assert mock_user.status == "deletion_pending"
+            assert mock_user.email == "student@gilaniai.site"
             assert mock_user.email_verified_at is None
             assert mock_user.tokens_valid_after is not None
-            assert "Financial transaction" in data["message"]
-            delete_auth_user.assert_awaited_once_with(linked_identity.subject)
+            assert "being finalized" in data["message"]
+            delete_auth_user.assert_not_awaited()
+            queued_event = next(
+                call.args[0]
+                for call in mock_db.add.call_args_list
+                if isinstance(call.args[0], OutboxEvent)
+            )
+            assert queued_event.event_type == "account.deletion.execute"
+            assert queued_event.payload["user_id"] == str(student_principal.user_id)
 
     assert f"deletion_otp:{student_principal.user_id}" not in redis.values
     assert f"deletion_otp_cooldown:{student_principal.user_id}" not in redis.values

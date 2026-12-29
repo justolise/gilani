@@ -81,7 +81,7 @@ GilaniAI serves secondary-school learners, many of whom may be minors.
 - The deletion workflow removes the linked Supabase Auth identity, revokes application sessions, disables the local account, erases user-owned learning/profile data and private note/chat attachment objects, and scrubs user-linked queued email payloads.
 - Financial records and wallet/ledger references are retained under the stable internal account ID for reconciliation. Direct account email and payment phone fields are cleared; immutable audit records are retained.
 - Guardian-consent evidence is retained with guardian identifiers removed and its one-time token invalidated. Shared schools and published learning resources are retained; creator/contact references are anonymized where they identify the deleted account.
-- Account deletion uses a dedicated transaction-local RLS service context. It is set only after OTP verification and upstream identity deletion; ordinary requests retain their normal owner/admin RLS policies.
+- Account deletion first verifies the email OTP, then commits a durable outbox job and disables the account in a dedicated transaction-local RLS service context. The background worker retries Auth and storage cleanup with bounded backoff until final database cleanup commits; deletion jobs are not dead-lettered after a fixed attempt count. Ordinary requests retain their normal owner/admin RLS policies.
 - Retention periods for financial, audit and guardian-consent evidence still require documented approval under the applicable Kenyan legal and regulatory requirements. This implementation does not itself establish those retention periods or constitute legal advice.
 
 ## 8. Secrets and environment variables
