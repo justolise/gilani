@@ -362,6 +362,18 @@ export interface AIUsageReportRow {
   customer_charge_credits: number | null;
 }
 
+export interface AIProviderSpendLimit {
+  provider_key: "*" | "gemini" | "openai" | "anthropic" | "groq";
+  monthly_limit_usd: string;
+  enabled: boolean;
+  updated_at: string;
+}
+
+export interface AIProviderSpendLimitPayload {
+  monthly_limit_usd: string;
+  enabled: boolean;
+}
+
 export interface AIProviderInvoiceLineImport {
   model_key: string;
   line_reference?: string | null;
@@ -2290,6 +2302,23 @@ export class GilaniApiClient {
     return this.request<AIUsageReportRow[]>(
       `${API_ENDPOINTS.admin.aiBilling.usage}${suffix ? `?${suffix}` : ""}`,
       { method: "GET" },
+    );
+  }
+
+  listAIProviderSpendLimits(): Promise<AIProviderSpendLimit[]> {
+    return this.request<AIProviderSpendLimit[]>(API_ENDPOINTS.admin.aiBilling.providerSpendLimits, {
+      method: "GET",
+    });
+  }
+
+  updateAIProviderSpendLimit(
+    providerKey: string,
+    payload: AIProviderSpendLimitPayload,
+  ): Promise<AIProviderSpendLimit> {
+    const routeKey = providerKey === "*" ? "global" : providerKey;
+    return this.request<AIProviderSpendLimit>(
+      API_ENDPOINTS.admin.aiBilling.providerSpendLimit(routeKey),
+      { method: "PUT", body: JSON.stringify(payload) },
     );
   }
 
