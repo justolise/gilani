@@ -50,7 +50,9 @@ async def test_worker_finalizes_owner_confirmed_deletion():
     assert event.status == "processed"
     assert event.processed_at is not None
     finalize.assert_awaited_once()
-    args, kwargs = finalize.await_args
+    awaited = finalize.await_args
+    assert awaited is not None
+    args, kwargs = awaited
     assert args[0].user_id == user_id
     assert kwargs == {"otp_preverified": True, "commit": False}
     session.commit.assert_awaited_once()
