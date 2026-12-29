@@ -160,6 +160,44 @@ async def process_outbox_events(
                         user_id=uid,
                     )
 
+            elif event_type == "admin.ai_provider_invoice_variance":
+                variance_lines = payload.get("variance_lines", [])
+                if not isinstance(variance_lines, list) or not variance_lines:
+                    raise ValueError("Provider invoice variance alert has no variance lines.")
+                safe_lines = []
+                for line in variance_lines[:50]:
+                    if not isinstance(line, dict):
+                        raise ValueError("Provider invoice variance alert contains an invalid line.")
+                    safe_lines.append(
+                        f"{str(line.get('model_key', 'unknown'))}: "
+                        f"reported ${str(line.get('reported_cost_usd', 'unknown'))}, "
+                        f"metered ${str(line.get('metered_cost_usd', 'unknown'))}, "
+                        f"variance ${str(line.get('variance_usd', 'unknown'))}"
+                    )
+                provider = str(payload.get("provider_key", "unknown"))
+                invoice_reference = str(payload.get("invoice_reference", "unknown"))
+                period_start = str(payload.get("period_start", "unknown"))
+                period_end = str(payload.get("period_end", "unknown"))
+                summary = "\n".join(safe_lines)
+                await _send_email_or_raise(
+                    email_service,
+                    to=settings.email_admin_address,
+                    subject="GilaniAI AI provider invoice variance detected",
+                    html_content=(
+                        "<p>Provider invoice reconciliation found a cost variance.</p>"
+                        f"<p>Provider: {provider}<br>Invoice: {invoice_reference}<br>"
+                        f"Period: {period_start} to {period_end}</p>"
+                        f"<pre>{summary}</pre>"
+                        "<p>Review the immutable invoice and metered usage in Admin AI Billing.</p>"
+                    ),
+                    plain_text=(
+                        "Provider invoice reconciliation found a cost variance.\n"
+                        f"Provider: {provider}\nInvoice: {invoice_reference}\n"
+                        f"Period: {period_start} to {period_end}\n{summary}\n"
+                        "Review the immutable invoice and metered usage in Admin AI Billing."
+                    ),
+                )
+
             elif event_type == "learning.escalation_resolved":
                 email = str(payload.get("email", ""))
                 if email:
