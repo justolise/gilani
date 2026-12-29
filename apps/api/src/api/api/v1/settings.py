@@ -1,27 +1,44 @@
 """Settings API Router for GilaniAI; mounted at /v1/settings."""
+
 from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
 from typing import Any
+
 from fastapi import APIRouter, Depends, Response
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
+from api.core.errors import BadRequestError
+from api.db.models.audit import AuditLog
+from api.db.repositories.identity_repository import IdentityRepository
 from api.schemas.settings import (
-    AccountDeletionResponse, AccountExportResponse, DeleteAccountRequest,
-    SettingsEventRequest, SettingsEventResponse, SettingsResponse, SettingsUpdateRequest,
+    AccountDeletionResponse,
+    AccountExportResponse,
+    DeleteAccountRequest,
+    SettingsEventRequest,
+    SettingsEventResponse,
+    SettingsResponse,
+    SettingsUpdateRequest,
 )
 from api.services.account_export_archive import build_account_export_archive
 from api.services.settings_service import SettingsService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
+
 def _get_settings_service(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis),
 ) -> SettingsService:
-    return SettingsService(db, cache=CacheService(redis_client) if redis_client is not None else None)
+    cache = CacheService(redis_client) if redis_client is not None else None
+    return SettingsService(db, cache=cache)
+
 
 @router.get("", response_model=SettingsResponse)
 async def get_settings(
@@ -29,6 +46,7 @@ async def get_settings(
     service: SettingsService = Depends(_get_settings_service),
 ) -> SettingsResponse:
     return await service.get_settings(principal)
+
 
 @router.patch("", response_model=SettingsResponse)
 async def update_settings(
@@ -38,12 +56,14 @@ async def update_settings(
 ) -> SettingsResponse:
     return await service.update_settings(principal, payload)
 
+
 @router.post("/clear-chat", response_model=dict[str, Any])
 async def clear_chat_history(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: SettingsService = Depends(_get_settings_service),
 ) -> dict[str, Any]:
     return await service.clear_chat_history(principal)
+
 
 @router.get("/export", response_model=AccountExportResponse)
 async def export_user_data(
@@ -55,6 +75,7 @@ async def export_user_data(
     response.headers["Pragma"] = "no-cache"
     return await service.export_data(principal)
 
+
 @router.get("/export/archive")
 async def export_user_data_archive(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -63,11 +84,18 @@ async def export_user_data_archive(
 ) -> Response:
     export = await service.export_data(principal)
     archive = await build_account_export_archive(db, principal, export)
-    return Response(content=archive, media_type="application/zip", headers={
-        "Cache-Control": "no-store, private",
-        "Pragma": "no-cache",
-        "Content-Disposition": f'attachment; filename="gilaniai-account-export-{principal.user_id}.zip"',
-    })
+    return Response(
+        content=archive,
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "Content-Disposition": (
+                f'attachment; filename="gilaniai-account-export-{principal.user_id}.zip"'
+            ),
+        },
+    )
+
 
 @router.post("/request-deletion", response_model=dict[str, str])
 async def request_account_deletion(
@@ -75,6 +103,7 @@ async def request_account_deletion(
     service: SettingsService = Depends(_get_settings_service),
 ) -> dict[str, str]:
     return await service.request_account_deletion_otp(principal)
+
 
 @router.post("/confirm-deletion", response_model=AccountDeletionResponse)
 async def confirm_account_deletion(
@@ -84,27 +113,29 @@ async def confirm_account_deletion(
 ) -> AccountDeletionResponse:
     return await service.confirm_delete_account(principal, payload.otp)
 
+
 @router.post("/events", response_model=SettingsEventResponse)
 async def record_settings_event(
     payload: SettingsEventRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> SettingsEventResponse:
-    import uuid
-    from datetime import UTC, datetime
-    from api.core.errors import BadRequestError
-    from api.db.models.audit import AuditLog
-    from api.db.repositories.identity_repository import IdentityRepository
     if not payload.action.startswith("settings."):
         raise BadRequestError("Invalid action namespace. Expected 'settings.*'")
     repo = IdentityRepository(db)
     user_settings = await repo.get_or_create_settings(principal.user_id)
     if not user_settings.analytics_consent:
         return SettingsEventResponse(ok=True, ignored="consent_revoked")
-    db.add(AuditLog(
-        id=uuid.uuid4(), actor_id=principal.user_id, action=payload.action,
-        subject_id=principal.user_id, request_id=None, metadata_=payload.payload,
-        created_at=datetime.now(UTC),
-    ))
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action=payload.action,
+            subject_id=principal.user_id,
+            request_id=None,
+            metadata_=payload.payload,
+            created_at=datetime.now(UTC),
+        )
+    )
     await db.commit()
     return SettingsEventResponse(ok=True)
