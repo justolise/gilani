@@ -281,6 +281,21 @@ class AIReservationWriteOffRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
 
 
+
+class AIProviderSpendLimitUpdateRequest(BaseModel):
+    monthly_limit_usd: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
+    enabled: bool = False
+
+
+class AIProviderSpendLimitResponse(BaseModel):
+    provider_key: str
+    monthly_limit_usd: Decimal
+    enabled: bool
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class AIProviderInvoiceLineImport(BaseModel):
     model_key: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9._:/-]+$")
     line_reference: str | None = Field(default=None, max_length=160)
