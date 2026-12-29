@@ -539,12 +539,38 @@ class AICreditReservation(Base):
     max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     monthly_credit_spend_cap: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    provider_cost_reserved_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
+    provider_cost_provider_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AIProviderSpendLimit(TimestampMixin, Base):
+    """Admin-managed monthly USD ceiling for all providers or one provider."""
+
+    __tablename__ = "ai_provider_spend_limits"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_key IN ('*', 'gemini', 'openai', 'anthropic', 'groq')",
+            name=conv("ck_ai_provider_spend_limits_provider_key"),
+        ),
+        CheckConstraint(
+            "monthly_limit_usd >= 0",
+            name=conv("ck_ai_provider_spend_limits_monthly_limit_nonnegative"),
+        ),
+        {"schema": "commerce"},
+    )
+
+    provider_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    monthly_limit_usd: Mapped[Decimal] = mapped_column(Numeric(20, 10), nullable=False)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class AIProviderInvoice(Base):
