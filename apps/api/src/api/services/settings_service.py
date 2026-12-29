@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -88,6 +89,57 @@ logger = logging.getLogger(__name__)
 
 # Account deletion OTP TTL: 10 minutes
 DELETION_OTP_TTL_SECONDS = 600
+
+_SENSITIVE_EXPORT_FIELDS = {
+    "access_token",
+    "api_key",
+    "api_secret",
+    "authorization",
+    "client_secret",
+    "embedding",
+    "id_token",
+    "jwt",
+    "mfa_secret",
+    "otp",
+    "otp_hash",
+    "password",
+    "password_hash",
+    "private_key",
+    "refresh_token",
+    "secret",
+    "service_role_key",
+    "session_token",
+    "token",
+    "token_hash",
+}
+
+
+def _is_sensitive_export_field(name: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return (
+        normalized in _SENSITIVE_EXPORT_FIELDS
+        or normalized.endswith("_token")
+        or normalized.startswith("token_")
+        or any(
+            marker in normalized
+            for marker in ("password", "secret", "credential", "private_key", "authorization")
+        )
+    )
+
+
+def _sanitize_export_value(value: Any) -> Any:
+    """Recursively remove credentials and one-time secrets from exported JSON."""
+    if isinstance(value, dict):
+        return {
+            str(key): _sanitize_export_value(item)
+            for key, item in value.items()
+            if not _is_sensitive_export_field(str(key))
+        }
+    if isinstance(value, list):
+        return [_sanitize_export_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_sanitize_export_value(item) for item in value]
+    return value
 
 
 class SettingsService:
@@ -328,9 +380,11 @@ class SettingsService:
             rows = result.scalars().all()
             return [
                 {
-                    attribute.columns[0].name: getattr(row, attribute.key)
+                    attribute.columns[0].name: _sanitize_export_value(
+                        getattr(row, attribute.key)
+                    )
                     for attribute in inspect(model).column_attrs
-                    if attribute.columns[0].name not in {"embedding", "token_hash"}
+                    if not _is_sensitive_export_field(attribute.columns[0].name)
                 }
                 for row in rows
             ]
@@ -346,8 +400,9 @@ class SettingsService:
         assignments = assignment_result.scalars().all()
         assignment_records = [
             {
-                column.name: getattr(row, column.key)
+                column.name: _sanitize_export_value(getattr(row, column.key))
                 for column in TeacherStudentAssignment.__table__.columns
+                if not _is_sensitive_export_field(column.name)
             }
             for row in assignments
         ]
@@ -398,7 +453,7 @@ class SettingsService:
                 "display_name": profile.display_name if profile else None,
                 "curriculum": profile.curriculum if profile else None,
                 "grade_level": profile.grade_level if profile else None,
-                "preferences": profile.preferences if profile else {},
+                "preferences": _sanitize_export_value(profile.preferences if profile else {}),
                 "settings": {
                     "language": user_settings.language,
                     "date_format": user_settings.date_format,
@@ -407,9 +462,9 @@ class SettingsService:
                     "tutor_style": user_settings.tutor_style,
                     "tutor_depth": user_settings.tutor_depth,
                     "avatar_url": user_settings.avatar_url,
-                    "teacher_settings": user_settings.teacher_settings,
-                    "admin_settings": user_settings.admin_settings,
-                    "custom_preferences": user_settings.custom_preferences,
+                    "teacher_settings": _sanitize_export_value(user_settings.teacher_settings),
+                    "admin_settings": _sanitize_export_value(user_settings.admin_settings),
+                    "custom_preferences": _sanitize_export_value(user_settings.custom_preferences),
                     "consent": {
                         "disclaimer_accepted": user_settings.disclaimer_accepted,
                         "cookie_consent": user_settings.cookie_consent,

@@ -75,6 +75,28 @@ def _make_principal(roles: list[str]) -> AuthenticatedPrincipal:
     )
 
 
+
+
+
+def test_export_sanitizer_removes_nested_credentials_but_keeps_usage_counts():
+    payload = {
+        "input_tokens": 120,
+        "access_token": "do-not-export",
+        "token_hash": "do-not-export",
+        "metadata": {
+            "api_key": "do-not-export",
+            "score": 0.95,
+            "session_token": "do-not-export",
+        },
+        "password_hash": "do-not-export",
+    }
+
+    assert _sanitize_export_value(payload) == {
+        "input_tokens": 120,
+        "metadata": {"score": 0.95},
+    }
+
+
 @pytest.fixture
 def student_principal() -> AuthenticatedPrincipal:
     return _make_principal(["student"])
