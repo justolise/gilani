@@ -384,7 +384,9 @@ class SettingsService:
                         getattr(row, attribute.key)
                     )
                     for attribute in inspect(model).column_attrs
-                    if not _is_sensitive_export_field(attribute.columns[0].name)
+                    if not _is_sensitive_export_field(
+                        attribute.columns[0].name
+                    )
                 }
                 for row in rows
             ]

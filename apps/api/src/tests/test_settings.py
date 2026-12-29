@@ -76,9 +76,6 @@ def _make_principal(roles: list[str]) -> AuthenticatedPrincipal:
     )
 
 
-
-
-
 def test_export_sanitizer_removes_nested_credentials_but_keeps_usage_counts():
     payload = {
         "input_tokens": 120,
