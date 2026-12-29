@@ -18,6 +18,7 @@ from api.core.dependencies import get_db, get_redis
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserIdentity, UserProfile, UserSettings
 from api.main import app
+from api.services.settings_service import _sanitize_export_value
 
 
 class _FakeRedis:
