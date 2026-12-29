@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -151,13 +151,16 @@ async def create_account_export_archive_link(
 
 @router.get("/export/archive-download")
 async def download_account_export_archive(
-    token: str = Query(..., min_length=32, max_length=128),
+    request: Request,
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis),
 ) -> Response:
     """Consume a one-time export token and stream the ZIP without browser auth headers."""
     if redis_client is None:
         raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    token = getattr(request.state, "account_export_download_token", None)
+    if not isinstance(token, str) or not 32 <= len(token) <= 128:
+        raise BadRequestError("The account export link is invalid or expired.")
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     cache = CacheService(redis_client)
     cache_key = f"account_export_link:{token_hash}"
