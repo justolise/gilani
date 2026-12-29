@@ -42,6 +42,15 @@ def upgrade() -> None:
         ),
         schema="commerce",
     )
+    op.execute(
+        """
+        UPDATE commerce.ai_credit_reservations
+        SET provider_cost_reserved_usd = max_operation_cost_usd,
+            provider_cost_provider_keys = '["gemini", "openai", "anthropic", "groq"]'::jsonb
+        WHERE status IN ('reserved', 'needs_review')
+          AND max_operation_cost_usd IS NOT NULL
+        """
+    )
     op.create_check_constraint(
         "ck_ai_credit_reservations_provider_cost_reserved_nonnegative",
         "ai_credit_reservations",
@@ -114,7 +123,11 @@ def upgrade() -> None:
             period_start timestamptz,
             period_end timestamptz
         )
-        RETURNS TABLE (actual_cost_usd numeric, reserved_cost_usd numeric)
+        RETURNS TABLE (
+            actual_cost_usd numeric,
+            reserved_cost_usd numeric,
+            unbounded_reservation_count bigint
+        )
         LANGUAGE plpgsql
         SECURITY DEFINER
         SET search_path = pg_catalog, commerce
@@ -137,6 +150,14 @@ def upgrade() -> None:
                           requested_provider_key = '*'
                           OR reservations.provider_cost_provider_keys ? requested_provider_key
                       )
+                ),
+                (
+                    SELECT COUNT(*)::bigint
+                    FROM commerce.ai_credit_reservations AS reservations
+                    WHERE reservations.created_at >= period_start
+                      AND reservations.created_at < period_end
+                      AND reservations.status IN ('reserved', 'needs_review')
+                      AND reservations.provider_cost_reserved_usd IS NULL
                 )
             FROM commerce.ai_usage_events AS events
             WHERE events.created_at >= period_start
