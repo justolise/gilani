@@ -7,6 +7,7 @@ transactional emails via EmailService, and updates event status.
 from __future__ import annotations
 
 import logging
+from html import escape
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -179,15 +180,16 @@ async def process_outbox_events(
                 period_start = str(payload.get("period_start", "unknown"))
                 period_end = str(payload.get("period_end", "unknown"))
                 summary = "\n".join(safe_lines)
+                html_summary = "\n".join(escape(line) for line in safe_lines)
                 await _send_email_or_raise(
                     email_service,
                     to=settings.email_admin_address,
                     subject="GilaniAI AI provider invoice variance detected",
                     html_content=(
                         "<p>Provider invoice reconciliation found a cost variance.</p>"
-                        f"<p>Provider: {provider}<br>Invoice: {invoice_reference}<br>"
-                        f"Period: {period_start} to {period_end}</p>"
-                        f"<pre>{summary}</pre>"
+                        f"<p>Provider: {escape(provider)}<br>Invoice: {escape(invoice_reference)}<br>"
+                        f"Period: {escape(period_start)} to {escape(period_end)}</p>"
+                        f"<pre>{html_summary}</pre>"
                         "<p>Review the immutable invoice and metered usage in Admin AI Billing.</p>"
                     ),
                     plain_text=(
