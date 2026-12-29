@@ -19,6 +19,7 @@ from api.core.errors import BadRequestError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.repositories.identity_repository import IdentityRepository
+from api.db.session import set_rls_service_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -30,7 +31,6 @@ from api.schemas.settings import (
 )
 from api.services.account_export_archive import build_account_export_archive
 from api.services.settings_service import SettingsService
-from api.db.session import set_rls_service_context
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 

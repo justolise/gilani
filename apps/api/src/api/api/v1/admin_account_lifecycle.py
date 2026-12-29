@@ -25,8 +25,8 @@ from api.core.errors import (
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserRole
-from api.services.email_service import EmailService
 from api.db.session import set_rls_service_context
+from api.services.email_service import EmailService
 
 router = APIRouter(
     prefix="/admin/account-lifecycle",
