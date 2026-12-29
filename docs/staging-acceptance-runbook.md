@@ -38,7 +38,7 @@ Do not mark this gate passed if any item is unknown. Record the blocker and owne
 
 ## Automation readiness
 
-The staging smoke scripts and the protected manual GitHub Actions workflow are separate release components. Before dispatching an automated journey, verify that the exact candidate branch contains the scripts and workflow being invoked. In particular, the workflow proposed in PR #195 is still a separate, unmerged change and is not included merely because this runbook exists.
+The staging smoke scripts and the protected manual GitHub Actions workflow are separate release components. Before dispatching an automated journey, verify that the exact candidate branch contains the scripts and workflow being invoked. PR #195 contains the workflow and scripts and its standard CI, Browser E2E Smoke and Dependency Review checks have passed, but it remains a separate draft, unmerged PR. Its workflow is not included merely because this runbook exists.
 
 When the protected workflow is available on the candidate branch:
 
