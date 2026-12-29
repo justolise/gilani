@@ -153,6 +153,47 @@ async def test_payment_outbox_events_create_in_app_notifications(
 
 
 @pytest.mark.asyncio
+async def test_ai_model_price_change_alert_emails_admin_with_escaped_source(monkeypatch):
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="admin.ai_model_price_version_created",
+        payload={
+            "provider_key": "openai",
+            "model_key": "gpt-test",
+            "display_name": "Test <model>",
+            "version": 2,
+            "currency": "USD",
+            "input_usd_per_million": "1.25",
+            "output_usd_per_million": "5.00",
+            "effective_from": "2026-12-30T00:00:00+00:00",
+            "source_reference": "https://provider.example/pricing?plan=<script>",
+        },
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+    )
+    session = _session_with_event(event)
+    email_service = MagicMock()
+    email_service.send_email = AsyncMock(return_value=True)
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email_service)
+    monkeypatch.setattr(outbox_worker.settings, "email_admin_address", "admin@example.test")
+
+    processed = await outbox_worker.process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    email_service.send_email.assert_awaited_once()
+    kwargs = email_service.send_email.await_args.kwargs
+    assert kwargs["to"] == "admin@example.test"
+    assert "pricing schedule updated" in kwargs["subject"]
+    assert "Test &lt;model&gt;" in kwargs["html_content"]
+    assert "&lt;script&gt;" in kwargs["html_content"]
+    assert "does not change existing learner balances" in kwargs["plain_text"]
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_unknown_outbox_event_type_is_retried_instead_of_discarded(monkeypatch):
     event = OutboxEvent(
         id=uuid.uuid4(),
