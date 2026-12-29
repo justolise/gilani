@@ -468,7 +468,6 @@ async def test_admin_cannot_delete_account(admin_principal: AuthenticatedPrincip
         assert "Admin accounts cannot be self-deleted" in resp.text
 
 
-
 @pytest.mark.asyncio
 async def test_mobile_archive_export_link_is_short_lived_and_single_use(
     student_principal: AuthenticatedPrincipal,
