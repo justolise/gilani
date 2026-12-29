@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
 from api.core.dependencies import get_db
-from api.core.errors import BadRequestError, ConflictError, NotFoundError
+from api.core.errors import AppError, BadRequestError, ConflictError, NotFoundError
 from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
