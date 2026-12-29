@@ -103,7 +103,11 @@ class S3StorageAdapter:
         async with self._client() as s3:
             paginator = s3.get_paginator("list_objects_v2")
             async for page in paginator.paginate(Bucket=self._bucket, Prefix=safe_prefix):
-                objects = [{"Key": item["Key"]} for item in page.get("Contents", []) if item.get("Key")]
+                objects = [
+                    {"Key": item["Key"]}
+                    for item in page.get("Contents", [])
+                    if item.get("Key")
+                ]
                 for start in range(0, len(objects), 1000):
                     batch = objects[start : start + 1000]
                     if not batch:
@@ -118,7 +122,12 @@ class S3StorageAdapter:
                             "Some account uploads could not be removed from file storage."
                         )
                     deleted += len(batch)
-        logger.info("s3.delete_prefix bucket=%s prefix=%s deleted=%d", self._bucket, safe_prefix, deleted)
+        logger.info(
+            "s3.delete_prefix bucket=%s prefix=%s deleted=%d",
+            self._bucket,
+            safe_prefix,
+            deleted,
+        )
         return deleted
 
     # ------------------------------------------------------------------

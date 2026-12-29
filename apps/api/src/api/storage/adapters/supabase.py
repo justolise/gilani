@@ -117,7 +117,7 @@ class SupabaseStorageAdapter:
             while True:
                 entries = await self._run_storage_op(
                     f"list bucket={self._bucket} prefix={folder}",
-                    lambda: client.storage.from_(self._bucket).list(
+                    lambda offset=offset: client.storage.from_(self._bucket).list(
                         path=folder,
                         options={"limit": 100, "offset": offset},
                     ),
@@ -148,7 +148,7 @@ class SupabaseStorageAdapter:
             batch = object_keys[start : start + 100]
             await self._run_storage_op(
                 f"remove bucket={self._bucket} prefix={safe_prefix}",
-                lambda: storage.remove(batch),
+                lambda batch=batch: storage.remove(batch),
             )
         logger.info(
             "supabase_storage.delete_prefix bucket=%s prefix=%s deleted=%d",
