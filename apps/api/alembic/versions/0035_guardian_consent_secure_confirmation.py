@@ -38,7 +38,7 @@ def upgrade() -> None:
         AS $function$
         DECLARE
             v_consent identity.guardian_consents%ROWTYPE;
-            v_now timestamptz := pg_catalog.now();
+            v_now timestamptz;
         BEGIN
             IF p_token_hash IS NULL
                OR p_token_hash !~ '^[0-9a-f]{64}$'
@@ -61,6 +61,10 @@ def upgrade() -> None:
             IF NOT FOUND THEN
                 RETURN;
             END IF;
+
+            -- Evaluate expiry only after the row lock is acquired. now() is
+            -- fixed at transaction start and can be stale after lock waits.
+            v_now := pg_catalog.clock_timestamp();
 
             IF v_consent.status <> 'pending' THEN
                 RETURN QUERY
