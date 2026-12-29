@@ -2097,6 +2097,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai-billing/spend-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Provider Spend Limits */
+        get: operations["list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/spend-limits/{provider_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Ai Provider Spend Limit */
+        put: operations["update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/ai-billing/provider-invoices": {
         parameters: {
             query?: never;
@@ -2859,6 +2893,30 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AIProviderSpendLimitResponse */
+        AIProviderSpendLimitResponse: {
+            /** Provider Key */
+            provider_key: string;
+            /** Monthly Limit Usd */
+            monthly_limit_usd: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AIProviderSpendLimitUpdateRequest */
+        AIProviderSpendLimitUpdateRequest: {
+            /** Monthly Limit Usd */
+            monthly_limit_usd: number | string;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
         };
         /** AIReservationReleaseRequest */
         AIReservationReleaseRequest: {
@@ -10021,6 +10079,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIReservationReviewItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderSpendLimitResponse"][];
+                };
+            };
+        };
+    };
+    update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderSpendLimitUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderSpendLimitResponse"];
                 };
             };
             /** @description Validation Error */
