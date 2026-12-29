@@ -19,6 +19,7 @@ import * as WebBrowser from "expo-web-browser";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AIUsageHistoryItem,
   EscalationItem,
   MeProfile,
   mobileApi,
@@ -125,6 +126,7 @@ export function MoreScreen({
   // Billing
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [aiUsageHistory, setAiUsageHistory] = useState<AIUsageHistoryItem[]>([]);
   const [mpesaPhone, setMpesaPhone] = useState("");
   const [mpesaPlan, setMpesaPlan] = useState<"pro" | "topup">("pro");
   const [topupAmount, setTopupAmount] = useState("100");
@@ -200,12 +202,14 @@ export function MoreScreen({
   }, [initialSection]);
 
   const loadBilling = useCallback(async () => {
-    const [w, p] = await Promise.allSettled([
+    const [w, p, usage] = await Promise.allSettled([
       mobileApi.getWallet(accessToken),
       mobileApi.listPlans(accessToken),
+      mobileApi.getAIUsageHistory(accessToken, 50),
     ]);
     if (w.status === "fulfilled") setWallet(w.value);
     if (p.status === "fulfilled") setPlans(Array.isArray(p.value) ? p.value : []);
+    if (usage.status === "fulfilled") setAiUsageHistory(usage.value);
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {
@@ -628,6 +632,41 @@ export function MoreScreen({
                     <Text style={styles.cardSub}>{pl.description}</Text>
                   </View>
                 ))}
+                <View style={styles.card}>
+                  <View style={styles.switchRow}>
+                    <Text style={styles.cardTitle}>Recent AI usage & charges</Text>
+                    <Pressable onPress={() => loadBilling()} accessibilityRole="button">
+                      <Text style={styles.outlineBtnText}>Refresh</Text>
+                    </Pressable>
+                  </View>
+                  {aiUsageHistory.length === 0 ? (
+                    <Text style={styles.cardSub}>No billable AI usage recorded yet.</Text>
+                  ) : (
+                    aiUsageHistory.map((item, index) => (
+                      <View
+                        key={`${item.operation_id}-${index}`}
+                        style={{ paddingVertical: 10, borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: colors.border }}
+                      >
+                        <Text style={styles.cardSub}>
+                          {item.task_type.replaceAll("_", " ")} · {item.status}
+                        </Text>
+                        <Text style={styles.cardTitle}>{item.model_key}</Text>
+                        <Text style={styles.cardSub}>
+                          {item.total_tokens.toLocaleString()} tokens
+                          {item.quoted_customer_charge_credits != null
+                            ? ` · ${item.quoted_customer_charge_credits.toLocaleString()} credits`
+                            : " · no learner charge recorded"}
+                        </Text>
+                        <Text style={styles.cardSub}>
+                          {new Date(item.created_at).toLocaleString()}
+                          {item.usage_source !== "provider"
+                            ? ` · usage: ${item.usage_source.replaceAll("_", " ")}`
+                            : ""}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
                 <Pressable
                   onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.pricing)}
                   style={styles.outlineBtn}

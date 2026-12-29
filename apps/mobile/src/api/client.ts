@@ -207,6 +207,23 @@ export interface LearningResourceItem {
   description?: string | null;
 }
 
+export interface AIUsageHistoryItem {
+  operation_id: string;
+  created_at: string;
+  task_type: string;
+  provider_key: string;
+  model_key: string;
+  status: "completed" | "interrupted" | "failed" | "partial" | string;
+  usage_source: "provider" | "provider_total_only" | "estimated" | "unknown" | string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  quoted_customer_charge_credits: number | null;
+  quoted_customer_charge_exact: string | number | null;
+}
+
 export interface WalletBalanceResponse {
   balance_tokens: number;
   active_plan: string;
@@ -1484,6 +1501,13 @@ export const mobileApi = {
   },
 
   // ── Billing, Rate Limits & M-Pesa ──────────────────────────────────────────
+  getAIUsageHistory(token: string, limit = 50, offset = 0) {
+    return requestJson<AIUsageHistoryItem[]>(
+      `/v1/me/ai-usage?limit=${limit}&offset=${offset}`,
+      token,
+    );
+  },
+
   getWallet(token: string) {
     return requestJson<WalletBalanceResponse>("/v1/payments/wallet", token);
   },
