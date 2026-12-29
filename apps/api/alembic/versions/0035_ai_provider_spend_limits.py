@@ -164,7 +164,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-
     op.execute(
         "DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz)"
     )
