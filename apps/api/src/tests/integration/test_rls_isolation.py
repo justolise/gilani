@@ -137,6 +137,7 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
     token_b = "guardian-consent-token-b-for-integration"
     token_hash_a = hashlib.sha256(token_a.encode()).hexdigest()
     token_hash_b = hashlib.sha256(token_b.encode()).hexdigest()
+    seeded = False
 
     try:
         try:
@@ -185,6 +186,7 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
                 ]
             )
             await setup_session.commit()
+            seeded = True
 
         # Even a runtime caller that sets the old privileged GUC cannot read
         # another learner's consent rows directly.
@@ -263,12 +265,13 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
             )
             assert remaining.scalar_one().status == "pending"
     finally:
-        async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-            await cleanup_session.execute(
-                text("DELETE FROM identity.users WHERE id IN (:child_a, :child_b)"),
-                {"child_a": child_a, "child_b": child_b},
-            )
-            await cleanup_session.commit()
+        if seeded:
+            async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+                await cleanup_session.execute(
+                    text("DELETE FROM identity.users WHERE id IN (:child_a, :child_b)"),
+                    {"child_a": child_a, "child_b": child_b},
+                )
+                await cleanup_session.commit()
         await engine.dispose()
 
 
