@@ -318,6 +318,7 @@ def test_mpesa_callback_webhook():
     finally:
         app.dependency_overrides.clear()
 
+
 def test_mpesa_callback_rejects_missing_secret_in_staging(monkeypatch):
     monkeypatch.setattr("api.api.v1.payments.settings.environment", "staging")
     monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "")
@@ -335,7 +336,6 @@ def test_mpesa_callback_rejects_missing_secret_in_staging(monkeypatch):
         mock_service.process_callback.assert_not_awaited()
     finally:
         app.dependency_overrides.clear()
-
 
 
 def test_get_wallet_balance():
