@@ -539,8 +539,12 @@ class AICreditReservation(Base):
     max_operation_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
     max_operation_credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     monthly_credit_spend_cap: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    provider_cost_reserved_usd: Mapped[Decimal | None] = mapped_column(Numeric(20, 10), nullable=True)
-    provider_cost_provider_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    provider_cost_reserved_usd: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 10), nullable=True
+    )
+    provider_cost_provider_keys: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
     max_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="reserved")
