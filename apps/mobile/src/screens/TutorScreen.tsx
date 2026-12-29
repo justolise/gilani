@@ -2230,9 +2230,7 @@ export function TutorScreen({
                               marginTop: 3,
                             }}
                           >
-                            {item.billingEstimate.includedCredits.toLocaleString()} from monthly
-                            allowance · {item.billingEstimate.purchasedCredits.toLocaleString()} from
-                            purchased credits.
+                            {`${item.billingEstimate.includedCredits.toLocaleString()} from monthly allowance · ${item.billingEstimate.purchasedCredits.toLocaleString()} from purchased credits.`}
                           </Text>
                           <Text
                             style={{
