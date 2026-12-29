@@ -593,14 +593,18 @@ export function MoreScreen({
                         Cap: {aiMonthlySpend.monthly_credit_spend_cap.toLocaleString()} credits
                       </Text>
                       <Text style={styles.cardSub}>
-                        Remaining: {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()} credits
+                        Remaining:{" "}
+                        {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()} credits
                       </Text>
                     </>
                   ) : (
-                    <Text style={styles.cardSub}>No monthly spending cap is configured for this plan.</Text>
+                    <Text style={styles.cardSub}>
+                      No monthly spending cap is configured for this plan.
+                    </Text>
                   )}
                   <Text style={styles.cardSub}>
-                    Included monthly allowance: {aiMonthlySpend?.monthly_included_credits.toLocaleString() ?? "—"} credits
+                    Included monthly allowance:{" "}
+                    {aiMonthlySpend?.monthly_included_credits.toLocaleString() ?? "—"} credits
                   </Text>
                 </View>
 
