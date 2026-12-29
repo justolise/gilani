@@ -228,6 +228,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         provider_call_index=0,
                         user_id=other_learner_id,
                         billing_scope="user",
+                        request_id=f"billing-e2e-spend-{uuid.uuid4().hex}",
                         task_type="chat",
                         provider_key="openai",
                         model_key=model_key,
