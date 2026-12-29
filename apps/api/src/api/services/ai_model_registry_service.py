@@ -25,6 +25,7 @@ from api.db.models.ai_billing import (
     PlanEntitlement,
 )
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
     AIModelPriceCreateRequest,
@@ -306,6 +307,26 @@ class AIModelRegistryService:
             created_at=datetime.now(UTC),
         )
         self._db.add(price)
+        self._db.add(
+            OutboxEvent(
+                id=uuid.uuid4(),
+                event_type="admin.ai_model_price_version_created",
+                payload={
+                    "provider_key": model.provider_key,
+                    "model_key": model.model_key,
+                    "display_name": model.display_name,
+                    "version": version,
+                    "currency": payload.currency,
+                    "input_usd_per_million": str(payload.input_usd_per_million),
+                    "output_usd_per_million": str(payload.output_usd_per_million),
+                    "effective_from": effective_from.isoformat(),
+                    "source_reference": payload.source_reference.strip(),
+                },
+                status="pending",
+                attempts=0,
+                created_at=datetime.now(UTC),
+            )
+        )
         self._add_audit(
             actor_id,
             "admin.ai.price_version_created",
