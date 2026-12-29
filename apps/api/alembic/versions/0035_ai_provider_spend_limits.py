@@ -143,9 +143,8 @@ def upgrade() -> None:
                 (
                     SELECT COALESCE(SUM(reservations.provider_cost_reserved_usd), 0)::numeric
                     FROM commerce.ai_credit_reservations AS reservations
-                    WHERE reservations.created_at >= period_start
-                      AND reservations.created_at < period_end
-                      AND reservations.status IN ('reserved', 'needs_review')
+
+                      WHERE reservations.status IN ('reserved', 'needs_review')
                       AND (
                           requested_provider_key = '*'
                           OR reservations.provider_cost_provider_keys ? requested_provider_key
@@ -154,9 +153,8 @@ def upgrade() -> None:
                 (
                     SELECT COUNT(*)::bigint
                     FROM commerce.ai_credit_reservations AS reservations
-                    WHERE reservations.created_at >= period_start
-                      AND reservations.created_at < period_end
-                      AND reservations.status IN ('reserved', 'needs_review')
+
+                      WHERE reservations.status IN ('reserved', 'needs_review')
                       AND reservations.provider_cost_reserved_usd IS NULL
                 )
             FROM commerce.ai_usage_events AS events
