@@ -32,7 +32,6 @@ async def update_me(
     return await IdentityService(db).update_me(principal, payload)
 
 
-
 @router.get("/me/ai-usage", response_model=list[AIUsageHistoryItem])
 async def get_my_ai_usage_history(
     limit: int = Query(default=50, ge=1, le=100),
