@@ -52,12 +52,17 @@ def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
 
 
 @pytest.mark.asyncio
-async def test_provider_invoice_import_sums_lines_and_writes_audit() -> None:
+async def test_provider_invoice_import_sums_lines_and_writes_audit(monkeypatch: pytest.MonkeyPatch) -> None:
     db = MagicMock()
     db.flush = AsyncMock()
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
     db.add = MagicMock()
+    monkeypatch.setattr(
+        AIProviderInvoiceService,
+        "reconcile_invoice",
+        AsyncMock(return_value=SimpleNamespace(status="matched", lines=[])),
+    )
 
     invoice = await AIProviderInvoiceService(db).import_invoice(
         _invoice_payload(),
@@ -123,3 +128,73 @@ async def test_provider_invoice_reconciliation_reports_variances_and_unpriced_us
     assert by_model["gemini-2.5-pro"].variance_usd is None
     assert by_model["gemini-embedding-001"].status == "variance"
     assert by_model["gemini-embedding-001"].reported_cost_usd == Decimal("0")
+
+
+
+@pytest.mark.asyncio
+async def test_provider_invoice_import_queues_audited_variance_alert(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.add = MagicMock()
+    variance_line = SimpleNamespace(
+        model_key="gemini-2.5-flash",
+        reported_cost_usd=Decimal("1.25"),
+        metered_cost_usd=Decimal("1.00"),
+        variance_usd=Decimal("0.25"),
+        status="variance",
+    )
+    matched_line = SimpleNamespace(
+        model_key="gemini-2.5-pro",
+        reported_cost_usd=Decimal("0.60"),
+        metered_cost_usd=Decimal("0.60"),
+        variance_usd=Decimal("0.00"),
+        status="matched",
+    )
+    monkeypatch.setattr(
+        AIProviderInvoiceService,
+        "reconcile_invoice",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                status="variance",
+                lines=[variance_line, matched_line],
+            )
+        ),
+    )
+
+    await AIProviderInvoiceService(db).import_invoice(
+        _invoice_payload(),
+        admin_actor_id=uuid.uuid4(),
+    )
+
+    from api.db.models.commerce import OutboxEvent
+    from api.db.models.audit import AuditLog
+
+    queued = [
+        call.args[0]
+        for call in db.add.call_args_list
+        if call.args and isinstance(call.args[0], OutboxEvent)
+    ]
+    audits = [
+        call.args[0]
+        for call in db.add.call_args_list
+        if call.args and isinstance(call.args[0], AuditLog)
+    ]
+    assert len(queued) == 1
+    assert queued[0].event_type == "admin.ai_provider_invoice_variance"
+    assert queued[0].payload["variance_lines"] == [
+        {
+            "model_key": "gemini-2.5-flash",
+            "reported_cost_usd": "1.25",
+            "metered_cost_usd": "1.00",
+            "variance_usd": "0.25",
+        }
+    ]
+    assert len(audits) == 2
+    assert any(
+        audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits
+    )
+    db.commit.assert_awaited_once()
