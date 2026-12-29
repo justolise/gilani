@@ -33,7 +33,6 @@ def _scalars_result(values):
     return result
 
 
-
 def _rows_result(values):
     result = MagicMock()
     result.all.return_value = values
@@ -44,6 +43,7 @@ def _one_result(value):
     result = MagicMock()
     result.one.return_value = value
     return result
+
 
 def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     session = AsyncMock()
@@ -1068,7 +1068,6 @@ async def test_admin_cannot_release_reservation_when_provider_usage_exists(
         )
 
     db.commit.assert_not_awaited()
-
 
 
 @pytest.mark.asyncio
