@@ -43,10 +43,5 @@
     "core-js@3.50.0": true,
     "esbuild@0.28.2": true
   },
-  "packageManager": "pnpm@12.31.0",
-  "pnpm": {
-    "overrides": {
-      "node-forge": "1.5.0"
-    }
-  }
+  "packageManager": "pnpm@12.31.0"
 }
