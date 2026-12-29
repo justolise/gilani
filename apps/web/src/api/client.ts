@@ -535,6 +535,17 @@ export interface AdminUserListResponse {
   total: number;
 }
 
+export interface AdminAccountDeletionStatus {
+  event_id: string | null;
+  status: string;
+  stage: string | null;
+  attempts: number;
+  requested_at: string | null;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+  last_error_category: string | null;
+}
+
 export interface UpdateUserRoleRequest {
   role: "student" | "teacher" | "admin";
   reason: string;
@@ -1990,6 +2001,26 @@ export class GilaniApiClient {
   ): Promise<{ status: string; message: string }> {
     return this.request<{ status: string; message: string }>(
       API_ENDPOINTS.admin.requestAccountDeletion(userId),
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  }
+
+  getAdminAccountDeletionStatus(userId: string): Promise<AdminAccountDeletionStatus> {
+    return this.request<AdminAccountDeletionStatus>(
+      `/v1/admin/account-lifecycle/users/${encodeURIComponent(userId)}/deletion-status`,
+      { method: "GET" },
+    );
+  }
+
+  retryAdminAccountDeletion(
+    eventId: string,
+    reason: string,
+  ): Promise<{ status: string; message: string }> {
+    return this.request<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/jobs/${encodeURIComponent(eventId)}/retry`,
       {
         method: "POST",
         body: JSON.stringify({ reason }),
