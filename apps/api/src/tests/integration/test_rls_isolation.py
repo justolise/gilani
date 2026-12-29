@@ -146,9 +146,7 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
                 await conn.execute(text("SELECT 1"))
                 can_set_runtime_role = (
                     await conn.execute(
-                        text(
-                            "SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')"
-                        )
+                        text("SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')")
                     )
                 ).scalar_one()
                 if not can_set_runtime_role:
