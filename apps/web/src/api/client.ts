@@ -1525,6 +1525,41 @@ export class GilaniApiClient {
     return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
   }
 
+  async exportDataArchive(): Promise<Blob> {
+    const headers = await this.authHeaders();
+    headers.set("Accept", "application/zip");
+    const response = await fetch(
+      `${this.baseUrl}${API_ENDPOINTS.settings.exportArchive}`,
+      { method: "GET", headers },
+    );
+    if (!response.ok) {
+      if (response.status === 401 && headers.has("Authorization")) {
+        this.onUnauthorized?.();
+      }
+      let detail: ApiErrorDetail = {
+        code: "HTTP_ERROR",
+        message: `Request failed with status ${response.status}`,
+      };
+      try {
+        const body = (await response.json()) as {
+          error?: ApiErrorDetail;
+          detail?: string | { message?: string };
+        };
+        if (body?.error) {
+          detail = body.error;
+        } else if (typeof body?.detail === "string") {
+          detail = { code: "HTTP_ERROR", message: body.detail };
+        } else if (body?.detail?.message) {
+          detail = { code: "HTTP_ERROR", message: body.detail.message };
+        }
+      } catch {
+        // Keep the fallback for non-JSON error responses.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+    return response.blob();
+  }
+
   requestAccountDeletion(): Promise<unknown> {
     return this.request<unknown>(API_ENDPOINTS.settings.requestDeletion, { method: "POST" });
   }
@@ -1947,6 +1982,19 @@ export class GilaniApiClient {
     return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
       method: "GET",
     });
+  }
+
+  requestAdminAssistedDeletion(
+    userId: string,
+    reason: string,
+  ): Promise<{ status: string; message: string }> {
+    return this.request<{ status: string; message: string }>(
+      API_ENDPOINTS.admin.requestAccountDeletion(userId),
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
   }
 
   updateAdminUserRole(

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Crown,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import {
@@ -52,6 +53,11 @@ export const AdminUsersPage: React.FC = () => {
   const [selectedPlan, setSelectedPlan] = useState<"free" | "pro">("pro");
   const [planDays, setPlanDays] = useState("30");
   const [savingPlan, setSavingPlan] = useState(false);
+
+  // Administrator-assisted account deletion state
+  const [deletionTarget, setDeletionTarget] = useState<AdminUserProfile | null>(null);
+  const [deletionReason, setDeletionReason] = useState("");
+  const [requestingDeletion, setRequestingDeletion] = useState(false);
 
   // Rate limits modal state
   const [quotaTarget, setQuotaTarget] = useState<AdminUserProfile | null>(null);
@@ -120,6 +126,43 @@ export const AdminUsersPage: React.FC = () => {
     setRoleReason("");
     setFeedback(null);
     setError(null);
+  };
+
+  const openDeletionModal = (profile: AdminUserProfile) => {
+    setDeletionTarget(profile);
+    setDeletionReason("");
+    setError(null);
+    setFeedback(null);
+  };
+
+  const handleRequestAssistedDeletion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deletionTarget) return;
+    if (deletionReason.trim().length < 10) {
+      setError("Provide a reason of at least 10 characters for the audit record.");
+      return;
+    }
+    setRequestingDeletion(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const result = await api.requestAdminAssistedDeletion(
+        deletionTarget.user_id,
+        deletionReason.trim(),
+      );
+      setDeletionTarget(null);
+      setFeedback(result.message);
+      toast.success("Deletion confirmation sent to the account owner.");
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(
+        err,
+        "Could not initiate administrator-assisted account deletion.",
+      );
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setRequestingDeletion(false);
+    }
   };
 
   const handleSaveRole = async (e: React.FormEvent) => {
@@ -398,6 +441,17 @@ export const AdminUsersPage: React.FC = () => {
                         Change Role
                       </Button>
                     )}
+                    {!isSelf && u.role !== "admin" && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => openDeletionModal(u)}
+                        className="gap-1.5"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Request deletion</span>
+                      </Button>
+                    )}
                   </div>
                 </Card>
               );
@@ -413,6 +467,51 @@ export const AdminUsersPage: React.FC = () => {
           />
         </>
       )}
+
+      {/* Administrator-assisted account deletion */}
+      <Modal
+        isOpen={Boolean(deletionTarget)}
+        onClose={() => setDeletionTarget(null)}
+        title="Request account deletion"
+        description={
+          deletionTarget
+            ? `Request deletion for ${deletionTarget.email || deletionTarget.display_name || deletionTarget.user_id}`
+            : undefined
+        }
+      >
+        <form onSubmit={handleRequestAssistedDeletion} className="space-y-4">
+          <p className="text-xs leading-relaxed text-foreground-muted">
+            This sends a one-time confirmation code to the account owner. No account data
+            is deleted unless the owner signs in and confirms with that code. Your reason
+            is recorded in the administrator audit trail.
+          </p>
+          <Input
+            label="Reason (required)"
+            value={deletionReason}
+            onChange={(event) => setDeletionReason(event.target.value)}
+            placeholder="Explain why this account deletion is being requested"
+            maxLength={1000}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletionTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              disabled={requestingDeletion || deletionReason.trim().length < 10}
+            >
+              {requestingDeletion ? "Sending…" : "Send confirmation request"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Role Assignment Modal */}
       <Modal
