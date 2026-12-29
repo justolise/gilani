@@ -202,7 +202,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             global_limit = await setup_session.get(AIProviderSpendLimit, "*")
             assert global_limit is not None
             global_limit.monthly_limit_usd = Decimal("0.50")
-            global_limit.enabled = True
+            global_limit.enabled = False
             global_limit.updated_by = admin_id
             setup_session.add(
                 AIProviderSpendLimit(
@@ -420,6 +420,15 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             assert embedding_settled.status == "settled"
             assert embedding_settled.settled_credits == 50
+
+            async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                global_limit = await budget_admin_session.get(AIProviderSpendLimit, "*")
+                provider_limit = await budget_admin_session.get(AIProviderSpendLimit, "openai")
+                assert global_limit is not None
+                assert provider_limit is not None
+                global_limit.enabled = True
+                provider_limit.enabled = True
+                await budget_admin_session.commit()
 
             # Spend-limit functions must see provider usage from another learner
             # despite this request running under the current learner's RLS context.
