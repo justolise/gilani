@@ -593,8 +593,8 @@ export function MoreScreen({
                         Cap: {aiMonthlySpend.monthly_credit_spend_cap.toLocaleString()} credits
                       </Text>
                       <Text style={styles.cardSub}>
-                        Remaining:{" "}
-                        {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()} credits
+                        Remaining: {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()}{" "}
+                        credits
                       </Text>
                     </>
                   ) : (
