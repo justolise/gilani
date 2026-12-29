@@ -189,7 +189,7 @@ async def get_admin_account_deletion_status(
         "event_id": str(event.id),
         "status": event.status,
         "stage": event.processing_stage,
-        "attempts": event.attempts,
+        "attempts": event.attempts or 0,
         "requested_at": event.created_at,
         "next_attempt_at": event.next_attempt_at,
         "completed_at": event.processed_at,
@@ -239,7 +239,7 @@ async def retry_account_deletion_job(
         raise ConflictError("This account deletion job has already completed.")
     if event.status not in {"pending", "failed"}:
         raise ConflictError("This account deletion job cannot be retried in its current state.")
-    if event.attempts < 1 and event.status != "failed":
+    if (event.attempts or 0) < 1 and event.status != "failed":
         raise ConflictError("This deletion job has not failed and does not need a manual retry.")
 
     try:
