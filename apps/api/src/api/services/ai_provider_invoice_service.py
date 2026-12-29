@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.errors import ConflictError, NotFoundError, request_id_ctx
 from api.db.models.ai_billing import AIProviderInvoice, AIProviderInvoiceLine, AIUsageEvent
+from api.db.models.commerce import OutboxEvent
 from api.db.models.audit import AuditLog
 from api.schemas.ai_billing import (
     AIProviderInvoiceImportRequest,
@@ -60,6 +61,52 @@ class AIProviderInvoiceService:
                         model_key=line.model_key,
                         line_reference=line.line_reference,
                         reported_cost_usd=line.reported_cost_usd,
+                    )
+                )
+            await self._db.flush()
+            reconciliation = await self.reconcile_invoice(invoice.id)
+            variance_lines = [
+                {
+                    "model_key": line.model_key,
+                    "reported_cost_usd": str(line.reported_cost_usd),
+                    "metered_cost_usd": str(line.metered_cost_usd),
+                    "variance_usd": str(line.variance_usd),
+                }
+                for line in reconciliation.lines
+                if line.status == "variance" and line.variance_usd is not None
+            ]
+            if variance_lines:
+                self._db.add(
+                    OutboxEvent(
+                        id=uuid.uuid4(),
+                        event_type="admin.ai_provider_invoice_variance",
+                        payload={
+                            "provider_key": invoice.provider_key,
+                            "invoice_reference": invoice.invoice_reference,
+                            "period_start": invoice.period_start.isoformat(),
+                            "period_end": invoice.period_end.isoformat(),
+                            "variance_lines": variance_lines,
+                        },
+                        status="pending",
+                        attempts=0,
+                        next_attempt_at=None,
+                        processed_at=None,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+                self._db.add(
+                    AuditLog(
+                        id=uuid.uuid4(),
+                        actor_id=admin_actor_id,
+                        action="ai_billing.provider_invoice_variance_detected",
+                        subject_id=invoice.id,
+                        request_id=request_id_ctx.get() or None,
+                        metadata_={
+                            "provider_key": invoice.provider_key,
+                            "invoice_reference": invoice.invoice_reference,
+                            "variance_model_count": len(variance_lines),
+                        },
+                        created_at=datetime.now(UTC),
                     )
                 )
             self._db.add(
