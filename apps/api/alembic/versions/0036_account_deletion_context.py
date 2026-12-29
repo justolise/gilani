@@ -72,9 +72,7 @@ def upgrade() -> None:
     # was not part of the original RLS rollout, so enable RLS and restrict
     # access to the worker context or the narrower deletion context above.
     op.execute("ALTER TABLE commerce.outbox_events ENABLE ROW LEVEL SECURITY")
-    op.execute(
-        'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
-    )
+    op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')
     op.execute(
         """
         CREATE POLICY "outbox_events_worker_access" ON commerce.outbox_events
