@@ -94,9 +94,7 @@ async def build_account_export_archive(
                 f"attachment-{file_id}",
             )
             content_type = str(
-                part.get("content_type")
-                or part.get("mime_type")
-                or "application/octet-stream"
+                part.get("content_type") or part.get("mime_type") or "application/octet-stream"
             )[:127]
             objects.setdefault(key, (f"files/chat/{message_id}-{filename}", content_type))
 
@@ -121,10 +119,7 @@ async def build_account_export_archive(
                     if total_bytes > MAX_EXPORT_ATTACHMENT_BYTES:
                         raise HTTPException(
                             status_code=413,
-                            detail=(
-                                "The account export exceeds the 100 MiB "
-                                "attachment limit."
-                            ),
+                            detail="The account export exceeds the 100 MiB attachment limit.",
                         )
                     archive.writestr(path, content)
                     manifest.append(
@@ -150,7 +145,6 @@ async def build_account_export_archive(
         raise
     except Exception as exc:
         raise ServiceUnavailableError(
-            "The account export could not retrieve every original uploaded file. "
-            "Please retry."
+            "The account export could not retrieve every original uploaded file. Please retry."
         ) from exc
     return buffer.getvalue()

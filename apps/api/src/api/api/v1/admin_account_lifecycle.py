@@ -48,9 +48,7 @@ async def request_admin_assisted_deletion(
 ) -> dict[str, str]:
     """Send an account owner an OTP after an administrator requests deletion."""
     if redis_client is None:
-        raise ServiceUnavailableError(
-            "Administrator-assisted deletion is temporarily unavailable."
-        )
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
     await db.execute(select(func.pg_advisory_xact_lock(731204001)))
     actor_role = await db.scalar(
         select(UserRole.id)
@@ -83,9 +81,7 @@ async def request_admin_assisted_deletion(
         )
     )
     if target_admin is not None:
-        raise ForbiddenError(
-            "Administrator accounts require a separate governance process."
-        )
+        raise ForbiddenError("Administrator accounts require a separate governance process.")
 
     cache = CacheService(redis_client)
     cooldown_key = f"deletion_otp_cooldown:{user_id}"
@@ -95,9 +91,7 @@ async def request_admin_assisted_deletion(
         ttl_seconds=60,
     )
     if cooldown is None:
-        raise ServiceUnavailableError(
-            "Administrator-assisted deletion is temporarily unavailable."
-        )
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
     if not cooldown:
         raise BadRequestError("A deletion confirmation is already pending for this account.")
     otp = str(secrets.randbelow(900_000) + 100_000)
@@ -155,8 +149,5 @@ async def request_admin_assisted_deletion(
     await db.commit()
     return {
         "status": "awaiting_owner_confirmation",
-        "message": (
-            "The account owner has been sent a confirmation code. "
-            "No data has been deleted."
-        ),
+        "message": "The account owner has been sent a confirmation code. No data has been deleted.",
     }
