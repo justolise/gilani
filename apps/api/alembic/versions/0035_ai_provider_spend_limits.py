@@ -95,8 +95,80 @@ def upgrade() -> None:
         "GRANT SELECT, INSERT, UPDATE ON commerce.ai_provider_spend_limits TO gilani_runtime"
     )
 
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.get_ai_provider_spend_limits()
+        RETURNS TABLE (provider_key text, monthly_limit_usd numeric)
+        LANGUAGE sql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, commerce
+        SET row_security = off
+        AS $
+            SELECT limits.provider_key, limits.monthly_limit_usd
+            FROM commerce.ai_provider_spend_limits AS limits
+            WHERE limits.enabled = true
+        $
+    """)
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.get_ai_provider_spend_totals(
+            requested_provider_key text,
+            period_start timestamptz,
+            period_end timestamptz
+        )
+        RETURNS TABLE (actual_cost_usd numeric, reserved_cost_usd numeric)
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, commerce
+        SET row_security = off
+        AS $
+        BEGIN
+            IF requested_provider_key NOT IN ('*', 'gemini', 'openai', 'anthropic', 'groq') THEN
+                RAISE EXCEPTION 'Unsupported AI provider spend key';
+            END IF;
+            RETURN QUERY
+            SELECT
+                COALESCE(SUM(events.provider_cost_usd), 0)::numeric,
+                (
+                    SELECT COALESCE(SUM(reservations.provider_cost_reserved_usd), 0)::numeric
+                    FROM commerce.ai_credit_reservations AS reservations
+                    WHERE reservations.created_at >= period_start
+                      AND reservations.created_at < period_end
+                      AND reservations.status IN ('reserved', 'needs_review')
+                      AND (
+                          requested_provider_key = '*'
+                          OR reservations.provider_cost_provider_keys ? requested_provider_key
+                      )
+                )
+            FROM commerce.ai_usage_events AS events
+            WHERE events.created_at >= period_start
+              AND events.created_at < period_end
+              AND events.provider_cost_usd IS NOT NULL
+              AND (
+                  requested_provider_key = '*'
+                  OR events.provider_key = requested_provider_key
+              );
+        END;
+        $
+    """)
+    op.execute(
+        "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz) FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_limits() TO gilani_runtime"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz) TO gilani_runtime"
+    )
+
 
 def downgrade() -> None:
+
+    op.execute(
+        "DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz)"
+    )
+    op.execute("DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_limits()")
     op.execute(
         "DROP POLICY IF EXISTS ai_provider_spend_limits_admin_update "
         "ON commerce.ai_provider_spend_limits"
