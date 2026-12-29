@@ -5,7 +5,7 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal
@@ -17,7 +17,7 @@ from api.core.errors import (
     ServiceUnavailableError,
 )
 from api.db.models.identity import GuardianConsent, UserProfile
-from api.db.session import set_rls_service_context, set_rls_user_context
+from api.db.session import set_rls_user_context
 from api.email.templates import base_email_template
 from api.schemas.auth import GuardianConsentConfirmRequest, GuardianConsentResponse
 from api.services.email_service import EmailService
@@ -133,39 +133,52 @@ class GuardianConsentService:
         )
 
     async def confirm(self, request: GuardianConsentConfirmRequest) -> GuardianConsentResponse:
-        await set_rls_service_context(self._db, "guardian_consent")
         token_hash = hashlib.sha256(request.token.encode()).hexdigest()
         result = await self._db.execute(
-            select(GuardianConsent).where(GuardianConsent.token_hash == token_hash)
+            text(
+                """
+                SELECT *
+                FROM identity.confirm_guardian_consent(
+                    :token_hash,
+                    :guardian_name,
+                    :relationship,
+                    :accepted
+                )
+                """
+            ),
+            {
+                "token_hash": token_hash,
+                "guardian_name": request.guardian_name,
+                "relationship": request.relationship,
+                "accepted": request.accepted,
+            },
         )
-        consent = result.scalar_one_or_none()
-        now = datetime.now(UTC)
-        if consent is None or not secrets.compare_digest(consent.token_hash, token_hash):
+        consent = result.mappings().one_or_none()
+        if consent is None:
             raise NotFoundError("This consent link is invalid or has already been used.")
-        if consent.status != "pending" or consent.expires_at <= now:
-            if consent.status == "pending":
-                consent.status = "expired"
+
+        consent_status = consent["out_consent_status"]
+        if not consent["out_decision_recorded"]:
+            if consent_status == "expired":
                 await self._db.commit()
             raise BadRequestError("This consent link has expired or has already been used.")
 
-        consent.status = "approved" if request.accepted else "declined"
-        consent.guardian_name = request.guardian_name
-        consent.relationship = request.relationship
-        consent.verified_at = now
-        await set_rls_user_context(self._db, consent.child_user_id)
+        child_user_id = consent["out_child_user_id"]
+        now = datetime.now(UTC)
+        await set_rls_user_context(self._db, child_user_id)
         profile_result = await self._db.execute(
-            select(UserProfile).where(UserProfile.user_id == consent.child_user_id)
+            select(UserProfile).where(UserProfile.user_id == child_user_id)
         )
         profile = profile_result.scalar_one_or_none()
         if profile is not None:
             preferences = dict(profile.preferences or {})
-            preferences["guardian_consent_status"] = consent.status
+            preferences["guardian_consent_status"] = consent_status
             preferences["guardian_consent_verified_at"] = now.isoformat()
-            preferences["guardian_consent_policy_version"] = consent.policy_version
+            preferences["guardian_consent_policy_version"] = consent["out_policy_version"]
             profile.preferences = preferences
         await self._db.commit()
         return GuardianConsentResponse(
-            status=consent.status,  # type: ignore[arg-type]
+            status=consent_status,  # type: ignore[arg-type]
             message=(
                 "Consent recorded. The learner can now finish setup."
                 if request.accepted

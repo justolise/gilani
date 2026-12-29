@@ -9,16 +9,18 @@ that setting `app.user_id` to User A prevents reading or modifying User B's rows
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.communications import Notification, RevisionReminderDelivery
-from api.db.models.identity import User, UserProfile, UserRole, UserSettings
+from api.db.models.identity import GuardianConsent, User, UserProfile, UserRole, UserSettings
 from api.db.models.learning import RevisionSchedule
 from api.db.session import set_rls_service_context, set_rls_user_context
 
@@ -117,6 +119,192 @@ async def test_rls_isolates_user_profiles_across_users() -> None:
                 )
                 await cleanup_session.commit()
     finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
+    """A caller-set GUC must not bypass consent RLS; only the narrow function may confirm."""
+    db_url = _live_database_url()
+    if not db_url:
+        pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
+
+    engine = create_async_engine(db_url, pool_pre_ping=True)
+    child_a = uuid.uuid4()
+    child_b = uuid.uuid4()
+    token_a = "guardian-consent-token-a-for-integration"
+    token_b = "guardian-consent-token-b-for-integration"
+    token_hash_a = hashlib.sha256(token_a.encode()).hexdigest()
+    token_hash_b = hashlib.sha256(token_b.encode()).hexdigest()
+    seeded = False
+
+    try:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+                can_set_runtime_role = (
+                    await conn.execute(
+                        text("SELECT pg_has_role(current_user, 'gilani_runtime', 'SET')")
+                    )
+                ).scalar_one()
+                if not can_set_runtime_role:
+                    pytest.skip(
+                        "Connected database role cannot SET ROLE gilani_runtime; "
+                        "guardian-consent integration test requires the runtime role."
+                    )
+        except pytest.skip.Exception:
+            raise
+        except Exception as exc:
+            pytest.skip(f"PostgreSQL not reachable: {exc}")
+
+        async with AsyncSession(engine, expire_on_commit=False) as setup_session:
+            setup_session.add_all(
+                [
+                    User(id=child_a, email=f"{child_a}@test.local", status="active"),
+                    User(id=child_b, email=f"{child_b}@test.local", status="active"),
+                ]
+            )
+            await setup_session.flush()
+            setup_session.add_all(
+                [
+                    GuardianConsent(
+                        id=uuid.uuid4(),
+                        child_user_id=child_a,
+                        guardian_email="guardian-a@example.test",
+                        token_hash=token_hash_a,
+                        status="pending",
+                        policy_version="integration-test",
+                        expires_at=datetime.now(UTC) + timedelta(hours=1),
+                    ),
+                    GuardianConsent(
+                        id=uuid.uuid4(),
+                        child_user_id=child_b,
+                        guardian_email="guardian-b@example.test",
+                        token_hash=token_hash_b,
+                        status="pending",
+                        policy_version="integration-test",
+                        expires_at=datetime.now(UTC) + timedelta(hours=1),
+                    ),
+                ]
+            )
+            await setup_session.commit()
+            seeded = True
+
+        # Even a runtime caller that sets the old privileged GUC cannot read
+        # another learner's consent rows directly.
+        async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+            await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await runtime_session.execute(
+                text("SELECT set_config('app.service_context', 'guardian_consent', true)")
+            )
+            visible_rows = (
+                await runtime_session.execute(
+                    text(
+                        "SELECT child_user_id FROM identity.guardian_consents "
+                        "WHERE child_user_id IN (:child_a, :child_b)"
+                    ),
+                    {"child_a": child_a, "child_b": child_b},
+                )
+            ).all()
+            assert visible_rows == []
+
+            confirmed = await runtime_session.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM identity.confirm_guardian_consent(
+                        :token_hash,
+                        :guardian_name,
+                        :relationship,
+                        :accepted
+                    )
+                    """
+                ),
+                {
+                    "token_hash": token_hash_a,
+                    "guardian_name": "Integration Guardian",
+                    "relationship": "parent",
+                    "accepted": True,
+                },
+            )
+            row = confirmed.mappings().one()
+            assert row["out_child_user_id"] == child_a
+            assert row["out_consent_status"] == "approved"
+            assert row["out_policy_version"] == "integration-test"
+            assert row["out_decision_recorded"] is True
+            await runtime_session.commit()
+
+        # A second call with the same token cannot record another decision.
+        async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+            await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            reused = await runtime_session.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM identity.confirm_guardian_consent(
+                        :token_hash,
+                        :guardian_name,
+                        :relationship,
+                        :accepted
+                    )
+                    """
+                ),
+                {
+                    "token_hash": token_hash_a,
+                    "guardian_name": "Another Guardian",
+                    "relationship": "legal_guardian",
+                    "accepted": False,
+                },
+            )
+            reused_row = reused.mappings().one()
+            assert reused_row["out_consent_status"] == "approved"
+            assert reused_row["out_decision_recorded"] is False
+            await runtime_session.commit()
+
+        async def confirm_same_token(accepted: bool) -> dict[str, object]:
+            async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+                await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                result = await runtime_session.execute(
+                    text(
+                        """
+                        SELECT *
+                        FROM identity.confirm_guardian_consent(
+                            :token_hash,
+                            :guardian_name,
+                            :relationship,
+                            :accepted
+                        )
+                        """
+                    ),
+                    {
+                        "token_hash": token_hash_b,
+                        "guardian_name": "Concurrent Guardian",
+                        "relationship": "parent",
+                        "accepted": accepted,
+                    },
+                )
+                row = dict(result.mappings().one())
+                # Keep the row lock until the competing confirmation is waiting.
+                await asyncio.sleep(0.15)
+                await runtime_session.commit()
+                return row
+
+        concurrent_results = await asyncio.gather(
+            confirm_same_token(True),
+            confirm_same_token(False),
+        )
+        assert sum(bool(row["out_decision_recorded"]) for row in concurrent_results) == 1
+        final_statuses = {row["out_consent_status"] for row in concurrent_results}
+        assert len(final_statuses) == 1
+        assert final_statuses.pop() in {"approved", "declined"}
+    finally:
+        if seeded:
+            async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+                await cleanup_session.execute(
+                    text("DELETE FROM identity.users WHERE id IN (:child_a, :child_b)"),
+                    {"child_a": child_a, "child_b": child_b},
+                )
+                await cleanup_session.commit()
         await engine.dispose()
 
 

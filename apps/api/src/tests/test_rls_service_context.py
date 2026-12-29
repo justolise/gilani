@@ -25,11 +25,12 @@ async def test_allowlisted_service_context_is_transaction_local(context: str):
 
 
 @pytest.mark.asyncio
-async def test_unrecognized_service_context_is_rejected():
+@pytest.mark.parametrize("context", ["admin", "guardian_consent"])
+async def test_unrecognized_service_context_is_rejected(context: str):
     session = AsyncMock()
 
     with pytest.raises(ValueError, match="Unsupported RLS service context"):
-        await set_rls_service_context(session, "admin")
+        await set_rls_service_context(session, context)
 
     session.execute.assert_not_awaited()
 
