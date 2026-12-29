@@ -160,6 +160,5 @@ async def test_worker_does_not_queue_duplicate_deletion_stall_alert():
     assert event.attempts == 5
     assert event.payload["stalled_alert_queued"] is True
     assert not any(
-        call.args and isinstance(call.args[0], OutboxEvent)
-        for call in session.add.call_args_list
+        call.args and isinstance(call.args[0], OutboxEvent) for call in session.add.call_args_list
     )
