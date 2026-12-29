@@ -445,7 +445,6 @@ async def write_off_ai_reservation_shortfall(
     return reservation
 
 
-
 @router.get("/spend-limits", response_model=list[AIProviderSpendLimitResponse])
 async def list_ai_provider_spend_limits(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
