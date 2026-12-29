@@ -133,7 +133,7 @@ class AIProviderInvoiceService:
                             "invoice_reference": invoice.invoice_reference,
                             "incomplete_model_count": len(incomplete_lines),
                             "unpriced_usage_event_count": sum(
-                                line["unpriced_usage_event_count"] for line in incomplete_lines
+                                int(line["unpriced_usage_event_count"]) for line in incomplete_lines
                             ),
                         },
                         created_at=datetime.now(UTC),
