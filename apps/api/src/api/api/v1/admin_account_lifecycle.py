@@ -107,9 +107,7 @@ async def request_admin_assisted_deletion(
     )
     if not stored:
         await cache.delete(cooldown_key)
-        raise ServiceUnavailableError(
-            "Administrator-assisted deletion is temporarily unavailable."
-        )
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
     sent = await EmailService(db).send_email(
         to=target.email,
         subject="GilaniAI: Confirm account deletion request",
