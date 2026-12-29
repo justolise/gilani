@@ -317,8 +317,7 @@ class AICreditBillingService:
         await self._db.execute(select(func.pg_advisory_xact_lock(74125, 1)))
         limits_result = await self._db.execute(limits_query)
         limits = {
-            str(row.provider_key): Decimal(row.monthly_limit_usd)
-            for row in limits_result.all()
+            str(row.provider_key): Decimal(row.monthly_limit_usd) for row in limits_result.all()
         }
         if not limits:
             return
