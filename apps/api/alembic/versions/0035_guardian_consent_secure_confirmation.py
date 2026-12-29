@@ -66,8 +66,8 @@ def upgrade() -> None:
                 RETURN QUERY
                 SELECT
                     v_consent.child_user_id,
-                    v_consent.status,
-                    v_consent.policy_version,
+                    v_consent.status::text,
+                    v_consent.policy_version::text,
                     false;
                 RETURN;
             END IF;
@@ -82,8 +82,8 @@ def upgrade() -> None:
                 RETURN QUERY
                 SELECT
                     v_consent.child_user_id,
-                    v_consent.status,
-                    v_consent.policy_version,
+                    v_consent.status::text,
+                    v_consent.policy_version::text,
                     false;
                 RETURN;
             END IF;
