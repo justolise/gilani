@@ -281,7 +281,6 @@ class AIReservationWriteOffRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=500)
 
 
-
 class AIProviderSpendLimitUpdateRequest(BaseModel):
     monthly_limit_usd: Decimal = Field(ge=0, max_digits=20, decimal_places=10)
     enabled: bool = False
