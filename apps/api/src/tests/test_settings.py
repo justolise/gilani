@@ -329,8 +329,8 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
     mock_db.execute = AsyncMock(
         side_effect=[
             user_result,
-            empty_result,
             user_result,
+            empty_result,
             empty_result,
             identity_result,
             *([empty_result] * 40),
