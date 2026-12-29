@@ -198,3 +198,55 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
         audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits
     )
     db.commit.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_provider_invoice_variance_outbox_event_delivers_admin_email() -> None:
+    from api.db.models.commerce import OutboxEvent
+    from api.jobs.tasks import outbox_worker
+
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="admin.ai_provider_invoice_variance",
+        payload={
+            "provider_key": "gemini",
+            "invoice_reference": "INV-TEST",
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-31",
+            "variance_lines": [
+                {
+                    "model_key": "gemini-2.5-flash",
+                    "reported_cost_usd": "1.25",
+                    "metered_cost_usd": "1.00",
+                    "variance_usd": "0.25",
+                }
+            ],
+        },
+        status="pending",
+        attempts=0,
+        next_attempt_at=None,
+        processed_at=None,
+        created_at=datetime.now(UTC),
+    )
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [event]
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=result)
+    db.commit = AsyncMock()
+    email = MagicMock()
+    email.send_email = AsyncMock(return_value=True)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(outbox_worker, "EmailService", lambda session: email)
+    try:
+        processed = await outbox_worker.process_outbox_events(db)
+    finally:
+        monkeypatch.undo()
+
+    assert processed == 1
+    assert event.status == "processed"
+    email.send_email.assert_awaited_once()
+    kwargs = email.send_email.await_args.kwargs
+    assert kwargs["to"]
+    assert "INV-TEST" in kwargs["plain_text"]
+    assert "gemini-2.5-flash" in kwargs["plain_text"]
