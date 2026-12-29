@@ -1,4 +1,4 @@
-"""Add a narrowly-scoped account-deletion RLS context.
+"""Add narrowly-scoped account-deletion and outbox-worker RLS contexts.
 
 Revision ID: 0036_account_deletion_context
 Revises: 0035_teacher_notification_scope
@@ -53,16 +53,12 @@ _ACCOUNT_DELETION_TABLES = (
 
 
 def upgrade() -> None:
-    # This transaction-local context is set only by the OTP-confirmed server
-    # workflow. It allows the workflow to erase cross-user derived copies while
-    # preserving the normal owner/admin RLS policies for every other request.
+    # This context is used only after the account owner confirms deletion.
+    # It permits erasure across owner-scoped tables without weakening normal
+    # owner/admin policies for other requests.
     for schema, table in _ACCOUNT_DELETION_TABLES:
         policy = f"{table}_account_deletion_access"
         op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
-    op.execute(
-        'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
-    )
-    op.execute("ALTER TABLE commerce.outbox_events DISABLE ROW LEVEL SECURITY")
         op.execute(
             f"""
             CREATE POLICY "{policy}" ON {schema}.{table}
@@ -72,9 +68,9 @@ def upgrade() -> None:
             """
         )
 
-    # Outbox rows contain private payloads and are worker-only. The table was
-    # not included in the original RLS rollout, so enable RLS here and grant
-    # access only to the worker context or the narrower deletion context.
+    # Outbox payloads contain private account and notification data. This table
+    # was not part of the original RLS rollout, so enable RLS and restrict
+    # access to the worker context or the narrower deletion context above.
     op.execute("ALTER TABLE commerce.outbox_events ENABLE ROW LEVEL SECURITY")
     op.execute(
         'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
@@ -93,3 +89,7 @@ def downgrade() -> None:
     for schema, table in _ACCOUNT_DELETION_TABLES:
         policy = f"{table}_account_deletion_access"
         op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
+    op.execute(
+        'DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events'
+    )
+    op.execute("ALTER TABLE commerce.outbox_events DISABLE ROW LEVEL SECURITY")
