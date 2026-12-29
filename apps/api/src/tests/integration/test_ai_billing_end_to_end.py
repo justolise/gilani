@@ -526,7 +526,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 "invoice_reference": invoice_reference,
                 "period_start": period_day,
                 "period_end": period_day,
-                "lines": [{"model_key": model_key, "reported_cost_usd": "0.25"}],
+                # Invoice totals include usage from both synthetic learners.
+                "lines": [{"model_key": model_key, "reported_cost_usd": "0.45"}],
             }
         )
         async with AsyncSession(engine, expire_on_commit=False) as admin_session:
@@ -538,7 +539,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             )
             report = await AIProviderInvoiceService(admin_session).reconcile_invoice(invoice.id)
             assert report.status == "matched"
-            assert report.metered_total_usd == Decimal("0.25")
+            assert report.metered_total_usd == Decimal("0.45")
             assert report.lines[0].variance_usd == Decimal("0")
 
         async with AsyncSession(engine, expire_on_commit=False) as learner_session:
