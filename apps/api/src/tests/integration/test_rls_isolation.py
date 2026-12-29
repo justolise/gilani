@@ -164,6 +164,11 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
                 [
                     User(id=child_a, email=f"{child_a}@test.local", status="active"),
                     User(id=child_b, email=f"{child_b}@test.local", status="active"),
+                ]
+            )
+            await setup_session.flush()
+            setup_session.add_all(
+                [
                     GuardianConsent(
                         id=uuid.uuid4(),
                         child_user_id=child_a,
