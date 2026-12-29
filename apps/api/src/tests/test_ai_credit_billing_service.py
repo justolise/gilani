@@ -1079,7 +1079,7 @@ async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() 
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
-            _one_result((Decimal("6.00"), Decimal("3.00"))),
+            _one_result((Decimal("6.00"), Decimal("3.00"), 0)),
         ]
     )
 
@@ -1102,7 +1102,7 @@ async def test_provider_spend_ceiling_counts_reserved_fallback_cost() -> None:
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
-            _one_result((Decimal("2.00"), Decimal("2.50"))),
+            _one_result((Decimal("2.00"), Decimal("2.50"), 0)),
         ]
     )
 
@@ -1135,6 +1135,27 @@ async def test_provider_spend_guard_fails_closed_without_operation_cost_cap() ->
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
 
+
+
+@pytest.mark.asyncio
+async def test_provider_spend_guard_blocks_unbounded_legacy_reservations() -> None:
+    limit = SimpleNamespace(provider_key="*", monthly_limit_usd=Decimal("10.00"))
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _rows_result([limit]),
+            MagicMock(),
+            _rows_result([limit]),
+            _one_result((Decimal("0"), Decimal("0"), 1)),
+        ]
+    )
+
+    with pytest.raises(AppError, match="without provider-cost caps"):
+        await AICreditBillingService(db)._enforce_provider_spend_limits(
+            provider_keys=["gemini"],
+            operation_cost_cap=Decimal("1.00"),
+            now=datetime(2026, 12, 29, tzinfo=UTC),
+        )
 
 @pytest.mark.asyncio
 async def test_monthly_credit_spend_cap_blocks_new_reservations(
