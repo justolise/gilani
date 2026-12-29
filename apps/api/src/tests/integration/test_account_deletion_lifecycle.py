@@ -258,8 +258,9 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     update(OutboxEvent)
                     .where(OutboxEvent.id == event_id)
                     .values(processing_stage="forbidden_status_write")
+                    .returning(OutboxEvent.id)
                 )
-                assert status_update.rowcount == 0
+                assert status_update.scalar_one_or_none() is None
                 await rls_session.rollback()
 
             async with AsyncSession(engine, expire_on_commit=False) as rls_session:
@@ -269,8 +270,9 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     update(OutboxEvent)
                     .where(OutboxEvent.id == event_id)
                     .values(processing_stage="admin_test")
+                    .returning(OutboxEvent.id)
                 )
-                assert admin_update.rowcount == 1
+                assert admin_update.scalar_one_or_none() == event_id
                 await rls_session.rollback()
 
             async with AsyncSession(engine, expire_on_commit=False) as rls_session:
