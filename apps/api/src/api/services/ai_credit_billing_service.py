@@ -27,7 +27,6 @@ from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
-    AIProviderSpendLimit,
     AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
