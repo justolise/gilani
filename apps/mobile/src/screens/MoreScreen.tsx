@@ -490,7 +490,7 @@ export function MoreScreen({
   const handleExportData = async () => {
     try {
       const result = await mobileApi.createAccountExportArchiveLink(accessToken);
-      const apiBaseUrl = ENV.apiBaseUrl.replace(/\\/+$/, "");
+      const apiBaseUrl = ENV.apiBaseUrl.replace(/\/+$/, "");
       await WebBrowser.openBrowserAsync(`${apiBaseUrl}${result.download_path}`);
     } catch (err) {
       Alert.alert("Export failed", getFriendlyErrorMessage(err));
