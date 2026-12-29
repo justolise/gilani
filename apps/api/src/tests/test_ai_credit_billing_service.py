@@ -35,7 +35,7 @@ def _scalars_result(values):
 
 def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=results)
+    session.execute = AsyncMock(side_effect=[*results, _scalars_result([])])
     session.add = MagicMock()
     session.flush = AsyncMock()
     session.commit = AsyncMock()
@@ -1058,6 +1058,75 @@ async def test_admin_cannot_release_reservation_when_provider_usage_exists(
     db.commit.assert_not_awaited()
 
 
+
+@pytest.mark.asyncio
+async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() -> None:
+    limit = SimpleNamespace(provider_key="*", monthly_limit_usd=Decimal("10.00"))
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _scalars_result([limit]),
+            MagicMock(),
+            _scalars_result([limit]),
+            _scalar_result(Decimal("6.00")),
+            _scalar_result(Decimal("3.00")),
+        ]
+    )
+
+    with pytest.raises(AppError, match="global monthly AI provider budget"):
+        await AICreditBillingService(db)._enforce_provider_spend_limits(
+            provider_keys=["gemini"],
+            operation_cost_cap=Decimal("2.00"),
+            now=datetime(2026, 12, 29, tzinfo=UTC),
+        )
+
+    assert db.execute.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_provider_spend_ceiling_counts_reserved_fallback_cost() -> None:
+    limit = SimpleNamespace(provider_key="gemini", monthly_limit_usd=Decimal("5.00"))
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _scalars_result([limit]),
+            MagicMock(),
+            _scalars_result([limit]),
+            _scalar_result(Decimal("2.00")),
+            _scalar_result(Decimal("2.50")),
+        ]
+    )
+
+    with pytest.raises(AppError, match="monthly AI provider budget for gemini"):
+        await AICreditBillingService(db)._enforce_provider_spend_limits(
+            provider_keys=["gemini", "openai"],
+            operation_cost_cap=Decimal("1.00"),
+            now=datetime(2026, 12, 29, tzinfo=UTC),
+        )
+
+    assert db.execute.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_provider_spend_guard_fails_closed_without_operation_cost_cap() -> None:
+    limit = SimpleNamespace(provider_key="*", monthly_limit_usd=Decimal("10.00"))
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _scalars_result([limit]),
+            MagicMock(),
+            _scalars_result([limit]),
+        ]
+    )
+
+    with pytest.raises(AppError, match="no provider-cost reservation cap"):
+        await AICreditBillingService(db)._enforce_provider_spend_limits(
+            provider_keys=["gemini"],
+            operation_cost_cap=None,
+            now=datetime(2026, 12, 29, tzinfo=UTC),
+        )
+
+
 @pytest.mark.asyncio
 async def test_monthly_credit_spend_cap_blocks_new_reservations(
     monkeypatch: pytest.MonkeyPatch,
@@ -1100,6 +1169,7 @@ async def test_monthly_credit_spend_cap_blocks_new_reservations(
             MagicMock(),
             _scalar_result(wallet),
             _scalar_result(None),
+            _scalars_result([]),  # no global or provider spend ceilings configured
             _scalar_result(45),
         ],
     )
