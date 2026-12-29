@@ -122,7 +122,8 @@ def upgrade() -> None:
              WHERE class.oid = 'identity.guardian_consents'::regclass;
 
             EXECUTE pg_catalog.format(
-                'ALTER FUNCTION identity.confirm_guardian_consent(text, text, text, boolean) OWNER TO %I',
+                'ALTER FUNCTION identity.confirm_guardian_consent(text, text, text, boolean) '
+                'OWNER TO %I',
                 table_owner
             );
         END;
