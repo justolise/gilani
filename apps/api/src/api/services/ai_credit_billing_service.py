@@ -304,13 +304,11 @@ class AICreditBillingService:
     ) -> None:
         """Reserve monthly provider/global budget under a transaction-scoped lock."""
         limits_query = text(
-            "SELECT provider_key, monthly_limit_usd "
-            "FROM commerce.get_ai_provider_spend_limits()"
+            "SELECT provider_key, monthly_limit_usd FROM commerce.get_ai_provider_spend_limits()"
         )
         limits_result = await self._db.execute(limits_query)
         limits = {
-            str(row.provider_key): Decimal(row.monthly_limit_usd)
-            for row in limits_result.all()
+            str(row.provider_key): Decimal(row.monthly_limit_usd) for row in limits_result.all()
         }
         if not limits:
             return
@@ -340,9 +338,7 @@ class AICreditBillingService:
 
         provider_checks = ["*"] if "*" in limits else []
         provider_checks.extend(
-            provider_key
-            for provider_key in sorted(set(provider_keys))
-            if provider_key in limits
+            provider_key for provider_key in sorted(set(provider_keys)) if provider_key in limits
         )
         for provider_key in provider_checks:
             totals_result = await self._db.execute(
