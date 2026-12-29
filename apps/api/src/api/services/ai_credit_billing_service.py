@@ -27,6 +27,7 @@ from api.db.models.ai_billing import (
     AICreditReservation,
     AIModelCatalog,
     AIModelPriceVersion,
+    AIProviderSpendLimit,
     AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
@@ -294,6 +295,103 @@ class AICreditBillingService:
             statement = statement.where(AICreditReservation.id != exclude_reservation_id)
         result = await self._db.execute(statement)
         return int(result.scalar_one_or_none() or 0)
+
+    async def _enforce_provider_spend_limits(
+        self,
+        *,
+        provider_keys: list[str],
+        operation_cost_cap: Decimal | None,
+        now: datetime,
+    ) -> None:
+        """Reserve monthly provider/global budget under one transaction-scoped lock."""
+        limits_result = await self._db.execute(
+            select(AIProviderSpendLimit).where(AIProviderSpendLimit.enabled.is_(True))
+        )
+        limits = list(limits_result.scalars().all())
+        if not limits:
+            return
+
+        # Serialize reservations across API replicas and workers.
+        await self._db.execute(select(func.pg_advisory_xact_lock(74125, 1)))
+        limits_result = await self._db.execute(
+            select(AIProviderSpendLimit).where(AIProviderSpendLimit.enabled.is_(True))
+        )
+        limits = list(limits_result.scalars().all())
+        if not limits:
+            return
+        if operation_cost_cap is None:
+            raise AppError(
+                "AI_SPEND_LIMIT_NOT_CONFIGURED",
+                "This task has no provider-cost reservation cap and cannot run while "
+                "monthly provider spend ceilings are enabled.",
+                503,
+            )
+
+        period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if period_start.month == 12:
+            period_end = period_start.replace(year=period_start.year + 1, month=1)
+        else:
+            period_end = period_start.replace(month=period_start.month + 1)
+
+        global_limit = next((item for item in limits if item.provider_key == "*"), None)
+        if global_limit is not None:
+            actual_result = await self._db.execute(
+                select(func.coalesce(func.sum(AIUsageEvent.provider_cost_usd), 0)).where(
+                    AIUsageEvent.created_at >= period_start,
+                    AIUsageEvent.created_at < period_end,
+                    AIUsageEvent.provider_cost_usd.is_not(None),
+                )
+            )
+            reserved_result = await self._db.execute(
+                select(func.coalesce(func.sum(AICreditReservation.provider_cost_reserved_usd), 0))
+                .where(
+                    AICreditReservation.created_at >= period_start,
+                    AICreditReservation.created_at < period_end,
+                    AICreditReservation.status.in_(["reserved", "needs_review"]),
+                )
+            )
+            current_spend = Decimal(actual_result.scalar_one() or 0) + Decimal(
+                reserved_result.scalar_one() or 0
+            )
+            if current_spend + operation_cost_cap > global_limit.monthly_limit_usd:
+                raise AppError(
+                    "AI_GLOBAL_PROVIDER_SPEND_LIMIT",
+                    "The global monthly AI provider budget has been reached.",
+                    503,
+                )
+
+        for provider_key in sorted(set(provider_keys)):
+            provider_limit = next(
+                (item for item in limits if item.provider_key == provider_key), None
+            )
+            if provider_limit is None:
+                continue
+            actual_result = await self._db.execute(
+                select(func.coalesce(func.sum(AIUsageEvent.provider_cost_usd), 0)).where(
+                    AIUsageEvent.provider_key == provider_key,
+                    AIUsageEvent.created_at >= period_start,
+                    AIUsageEvent.created_at < period_end,
+                    AIUsageEvent.provider_cost_usd.is_not(None),
+                )
+            )
+            reserved_result = await self._db.execute(
+                select(func.coalesce(func.sum(AICreditReservation.provider_cost_reserved_usd), 0))
+                .where(
+                    AICreditReservation.created_at >= period_start,
+                    AICreditReservation.created_at < period_end,
+                    AICreditReservation.status.in_(["reserved", "needs_review"]),
+                    AICreditReservation.provider_cost_provider_keys.contains([provider_key]),
+                )
+            )
+            current_spend = Decimal(actual_result.scalar_one() or 0) + Decimal(
+                reserved_result.scalar_one() or 0
+            )
+            if current_spend + operation_cost_cap > provider_limit.monthly_limit_usd:
+                raise AppError(
+                    "AI_PROVIDER_SPEND_LIMIT",
+                    f"The monthly AI provider budget for {provider_key} has been reached.",
+                    503,
+                )
 
     def _add_ledger_entry(
         self,
@@ -580,7 +678,21 @@ class AICreditBillingService:
                 402,
             )
 
-        today = datetime.now(UTC).date()
+        spend_guard_now = datetime.now(UTC)
+        candidate_provider_keys = sorted({provider_name for provider_name, _ in candidate_models})
+        try:
+            await self._enforce_provider_spend_limits(
+                provider_keys=candidate_provider_keys,
+                operation_cost_cap=(
+                    routing_policy.max_operation_cost_usd if routing_policy else None
+                ),
+                now=spend_guard_now,
+            )
+        except AppError:
+            await self._db.rollback()
+            raise
+
+        today = spend_guard_now.date()
         period_start, period_end = self._month_window(today)
         if entitlement.monthly_credit_spend_cap is not None:
             monthly_spent = await self._monthly_credit_spend(
@@ -646,6 +758,10 @@ class AICreditBillingService:
             max_operation_cost_usd=(
                 routing_policy.max_operation_cost_usd if routing_policy else None
             ),
+            provider_cost_reserved_usd=(
+                routing_policy.max_operation_cost_usd if routing_policy else None
+            ),
+            provider_cost_provider_keys=candidate_provider_keys,
             max_operation_credits=operation_cap,
             monthly_credit_spend_cap=entitlement.monthly_credit_spend_cap,
             max_input_tokens=(routing_policy.max_input_tokens if routing_policy else None),
