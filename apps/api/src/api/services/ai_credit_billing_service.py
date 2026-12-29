@@ -11,7 +11,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -303,20 +303,26 @@ class AICreditBillingService:
         operation_cost_cap: Decimal | None,
         now: datetime,
     ) -> None:
-        """Reserve monthly provider/global budget under one transaction-scoped lock."""
-        limits_result = await self._db.execute(
-            select(AIProviderSpendLimit).where(AIProviderSpendLimit.enabled.is_(True))
+        """Reserve monthly provider/global budget under a transaction-scoped lock."""
+        limits_query = text(
+            "SELECT provider_key, monthly_limit_usd "
+            "FROM commerce.get_ai_provider_spend_limits()"
         )
-        limits = list(limits_result.scalars().all())
+        limits_result = await self._db.execute(limits_query)
+        limits = {
+            str(row.provider_key): Decimal(row.monthly_limit_usd)
+            for row in limits_result.all()
+        }
         if not limits:
             return
 
         # Serialize reservations across API replicas and workers.
         await self._db.execute(select(func.pg_advisory_xact_lock(74125, 1)))
-        limits_result = await self._db.execute(
-            select(AIProviderSpendLimit).where(AIProviderSpendLimit.enabled.is_(True))
-        )
-        limits = list(limits_result.scalars().all())
+        limits_result = await self._db.execute(limits_query)
+        limits = {
+            str(row.provider_key): Decimal(row.monthly_limit_usd)
+            for row in limits_result.all()
+        }
         if not limits:
             return
         if operation_cost_cap is None:
@@ -333,60 +339,34 @@ class AICreditBillingService:
         else:
             period_end = period_start.replace(month=period_start.month + 1)
 
-        global_limit = next((item for item in limits if item.provider_key == "*"), None)
-        if global_limit is not None:
-            actual_result = await self._db.execute(
-                select(func.coalesce(func.sum(AIUsageEvent.provider_cost_usd), 0)).where(
-                    AIUsageEvent.created_at >= period_start,
-                    AIUsageEvent.created_at < period_end,
-                    AIUsageEvent.provider_cost_usd.is_not(None),
-                )
+        provider_checks = ["*"] if "*" in limits else []
+        provider_checks.extend(
+            provider_key
+            for provider_key in sorted(set(provider_keys))
+            if provider_key in limits
+        )
+        for provider_key in provider_checks:
+            totals_result = await self._db.execute(
+                text(
+                    "SELECT actual_cost_usd, reserved_cost_usd "
+                    "FROM commerce.get_ai_provider_spend_totals("
+                    ":provider_key, :period_start, :period_end)"
+                ),
+                {
+                    "provider_key": provider_key,
+                    "period_start": period_start,
+                    "period_end": period_end,
+                },
             )
-            reserved_result = await self._db.execute(
-                select(func.coalesce(func.sum(AICreditReservation.provider_cost_reserved_usd), 0))
-                .where(
-                    AICreditReservation.created_at >= period_start,
-                    AICreditReservation.created_at < period_end,
-                    AICreditReservation.status.in_(["reserved", "needs_review"]),
-                )
-            )
-            current_spend = Decimal(actual_result.scalar_one() or 0) + Decimal(
-                reserved_result.scalar_one() or 0
-            )
-            if current_spend + operation_cost_cap > global_limit.monthly_limit_usd:
-                raise AppError(
-                    "AI_GLOBAL_PROVIDER_SPEND_LIMIT",
-                    "The global monthly AI provider budget has been reached.",
-                    503,
-                )
-
-        for provider_key in sorted(set(provider_keys)):
-            provider_limit = next(
-                (item for item in limits if item.provider_key == provider_key), None
-            )
-            if provider_limit is None:
-                continue
-            actual_result = await self._db.execute(
-                select(func.coalesce(func.sum(AIUsageEvent.provider_cost_usd), 0)).where(
-                    AIUsageEvent.provider_key == provider_key,
-                    AIUsageEvent.created_at >= period_start,
-                    AIUsageEvent.created_at < period_end,
-                    AIUsageEvent.provider_cost_usd.is_not(None),
-                )
-            )
-            reserved_result = await self._db.execute(
-                select(func.coalesce(func.sum(AICreditReservation.provider_cost_reserved_usd), 0))
-                .where(
-                    AICreditReservation.created_at >= period_start,
-                    AICreditReservation.created_at < period_end,
-                    AICreditReservation.status.in_(["reserved", "needs_review"]),
-                    AICreditReservation.provider_cost_provider_keys.contains([provider_key]),
-                )
-            )
-            current_spend = Decimal(actual_result.scalar_one() or 0) + Decimal(
-                reserved_result.scalar_one() or 0
-            )
-            if current_spend + operation_cost_cap > provider_limit.monthly_limit_usd:
+            actual_cost, reserved_cost = totals_result.one()
+            current_spend = Decimal(actual_cost or 0) + Decimal(reserved_cost or 0)
+            if current_spend + operation_cost_cap > limits[provider_key]:
+                if provider_key == "*":
+                    raise AppError(
+                        "AI_GLOBAL_PROVIDER_SPEND_LIMIT",
+                        "The global monthly AI provider budget has been reached.",
+                        503,
+                    )
                 raise AppError(
                     "AI_PROVIDER_SPEND_LIMIT",
                     f"The monthly AI provider budget for {provider_key} has been reached.",
