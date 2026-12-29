@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,11 +17,11 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import BadRequestError
+from api.core.errors import BadRequestError, NotFoundError, ServiceUnavailableError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.repositories.identity_repository import IdentityRepository
-from api.db.session import set_rls_service_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -117,6 +118,88 @@ async def export_user_data_archive(
         headers={
             "Cache-Control": "no-store, private",
             "Pragma": "no-cache",
+            "Content-Disposition": (
+                f'attachment; filename="gilaniai-account-export-{principal.user_id}.zip"'
+            ),
+        },
+    )
+
+
+@router.post("/export/archive-link", response_model=dict[str, Any])
+async def create_account_export_archive_link(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    redis_client: Redis | None = Depends(get_redis),
+) -> dict[str, Any]:
+    """Create a short-lived, single-use URL for downloading the user's ZIP export."""
+    if redis_client is None:
+        raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    cache = CacheService(redis_client)
+    stored = await cache.set_json(
+        f"account_export_link:{token_hash}",
+        {"user_id": str(principal.user_id)},
+        ttl_seconds=60,
+    )
+    if not stored:
+        raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    return {
+        "download_path": f"/v1/settings/export/archive-download?token={token}",
+        "expires_in_seconds": 60,
+    }
+
+
+@router.get("/export/archive-download")
+async def download_account_export_archive(
+    token: str = Query(..., min_length=32, max_length=128),
+    db: AsyncSession = Depends(get_db),
+    redis_client: Redis | None = Depends(get_redis),
+) -> Response:
+    """Consume a one-time export token and stream the ZIP without browser auth headers."""
+    if redis_client is None:
+        raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    cache = CacheService(redis_client)
+    cache_key = f"account_export_link:{token_hash}"
+    token_data = await cache.get_json(cache_key)
+    if not isinstance(token_data, dict) or not isinstance(token_data.get("user_id"), str):
+        raise BadRequestError("The account export link is invalid or expired.")
+    try:
+        user_id = uuid.UUID(token_data["user_id"])
+    except ValueError as exc:
+        raise BadRequestError("The account export link is invalid or expired.") from exc
+    consumed = await cache.compare_and_delete_json_field(
+        cache_key,
+        "user_id",
+        str(user_id),
+    )
+    if consumed is None:
+        raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    if not consumed:
+        raise BadRequestError("The account export link is invalid or expired.")
+
+    await set_rls_user_context(db, user_id)
+    identity_repo = IdentityRepository(db)
+    user = await identity_repo.get_user_by_id(user_id)
+    if user is None or user.status != "active":
+        raise NotFoundError("The account is no longer available for export.")
+    principal = AuthenticatedPrincipal(
+        user_id=user_id,
+        email=user.email,
+        roles=tuple(await identity_repo.get_active_roles(user_id)),
+        status=user.status,
+    )
+    service = SettingsService(db)
+    export = await service.export_data(principal)
+    archive = await build_account_export_archive(db, principal, export)
+    await _record_export_audit(db, principal, "zip")
+    return Response(
+        content=archive,
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "Referrer-Policy": "no-referrer",
             "Content-Disposition": (
                 f'attachment; filename="gilaniai-account-export-{principal.user_id}.zip"'
             ),

@@ -1529,6 +1529,14 @@ export const mobileApi = {
     return requestJson<Record<string, unknown>>("/v1/settings/export", token);
   },
 
+  createAccountExportArchiveLink(token: string) {
+    return requestJson<{ download_path: string; expires_in_seconds: number }>(
+      "/v1/settings/export/archive-link",
+      token,
+      { method: "POST" },
+    );
+  },
+
   requestAccountDeletion(token: string) {
     return requestJson<{ message?: string }>("/v1/settings/request-deletion", token, {
       method: "POST",

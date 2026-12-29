@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -15,6 +14,7 @@ import {
   View,
 } from "react-native";
 import * as Updates from "expo-updates";
+import { ENV } from "../config/env";
 import * as WebBrowser from "expo-web-browser";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
@@ -489,11 +489,9 @@ export function MoreScreen({
 
   const handleExportData = async () => {
     try {
-      const data = await mobileApi.exportUserData(accessToken);
-      await Share.share({
-        title: "GilaniAI Account Export",
-        message: JSON.stringify(data, null, 2),
-      });
+      const result = await mobileApi.createAccountExportArchiveLink(accessToken);
+      const apiBaseUrl = ENV.apiBaseUrl.replace(/\\/+$/, "");
+      await WebBrowser.openBrowserAsync(`${apiBaseUrl}${result.download_path}`);
     } catch (err) {
       Alert.alert("Export failed", getFriendlyErrorMessage(err));
     }
