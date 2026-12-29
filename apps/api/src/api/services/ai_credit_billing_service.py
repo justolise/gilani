@@ -352,7 +352,14 @@ class AICreditBillingService:
                     "period_end": period_end,
                 },
             )
-            actual_cost, reserved_cost = totals_result.one()
+            actual_cost, reserved_cost, unbounded_reservations = totals_result.one()
+            if unbounded_reservations:
+                raise AppError(
+                    "AI_SPEND_LIMIT_REVIEW_REQUIRED",
+                    "Existing AI operations without provider-cost caps must finish or be reviewed "
+                    "before monthly spend ceilings can be enforced.",
+                    503,
+                )
             current_spend = Decimal(actual_cost or 0) + Decimal(reserved_cost or 0)
             if current_spend + operation_cost_cap > limits[provider_key]:
                 if provider_key == "*":
