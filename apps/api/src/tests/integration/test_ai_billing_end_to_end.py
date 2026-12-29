@@ -17,6 +17,7 @@ from api.db.models.ai_billing import (
     AIModelCatalog,
     AIModelPriceVersion,
     AIProviderInvoice,
+    AIProviderSpendLimit,
     AITaskRoutingPolicy,
     AIUsageEvent,
     PlanEntitlement,
@@ -66,6 +67,9 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
     embedding_model_key = f"billing-embedding-e2e-{uuid.uuid4().hex[:12]}"
     embedding_operation_id = uuid.uuid4()
     embedding_policy_id = uuid.uuid4()
+    chat_policy_id = uuid.uuid4()
+    other_learner_id = uuid.uuid4()
+    other_operation_id = uuid.uuid4()
     model_key = f"billing-e2e-{uuid.uuid4().hex[:12]}"
     invoice_reference = f"INV-E2E-{uuid.uuid4().hex}"
     plan_key = f"billing-e2e-{uuid.uuid4().hex[:10]}"
@@ -193,6 +197,67 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                     created_by=admin_id,
                     updated_by=admin_id,
                 )
+            )
+            await setup_session.commit()
+            setup_session.add_all(
+                [
+                    User(
+                        id=other_learner_id,
+                        email=f"{other_learner_id}@billing-e2e.test",
+                        status="active",
+                    ),
+                    AITaskRoutingPolicy(
+                        id=chat_policy_id,
+                        task_type="chat",
+                        plan_key=plan_key,
+                        primary_model_id=model_id,
+                        fallback_model_ids=[],
+                        allow_fallback=False,
+                        max_input_tokens=32768,
+                        max_output_tokens=64,
+                        max_operation_cost_usd=Decimal("0.10"),
+                        max_operation_credits=500,
+                        version=1,
+                        enabled=True,
+                        created_by=admin_id,
+                        updated_by=admin_id,
+                    ),
+                    AIUsageEvent(
+                        id=uuid.uuid4(),
+                        operation_id=other_operation_id,
+                        provider_call_index=0,
+                        user_id=other_learner_id,
+                        billing_scope="user",
+                        task_type="chat",
+                        provider_key="openai",
+                        model_key=model_key,
+                        status="completed",
+                        usage_source="provider",
+                        input_tokens=100,
+                        output_tokens=100,
+                        total_tokens=200,
+                        modality_usage={},
+                        provider_usage={"integration_test": True},
+                        provider_cost_usd=Decimal("0.20"),
+                        quoted_customer_charge_credits=None,
+                        quoted_customer_charge_exact=None,
+                        price_version_id=price_id,
+                        routing_policy_version=None,
+                        created_at=now,
+                    ),
+                    AIProviderSpendLimit(
+                        provider_key="*",
+                        monthly_limit_usd=Decimal("0.50"),
+                        enabled=True,
+                        updated_by=admin_id,
+                    ),
+                    AIProviderSpendLimit(
+                        provider_key="openai",
+                        monthly_limit_usd=Decimal("0.50"),
+                        enabled=True,
+                        updated_by=admin_id,
+                    ),
+                ]
             )
             await setup_session.commit()
 
@@ -348,6 +413,53 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert embedding_settled.status == "settled"
             assert embedding_settled.settled_credits == 50
 
+            # Spend-limit functions must see provider usage from another learner
+            # despite this request running under the current learner's RLS context.
+            monkeypatch.setattr(
+                "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
+                True,
+            )
+            with pytest.raises(AppError, match="global monthly AI provider budget"):
+                await billing.reserve(
+                    user_id=learner_id,
+                    operation_id=uuid.uuid4(),
+                    task_type="chat",
+                    provider_models=[("openai", model_key)],
+                )
+
+            # Raise the global ceiling while leaving the OpenAI ceiling below combined
+            # actual + reserved spend; the provider-specific guard must now reject.
+            async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                global_limit = await budget_admin_session.get(AIProviderSpendLimit, "*")
+                assert global_limit is not None
+                global_limit.monthly_limit_usd = Decimal("0.75")
+                await budget_admin_session.commit()
+
+            with pytest.raises(AppError, match="monthly AI provider budget for openai"):
+                await billing.reserve(
+                    user_id=learner_id,
+                    operation_id=uuid.uuid4(),
+                    task_type="chat",
+                    provider_models=[("openai", model_key)],
+                )
+
+            async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                limits = (
+                    await budget_admin_session.execute(
+                        select(AIProviderSpendLimit).where(
+                            AIProviderSpendLimit.provider_key.in_(["*", "openai"])
+                        )
+                    )
+                ).scalars().all()
+                for limit in limits:
+                    limit.enabled = False
+                await budget_admin_session.commit()
+
+            monkeypatch.setattr(
+                "api.services.ai_credit_billing_service.settings.ai_model_routing_enabled",
+                False,
+            )
+
             # Both settled operations now count against the 600-credit monthly cap.
             # Disable routing for this cap-only assertion; no chat policy is configured here.
             monkeypatch.setattr(
@@ -400,8 +512,19 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             # Cleanup runs with the migration/owner role; routing policy rows are admin-only.
             await cleanup_session.execute(text("RESET ROLE"))
             await cleanup_session.execute(
-                delete(AITaskRoutingPolicy).where(AITaskRoutingPolicy.id == embedding_policy_id)
+                delete(AITaskRoutingPolicy).where(
+                    AITaskRoutingPolicy.id.in_([embedding_policy_id, chat_policy_id])
+                )
             )
+            await cleanup_session.execute(
+                delete(AIUsageEvent).where(AIUsageEvent.operation_id == other_operation_id)
+            )
+            await cleanup_session.execute(
+                delete(AIProviderSpendLimit).where(
+                    AIProviderSpendLimit.provider_key.in_(["*", "openai"])
+                )
+            )
+            await cleanup_session.execute(delete(User).where(User.id == other_learner_id))
             await cleanup_session.execute(
                 update(AIModelCatalog)
                 .where(AIModelCatalog.id.in_([model_id, embedding_model_id]))
