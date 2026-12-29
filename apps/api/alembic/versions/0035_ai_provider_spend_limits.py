@@ -86,6 +86,14 @@ def upgrade() -> None:
         schema="commerce",
     )
 
+    op.execute(
+        """
+        INSERT INTO commerce.ai_provider_spend_limits (
+            provider_key, monthly_limit_usd, enabled
+        ) VALUES ('*', 0, false)
+        ON CONFLICT (provider_key) DO NOTHING
+        """
+    )
     op.execute("ALTER TABLE commerce.ai_provider_spend_limits ENABLE ROW LEVEL SECURITY")
     op.execute(
         "CREATE POLICY ai_provider_spend_limits_admin_read "
@@ -168,13 +176,34 @@ def upgrade() -> None:
         END;
         $spend_limits$
     """)
+
+    op.execute("""
+        CREATE OR REPLACE FUNCTION commerce.lock_ai_provider_spend_guard()
+        RETURNS void
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, commerce
+        SET row_security = off
+        AS $spend_guard$
+        BEGIN
+            PERFORM 1
+            FROM commerce.ai_provider_spend_limits
+            WHERE provider_key = '*'
+            FOR SHARE;
+        END;
+        $spend_guard$
+    """)
     op.execute("REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC")
+    op.execute("REVOKE ALL ON FUNCTION commerce.lock_ai_provider_spend_guard() FROM PUBLIC")
     op.execute(
         "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_totals("
         "text, timestamptz, timestamptz) FROM PUBLIC"
     )
     op.execute(
         "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_limits() TO gilani_runtime"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION commerce.lock_ai_provider_spend_guard() TO gilani_runtime"
     )
     op.execute(
         "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_totals("
@@ -188,6 +217,7 @@ def downgrade() -> None:
         "text, timestamptz, timestamptz)"
     )
     op.execute("DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_limits()")
+    op.execute("DROP FUNCTION IF EXISTS commerce.lock_ai_provider_spend_guard()")
     op.execute(
         "DROP POLICY IF EXISTS ai_provider_spend_limits_admin_update "
         "ON commerce.ai_provider_spend_limits"
