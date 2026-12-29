@@ -33,9 +33,21 @@ def _scalars_result(values):
     return result
 
 
+
+def _rows_result(values):
+    result = MagicMock()
+    result.all.return_value = values
+    return result
+
+
+def _one_result(value):
+    result = MagicMock()
+    result.one.return_value = value
+    return result
+
 def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=[*results, _scalars_result([])])
+    session.execute = AsyncMock(side_effect=[*results, _rows_result([])])
     session.add = MagicMock()
     session.flush = AsyncMock()
     session.commit = AsyncMock()
@@ -1065,11 +1077,10 @@ async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() 
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
-            _scalars_result([limit]),
+            _rows_result([limit]),
             MagicMock(),
-            _scalars_result([limit]),
-            _scalar_result(Decimal("6.00")),
-            _scalar_result(Decimal("3.00")),
+            _rows_result([limit]),
+            _one_result((Decimal("6.00"), Decimal("3.00"))),
         ]
     )
 
@@ -1080,7 +1091,7 @@ async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() 
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
 
-    assert db.execute.await_count == 5
+    assert db.execute.await_count == 4
 
 
 @pytest.mark.asyncio
@@ -1089,11 +1100,10 @@ async def test_provider_spend_ceiling_counts_reserved_fallback_cost() -> None:
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
-            _scalars_result([limit]),
+            _rows_result([limit]),
             MagicMock(),
-            _scalars_result([limit]),
-            _scalar_result(Decimal("2.00")),
-            _scalar_result(Decimal("2.50")),
+            _rows_result([limit]),
+            _one_result((Decimal("2.00"), Decimal("2.50"))),
         ]
     )
 
