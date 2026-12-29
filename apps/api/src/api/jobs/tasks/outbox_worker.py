@@ -7,9 +7,9 @@ transactional emails via EmailService, and updates event status.
 from __future__ import annotations
 
 import logging
-from html import escape
 import uuid
 from datetime import UTC, datetime, timedelta
+from html import escape
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -168,12 +168,14 @@ async def process_outbox_events(
                 safe_lines = []
                 for line in variance_lines[:50]:
                     if not isinstance(line, dict):
-                        raise ValueError("Provider invoice variance alert contains an invalid line.")
+                        raise ValueError(
+                            "Provider invoice variance alert contains an invalid line."
+                        )
                     safe_lines.append(
-                        f"{str(line.get('model_key', 'unknown'))}: "
-                        f"reported ${str(line.get('reported_cost_usd', 'unknown'))}, "
-                        f"metered ${str(line.get('metered_cost_usd', 'unknown'))}, "
-                        f"variance ${str(line.get('variance_usd', 'unknown'))}"
+                        f"{line.get('model_key', 'unknown')!s}: "
+                        f"reported ${line.get('reported_cost_usd', 'unknown')!s}, "
+                        f"metered ${line.get('metered_cost_usd', 'unknown')!s}, "
+                        f"variance ${line.get('variance_usd', 'unknown')!s}"
                     )
                 provider = str(payload.get("provider_key", "unknown"))
                 invoice_reference = str(payload.get("invoice_reference", "unknown"))
@@ -187,7 +189,8 @@ async def process_outbox_events(
                     subject="GilaniAI AI provider invoice variance detected",
                     html_content=(
                         "<p>Provider invoice reconciliation found a cost variance.</p>"
-                        f"<p>Provider: {escape(provider)}<br>Invoice: {escape(invoice_reference)}<br>"
+                        f"<p>Provider: {escape(provider)}<br>"
+                        f"Invoice: {escape(invoice_reference)}<br>"
                         f"Period: {escape(period_start)} to {escape(period_end)}</p>"
                         f"<pre>{html_summary}</pre>"
                         "<p>Review the immutable invoice and metered usage in Admin AI Billing.</p>"
