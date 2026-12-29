@@ -425,6 +425,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             assert embedding_settled.settled_credits == 50
 
             async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                await budget_admin_session.execute(text("SET ROLE gilani_runtime"))
+                await set_rls_user_context(budget_admin_session, admin_id)
                 global_limit = await budget_admin_session.get(AIProviderSpendLimit, "*")
                 provider_limit = await budget_admin_session.get(AIProviderSpendLimit, "openai")
                 assert global_limit is not None
@@ -450,6 +452,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
             # Raise the global ceiling while leaving the OpenAI ceiling below combined
             # actual + reserved spend; the provider-specific guard must now reject.
             async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                await budget_admin_session.execute(text("SET ROLE gilani_runtime"))
+                await set_rls_user_context(budget_admin_session, admin_id)
                 global_limit = await budget_admin_session.get(AIProviderSpendLimit, "*")
                 assert global_limit is not None
                 global_limit.monthly_limit_usd = Decimal("0.75")
@@ -464,6 +468,8 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 )
 
             async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
+                await budget_admin_session.execute(text("SET ROLE gilani_runtime"))
+                await set_rls_user_context(budget_admin_session, admin_id)
                 limits = (
                     (
                         await budget_admin_session.execute(
