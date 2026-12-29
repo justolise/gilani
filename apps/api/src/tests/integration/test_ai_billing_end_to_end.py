@@ -446,12 +446,16 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
 
             async with AsyncSession(engine, expire_on_commit=False) as budget_admin_session:
                 limits = (
-                    await budget_admin_session.execute(
-                        select(AIProviderSpendLimit).where(
-                            AIProviderSpendLimit.provider_key.in_(["*", "openai"])
+                    (
+                        await budget_admin_session.execute(
+                            select(AIProviderSpendLimit).where(
+                                AIProviderSpendLimit.provider_key.in_(["*", "openai"])
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 for limit in limits:
                     limit.enabled = False
                 await budget_admin_session.commit()
