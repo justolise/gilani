@@ -1136,7 +1136,6 @@ async def test_provider_spend_guard_fails_closed_without_operation_cost_cap() ->
         )
 
 
-
 @pytest.mark.asyncio
 async def test_provider_spend_guard_blocks_unbounded_legacy_reservations() -> None:
     limit = SimpleNamespace(provider_key="*", monthly_limit_usd=Decimal("10.00"))
@@ -1156,6 +1155,7 @@ async def test_provider_spend_guard_blocks_unbounded_legacy_reservations() -> No
             operation_cost_cap=Decimal("1.00"),
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
+
 
 @pytest.mark.asyncio
 async def test_monthly_credit_spend_cap_blocks_new_reservations(
