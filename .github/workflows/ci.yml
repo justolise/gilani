@@ -209,6 +209,16 @@ jobs:
           INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
           REDIS_URL: redis://localhost:6380/0
 
+      - name: Run account deletion lifecycle PostgreSQL integration tests
+        run: uv run --locked pytest src/tests/integration/test_account_deletion_lifecycle.py -q --tb=short
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          REDIS_URL: redis://localhost:6380/0
+
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
           vector_extension_count=$(psql "$DATABASE_MIGRATION_URL" -Atc \
