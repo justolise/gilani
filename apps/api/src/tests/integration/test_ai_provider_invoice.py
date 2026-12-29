@@ -38,8 +38,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
     priced_model = f"invoice-priced-{uuid.uuid4().hex[:10]}"
     platform_model = f"invoice-platform-{uuid.uuid4().hex[:10]}"
     missing_model = f"invoice-missing-{uuid.uuid4().hex[:10]}"
-    invoice_provider = f"invoice-{uuid.uuid4().hex[:8]}"
-    now = datetime.now(UTC)
+    now = datetime(2001, 1, 1, 12, tzinfo=UTC)
     period_day = now.date()
     invoice_id: uuid.UUID | None = None
 
@@ -67,7 +66,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                         billing_scope="user",
                         request_id=f"invoice-test-{uuid.uuid4().hex}",
                         task_type="chat",
-                        provider_key=invoice_provider,
+                        provider_key="gemini",
                         model_key=priced_model,
                         status="completed",
                         usage_source="provider",
@@ -89,7 +88,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                         billing_scope="user",
                         request_id=f"invoice-test-{uuid.uuid4().hex}",
                         task_type="chat",
-                        provider_key=invoice_provider,
+                        provider_key="gemini",
                         model_key=priced_model,
                         status="failed",
                         usage_source="unknown",
@@ -117,7 +116,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
                     billing_scope="platform",
                     request_id=f"invoice-test-{uuid.uuid4().hex}",
                     task_type="global_resource_embedding",
-                    provider_key=invoice_provider,
+                    provider_key="gemini",
                     model_key=platform_model,
                     status="completed",
                     usage_source="provider",
@@ -133,7 +132,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
             await platform_event_session.commit()
 
         payload_data: dict[str, Any] = {
-            "provider_key": invoice_provider,
+            "provider_key": "gemini",
             "invoice_reference": invoice_reference,
             "period_start": period_day,
             "period_end": period_day,
