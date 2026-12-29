@@ -6,7 +6,8 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.db.models.ai_billing import AIUsageEvent
-from api.schemas.ai_billing import AIUsageHistoryItem
+from api.schemas.ai_billing import AIMonthlySpendStatus, AIUsageHistoryItem
+from api.services.ai_credit_billing_service import AICreditBillingService
 from api.schemas.identity import MeResponse, MeUpdateRequest
 from api.services.identity_service import IdentityService
 
@@ -69,3 +70,13 @@ async def get_my_ai_usage_history(
         )
         for event in result.scalars().all()
     ]
+
+
+@router.get("/me/ai-spend", response_model=AIMonthlySpendStatus)
+async def get_my_ai_monthly_spend(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AIMonthlySpendStatus:
+    """Return the learner's current monthly AI spend cap and consumption."""
+    status = await AICreditBillingService(db).get_monthly_spend_status(principal.user_id)
+    return AIMonthlySpendStatus(**status)

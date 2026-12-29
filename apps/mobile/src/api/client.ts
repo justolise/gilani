@@ -207,6 +207,16 @@ export interface LearningResourceItem {
   description?: string | null;
 }
 
+export interface AIMonthlySpendStatus {
+  plan_key: string;
+  period_start: string;
+  period_end: string;
+  monthly_included_credits: number;
+  monthly_credit_spend_cap: number | null;
+  spent_credits: number;
+  remaining_credits: number | null;
+}
+
 export interface AIUsageHistoryItem {
   operation_id: string;
   created_at: string;
@@ -1501,6 +1511,10 @@ export const mobileApi = {
   },
 
   // ── Billing, Rate Limits & M-Pesa ──────────────────────────────────────────
+  getAIMonthlySpendStatus(token: string) {
+    return requestJson<AIMonthlySpendStatus>("/v1/me/ai-spend", token);
+  },
+
   getAIUsageHistory(token: string, limit = 50, offset = 0) {
     return requestJson<AIUsageHistoryItem[]>(
       `/v1/me/ai-usage?limit=${limit}&offset=${offset}`,

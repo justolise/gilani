@@ -19,6 +19,7 @@ import * as WebBrowser from "expo-web-browser";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AIMonthlySpendStatus,
   AIUsageHistoryItem,
   EscalationItem,
   MeProfile,
@@ -127,6 +128,7 @@ export function MoreScreen({
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
   const [aiUsageHistory, setAiUsageHistory] = useState<AIUsageHistoryItem[]>([]);
+  const [aiMonthlySpend, setAiMonthlySpend] = useState<AIMonthlySpendStatus | null>(null);
   const [mpesaPhone, setMpesaPhone] = useState("");
   const [mpesaPlan, setMpesaPlan] = useState<"pro" | "topup">("pro");
   const [topupAmount, setTopupAmount] = useState("100");
@@ -206,10 +208,12 @@ export function MoreScreen({
       mobileApi.getWallet(accessToken),
       mobileApi.listPlans(accessToken),
       mobileApi.getAIUsageHistory(accessToken, 50),
+      mobileApi.getAIMonthlySpendStatus(accessToken),
     ]);
     if (w.status === "fulfilled") setWallet(w.value);
     if (p.status === "fulfilled") setPlans(Array.isArray(p.value) ? p.value : []);
     if (usage.status === "fulfilled") setAiUsageHistory(usage.value);
+    if (budget.status === "fulfilled") setAiMonthlySpend(budget.value);
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {

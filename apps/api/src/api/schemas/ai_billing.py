@@ -368,6 +368,16 @@ class AIReservationReleaseRequest(BaseModel):
         return normalized
 
 
+class AIMonthlySpendStatus(BaseModel):
+    plan_key: str
+    period_start: date
+    period_end: date
+    monthly_included_credits: int
+    monthly_credit_spend_cap: int | None
+    spent_credits: int
+    remaining_credits: int | None
+
+
 class AIUsageHistoryItem(BaseModel):
     operation_id: uuid.UUID
     created_at: datetime

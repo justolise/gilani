@@ -259,6 +259,32 @@ class AICreditBillingService:
             end = date(start.year, start.month + 1, 1)
         return start, end
 
+    async def get_monthly_spend_status(self, user_id: uuid.UUID) -> dict[str, object]:
+        """Return the current learner plan's UTC-month cap and reserved/settled spend."""
+        plan_key = await self._active_plan_key(user_id)
+        entitlement = await self._db.get(PlanEntitlement, plan_key)
+        period_start, period_end = self._month_window(datetime.now(UTC).date())
+        spent = await self._monthly_credit_spend(
+            user_id=user_id,
+            period_start=period_start,
+            period_end=period_end,
+        )
+        cap = (
+            entitlement.monthly_credit_spend_cap
+            if entitlement is not None and entitlement.enabled
+            else None
+        )
+        included = entitlement.monthly_included_credits if entitlement is not None else 0
+        return {
+            "plan_key": plan_key,
+            "period_start": period_start,
+            "period_end": period_end,
+            "monthly_included_credits": included,
+            "monthly_credit_spend_cap": cap,
+            "spent_credits": spent,
+            "remaining_credits": max(cap - spent, 0) if cap is not None else None,
+        }
+
     async def _monthly_credit_spend(
         self,
         *,
