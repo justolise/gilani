@@ -181,6 +181,15 @@ export function MoreScreen({
   const [deleteOtpOpen, setDeleteOtpOpen] = useState(false);
   const [deleteOtp, setDeleteOtp] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deletionStatusToken, setDeletionStatusToken] = useState<string | null>(null);
+  const [deletionStatus, setDeletionStatus] = useState<{
+    status: string;
+    stage: string | null;
+    attempts: number;
+    completed_at?: string | null;
+    last_error_category?: string | null;
+  } | null>(null);
+  const [checkingDeletionStatus, setCheckingDeletionStatus] = useState(false);
 
   // Support
   const [contactEmail, setContactEmail] = useState(profile?.email || "");
@@ -1459,12 +1468,18 @@ export function MoreScreen({
                         deleteOtp.trim(),
                       );
                       setDeleteOtpOpen(false);
-                      toast.success(
-                        result.deleted
-                          ? "Account deleted."
-                          : "Deletion confirmed. Your account is disabled and secure data removal is processing.",
-                      );
-                      onSignOut();
+                      if (result.status_token) {
+                        setDeletionStatusToken(result.status_token);
+                        setDeletionStatus({
+                          status: "pending",
+                          stage: "queued",
+                          attempts: 0,
+                        });
+                        toast.success("Deletion confirmed. You can track secure removal below.");
+                      } else {
+                        toast.success("Account deletion completed.");
+                        onSignOut();
+                      }
                     } catch (err) {
                       Alert.alert("Deletion failed", getFriendlyErrorMessage(err));
                     } finally {
@@ -1478,6 +1493,74 @@ export function MoreScreen({
                   </Text>
                 </Pressable>
               </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={Boolean(deletionStatusToken)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            setDeletionStatusToken(null);
+            onSignOut();
+          }}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.cardTitle}>Account deletion progress</Text>
+              <Text style={styles.cardSub}>
+                Your account is disabled. Secure removal continues in the background; you can sign out while it retries.
+              </Text>
+              {deletionStatus ? (
+                <>
+                  <Text style={styles.cardTitle}>
+                    {deletionStatus.status === "processed" ? "Completed" : "In progress"}
+                  </Text>
+                  <Text style={styles.cardSub}>
+                    Stage: {deletionStatus.stage || "Queued"} · Attempts: {deletionStatus.attempts}
+                  </Text>
+                  {deletionStatus.last_error_category ? (
+                    <Text style={styles.cardSub}>
+                      Last retry category: {deletionStatus.last_error_category}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+              <View style={styles.row}>
+                <Pressable
+                  onPress={async () => {
+                    if (!deletionStatusToken) return;
+                    setCheckingDeletionStatus(true);
+                    try {
+                      const status = await mobileApi.getAccountDeletionStatus(deletionStatusToken);
+                      setDeletionStatus(status);
+                    } catch (err) {
+                      Alert.alert("Status unavailable", getFriendlyErrorMessage(err));
+                    } finally {
+                      setCheckingDeletionStatus(false);
+                    }
+                  }}
+                  disabled={checkingDeletionStatus}
+                  style={[styles.outlineBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.outlineBtnText}>
+                    {checkingDeletionStatus ? "Checking…" : "Refresh status"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setDeletionStatusToken(null);
+                    onSignOut();
+                  }}
+                  style={[styles.dangerBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.dangerBtnText}>Sign out</Text>
+                </Pressable>
+              </View>
+              {deletionStatus?.status === "processed" ? (
+                <Text style={styles.cardSub}>The deletion job has completed successfully.</Text>
+              ) : null}
             </View>
           </View>
         </Modal>

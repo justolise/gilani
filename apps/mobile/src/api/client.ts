@@ -782,6 +782,7 @@ async function requestJson<T>(
     method === "GET" &&
     !path.startsWith("/v1/auth/") &&
     !path.startsWith("/v1/payments/") &&
+    path !== "/v1/settings/deletion-status" &&
     path !== "/v1/payments" &&
     path !== "/v1/rate-limits/status";
 
@@ -1535,7 +1536,7 @@ export const mobileApi = {
   },
 
   confirmAccountDeletion(token: string, otp: string) {
-    return requestJson<{ deleted?: boolean; message?: string }>(
+    return requestJson<{ deleted?: boolean; message?: string; status_token?: string | null }>(
       "/v1/settings/confirm-deletion",
       token,
       {
@@ -1543,6 +1544,20 @@ export const mobileApi = {
         body: JSON.stringify({ otp }),
       },
     );
+  },
+
+  getAccountDeletionStatus(statusToken: string) {
+    return requestJson<{
+      status: string;
+      stage: string | null;
+      attempts: number;
+      requested_at?: string | null;
+      next_attempt_at?: string | null;
+      completed_at?: string | null;
+      last_error_category?: string | null;
+    }>("/v1/settings/deletion-status", null, {
+      headers: { "X-Deletion-Status-Token": statusToken },
+    });
   },
 
   listTeacherEscalations(token: string, status?: string) {
