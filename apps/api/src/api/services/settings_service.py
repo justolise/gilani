@@ -531,13 +531,21 @@ class SettingsService:
             "This code expires in 10 minutes. If you did not make this request, ignore this email."
         )
 
-        await self._email_service.send_email(
+        sent = await self._email_service.send_email(
             to=user.email,
             subject="GilaniAI: Confirm Account Deletion",
             html_content=html_content,
             plain_text=plain_text,
             user_id=principal.user_id,
         )
+        if not sent:
+            await self._cache.delete(
+                f"deletion_otp:{principal.user_id}",
+                f"deletion_otp_cooldown:{principal.user_id}",
+            )
+            raise ServiceUnavailableError(
+                "The account deletion confirmation email could not be delivered. Please try again."
+            )
 
         logger.info("Account deletion OTP sent to user %s", principal.user_id)
         return {

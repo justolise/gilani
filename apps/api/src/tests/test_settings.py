@@ -335,6 +335,32 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
 
 
 @pytest.mark.asyncio
+async def test_deletion_otp_is_cleared_when_email_delivery_fails(
+    student_principal: AuthenticatedPrincipal,
+):
+    mock_user = User(id=student_principal.user_id, email="student@gilaniai.site", status="active")
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user))
+    )
+    redis = _FakeRedis()
+
+    app.dependency_overrides[get_current_principal] = lambda: student_principal
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_redis] = lambda: redis
+
+    with patch("api.services.settings_service.EmailService") as email_cls:
+        email_cls.return_value.send_email = AsyncMock(return_value=False)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/v1/settings/request-deletion")
+
+    assert response.status_code == 503
+    assert f"deletion_otp:{student_principal.user_id}" not in redis.values
+    assert f"deletion_otp_cooldown:{student_principal.user_id}" not in redis.values
+    email_cls.return_value.send_email.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_request_and_confirm_account_deletion_otp(student_principal: AuthenticatedPrincipal):
     mock_user = User(id=student_principal.user_id, email="student@gilaniai.site", status="active")
     mock_db = AsyncMock()

@@ -1429,8 +1429,9 @@ export function MoreScreen({
             <View style={styles.modalCard}>
               <Text style={styles.cardTitle}>Confirm Account Deletion</Text>
               <Text style={styles.cardSub}>
-                Enter the 6-digit verification code sent to your email. This action permanently
-                deletes your account.
+                Enter the 6-digit code sent to your email. Your account will be disabled
+                immediately, then secure data removal will finish in the background. You will be
+                signed out after confirmation.
               </Text>
               <TextInput
                 value={deleteOtp}
@@ -1453,9 +1454,16 @@ export function MoreScreen({
                   onPress={async () => {
                     setConfirmingDelete(true);
                     try {
-                      await mobileApi.confirmAccountDeletion(accessToken, deleteOtp.trim());
+                      const result = await mobileApi.confirmAccountDeletion(
+                        accessToken,
+                        deleteOtp.trim(),
+                      );
                       setDeleteOtpOpen(false);
-                      toast.success("Account deleted.");
+                      toast.success(
+                        result.deleted
+                          ? "Account deleted."
+                          : "Deletion confirmed. Your account is disabled and secure data removal is processing.",
+                      );
                       onSignOut();
                     } catch (err) {
                       Alert.alert("Deletion failed", getFriendlyErrorMessage(err));
@@ -1466,7 +1474,7 @@ export function MoreScreen({
                   style={[styles.dangerBtn, { flex: 1 }]}
                 >
                   <Text style={styles.dangerBtnText}>
-                    {confirmingDelete ? "Deleting…" : "Delete Permanently"}
+                    {confirmingDelete ? "Confirming…" : "Confirm Deletion"}
                   </Text>
                 </Pressable>
               </View>
