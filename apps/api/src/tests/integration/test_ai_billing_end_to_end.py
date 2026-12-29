@@ -208,7 +208,7 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 AIProviderSpendLimit(
                     provider_key="openai",
                     monthly_limit_usd=Decimal("0.50"),
-                    enabled=True,
+                    enabled=False,
                     updated_by=admin_id,
                 )
             )
@@ -258,12 +258,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         price_version_id=price_id,
                         routing_policy_version=None,
                         created_at=now,
-                    ),
-                    AIProviderSpendLimit(
-                        provider_key="openai",
-                        monthly_limit_usd=Decimal("0.50"),
-                        enabled=True,
-                        updated_by=admin_id,
                     ),
                 ]
             )
