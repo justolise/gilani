@@ -198,7 +198,11 @@ def _has_explicit_zero_token_usage(usage: NormalizedUsage) -> bool:
     for fields in field_groups:
         if all(field in raw_usage for field in fields):
             token_fields = (*fields, "total_tokens") if "total_tokens" not in fields else fields
-            return all(_nonnegative_int(raw_usage[field]) == 0 for field in token_fields if field in raw_usage)
+            return all(
+                _nonnegative_int(raw_usage[field]) == 0
+                for field in token_fields
+                if field in raw_usage
+            )
     return False
 
 
