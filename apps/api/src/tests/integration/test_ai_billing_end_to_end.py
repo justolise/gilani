@@ -540,9 +540,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 )
             )
             await cleanup_session.execute(
-                delete(AIUsageEvent).where(AIUsageEvent.operation_id == other_operation_id)
-            )
-            await cleanup_session.execute(
                 delete(AIProviderSpendLimit).where(AIProviderSpendLimit.provider_key == "openai")
             )
             global_limit = await cleanup_session.get(AIProviderSpendLimit, "*")
@@ -550,7 +547,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 global_limit.monthly_limit_usd = Decimal("0")
                 global_limit.enabled = False
                 global_limit.updated_by = None
-            await cleanup_session.execute(delete(User).where(User.id == other_learner_id))
             await cleanup_session.execute(
                 update(AIModelCatalog)
                 .where(AIModelCatalog.id.in_([model_id, embedding_model_id]))
