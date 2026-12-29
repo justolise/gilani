@@ -54,9 +54,7 @@ def run_migrations_online() -> None:
         with context.begin_transaction():
             migration_role = settings.database_migration_role.strip()
             if migration_role:
-                quoted_role = connection.dialect.identifier_preparer.quote(
-                    migration_role
-                )
+                quoted_role = connection.dialect.identifier_preparer.quote(migration_role)
                 connection.exec_driver_sql(f"SET ROLE {quoted_role}")
 
             context.run_migrations()
