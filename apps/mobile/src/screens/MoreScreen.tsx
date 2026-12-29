@@ -645,7 +645,11 @@ export function MoreScreen({
                     aiUsageHistory.map((item, index) => (
                       <View
                         key={`${item.operation_id}-${index}`}
-                        style={{ paddingVertical: 10, borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: colors.border }}
+                        style={{
+                          paddingVertical: 10,
+                          borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.border,
+                        }}
                       >
                         <Text style={styles.cardSub}>
                           {item.task_type.replaceAll("_", " ")} · {item.status}
