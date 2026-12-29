@@ -53,6 +53,7 @@ def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
         AIProviderInvoiceImportRequest.model_validate(payload)
 
 @pytest.mark.asyncio
+
 async def test_provider_invoice_import_sums_lines_and_writes_audit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -78,7 +79,6 @@ async def test_provider_invoice_import_sums_lines_and_writes_audit(
     db.flush.assert_awaited_once()
     db.commit.assert_awaited_once()
     db.refresh.assert_awaited_once_with(invoice)
-
 
 @pytest.mark.asyncio
 async def test_provider_invoice_reconciliation_reports_variances_and_unpriced_usage() -> None:
@@ -194,9 +194,7 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
         }
     ]
     assert len(audits) == 2
-    assert any(
-        audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits
-    )
+    assert any(audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits)
     db.commit.assert_awaited_once()
 
 
