@@ -47,7 +47,7 @@ def _one_result(value):
 
 def _db(monkeypatch: pytest.MonkeyPatch, results: list[object]):
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=[*results, _rows_result([])])
+    session.execute = AsyncMock(side_effect=[*results, MagicMock(), _rows_result([])])
     session.add = MagicMock()
     session.flush = AsyncMock()
     session.commit = AsyncMock()
@@ -1076,6 +1076,7 @@ async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() 
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
@@ -1090,7 +1091,7 @@ async def test_global_provider_spend_ceiling_counts_actual_and_reserved_costs() 
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
 
-    assert db.execute.await_count == 4
+    assert db.execute.await_count == 5
 
 
 @pytest.mark.asyncio
@@ -1113,7 +1114,7 @@ async def test_provider_spend_ceiling_counts_reserved_fallback_cost() -> None:
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
 
-    assert db.execute.await_count == 4
+    assert db.execute.await_count == 5
 
 
 @pytest.mark.asyncio
@@ -1142,6 +1143,7 @@ async def test_provider_spend_guard_blocks_unbounded_legacy_reservations() -> No
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
@@ -1199,6 +1201,7 @@ async def test_monthly_credit_spend_cap_blocks_new_reservations(
             MagicMock(),
             _scalar_result(wallet),
             _scalar_result(None),
+            MagicMock(),  # shared spend-guard sentinel lock
             _rows_result([]),  # no global or provider spend ceilings configured
             _scalar_result(45),
         ],
