@@ -329,7 +329,9 @@ async def test_admin_deletion_retry_expedites_job_and_audits_reason():
     ) as set_context:
         result = await retry_account_deletion_job(
             event_id,
-            AdminDeletionRetryRequest(reason="Provider outage verified; retry after investigation."),
+            AdminDeletionRetryRequest(
+                reason="Provider outage verified; retry after investigation."
+            ),
             principal=principal,
             db=db,
         )
