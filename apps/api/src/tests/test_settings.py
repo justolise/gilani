@@ -505,7 +505,7 @@ async def test_mobile_archive_export_link_is_short_lived_and_single_use(
         patch(
             "api.api.v1.settings.build_account_export_archive",
             new_callable=AsyncMock,
-            return_value=b"PK\\x03\\x04test-zip",
+            return_value=b"PK\x03\x04test-zip",
         ),
         patch("api.api.v1.settings._record_export_audit", new_callable=AsyncMock),
     ):
@@ -525,7 +525,7 @@ async def test_mobile_archive_export_link_is_short_lived_and_single_use(
                 params={"token": token},
             )
             assert download_response.status_code == 200
-            assert download_response.content == b"PK\\x03\\x04test-zip"
+            assert download_response.content == b"PK\x03\x04test-zip"
             assert download_response.headers["content-type"] == "application/zip"
             assert download_response.headers["cache-control"] == "no-store, private"
             assert "attachment;" in download_response.headers["content-disposition"]
