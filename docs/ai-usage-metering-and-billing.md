@@ -151,6 +151,21 @@ invoice line, and unpriced usage. Any unpriced event makes the result
 `incomplete`; the system does not present a misleading variance or modify
 learner balances. Duplicate provider invoice references are rejected.
 
+## Provider invoice variance alerts
+
+When an administrator imports an immutable provider invoice, the API reconciles
+its model-level lines against recorded provider usage. Any model variance above
+the existing USD 0.01 reconciliation tolerance queues a durable administrator
+email alert in the transactional outbox. The alert includes provider, invoice
+period, model and reported/metered variance only; it contains no learner
+identity, prompt, conversation or account payload. Alert delivery uses the
+existing retry policy and is committed with the invoice import, so a failed
+email does not roll back the immutable invoice record.
+
+The alert is an operational signal, not an automatic price change, learner
+charge, refund or wallet adjustment. Margin reporting remains separate until
+an approved historical credit-to-currency valuation policy exists.
+
 ## Expired reservation reconciliation
 
 The background worker scans reservations that have been expired for at least
