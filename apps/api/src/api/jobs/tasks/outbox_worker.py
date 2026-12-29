@@ -19,7 +19,6 @@ from api.core.cache import CacheService
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User
-from api.services.settings_service import SettingsService
 from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
@@ -30,6 +29,7 @@ from api.email.templates import (
     newsletter_welcome_email,
 )
 from api.services.email_service import EmailService
+from api.services.settings_service import SettingsService
 
 logger = logging.getLogger(__name__)
 
