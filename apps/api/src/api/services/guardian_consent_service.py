@@ -17,7 +17,7 @@ from api.core.errors import (
     ServiceUnavailableError,
 )
 from api.db.models.identity import GuardianConsent, UserProfile
-from api.db.session import set_rls_service_context, set_rls_user_context
+from api.db.session import set_rls_user_context
 from api.email.templates import base_email_template
 from api.schemas.auth import GuardianConsentConfirmRequest, GuardianConsentResponse
 from api.services.email_service import EmailService
