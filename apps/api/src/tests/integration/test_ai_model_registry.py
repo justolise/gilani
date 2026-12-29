@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.db.models.ai_billing import AIModelPriceVersion, AITaskRoutingPolicy
+from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserRole
 from api.db.session import set_rls_user_context
 from api.schemas.ai_billing import (
@@ -94,6 +95,23 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             assert first_price.version == 1
             assert second_price.version == 2
             assert first_price.effective_to == next_effective
+
+            price_alerts = (
+                (
+                    await admin_session.execute(
+                        select(OutboxEvent).where(
+                            OutboxEvent.event_type == "admin.ai_model_price_version_created"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            model_alerts = [
+                event for event in price_alerts if event.payload.get("model_key") == model_key
+            ]
+            assert {event.payload["version"] for event in model_alerts} == {1, 2}
+            assert all(event.status == "pending" for event in model_alerts)
 
             policy = await service.upsert_routing_policy(
                 AITaskRoutingPolicyUpsertRequest(
