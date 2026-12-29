@@ -16,6 +16,8 @@ import type {
   AIProviderInvoice,
   AIProviderInvoiceImportPayload,
   AIProviderInvoiceReconciliation,
+  AIProviderSpendLimit,
+  AIProviderSpendLimitPayload,
 } from "../api/client";
 
 const TASK_OPTIONS = [
@@ -55,6 +57,10 @@ export const AdminAIBillingPage: React.FC = () => {
   const [usage, setUsage] = useState<AIUsageReportRow[]>([]);
   const [reservations, setReservations] = useState<AIReservationReviewItem[]>([]);
   const [providerInvoices, setProviderInvoices] = useState<AIProviderInvoice[]>([]);
+  const [spendLimits, setSpendLimits] = useState<AIProviderSpendLimit[]>([]);
+  const [spendLimitDrafts, setSpendLimitDrafts] = useState<
+    Record<string, AIProviderSpendLimitPayload>
+  >({});
   const [invoiceReconciliation, setInvoiceReconciliation] =
     useState<AIProviderInvoiceReconciliation | null>(null);
   const [invoiceProviderKey, setInvoiceProviderKey] =
@@ -112,13 +118,14 @@ export const AdminAIBillingPage: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows] = await Promise.all([
+      const [modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows, spendLimitRows] = await Promise.all([
         api.listAIModels(),
         api.listAIPlanEntitlements(),
         api.listAIRoutingPolicies(),
         api.getAIUsageReport(),
         api.listAIReservationsForReview(),
         api.listAIProviderInvoices(),
+        api.listAIProviderSpendLimits(),
       ]);
       setModels(modelRows);
       setPlans(planRows);
@@ -126,6 +133,11 @@ export const AdminAIBillingPage: React.FC = () => {
       setUsage(usageRows);
       setReservations(reviewRows);
       setProviderInvoices(invoiceRows);
+      setSpendLimits(spendLimitRows);
+      setSpendLimitDrafts(Object.fromEntries(spendLimitRows.map((item) => [
+        item.provider_key,
+        { monthly_limit_usd: item.monthly_limit_usd, enabled: item.enabled },
+      ])));
       setSelectedModelId((current) =>
         current && modelRows.some((item) => item.id === current)
           ? current
@@ -164,8 +176,9 @@ export const AdminAIBillingPage: React.FC = () => {
       api.getAIUsageReport(),
       api.listAIReservationsForReview(),
       api.listAIProviderInvoices(),
+      api.listAIProviderSpendLimits(),
     ])
-      .then(([modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows]) => {
+      .then(([modelRows, planRows, policyRows, usageRows, reviewRows, invoiceRows, spendLimitRows]) => {
         if (!active) return;
         setModels(modelRows);
         setPlans(planRows);
@@ -173,6 +186,11 @@ export const AdminAIBillingPage: React.FC = () => {
         setUsage(usageRows);
         setReservations(reviewRows);
         setProviderInvoices(invoiceRows);
+        setSpendLimits(spendLimitRows);
+        setSpendLimitDrafts(Object.fromEntries(spendLimitRows.map((item) => [
+          item.provider_key,
+          { monthly_limit_usd: item.monthly_limit_usd, enabled: item.enabled },
+        ])));
         setSelectedModelId(modelRows[0]?.id ?? "");
         const firstPlan = planRows[0];
         if (firstPlan) {
@@ -343,6 +361,31 @@ export const AdminAIBillingPage: React.FC = () => {
       await loadAll();
     } catch (err: unknown) {
       toast.error(getFriendlyErrorMessage(err, "Unable to save plan entitlement."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveSpendLimit = async (providerKey: AIProviderSpendLimit["provider_key"]) => {
+    const draft = spendLimitDrafts[providerKey];
+    if (!draft || !/^(?:0|[1-9]\\d*)(?:\\.\\d{1,10})?$/.test(draft.monthly_limit_usd.trim())) {
+      toast.error("Enter a valid monthly USD limit with up to 10 decimal places.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.updateAIProviderSpendLimit(providerKey, {
+        monthly_limit_usd: draft.monthly_limit_usd.trim(),
+        enabled: draft.enabled,
+      });
+      toast.success(
+        draft.enabled
+          ? `${providerKey === "*" ? "Global" : providerKey} monthly provider spend ceiling enabled.`
+          : `${providerKey === "*" ? "Global" : providerKey} monthly provider spend ceiling saved disabled.`,
+      );
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to save provider spend ceiling."));
     } finally {
       setSaving(false);
     }
@@ -884,6 +927,79 @@ export const AdminAIBillingPage: React.FC = () => {
               input and provider-cost caps are checked against measured usage.
             </p>
           </form>
+        </Card>
+      </section>
+
+      <section>
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Monthly AI provider spend ceilings</h2>
+            <p className="text-xs text-foreground-muted">
+              Optional USD ceilings for the combined provider budget and each provider.
+              Disabled by default; configure approved budget values before enabling.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {([
+              ["*", "Global provider spend"],
+              ["gemini", "Gemini"],
+              ["openai", "OpenAI"],
+              ["anthropic", "Anthropic"],
+              ["groq", "Groq"],
+            ] as const).map(([key, label]) => {
+              const draft = spendLimitDrafts[key] ?? {
+                monthly_limit_usd: "",
+                enabled: false,
+              };
+              const exists = spendLimits.some((item) => item.provider_key === key);
+              return (
+                <div key={key} className="space-y-3 rounded-lg border border-border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{label}</h3>
+                    <Badge variant={draft.enabled && exists ? "success" : "neutral"}>
+                      {draft.enabled && exists ? "Enabled" : "Disabled"}
+                    </Badge>
+                  </div>
+                  <label className="block">
+                    <span className={labelClass}>Monthly limit (USD)</span>
+                    <input
+                      className={fieldClass}
+                      inputMode="decimal"
+                      value={draft.monthly_limit_usd}
+                      onChange={(event) => setSpendLimitDrafts((current) => ({
+                        ...current,
+                        [key]: { ...draft, monthly_limit_usd: event.target.value },
+                      }))}
+                      placeholder="e.g. 100.00"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-foreground-muted">
+                    <input
+                      type="checkbox"
+                      checked={draft.enabled}
+                      onChange={(event) => setSpendLimitDrafts((current) => ({
+                        ...current,
+                        [key]: { ...draft, enabled: event.target.checked },
+                      }))}
+                    />
+                    Enforce this ceiling
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={saving || !draft.monthly_limit_usd.trim()}
+                    onClick={() => void saveSpendLimit(key)}
+                  >
+                    Save ceiling
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-foreground-muted">
+            Reservations are checked before provider calls. Fallback chains reserve the full
+            operation cap against each candidate provider to avoid oversubscribing concurrent usage.
+          </p>
         </Card>
       </section>
 
