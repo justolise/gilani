@@ -1100,6 +1100,7 @@ async def test_provider_spend_ceiling_counts_reserved_fallback_cost() -> None:
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
@@ -1123,6 +1124,7 @@ async def test_provider_spend_guard_fails_closed_without_operation_cost_cap() ->
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
             _rows_result([limit]),
             MagicMock(),
             _rows_result([limit]),
@@ -1135,6 +1137,8 @@ async def test_provider_spend_guard_fails_closed_without_operation_cost_cap() ->
             operation_cost_cap=None,
             now=datetime(2026, 12, 29, tzinfo=UTC),
         )
+
+    assert db.execute.await_count == 4
 
 
 @pytest.mark.asyncio
