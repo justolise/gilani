@@ -1324,7 +1324,33 @@ export function TutorScreen({
         const targetId = streamTargetIdRef.current;
         if (!targetId) return;
 
-        if (event.type === "tool-call") {
+        if (event.type === "billing-estimate") {
+          if (
+            !Number.isSafeInteger(event.estimatedCredits) ||
+            event.estimatedCredits < 0 ||
+            !Number.isSafeInteger(event.includedCredits) ||
+            event.includedCredits < 0 ||
+            !Number.isSafeInteger(event.purchasedCredits) ||
+            event.purchasedCredits < 0
+          ) {
+            return;
+          }
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === targetId
+                ? {
+                    ...message,
+                    billingEstimate: {
+                      estimatedCredits: event.estimatedCredits,
+                      includedCredits: event.includedCredits,
+                      purchasedCredits: event.purchasedCredits,
+                      maxOperationCredits: event.maxOperationCredits,
+                    },
+                  }
+                : message,
+            ),
+          );
+        } else if (event.type === "tool-call") {
           if (
             typeof event.toolCallId !== "string" ||
             !event.toolCallId ||
@@ -2183,6 +2209,43 @@ export function TutorScreen({
                           </ScrollView>
                         );
                       })()}
+
+                      {item.role === "assistant" && item.billingEstimate ? (
+                        <View
+                          style={{
+                            marginBottom: 8,
+                            padding: 9,
+                            borderRadius: 10,
+                            backgroundColor: colors.primarySoft,
+                          }}
+                        >
+                          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
+                            Estimated credit hold:{" "}
+                            {item.billingEstimate.estimatedCredits.toLocaleString()} credits
+                          </Text>
+                          <Text
+                            style={{
+                              color: colors.textMuted,
+                              fontSize: 11,
+                              marginTop: 3,
+                            }}
+                          >
+                            {item.billingEstimate.includedCredits.toLocaleString()} from monthly
+                            allowance · {item.billingEstimate.purchasedCredits.toLocaleString()} from
+                            purchased credits.
+                          </Text>
+                          <Text
+                            style={{
+                              color: colors.textMuted,
+                              fontSize: 11,
+                              marginTop: 3,
+                            }}
+                          >
+                            Temporary reservation. Final charge uses measured AI usage; unused
+                            credits are released.
+                          </Text>
+                        </View>
+                      ) : null}
 
                       {/* Top of AI bubble: Thinking indicator & clickable tool calls */}
                       {showInitialThinking ? (

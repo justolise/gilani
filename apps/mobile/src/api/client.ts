@@ -86,6 +86,13 @@ export interface MessageListResponse {
   total: number;
 }
 
+export interface BillingEstimate {
+  estimatedCredits: number;
+  includedCredits: number;
+  purchasedCredits: number;
+  maxOperationCredits: number | null;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant" | "system";
@@ -95,6 +102,7 @@ export interface ChatMessageItem {
   sources?: CitationSource[];
   citationAudit?: CitationAudit;
   activitySteps?: TutorActivityStep[];
+  billingEstimate?: BillingEstimate;
   feedback?: "up" | "down" | null;
   status?: string | null;
   errorText?: string;

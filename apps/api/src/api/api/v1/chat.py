@@ -1605,6 +1605,16 @@ async def _stream_chat(
             ),
             max_tool_steps=8,
         )
+        if credit_reservation is not None:
+            yield _sse_data(
+                {
+                    "type": "billing-estimate",
+                    "estimatedCredits": credit_reservation.reserved_credits,
+                    "includedCredits": credit_reservation.included_credits,
+                    "purchasedCredits": credit_reservation.purchased_credits,
+                    "maxOperationCredits": credit_reservation.max_operation_credits,
+                }
+            )
         yield _sse_message_id(str(assistant_msg.id))
         provider_call_started_at = time.perf_counter()
         provider_call_completed = False
