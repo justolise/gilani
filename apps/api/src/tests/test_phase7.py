@@ -319,6 +319,25 @@ def test_mpesa_callback_webhook():
         app.dependency_overrides.clear()
 
 
+def test_mpesa_callback_rejects_missing_secret_in_staging(monkeypatch):
+    monkeypatch.setattr("api.api.v1.payments.settings.environment", "staging")
+    monkeypatch.setattr("api.api.v1.payments.settings.mpesa_callback_secret", "")
+    mock_service = MagicMock(spec=PaymentService)
+    mock_service.process_callback = AsyncMock(
+        return_value={"ResultCode": 0, "ResultDesc": "Success"}
+    )
+    client = _setup_test_client(payment_service_override=mock_service)
+    try:
+        resp = client.post(
+            "/v1/payments/mpesa/callback",
+            json={"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_1", "ResultCode": 0}}},
+        )
+        assert resp.status_code == 403
+        mock_service.process_callback.assert_not_awaited()
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_get_wallet_balance():
     mock_service = MagicMock(spec=PaymentService)
     mock_service.get_wallet_balance = AsyncMock(
