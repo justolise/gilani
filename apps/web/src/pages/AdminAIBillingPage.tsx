@@ -368,7 +368,7 @@ export const AdminAIBillingPage: React.FC = () => {
 
   const saveSpendLimit = async (providerKey: AIProviderSpendLimit["provider_key"]) => {
     const draft = spendLimitDrafts[providerKey];
-    if (!draft || !/^(?:0|[1-9]\d*)(?:\\.\d{1,10})?$/.test(draft.monthly_limit_usd.trim())) {
+    if (!draft || !/^(?:0|[1-9]\d*)(?:\.\d{1,10})?$/.test(draft.monthly_limit_usd.trim())) {
       toast.error("Enter a valid monthly USD limit with up to 10 decimal places.");
       return;
     }
