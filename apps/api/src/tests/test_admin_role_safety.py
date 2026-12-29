@@ -347,9 +347,7 @@ async def test_admin_deletion_retry_expedites_job_and_audits_reason():
     assert audit.actor_id == admin_id
     assert audit.subject_id == user_id
     assert audit.action == "admin.account_deletion.retry_requested"
-    assert audit.metadata_["reason"] == (
-        "Provider outage verified; retry after investigation."
-    )
+    assert audit.metadata_["reason"] == ("Provider outage verified; retry after investigation.")
     db.commit.assert_awaited_once()
 
 
