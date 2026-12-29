@@ -87,3 +87,79 @@ async def test_worker_retries_provider_failure_without_dead_lettering_deletion()
     assert event.processing_stage == "retry_wait"
     assert event.last_error_category == "RuntimeError"
     session.commit.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_worker_queues_one_private_admin_alert_after_repeated_deletion_failures():
+    user_id = uuid.uuid4()
+    event = _pending_deletion_event(user_id)
+    event.attempts = 2
+    user = User(id=user_id, email="learner@example.com", status="deletion_pending")
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [event]
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=result)
+    session.scalar = AsyncMock(return_value=user)
+    session.commit = AsyncMock()
+
+    with patch.object(
+        SettingsService,
+        "confirm_delete_account",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("private provider response must not be copied"),
+    ):
+        processed = await process_outbox_events(session)
+
+    assert processed == 0
+    assert event.attempts == 3
+    assert event.status == "pending"
+    assert event.payload["stalled_alert_queued"] is True
+    alerts = [
+        call.args[0]
+        for call in session.add.call_args_list
+        if call.args and isinstance(call.args[0], OutboxEvent)
+    ]
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert.event_type == "admin.account_deletion.stalled"
+    assert alert.payload == {
+        "deletion_event_id": str(event.id),
+        "attempts": 3,
+        "stage": "retry_wait",
+        "error_category": "RuntimeError",
+    }
+    assert "learner@example.com" not in str(alert.payload)
+    assert "private provider response" not in str(alert.payload)
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_queue_duplicate_deletion_stall_alert():
+    user_id = uuid.uuid4()
+    event = _pending_deletion_event(user_id)
+    event.attempts = 4
+    event.payload["stalled_alert_queued"] = True
+    user = User(id=user_id, email="learner@example.com", status="deletion_pending")
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [event]
+    session = AsyncMock()
+    session.execute = AsyncMock(return_value=result)
+    session.scalar = AsyncMock(return_value=user)
+    session.commit = AsyncMock()
+
+    with patch.object(
+        SettingsService,
+        "confirm_delete_account",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("provider unavailable"),
+    ):
+        processed = await process_outbox_events(session)
+
+    assert processed == 0
+    assert event.attempts == 5
+    assert event.payload["stalled_alert_queued"] is True
+    assert not any(
+        call.args and isinstance(call.args[0], OutboxEvent)
+        for call in session.add.call_args_list
+    )
