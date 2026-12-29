@@ -9,6 +9,7 @@ that setting `app.user_id` to User A prevents reading or modifying User B's rows
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import uuid
@@ -259,11 +260,42 @@ async def test_guardian_consent_confirmation_is_scoped_and_single_use() -> None:
             assert reused_row["out_decision_recorded"] is False
             await runtime_session.commit()
 
-        async with AsyncSession(engine, expire_on_commit=False) as verify_session:
-            remaining = await verify_session.execute(
-                select(GuardianConsent).where(GuardianConsent.token_hash == token_hash_b)
-            )
-            assert remaining.scalar_one().status == "pending"
+        async def confirm_same_token(accepted: bool) -> dict[str, object]:
+            async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+                await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                result = await runtime_session.execute(
+                    text(
+                        """
+                        SELECT *
+                        FROM identity.confirm_guardian_consent(
+                            :token_hash,
+                            :guardian_name,
+                            :relationship,
+                            :accepted
+                        )
+                        """
+                    ),
+                    {
+                        "token_hash": token_hash_b,
+                        "guardian_name": "Concurrent Guardian",
+                        "relationship": "parent",
+                        "accepted": accepted,
+                    },
+                )
+                row = dict(result.mappings().one())
+                # Keep the row lock until the competing confirmation is waiting.
+                await asyncio.sleep(0.15)
+                await runtime_session.commit()
+                return row
+
+        concurrent_results = await asyncio.gather(
+            confirm_same_token(True),
+            confirm_same_token(False),
+        )
+        assert sum(bool(row["out_decision_recorded"]) for row in concurrent_results) == 1
+        final_statuses = {row["out_consent_status"] for row in concurrent_results}
+        assert len(final_statuses) == 1
+        assert final_statuses.pop() in {"approved", "declined"}
     finally:
         if seeded:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
