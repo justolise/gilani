@@ -136,7 +136,9 @@ class GuardianConsentService:
         await set_rls_service_context(self._db, "guardian_consent")
         token_hash = hashlib.sha256(request.token.encode()).hexdigest()
         result = await self._db.execute(
-            select(GuardianConsent).where(GuardianConsent.token_hash == token_hash)
+            select(GuardianConsent)
+            .where(GuardianConsent.token_hash == token_hash)
+            .with_for_update()
         )
         consent = result.scalar_one_or_none()
         now = datetime.now(UTC)
