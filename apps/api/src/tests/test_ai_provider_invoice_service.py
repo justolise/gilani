@@ -150,11 +150,22 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
         variance_usd=Decimal("0.25"),
         status="variance",
     )
+    incomplete_line = SimpleNamespace(
+        model_key="gemini-embedding-001",
+        reported_cost_usd=Decimal("0"),
+        metered_cost_usd=Decimal("0.25"),
+        variance_usd=None,
+        usage_event_count=2,
+        unpriced_usage_event_count=1,
+        status="incomplete",
+    )
     matched_line = SimpleNamespace(
         model_key="gemini-2.5-pro",
         reported_cost_usd=Decimal("0.60"),
         metered_cost_usd=Decimal("0.60"),
         variance_usd=Decimal("0.00"),
+        usage_event_count=2,
+        unpriced_usage_event_count=0,
         status="matched",
     )
     monkeypatch.setattr(
@@ -163,7 +174,7 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
         AsyncMock(
             return_value=SimpleNamespace(
                 status="variance",
-                lines=[variance_line, matched_line],
+                lines=[variance_line, matched_line, incomplete_line],
             )
         ),
     )
@@ -193,8 +204,19 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
             "variance_usd": "0.25",
         }
     ]
-    assert len(audits) == 2
+    assert queued[0].payload["incomplete_lines"] == [
+        {
+            "model_key": "gemini-embedding-001",
+            "usage_event_count": 2,
+            "unpriced_usage_event_count": 1,
+        }
+    ]
+    assert len(audits) == 3
     assert any(audit.action == "ai_billing.provider_invoice_variance_detected" for audit in audits)
+    assert any(
+        audit.action == "ai_billing.provider_invoice_reconciliation_incomplete"
+        for audit in audits
+    )
     db.commit.assert_awaited_once()
 
 
@@ -217,6 +239,13 @@ async def test_provider_invoice_variance_outbox_event_delivers_admin_email() -> 
                     "reported_cost_usd": "1.25",
                     "metered_cost_usd": "1.00",
                     "variance_usd": "0.25",
+                }
+            ],
+            "incomplete_lines": [
+                {
+                    "model_key": "gemini-embedding-001",
+                    "usage_event_count": 2,
+                    "unpriced_usage_event_count": 1,
                 }
             ],
         },
@@ -247,3 +276,4 @@ async def test_provider_invoice_variance_outbox_event_delivers_admin_email() -> 
     assert kwargs["to"]
     assert "INV-TEST" in kwargs["plain_text"]
     assert "gemini-2.5-flash" in kwargs["plain_text"]
+    assert "1 of 2 usage events are unpriced" in kwargs["plain_text"]
