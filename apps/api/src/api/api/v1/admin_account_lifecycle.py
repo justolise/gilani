@@ -1,0 +1,103 @@
+"""Administrator-assisted deletion initiation; the owner must confirm by OTP."""
+from __future__ import annotations
+import hashlib
+import secrets
+import uuid
+from datetime import UTC, datetime
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
+from api.core.cache import CacheService
+from api.core.dependencies import get_db, get_redis
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, ServiceUnavailableError
+from api.db.models.audit import AuditLog
+from api.db.models.identity import User, UserRole
+from api.services.email_service import EmailService
+
+router = APIRouter(prefix="/admin/account-lifecycle", tags=["admin-account-lifecycle"],
+                   dependencies=[Depends(require_admin)])
+OTP_TTL_SECONDS = 600
+
+class AdminAssistedDeletionRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1000)
+
+@router.post("/users/{user_id}/request-deletion", response_model=dict[str, str])
+async def request_admin_assisted_deletion(
+    user_id: uuid.UUID,
+    payload: AdminAssistedDeletionRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+    redis_client: Redis | None = Depends(get_redis),
+) -> dict[str, str]:
+    """Send an account owner an OTP after an administrator requests deletion."""
+    if redis_client is None:
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
+    await db.execute(select(func.pg_advisory_xact_lock(731204001)))
+    actor_role = await db.scalar(
+        select(UserRole.id).join(User, User.id == UserRole.user_id).where(
+            UserRole.user_id == principal.user_id, UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None), User.status == "active",
+            User.email_verified_at.is_not(None),
+        ).with_for_update(of=UserRole)
+    )
+    if actor_role is None:
+        raise ForbiddenError("Administrator access is no longer active.")
+    if user_id == principal.user_id:
+        raise BadRequestError("Administrators cannot initiate deletion of their own account.")
+    target = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
+    if target is None:
+        raise NotFoundError("User not found.")
+    if target.status != "active" or not target.email:
+        raise BadRequestError("The target account is not eligible for deletion.")
+    target_admin = await db.scalar(select(UserRole.id).where(
+        UserRole.user_id == user_id, UserRole.role_key == "admin", UserRole.revoked_at.is_(None)
+    ))
+    if target_admin is not None:
+        raise ForbiddenError("Administrator accounts require a separate governance process.")
+
+    cache = CacheService(redis_client)
+    cooldown_key = f"deletion_otp_cooldown:{user_id}"
+    cooldown = await cache.set_json_if_absent(
+        cooldown_key, {"requested": True, "source": "admin"}, ttl_seconds=60
+    )
+    if cooldown is None:
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
+    if not cooldown:
+        raise BadRequestError("A deletion confirmation is already pending for this account.")
+    otp = str(secrets.randbelow(900_000) + 100_000)
+    stored = await cache.set_json(f"deletion_otp:{user_id}", {
+        "hash": hashlib.sha256(otp.encode("utf-8")).hexdigest(),
+        "source": "admin_assisted", "requested_by": str(principal.user_id),
+        "reason": payload.reason.strip(),
+    }, ttl_seconds=OTP_TTL_SECONDS)
+    if not stored:
+        await cache.delete(cooldown_key)
+        raise ServiceUnavailableError("Administrator-assisted deletion is temporarily unavailable.")
+    sent = await EmailService(db).send_email(
+        to=target.email, subject="GilaniAI: Confirm account deletion request",
+        html_content=("<p>An administrator initiated an account deletion request.</p>"
+                      "<p>If you agree, enter this one-time code in your account deletion screen:</p>"
+                      f"<p style='font-size:28px;font-weight:bold'>{otp}</p>"
+                      "<p>It expires in 10 minutes. If you do not agree, do not share the code.</p>"),
+        plain_text=("An administrator initiated an account deletion request. "
+                    f"Your confirmation code is {otp}. It expires in 10 minutes. Do not share it."),
+        user_id=user_id,
+    )
+    if not sent:
+        await cache.delete(f"deletion_otp:{user_id}")
+        await cache.delete(cooldown_key)
+        raise ServiceUnavailableError("The account owner could not be notified. No deletion was performed.")
+    db.add(AuditLog(
+        id=uuid.uuid4(), actor_id=principal.user_id,
+        action="admin.account_deletion.requested", subject_id=user_id, request_id=None,
+        metadata_={"reason": payload.reason.strip(),
+                   "confirmation_required_from_account_owner": True,
+                   "status": "awaiting_owner_confirmation"},
+        created_at=datetime.now(UTC),
+    ))
+    await db.commit()
+    return {"status": "awaiting_owner_confirmation",
+            "message": "The account owner has been sent a confirmation code. No data has been deleted."}
