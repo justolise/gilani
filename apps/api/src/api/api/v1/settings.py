@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Response
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -133,22 +134,23 @@ async def request_account_deletion(
 
 @router.get("/deletion-status", response_model=dict[str, Any])
 async def get_account_deletion_status(
-    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    status_token: str = Header(..., alias="X-Deletion-Status-Token", min_length=32),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Return only the authenticated owner's durable deletion job status."""
+    """Return deletion progress using the one-time secret issued at OTP confirmation."""
+    token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
     await set_rls_service_context(db, "account_deletion")
     event = await db.scalar(
         select(OutboxEvent)
         .where(
             OutboxEvent.event_type == "account.deletion.execute",
-            OutboxEvent.payload["user_id"].astext == str(principal.user_id),
+            OutboxEvent.payload["status_token_hash"].astext == token_hash,
         )
         .order_by(OutboxEvent.created_at.desc())
         .limit(1)
     )
     if event is None:
-        return {"status": "not_requested", "stage": None, "attempts": 0}
+        raise BadRequestError("The deletion status token is invalid or expired.")
     return {
         "status": event.status,
         "stage": event.processing_stage,

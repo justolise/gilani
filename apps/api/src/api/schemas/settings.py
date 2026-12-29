@@ -164,6 +164,7 @@ class AccountDeletionResponse(BaseModel):
     deleted: bool
     user_id: uuid.UUID
     message: str
+    status_token: str | None = None
 
 
 class AccountExportResponse(BaseModel):

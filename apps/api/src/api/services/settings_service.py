@@ -595,6 +595,8 @@ class SettingsService:
             if user.status != "active":
                 raise BadRequestError("This account already has a deletion request in progress.")
             now = datetime.now(UTC)
+            status_token = secrets.token_urlsafe(32)
+            status_token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
             await set_rls_service_context(self._s, "account_deletion")
             self._s.add(
                 OutboxEvent(
@@ -603,6 +605,7 @@ class SettingsService:
                     payload={
                         "user_id": str(principal.user_id),
                         "requested_at": now.isoformat(),
+                        "status_token_hash": status_token_hash,
                     },
                     status="pending",
                     attempts=0,
@@ -644,6 +647,7 @@ class SettingsService:
                     "Your deletion request is confirmed. Your account has been disabled, "
                     "and secure removal of linked data is being finalized."
                 ),
+                status_token=status_token,
             )
 
         # Purge private uploaded objects before removing their database references.
