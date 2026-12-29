@@ -7,8 +7,8 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.db.models.ai_billing import AIUsageEvent
 from api.schemas.ai_billing import AIMonthlySpendStatus, AIUsageHistoryItem
-from api.services.ai_credit_billing_service import AICreditBillingService
 from api.schemas.identity import MeResponse, MeUpdateRequest
+from api.services.ai_credit_billing_service import AICreditBillingService
 from api.services.identity_service import IdentityService
 
 router = APIRouter(tags=["identity"])
