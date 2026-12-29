@@ -8,6 +8,7 @@ credits; all wallet movements use the customer-credit rates captured on usage ev
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
 
@@ -259,7 +260,7 @@ class AICreditBillingService:
             end = date(start.year, start.month + 1, 1)
         return start, end
 
-    async def get_monthly_spend_status(self, user_id: uuid.UUID) -> dict[str, object]:
+    async def get_monthly_spend_status(self, user_id: uuid.UUID) -> dict[str, Any]:
         """Return the current learner plan's UTC-month cap and reserved/settled spend."""
         plan_key = await self._active_plan_key(user_id)
         entitlement = await self._db.get(PlanEntitlement, plan_key)
