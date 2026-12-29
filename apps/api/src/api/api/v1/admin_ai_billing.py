@@ -472,7 +472,19 @@ async def update_ai_provider_spend_limit(
     if normalized_provider not in {"*", "gemini", "openai", "anthropic", "groq"}:
         raise BadRequestError("Unsupported AI provider spend-limit key.")
 
-    # Coordinate configuration changes with in-flight reservation checks.
+    # Take the exclusive sentinel lock before the advisory budget lock. Learner
+    # reservations hold a shared sentinel lock until their reservation commits.
+    guard_result = await db.execute(
+        select(AIProviderSpendLimit)
+        .where(AIProviderSpendLimit.provider_key == "*")
+        .with_for_update()
+    )
+    if guard_result.scalar_one_or_none() is None:
+        raise AppError(
+            "AI_SPEND_LIMIT_GUARD_UNAVAILABLE",
+            "The provider spend guard is not initialized.",
+            503,
+        )
     await db.execute(select(func.pg_advisory_xact_lock(74125, 1)))
     result = await db.execute(
         select(AIProviderSpendLimit)
