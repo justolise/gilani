@@ -121,7 +121,7 @@ async def mpesa_callback(
     allowed_ips_raw = getattr(settings, "mpesa_allowed_ips", "")
     env = getattr(settings, "environment", "development").lower()
 
-    if env == "production" and not expected_secret:
+    if env not in {"development", "test"} and not expected_secret:
         raise ForbiddenError("M-Pesa callback authentication is not configured.")
     token = getattr(request.state, "mpesa_callback_token", None)
     if expected_secret and (not token or not hmac.compare_digest(token, expected_secret)):
