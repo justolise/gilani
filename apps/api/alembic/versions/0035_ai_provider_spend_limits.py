@@ -153,19 +153,22 @@ def upgrade() -> None:
         "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC"
     )
     op.execute(
-        "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz) FROM PUBLIC"
+        "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_totals("
+        "text, timestamptz, timestamptz) FROM PUBLIC"
     )
     op.execute(
         "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_limits() TO gilani_runtime"
     )
     op.execute(
-        "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz) TO gilani_runtime"
+        "GRANT EXECUTE ON FUNCTION commerce.get_ai_provider_spend_totals("
+        "text, timestamptz, timestamptz) TO gilani_runtime"
     )
 
 
 def downgrade() -> None:
     op.execute(
-        "DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_totals(text, timestamptz, timestamptz)"
+        "DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_totals("
+        "text, timestamptz, timestamptz)"
     )
     op.execute("DROP FUNCTION IF EXISTS commerce.get_ai_provider_spend_limits()")
     op.execute(
