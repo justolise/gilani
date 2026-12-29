@@ -100,6 +100,7 @@ async def process_outbox_events(
                     continue
 
             if event_type == "account.deletion.execute":
+                event.processing_stage = "provider_and_database_cleanup"
                 user_id_raw = payload.get("user_id")
                 if not user_id_raw:
                     raise ValueError("Account deletion event is missing its user ID.")
@@ -126,6 +127,8 @@ async def process_outbox_events(
                         commit=False,
                     )
                     deleted_user_ids.append(user_id)
+                    event.processing_stage = "completed"
+                    event.last_error_category = None
 
             elif event_type == "notification.contact_form_submitted":
                 name = str(payload.get("name", "Student"))
@@ -283,6 +286,9 @@ async def process_outbox_events(
 
             # Mark processed
             event.status = "processed"
+            if event_type == "account.deletion.execute":
+                event.processing_stage = "completed"
+                event.last_error_category = None
             event.next_attempt_at = None
             event.processed_at = datetime.now(UTC)
             processed_count += 1
@@ -295,6 +301,9 @@ async def process_outbox_events(
                 exc,
             )
             delay_seconds = min(3600, 30 * (2 ** min(event.attempts - 1, 7)))
+            if event.event_type == "account.deletion.execute":
+                event.processing_stage = "retry_wait"
+                event.last_error_category = type(exc).__name__[:80]
             if event.event_type == "account.deletion.execute":
                 # Deletion jobs remain retryable until external and database cleanup succeeds.
                 event.status = "pending"

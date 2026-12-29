@@ -825,7 +825,10 @@ class SettingsService:
             outbox_identity_filters.append(OutboxEvent.payload["email"].astext == original_email)
         await self._s.execute(
             update(OutboxEvent)
-            .where(or_(*outbox_identity_filters))
+            .where(
+                or_(*outbox_identity_filters),
+                OutboxEvent.event_type != "account.deletion.execute",
+            )
             .values(
                 payload={"suppressed": True, "reason": "account_deleted"},
                 status="processed",

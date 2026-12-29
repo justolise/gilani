@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -16,6 +17,7 @@ from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import BadRequestError
 from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
 from api.db.repositories.identity_repository import IdentityRepository
 from api.schemas.settings import (
     AccountDeletionResponse,
@@ -28,6 +30,7 @@ from api.schemas.settings import (
 )
 from api.services.account_export_archive import build_account_export_archive
 from api.services.settings_service import SettingsService
+from api.db.session import set_rls_service_context
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -126,6 +129,35 @@ async def request_account_deletion(
     service: SettingsService = Depends(_get_settings_service),
 ) -> dict[str, str]:
     return await service.request_account_deletion_otp(principal)
+
+
+@router.get("/deletion-status", response_model=dict[str, Any])
+async def get_account_deletion_status(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return only the authenticated owner's durable deletion job status."""
+    await set_rls_service_context(db, "account_deletion")
+    event = await db.scalar(
+        select(OutboxEvent)
+        .where(
+            OutboxEvent.event_type == "account.deletion.execute",
+            OutboxEvent.payload["user_id"].astext == str(principal.user_id),
+        )
+        .order_by(OutboxEvent.created_at.desc())
+        .limit(1)
+    )
+    if event is None:
+        return {"status": "not_requested", "stage": None, "attempts": 0}
+    return {
+        "status": event.status,
+        "stage": event.processing_stage,
+        "attempts": event.attempts,
+        "requested_at": event.created_at,
+        "next_attempt_at": event.next_attempt_at,
+        "completed_at": event.processed_at,
+        "last_error_category": event.last_error_category,
+    }
 
 
 @router.post("/confirm-deletion", response_model=AccountDeletionResponse)
