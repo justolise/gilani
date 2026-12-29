@@ -459,6 +459,48 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                   >
                     <Text style={styles.chipText}>Reset Quota</Text>
                   </Pressable>
+                  {u.role !== "admin" ? (
+                    <Pressable
+                      onPress={() => {
+                        const reason = roleChangeReason.trim();
+                        if (reason.length < 10) {
+                          Alert.alert(
+                            "Audit reason required",
+                            "Enter at least 10 characters in the audit reason field above.",
+                          );
+                          return;
+                        }
+                        Alert.alert(
+                          "Request account deletion",
+                          `Send an OTP confirmation request to ${u.email || u.user_id}? No account data is deleted until the owner confirms the code.`,
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Send confirmation",
+                              style: "destructive",
+                              onPress: () => {
+                                void mobileApi
+                                  .requestAdminAccountDeletion(accessToken, u.user_id, reason)
+                                  .then((result) => {
+                                    toast.success(result.message);
+                                    setRoleChangeReason("");
+                                  })
+                                  .catch((err) =>
+                                    Alert.alert(
+                                      "Deletion request failed",
+                                      getFriendlyErrorMessage(err),
+                                    ),
+                                  );
+                              },
+                            },
+                          ],
+                        );
+                      }}
+                      style={styles.chip}
+                    >
+                      <Text style={styles.chipText}>Request Deletion</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             ))}
