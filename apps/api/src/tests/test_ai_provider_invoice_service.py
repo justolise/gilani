@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
+from api.db.models.audit import AuditLog
+from api.db.models.commerce import OutboxEvent
 from api.schemas.ai_billing import AIProviderInvoiceImportRequest
 from api.services.ai_provider_invoice_service import AIProviderInvoiceService
 
@@ -50,9 +52,10 @@ def test_provider_invoice_import_rejects_duplicate_model_lines() -> None:
     with pytest.raises(ValidationError, match="one aggregate line per model"):
         AIProviderInvoiceImportRequest.model_validate(payload)
 
-
 @pytest.mark.asyncio
-async def test_provider_invoice_import_sums_lines_and_writes_audit(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_provider_invoice_import_sums_lines_and_writes_audit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     db = MagicMock()
     db.flush = AsyncMock()
     db.commit = AsyncMock()
@@ -169,9 +172,6 @@ async def test_provider_invoice_import_queues_audited_variance_alert(
         _invoice_payload(),
         admin_actor_id=uuid.uuid4(),
     )
-
-    from api.db.models.commerce import OutboxEvent
-    from api.db.models.audit import AuditLog
 
     queued = [
         call.args[0]
