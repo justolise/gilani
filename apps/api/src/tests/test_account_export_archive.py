@@ -4,6 +4,7 @@ import io
 import json
 import uuid
 import zipfile
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -23,7 +24,7 @@ async def test_archive_includes_export_json_and_original_note_and_chat_files():
         status="active",
     )
     export = AccountExportResponse(
-        exported_at="2026-12-29T00:00:00Z",
+        exported_at=datetime(2026, 12, 29, tzinfo=UTC),
         user_id=user_id,
         email="learner@example.com",
         roles=["student"],
