@@ -81,6 +81,21 @@ def upgrade() -> None:
         WITH CHECK (current_setting('app.service_context', true) = 'outbox_worker')
         """
     )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_admin_access" ON commerce.outbox_events
+        FOR ALL
+        USING (current_setting('app.service_context', true) = 'account_deletion_admin')
+        WITH CHECK (current_setting('app.service_context', true) = 'account_deletion_admin')
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_status_read" ON commerce.outbox_events
+        FOR SELECT
+        USING (current_setting('app.service_context', true) = 'account_deletion_status')
+        """
+    )
 
 
 def downgrade() -> None:
@@ -88,4 +103,6 @@ def downgrade() -> None:
         policy = f"{table}_account_deletion_access"
         op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
     op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_admin_access" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_status_read" ON commerce.outbox_events')
     op.execute("ALTER TABLE commerce.outbox_events DISABLE ROW LEVEL SECURITY")

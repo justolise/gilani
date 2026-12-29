@@ -139,7 +139,7 @@ async def get_account_deletion_status(
 ) -> dict[str, Any]:
     """Return deletion progress using the one-time secret issued at OTP confirmation."""
     token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
-    await set_rls_service_context(db, "account_deletion")
+    await set_rls_service_context(db, "account_deletion_status")
     event = await db.scalar(
         select(OutboxEvent)
         .where(

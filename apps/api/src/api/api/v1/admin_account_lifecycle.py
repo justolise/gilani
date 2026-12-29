@@ -18,6 +18,7 @@ from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import (
     BadRequestError,
+    ConflictError,
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
@@ -37,6 +38,10 @@ OTP_TTL_SECONDS = 600
 
 
 class AdminAssistedDeletionRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1000)
+
+
+class AdminDeletionRetryRequest(BaseModel):
     reason: str = Field(min_length=10, max_length=1000)
 
 
@@ -159,7 +164,7 @@ async def get_admin_account_deletion_status(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Allow active administrators to inspect one account's deletion job state."""
-    await set_rls_service_context(db, "account_deletion")
+    await set_rls_service_context(db, "account_deletion_admin")
     event = await db.scalar(
         select(OutboxEvent)
         .where(
@@ -172,6 +177,7 @@ async def get_admin_account_deletion_status(
     if event is None:
         return {"status": "not_requested", "stage": None, "attempts": 0}
     return {
+        "event_id": str(event.id),
         "status": event.status,
         "stage": event.processing_stage,
         "attempts": event.attempts,
@@ -182,12 +188,86 @@ async def get_admin_account_deletion_status(
     }
 
 
+@router.post("/jobs/{event_id}/retry", response_model=dict[str, str])
+async def retry_account_deletion_job(
+    event_id: uuid.UUID,
+    payload: AdminDeletionRetryRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Allow an active administrator to expedite a retryable deletion job."""
+    reason = payload.reason.strip()
+    if len(reason) < 10:
+        raise BadRequestError("Provide an audit reason of at least 10 characters.")
+
+    active_admin = await db.scalar(
+        select(UserRole.id)
+        .join(User, User.id == UserRole.user_id)
+        .where(
+            UserRole.user_id == principal.user_id,
+            UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None),
+            User.status == "active",
+            User.email_verified_at.is_not(None),
+        )
+        .with_for_update(of=UserRole)
+    )
+    if active_admin is None:
+        raise ForbiddenError("Administrator access is no longer active.")
+
+    await set_rls_service_context(db, "account_deletion_admin")
+    event = await db.scalar(
+        select(OutboxEvent)
+        .where(
+            OutboxEvent.id == event_id,
+            OutboxEvent.event_type == "account.deletion.execute",
+        )
+        .with_for_update()
+    )
+    if event is None:
+        raise NotFoundError("Account deletion job not found.")
+    if event.status == "processed":
+        raise ConflictError("This account deletion job has already completed.")
+    if event.status not in {"pending", "failed"}:
+        raise ConflictError("This account deletion job cannot be retried in its current state.")
+    if event.attempts < 1 and event.status != "failed":
+        raise ConflictError("This deletion job has not failed and does not need a manual retry.")
+
+    previous_stage = event.processing_stage
+    previous_error = event.last_error_category
+    event.status = "pending"
+    event.next_attempt_at = datetime.now(UTC)
+    event.processing_stage = "admin_retry_requested"
+    db.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_id=principal.user_id,
+            action="admin.account_deletion.retry_requested",
+            subject_id=uuid.UUID(str((event.payload or {}).get("user_id"))),
+            request_id=None,
+            metadata_={
+                "reason": reason,
+                "outbox_event_id": str(event.id),
+                "attempts": event.attempts,
+                "previous_stage": previous_stage,
+                "previous_error_category": previous_error,
+            },
+            created_at=datetime.now(UTC),
+        )
+    )
+    await db.commit()
+    return {
+        "status": "pending",
+        "message": "The deletion job has been queued for immediate retry.",
+    }
+
+
 @router.get("/queue-health", response_model=dict[str, object])
 async def get_account_deletion_queue_health(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Return aggregate queue health without exposing account identifiers."""
-    await set_rls_service_context(db, "account_deletion")
+    await set_rls_service_context(db, "account_deletion_admin")
     pending_count = await db.scalar(
         select(func.count(OutboxEvent.id)).where(
             OutboxEvent.event_type == "account.deletion.execute",
