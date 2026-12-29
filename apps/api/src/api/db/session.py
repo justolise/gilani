@@ -78,7 +78,6 @@ _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
         "payments_callback",
         "weekly_digest",
         "revision_reminders",
-        "guardian_consent",
         "curriculum_ingestion",
         "billing_reconciliation",
     }
