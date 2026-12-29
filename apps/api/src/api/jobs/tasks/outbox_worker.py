@@ -71,8 +71,8 @@ async def process_outbox_events(
 
     for event in events:
         event.attempts = (event.attempts or 0) + 1
+        payload = event.payload or {}
         try:
-            payload = event.payload or {}
             event_type = event.event_type
 
             # Account-linked email events are re-authorized at delivery time.
