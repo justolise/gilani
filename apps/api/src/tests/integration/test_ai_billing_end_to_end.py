@@ -199,6 +199,19 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 )
             )
             await setup_session.commit()
+            global_limit = await setup_session.get(AIProviderSpendLimit, "*")
+            assert global_limit is not None
+            global_limit.monthly_limit_usd = Decimal("0.50")
+            global_limit.enabled = True
+            global_limit.updated_by = admin_id
+            setup_session.add(
+                AIProviderSpendLimit(
+                    provider_key="openai",
+                    monthly_limit_usd=Decimal("0.50"),
+                    enabled=True,
+                    updated_by=admin_id,
+                )
+            )
             setup_session.add_all(
                 [
                     User(
@@ -245,12 +258,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         price_version_id=price_id,
                         routing_policy_version=None,
                         created_at=now,
-                    ),
-                    AIProviderSpendLimit(
-                        provider_key="*",
-                        monthly_limit_usd=Decimal("0.50"),
-                        enabled=True,
-                        updated_by=admin_id,
                     ),
                     AIProviderSpendLimit(
                         provider_key="openai",
@@ -525,10 +532,13 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 delete(AIUsageEvent).where(AIUsageEvent.operation_id == other_operation_id)
             )
             await cleanup_session.execute(
-                delete(AIProviderSpendLimit).where(
-                    AIProviderSpendLimit.provider_key.in_(["*", "openai"])
-                )
+                delete(AIProviderSpendLimit).where(AIProviderSpendLimit.provider_key == "openai")
             )
+            global_limit = await cleanup_session.get(AIProviderSpendLimit, "*")
+            if global_limit is not None:
+                global_limit.monthly_limit_usd = Decimal("0")
+                global_limit.enabled = False
+                global_limit.updated_by = None
             await cleanup_session.execute(delete(User).where(User.id == other_learner_id))
             await cleanup_session.execute(
                 update(AIModelCatalog)
