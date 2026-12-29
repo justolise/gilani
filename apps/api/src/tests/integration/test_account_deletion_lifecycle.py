@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.auth.dependencies import get_current_principal
@@ -243,6 +243,43 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     select(OutboxEvent).where(OutboxEvent.id == event_id)
                 )
                 assert visible is not None and visible.id == event_id
+
+            # A status token grants read-only access to the queue row, while the
+            # admin context can explicitly expedite it. Neither context grants
+            # broad account-table deletion privileges.
+            async with AsyncSession(engine, expire_on_commit=False) as rls_session:
+                await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_service_context(rls_session, "account_deletion_status")
+                visible = await rls_session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.id == event_id)
+                )
+                assert visible is not None
+                status_update = await rls_session.execute(
+                    update(OutboxEvent)
+                    .where(OutboxEvent.id == event_id)
+                    .values(processing_stage="forbidden_status_write")
+                )
+                assert status_update.rowcount == 0
+                await rls_session.rollback()
+
+            async with AsyncSession(engine, expire_on_commit=False) as rls_session:
+                await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_service_context(rls_session, "account_deletion_admin")
+                admin_update = await rls_session.execute(
+                    update(OutboxEvent)
+                    .where(OutboxEvent.id == event_id)
+                    .values(processing_stage="admin_test")
+                )
+                assert admin_update.rowcount == 1
+                await rls_session.rollback()
+
+            async with AsyncSession(engine, expire_on_commit=False) as rls_session:
+                await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+                await set_rls_service_context(rls_session, "outbox_worker")
+                worker_visible = await rls_session.scalar(
+                    select(OutboxEvent).where(OutboxEvent.id == event_id)
+                )
+                assert worker_visible is not None
 
             # First attempt: provider failure is persisted as retryable state.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
