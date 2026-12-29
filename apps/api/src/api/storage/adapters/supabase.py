@@ -126,7 +126,12 @@ class SupabaseStorageAdapter:
                     return
                 for entry in entries:
                     name = entry.get("name")
-                    if not isinstance(name, str) or not name or name in {".", ".."}:
+                    if (
+                        not isinstance(name, str)
+                        or not name
+                        or name in {".", ".."}
+                        or PurePosixPath(name).name != name
+                    ):
                         continue
                     child = f"{folder}/{name}"
                     if entry.get("id") is None and entry.get("metadata") is None:
