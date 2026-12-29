@@ -181,6 +181,8 @@ The current review stack covers the following controls:
 - Provider invoice import and reconciliation against user- and platform-scoped metered usage.
 - Prompt-aware bounded reservations for text tasks, monthly learner spend caps and settlement-time cap rechecks.
 - Regression coverage for duplicate M-Pesa callbacks, concurrent reservation/fulfilment claims, monthly allowance rollover, pooled-connection RLS isolation, fallback routing, partial streams, client disconnects and billing holds.
+- Admin email alerts, delivered through the transactional outbox, whenever an immutable AI model price version is created; the notice includes the effective date and source reference and does not modify historical charges.
+- Global and per-provider monthly USD spend ceilings with shared database locking, outstanding reservation accounting and fail-closed handling for unbounded operations.
 
 All feature switches remain off by default. The stack is not production billing approval.
 
@@ -212,10 +214,10 @@ the service owner must explicitly set limits based on approved budgets.
 
 ## Remaining work before customer billing activation
 
-1. Add provider pricing-drift alerts, global/provider spend ceilings and contribution-margin reporting. Per-operation provider-cost budgets and per-learner monthly credit caps exist, but they do not replace platform-wide financial controls.
-2. Add operational dashboards and alerts for invoice variance, unpriced provider usage, stale-reservation reconciliation failures and the administrator review queue.
+1. Add automated provider pricing-drift detection against authoritative provider price sources. The current outbox alert reports admin-created price-version changes; it does not independently verify provider websites or calculate a drift threshold.
+2. Add operational dashboards for invoice variance, unpriced provider usage, stale-reservation reconciliation failures and the administrator review queue.
 3. Run the complete stack against staging with synthetic accounts and provider/payment sandbox credentials. Verify that the routing and billing switches remain disabled until model prices, customer credit rates, plan entitlements and budgets have been reviewed.
-4. Add a combined billed-operation integration journey for provider fallback attempts and interrupted/partial streams, verifying every provider attempt is recorded and settlement uses the final measured usage.
+4. Complete the combined billed-operation integration journey for provider fallback attempts and interrupted/partial streams, verifying every provider attempt is recorded and settlement uses the final measured usage.
 5. Complete the production activation runbook, including pricing approval, reconciliation ownership, incident response, refund/write-off authority and rollback criteria.
 
 Do not enable customer billing in production until the model catalogue and prices are reviewed, all user-scoped provider calls are reserved and metered, reconciliation and financial alerts are operational, and the staging acceptance suite is green.
