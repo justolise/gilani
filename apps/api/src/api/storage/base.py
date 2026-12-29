@@ -30,7 +30,6 @@ class StorageAdapter(Protocol):
     async def delete_prefix(self, *, prefix: str) -> int: ...
 
 
-
 def validate_account_storage_prefix(prefix: str) -> str:
     """Accept only a complete user namespace for private account-owned uploads."""
     if not prefix.endswith("/"):

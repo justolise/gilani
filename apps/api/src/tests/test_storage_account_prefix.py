@@ -10,9 +10,7 @@ from api.storage.base import validate_account_storage_prefix
 @pytest.mark.parametrize("namespace", ["notes", "chat-attachments"])
 def test_accepts_only_supported_user_namespaces(namespace: str) -> None:
     user_id = uuid.uuid4()
-    assert validate_account_storage_prefix(f"{namespace}/{user_id}/") == (
-        f"{namespace}/{user_id}/"
-    )
+    assert validate_account_storage_prefix(f"{namespace}/{user_id}/") == (f"{namespace}/{user_id}/")
 
 
 @pytest.mark.parametrize(

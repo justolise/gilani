@@ -104,9 +104,7 @@ class S3StorageAdapter:
             paginator = s3.get_paginator("list_objects_v2")
             async for page in paginator.paginate(Bucket=self._bucket, Prefix=safe_prefix):
                 objects = [
-                    {"Key": item["Key"]}
-                    for item in page.get("Contents", [])
-                    if item.get("Key")
+                    {"Key": item["Key"]} for item in page.get("Contents", []) if item.get("Key")
                 ]
                 for start in range(0, len(objects), 1000):
                     batch = objects[start : start + 1000]

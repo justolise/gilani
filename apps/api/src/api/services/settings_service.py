@@ -684,9 +684,7 @@ class SettingsService:
                 # Sweep complete user namespaces first so abandoned uploads that
                 # never reached a database row are removed as well.
                 for namespace in ("notes", "chat-attachments"):
-                    await storage.delete_prefix(
-                        prefix=f"{namespace}/{principal.user_id}/"
-                    )
+                    await storage.delete_prefix(prefix=f"{namespace}/{principal.user_id}/")
                 for key in sorted(storage_keys):
                     await storage.delete_object(key=key)
             except Exception as exc:
