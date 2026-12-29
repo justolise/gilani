@@ -102,11 +102,11 @@ def upgrade() -> None:
         SECURITY DEFINER
         SET search_path = pg_catalog, commerce
         SET row_security = off
-        AS $
+        AS $spend_limits$
             SELECT limits.provider_key, limits.monthly_limit_usd
             FROM commerce.ai_provider_spend_limits AS limits
             WHERE limits.enabled = true
-        $
+        $spend_limits$
     """)
     op.execute("""
         CREATE OR REPLACE FUNCTION commerce.get_ai_provider_spend_totals(
@@ -119,7 +119,7 @@ def upgrade() -> None:
         SECURITY DEFINER
         SET search_path = pg_catalog, commerce
         SET row_security = off
-        AS $
+        AS $spend_limits$
         BEGIN
             IF requested_provider_key NOT IN ('*', 'gemini', 'openai', 'anthropic', 'groq') THEN
                 RAISE EXCEPTION 'Unsupported AI provider spend key';
@@ -147,7 +147,7 @@ def upgrade() -> None:
                   OR events.provider_key = requested_provider_key
               );
         END;
-        $
+        $spend_limits$
     """)
     op.execute(
         "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC"
