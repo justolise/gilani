@@ -539,10 +539,8 @@ class SettingsService:
             user_id=principal.user_id,
         )
         if not sent:
-            await self._cache.delete(
-                f"deletion_otp:{principal.user_id}",
-                f"deletion_otp_cooldown:{principal.user_id}",
-            )
+            await self._cache.delete(f"deletion_otp:{principal.user_id}")
+            await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
             raise ServiceUnavailableError(
                 "The account deletion confirmation email could not be delivered. Please try again."
             )
