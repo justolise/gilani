@@ -385,9 +385,7 @@ class SettingsService:
                     column_name = attribute.columns[0].name
                     if _is_sensitive_export_field(column_name):
                         continue
-                    record[column_name] = _sanitize_export_value(
-                        getattr(row, attribute.key)
-                    )
+                    record[column_name] = _sanitize_export_value(getattr(row, attribute.key))
                 records.append(record)
             return records
 
