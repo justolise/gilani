@@ -48,14 +48,60 @@ class CacheService:
         value: dict[str, Any] | list[Any] | BaseModel,
         *,
         ttl_seconds: int = 300,
-    ) -> None:
-        """Store a JSON serializable value or Pydantic model with a TTL."""
+    ) -> bool:
+        """Store a JSON value and report whether Redis accepted the write."""
         try:
             payload = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
             serialized = json.dumps(payload)
             await self._redis.set(key, serialized, ex=ttl_seconds)
+            return True
         except Exception as exc:
             logger.warning("Cache set error for key=%s: %s", key, exc)
+            return False
+
+    async def set_json_if_absent(
+        self,
+        key: str,
+        value: dict[str, Any] | list[Any],
+        *,
+        ttl_seconds: int,
+    ) -> bool | None:
+        """Atomically create a short-lived key; None means Redis was unavailable."""
+        try:
+            return bool(await self._redis.set(key, json.dumps(value), ex=ttl_seconds, nx=True))
+        except Exception as exc:
+            logger.warning("Cache set-if-absent error for key=%s: %s", key, exc)
+            return None
+
+    async def compare_and_delete_json_field(
+        self, key: str, field: str, expected: str
+    ) -> bool | None:
+        """Atomically compare one JSON field and consume the key on a match."""
+        script = """
+        local value = redis.call('GET', KEYS[1])
+        if not value then return 0 end
+        local ok, decoded = pcall(cjson.decode, value)
+        if not ok or decoded[ARGV[1]] ~= ARGV[2] then return 0 end
+        redis.call('DEL', KEYS[1])
+        return 1
+        """
+        try:
+            result = await self._redis.eval(script, 1, key, field, expected)
+            return bool(result)
+        except Exception as exc:
+            logger.warning("Cache compare-and-delete error for key=%s: %s", key, exc)
+            return None
+
+    async def increment_counter(self, key: str, *, ttl_seconds: int) -> int | None:
+        """Atomically increment a counter and set its expiry on first use."""
+        try:
+            value = await self._redis.incr(key)
+            if value == 1:
+                await self._redis.expire(key, ttl_seconds)
+            return int(value)
+        except Exception as exc:
+            logger.warning("Cache counter error for key=%s: %s", key, exc)
+            return None
 
     async def delete(self, key: str) -> None:
         """Invalidate a specific cache key."""

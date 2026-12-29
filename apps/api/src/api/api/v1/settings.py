@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,12 +77,15 @@ async def clear_chat_history(
 
 @router.get("/export", response_model=AccountExportResponse)
 async def export_user_data(
+    response: Response,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: SettingsService = Depends(_get_settings_service),
 ) -> AccountExportResponse:
     """
     Export all user account data, learning history, notes, and study plans.
     """
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
     return await service.export_data(principal)
 
 
@@ -105,7 +108,8 @@ async def confirm_account_deletion(
     service: SettingsService = Depends(_get_settings_service),
 ) -> AccountDeletionResponse:
     """
-    Verify the 6-digit OTP and permanently delete the account and associated records.
+    Verify the 6-digit OTP, revoke access, erase profile and learning data, and
+    retain pseudonymous financial and audit records needed for reconciliation.
     """
     return await service.confirm_delete_account(principal, payload.otp)
 

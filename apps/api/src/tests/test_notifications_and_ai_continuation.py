@@ -144,6 +144,42 @@ async def test_outbox_worker_suppresses_escalation_email_after_relationship_revo
     mock_email_instance.send_email.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_outbox_worker_suppresses_account_email_after_account_deletion():
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="commerce.subscription_activated",
+        payload={
+            "user_id": str(uuid.uuid4()),
+            "email": "deleted-user@example.com",
+            "user_name": "Deleted User",
+            "amount_kes": 500,
+        },
+        status="pending",
+    )
+    result_mock = MagicMock()
+    result_mock.scalars.return_value.all.return_value = [event]
+
+    session = AsyncMock(spec=AsyncSession)
+    session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=False)
+    session.commit = AsyncMock()
+
+    with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
+        mock_email_instance = mock_email_cls.return_value
+        mock_email_instance.send_email = AsyncMock(return_value=True)
+
+        processed = await process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    assert event.payload == {
+        "suppressed": True,
+        "reason": "account_inactive_or_deleted",
+    }
+    mock_email_instance.send_email.assert_not_awaited()
+
+
 def test_contact_and_newsletter_schedule_background_outbox_dispatch():
     added_objects: list[object] = []
 

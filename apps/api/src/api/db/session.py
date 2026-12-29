@@ -81,6 +81,7 @@ _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
         "guardian_consent",
         "contact_form",
         "chat_completion",
+        "account_deletion",
     }
 )
 

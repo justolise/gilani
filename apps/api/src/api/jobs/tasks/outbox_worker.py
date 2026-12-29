@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
+from api.db.models.identity import User
 from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
@@ -63,6 +64,34 @@ async def process_outbox_events(
         try:
             payload = event.payload or {}
             event_type = event.event_type
+
+            # Account-linked email events are re-authorized at delivery time.
+            # Deletion can revoke an event after it was originally queued.
+            owner_id_raw = payload.get("user_id")
+            if owner_id_raw:
+                try:
+                    owner_id = uuid.UUID(str(owner_id_raw))
+                except (ValueError, TypeError):
+                    owner_id = None
+                account_active = bool(
+                    owner_id
+                    and await session.scalar(
+                        select(User.id).where(
+                            User.id == owner_id,
+                            User.status == "active",
+                        )
+                    )
+                )
+                if not account_active:
+                    event.payload = {
+                        "suppressed": True,
+                        "reason": "account_inactive_or_deleted",
+                    }
+                    event.status = "processed"
+                    event.next_attempt_at = None
+                    event.processed_at = datetime.now(UTC)
+                    processed_count += 1
+                    continue
 
             if event_type == "notification.contact_form_submitted":
                 name = str(payload.get("name", "Student"))
