@@ -155,10 +155,11 @@ learner balances. Duplicate provider invoice references are rejected.
 
 When an administrator imports an immutable provider invoice, the API reconciles
 its model-level lines against recorded provider usage. Any model variance above
-the existing USD 0.01 reconciliation tolerance queues a durable administrator
-email alert in the transactional outbox. The alert includes provider, invoice
-period, model and reported/metered variance only; it contains no learner
-identity, prompt, conversation or account payload. Alert delivery uses the
+the existing USD 0.01 reconciliation tolerance, or any model with unpriced usage
+events, queues a durable administrator email alert in the transactional outbox.
+The alert includes provider, invoice period, model, reported/metered variance
+and counts of unpriced usage only; it contains no learner identity, prompt,
+conversation or account payload. Alert delivery uses the
 existing retry policy and is committed with the invoice import, so a failed
 email does not roll back the immutable invoice record.
 
