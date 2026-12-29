@@ -683,6 +683,13 @@ export type StreamEvent =
   | { type: "tool-status"; toolName?: string; status?: string; message?: string }
   | { type: "activity"; activityId?: string; label?: string; status?: string }
   | {
+      type: "billing-estimate";
+      estimatedCredits: number;
+      includedCredits: number;
+      purchasedCredits: number;
+      maxOperationCredits: number | null;
+    }
+  | {
       type: "annotations";
       messageId?: string;
       userMessageId?: string;
