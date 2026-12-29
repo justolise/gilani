@@ -8,9 +8,9 @@ credits; all wallet movements use the customer-credit rates captured on usage ev
 from __future__ import annotations
 
 import uuid
-from typing import Any
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
+from typing import Any
 
 from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
