@@ -519,6 +519,9 @@ async def test_mobile_archive_export_link_is_short_lived_and_single_use(
             token = parse_qs(urlparse(link_data["download_path"]).query)["token"][0]
             assert len(token) >= 32
 
+            throttled_link_response = await client.post("/v1/settings/export/archive-link")
+            assert throttled_link_response.status_code == 429
+
             download_response = await client.get(
                 "/v1/settings/export/archive-download",
                 params={"token": token},

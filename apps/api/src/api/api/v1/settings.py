@@ -17,7 +17,7 @@ from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
-from api.core.errors import BadRequestError, NotFoundError, ServiceUnavailableError
+from api.core.errors import BadRequestError, NotFoundError, RateLimitError, ServiceUnavailableError
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
 from api.db.repositories.identity_repository import IdentityRepository
@@ -133,6 +133,10 @@ async def create_account_export_archive_link(
     """Create a short-lived, single-use URL for downloading the user's ZIP export."""
     if redis_client is None:
         raise ServiceUnavailableError("Account export is temporarily unavailable.")
+    cooldown_key = f"account_export_link_cooldown:{principal.user_id}"
+    allowed = await redis_client.set(cooldown_key, "1", ex=30, nx=True)
+    if not allowed:
+        raise RateLimitError("Please wait before requesting another account export.")
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     cache = CacheService(redis_client)
