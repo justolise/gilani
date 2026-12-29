@@ -16,18 +16,30 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "outbox_events",
-        sa.Column("processing_stage", sa.String(length=48), nullable=True),
-        schema="commerce",
-    )
-    op.add_column(
-        "outbox_events",
-        sa.Column("last_error_category", sa.String(length=80), nullable=True),
-        schema="commerce",
-    )
+    existing = {
+        column["name"]
+        for column in sa.inspect(op.get_bind()).get_columns("outbox_events", schema="commerce")
+    }
+    if "processing_stage" not in existing:
+        op.add_column(
+            "outbox_events",
+            sa.Column("processing_stage", sa.String(length=48), nullable=True),
+            schema="commerce",
+        )
+    if "last_error_category" not in existing:
+        op.add_column(
+            "outbox_events",
+            sa.Column("last_error_category", sa.String(length=80), nullable=True),
+            schema="commerce",
+        )
 
 
 def downgrade() -> None:
-    op.drop_column("outbox_events", "last_error_category", schema="commerce")
-    op.drop_column("outbox_events", "processing_stage", schema="commerce")
+    existing = {
+        column["name"]
+        for column in sa.inspect(op.get_bind()).get_columns("outbox_events", schema="commerce")
+    }
+    if "last_error_category" in existing:
+        op.drop_column("outbox_events", "last_error_category", schema="commerce")
+    if "processing_stage" in existing:
+        op.drop_column("outbox_events", "processing_stage", schema="commerce")
