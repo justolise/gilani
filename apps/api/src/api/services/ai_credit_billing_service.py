@@ -303,6 +303,9 @@ class AICreditBillingService:
         now: datetime,
     ) -> None:
         """Reserve monthly provider/global budget under a transaction-scoped lock."""
+        # Shared sentinel lock lets requests proceed concurrently while disabled,
+        # but prevents an administrator enabling a ceiling mid-reservation.
+        await self._db.execute(select(func.commerce.lock_ai_provider_spend_guard()))
         limits_query = text(
             "SELECT provider_key, monthly_limit_usd FROM commerce.get_ai_provider_spend_limits()"
         )
