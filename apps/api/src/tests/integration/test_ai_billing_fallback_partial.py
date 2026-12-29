@@ -259,6 +259,8 @@ async def test_failed_primary_and_partial_fallback_settle_only_measured_usage(
             assert settled.settled_credits == 110
             assert failed_primary.status == "failed"
             assert failed_primary.quoted_customer_charge_credits == 0
+            assert failed_primary.quoted_customer_charge_exact == Decimal("0")
+            assert failed_primary.provider_cost_usd == Decimal("0")
             assert partial_fallback.status == "partial"
             assert partial_fallback.quoted_customer_charge_credits == 110
 
