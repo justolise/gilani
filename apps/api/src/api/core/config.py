@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # Database & Cache (loaded from .env / environment)
     database_url: str
     database_migration_url: str
+    database_migration_role: str = ""
     redis_url: str
 
     # CORS (loaded from .env / environment)
