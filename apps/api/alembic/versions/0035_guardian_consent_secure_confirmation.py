@@ -1,6 +1,6 @@
 """Restrict guardian-consent confirmation to a narrow SECURITY DEFINER operation.
 
-Revision ID: 0035_guardian_consent_secure_confirmation
+Revision ID: 0035_guardian_consent_secure
 Revises: 0034_monthly_credit_cap
 """
 
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0035_guardian_consent_secure_confirmation"
+revision: str = "0035_guardian_consent_secure"
 down_revision: str | Sequence[str] | None = "0034_monthly_credit_cap"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
