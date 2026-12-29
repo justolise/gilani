@@ -76,7 +76,7 @@ async def test_provider_invoice_import_sums_lines_and_writes_audit(
     assert invoice.total_reported_cost_usd == Decimal("1.61")
     assert invoice.line_count == 2
     assert db.add.call_count == 4
-    db.flush.assert_awaited_once()
+    db.flush.assert_awaited_exactly(2)
     db.commit.assert_awaited_once()
     db.refresh.assert_awaited_once_with(invoice)
 
