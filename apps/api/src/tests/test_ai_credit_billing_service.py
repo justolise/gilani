@@ -1179,7 +1179,7 @@ async def test_monthly_credit_spend_cap_blocks_new_reservations(
             MagicMock(),
             _scalar_result(wallet),
             _scalar_result(None),
-            _scalars_result([]),  # no global or provider spend ceilings configured
+            _rows_result([]),  # no global or provider spend ceilings configured
             _scalar_result(45),
         ],
     )
