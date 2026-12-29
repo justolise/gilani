@@ -184,7 +184,6 @@ The current review stack covers the following controls:
 
 All feature switches remain off by default. The stack is not production billing approval.
 
-
 ## Global and per-provider spend ceilings
 
 Administrators can configure a UTC-calendar-month USD ceiling for the combined
