@@ -171,7 +171,9 @@ async def process_outbox_events(
                 safe_lines = []
                 for line in variance_lines[:50]:
                     if not isinstance(line, dict):
-                        raise ValueError("Provider invoice alert contains an invalid variance line.")
+                        raise ValueError(
+                            "Provider invoice alert contains an invalid variance line."
+                        )
                     safe_lines.append(
                         f"{line.get('model_key', 'unknown')!s}: "
                         f"reported ${line.get('reported_cost_usd', 'unknown')!s}, "
@@ -181,7 +183,9 @@ async def process_outbox_events(
                 incomplete_summaries = []
                 for line in incomplete_lines[:50]:
                     if not isinstance(line, dict):
-                        raise ValueError("Provider invoice alert contains an invalid incomplete line.")
+                        raise ValueError(
+                            "Provider invoice alert contains an invalid incomplete line."
+                        )
                     incomplete_summaries.append(
                         f"{line.get('model_key', 'unknown')!s}: "
                         f"{line.get('unpriced_usage_event_count', 0)} of "
@@ -199,7 +203,8 @@ async def process_outbox_events(
                     to=settings.email_admin_address,
                     subject="GilaniAI AI provider invoice reconciliation needs review",
                     html_content=(
-                        "<p>Provider invoice reconciliation found cost variances or unpriced usage.</p>"
+                        "<p>Provider invoice reconciliation found cost variances "
+                        "or unpriced usage.</p>"
                         f"<p>Provider: {escape(provider)}<br>"
                         f"Invoice: {escape(invoice_reference)}<br>"
                         f"Period: {escape(period_start)} to {escape(period_end)}</p>"
