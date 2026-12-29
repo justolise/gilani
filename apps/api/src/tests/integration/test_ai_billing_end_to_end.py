@@ -199,25 +199,57 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                 )
             )
             await setup_session.commit()
+            setup_session.add(
+                User(
+                    id=other_learner_id,
+                    email=f"{other_learner_id}@billing-e2e.test",
+                    status="active",
+                )
+            )
+            await setup_session.commit()
+
+            await set_rls_user_context(setup_session, other_learner_id)
+            setup_session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=other_operation_id,
+                    provider_call_index=0,
+                    user_id=other_learner_id,
+                    billing_scope="user",
+                    request_id=f"billing-e2e-spend-{uuid.uuid4().hex}",
+                    task_type="chat",
+                    provider_key="openai",
+                    model_key=model_key,
+                    status="completed",
+                    usage_source="provider",
+                    input_tokens=100,
+                    output_tokens=100,
+                    total_tokens=200,
+                    modality_usage={},
+                    provider_usage={"integration_test": True},
+                    provider_cost_usd=Decimal("0.20"),
+                    quoted_customer_charge_credits=None,
+                    quoted_customer_charge_exact=None,
+                    price_version_id=price_id,
+                    routing_policy_version=None,
+                    created_at=now,
+                )
+            )
+            await setup_session.commit()
+
+            await set_rls_user_context(setup_session, admin_id)
             global_limit = await setup_session.get(AIProviderSpendLimit, "*")
             assert global_limit is not None
             global_limit.monthly_limit_usd = Decimal("0.50")
             global_limit.enabled = False
             global_limit.updated_by = admin_id
-            setup_session.add(
-                AIProviderSpendLimit(
-                    provider_key="openai",
-                    monthly_limit_usd=Decimal("0.50"),
-                    enabled=False,
-                    updated_by=admin_id,
-                )
-            )
             setup_session.add_all(
                 [
-                    User(
-                        id=other_learner_id,
-                        email=f"{other_learner_id}@billing-e2e.test",
-                        status="active",
+                    AIProviderSpendLimit(
+                        provider_key="openai",
+                        monthly_limit_usd=Decimal("0.50"),
+                        enabled=False,
+                        updated_by=admin_id,
                     ),
                     AITaskRoutingPolicy(
                         id=chat_policy_id,
@@ -234,30 +266,6 @@ async def test_learner_ai_operation_reserves_settles_and_reconciles_invoice(
                         enabled=True,
                         created_by=admin_id,
                         updated_by=admin_id,
-                    ),
-                    AIUsageEvent(
-                        id=uuid.uuid4(),
-                        operation_id=other_operation_id,
-                        provider_call_index=0,
-                        user_id=other_learner_id,
-                        billing_scope="user",
-                        request_id=f"billing-e2e-spend-{uuid.uuid4().hex}",
-                        task_type="chat",
-                        provider_key="openai",
-                        model_key=model_key,
-                        status="completed",
-                        usage_source="provider",
-                        input_tokens=100,
-                        output_tokens=100,
-                        total_tokens=200,
-                        modality_usage={},
-                        provider_usage={"integration_test": True},
-                        provider_cost_usd=Decimal("0.20"),
-                        quoted_customer_charge_credits=None,
-                        quoted_customer_charge_exact=None,
-                        price_version_id=price_id,
-                        routing_policy_version=None,
-                        created_at=now,
                     ),
                 ]
             )
