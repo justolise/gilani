@@ -149,9 +149,7 @@ def upgrade() -> None:
         END;
         $spend_limits$
     """)
-    op.execute(
-        "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC"
-    )
+    op.execute("REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_limits() FROM PUBLIC")
     op.execute(
         "REVOKE ALL ON FUNCTION commerce.get_ai_provider_spend_totals("
         "text, timestamptz, timestamptz) FROM PUBLIC"
