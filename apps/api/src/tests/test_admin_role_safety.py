@@ -362,6 +362,7 @@ async def test_admin_deletion_retry_rejects_completed_jobs():
 
     event_id = uuid.uuid4()
     db = MagicMock()
+    db.execute = AsyncMock()
     db.scalar = AsyncMock(
         side_effect=[
             SimpleNamespace(id=uuid.uuid4()),
