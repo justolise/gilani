@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from html import escape
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -280,6 +281,45 @@ async def process_outbox_events(
                         read=False,
                         created_at=datetime.now(UTC),
                     )
+                )
+
+            elif event_type == "admin.ai_model_price_version_created":
+                provider = str(payload.get("provider_key", "unknown"))
+                model_key = str(payload.get("model_key", "unknown"))
+                display_name = str(payload.get("display_name", model_key))
+                version = int(payload.get("version", 0))
+                currency = str(payload.get("currency", "USD"))
+                input_price = str(payload.get("input_usd_per_million", "unknown"))
+                output_price = str(payload.get("output_usd_per_million", "unknown"))
+                effective_from = str(payload.get("effective_from", "unknown"))
+                source_reference = str(payload.get("source_reference", ""))
+                if version < 1 or not provider or not model_key:
+                    raise ValueError("AI model price alert contains invalid model details.")
+                if not source_reference.startswith(("https://", "http://")):
+                    raise ValueError("AI model price alert contains an invalid source reference.")
+                summary = (
+                    f"{display_name} ({provider}/{model_key}), version {version}, "
+                    f"effective {effective_from}; input {currency} {input_price} per million, "
+                    f"output {currency} {output_price} per million."
+                )
+                await _send_email_or_raise(
+                    email_service,
+                    to=settings.email_admin_address,
+                    subject="GilaniAI AI model pricing schedule updated",
+                    html_content=(
+                        "<p>An administrator created a new immutable AI provider price version.</p>"
+                        f"<p>{escape(summary)}</p>"
+                        f'<p>Source: <a href="{escape(source_reference, quote=True)}">'
+                        f"{escape(source_reference)}</a></p>"
+                        "<p>This is an informational notice. It does not change existing "
+                        "learner balances or historical usage charges.</p>"
+                    ),
+                    plain_text=(
+                        "An administrator created a new immutable AI provider price version.\n"
+                        f"{summary}\nSource: {source_reference}\n"
+                        "This notice does not change existing learner balances or historical "
+                        "usage charges."
+                    ),
                 )
 
             else:
