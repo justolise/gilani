@@ -1510,7 +1510,8 @@ export function MoreScreen({
             <View style={styles.modalCard}>
               <Text style={styles.cardTitle}>Account deletion progress</Text>
               <Text style={styles.cardSub}>
-                Your account is disabled. Secure removal continues in the background; you can sign out while it retries.
+                Your account is disabled. Secure removal continues in the background; you can sign out
+                while it retries.
               </Text>
               {deletionStatus ? (
                 <>
