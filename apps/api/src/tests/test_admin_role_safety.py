@@ -287,3 +287,108 @@ async def test_school_membership_review_rejects_demoted_admin():
         await SchoolMembershipService(db)._lock_and_verify_admin(principal)
 
     assert db.execute.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_admin_deletion_retry_expedites_job_and_audits_reason():
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from api.api.v1.admin_account_lifecycle import (
+        AdminDeletionRetryRequest,
+        retry_account_deletion_job,
+    )
+
+    admin_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    event = SimpleNamespace(
+        id=event_id,
+        event_type="account.deletion.execute",
+        payload={"user_id": str(user_id)},
+        status="pending",
+        attempts=6,
+        processing_stage="retry_wait",
+        last_error_category="RuntimeError",
+        next_attempt_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    db = MagicMock()
+    db.scalar = AsyncMock(side_effect=[SimpleNamespace(id=uuid.uuid4()), event])
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+    principal = AuthenticatedPrincipal(
+        user_id=admin_id,
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with patch(
+        "api.api.v1.admin_account_lifecycle.set_rls_service_context",
+        new_callable=AsyncMock,
+    ) as set_context:
+        result = await retry_account_deletion_job(
+            event_id,
+            AdminDeletionRetryRequest(reason="Provider outage verified; retry after investigation."),
+            principal=principal,
+            db=db,
+        )
+
+    assert result["status"] == "pending"
+    assert event.status == "pending"
+    assert event.processing_stage == "admin_retry_requested"
+    assert event.next_attempt_at <= datetime.now(UTC)
+    assert event.attempts == 6
+    assert event.last_error_category == "RuntimeError"
+    set_context.assert_awaited_once_with(db, "account_deletion_admin")
+    audit = next(item for item in db.add.call_args.args if isinstance(item, AuditLog))
+    assert audit.actor_id == admin_id
+    assert audit.subject_id == user_id
+    assert audit.action == "admin.account_deletion.retry_requested"
+    assert audit.metadata_["reason"] == (
+        "Provider outage verified; retry after investigation."
+    )
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_deletion_retry_rejects_completed_jobs():
+    from types import SimpleNamespace
+
+    from api.api.v1.admin_account_lifecycle import (
+        AdminDeletionRetryRequest,
+        retry_account_deletion_job,
+    )
+
+    event_id = uuid.uuid4()
+    db = MagicMock()
+    db.scalar = AsyncMock(
+        side_effect=[
+            SimpleNamespace(id=uuid.uuid4()),
+            SimpleNamespace(
+                id=event_id,
+                event_type="account.deletion.execute",
+                payload={"user_id": str(uuid.uuid4())},
+                status="processed",
+                attempts=3,
+                processing_stage="completed",
+                last_error_category=None,
+            ),
+        ]
+    )
+    db.commit = AsyncMock()
+    principal = AuthenticatedPrincipal(
+        user_id=uuid.uuid4(),
+        email="admin@example.test",
+        roles=("admin",),
+        status="active",
+    )
+
+    with pytest.raises(ConflictError, match="already completed"):
+        await retry_account_deletion_job(
+            event_id,
+            AdminDeletionRetryRequest(reason="Reviewed deletion completion."),
+            principal=principal,
+            db=db,
+        )
+    db.commit.assert_not_awaited()

@@ -175,7 +175,16 @@ async def get_admin_account_deletion_status(
         .limit(1)
     )
     if event is None:
-        return {"status": "not_requested", "stage": None, "attempts": 0}
+        return {
+            "event_id": None,
+            "status": "not_requested",
+            "stage": None,
+            "attempts": 0,
+            "requested_at": None,
+            "next_attempt_at": None,
+            "completed_at": None,
+            "last_error_category": None,
+        }
     return {
         "event_id": str(event.id),
         "status": event.status,
@@ -233,6 +242,11 @@ async def retry_account_deletion_job(
     if event.attempts < 1 and event.status != "failed":
         raise ConflictError("This deletion job has not failed and does not need a manual retry.")
 
+    try:
+        subject_id = uuid.UUID(str((event.payload or {}).get("user_id")))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise BadRequestError("The deletion job does not contain a valid account ID.") from exc
+
     previous_stage = event.processing_stage
     previous_error = event.last_error_category
     event.status = "pending"
@@ -243,7 +257,7 @@ async def retry_account_deletion_job(
             id=uuid.uuid4(),
             actor_id=principal.user_id,
             action="admin.account_deletion.retry_requested",
-            subject_id=uuid.UUID(str((event.payload or {}).get("user_id"))),
+            subject_id=subject_id,
             request_id=None,
             metadata_={
                 "reason": reason,

@@ -69,8 +69,9 @@ def upgrade() -> None:
         )
 
     # Outbox payloads contain private account and notification data. This table
-    # was not part of the original RLS rollout, so enable RLS and restrict
-    # access to the worker context or the narrower deletion context above.
+    # was not part of the original RLS rollout. Separate worker, admin, and
+    # token-status contexts prevent these routes from inheriting full deletion
+    # privileges across the rest of the account's data.
     op.execute("ALTER TABLE commerce.outbox_events ENABLE ROW LEVEL SECURITY")
     op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')
     op.execute(
