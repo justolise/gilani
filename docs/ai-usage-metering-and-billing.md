@@ -184,6 +184,33 @@ The current review stack covers the following controls:
 
 All feature switches remain off by default. The stack is not production billing approval.
 
+
+## Global and per-provider spend ceilings
+
+Administrators can configure a UTC-calendar-month USD ceiling for the combined
+AI provider spend and independent ceilings for Gemini, OpenAI, Anthropic and
+Groq through the admin-only `/v1/admin/ai-billing/spend-limits` API. The
+`global` path key controls the combined ceiling; provider keys control
+provider-specific ceilings. Limits are disabled by default and require an
+explicit admin update to activate.
+
+Before an AI operation starts, the API reserves the routing policy's maximum
+provider cost under a PostgreSQL transaction-scoped advisory lock shared by
+all API replicas. It checks metered provider cost plus outstanding reservations
+against the enabled global and candidate-provider limits. Fallback candidates
+each reserve the full operation cost cap, intentionally choosing conservative
+headroom over risking provider overspend before the fallback path is known.
+When provider calls are recorded and the operation settles, the reservation is
+released from the outstanding-reserve total and actual provider usage becomes
+the spend source. Unknown or unpriced calls remain in review and retain their
+reservation rather than being treated as zero-cost.
+
+If any relevant ceiling would be exceeded, the operation is rejected before
+provider work. If spend ceilings are enabled but the routing policy has no
+provider-cost cap, the operation fails closed until the policy is configured.
+Admin changes are audited. No default dollar thresholds are seeded: finance or
+the service owner must explicitly set limits based on approved budgets.
+
 ## Remaining work before customer billing activation
 
 1. Add provider pricing-drift alerts, global/provider spend ceilings and contribution-margin reporting. Per-operation provider-cost budgets and per-learner monthly credit caps exist, but they do not replace platform-wide financial controls.
