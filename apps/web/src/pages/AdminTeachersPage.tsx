@@ -118,7 +118,7 @@ export const AdminTeachersPage: React.FC = () => {
             ? "Teacher application rejected."
             : "More information requested.",
       );
-      await load();
+      applyLoadedData(await load());
     } catch (err) {
       const message = getFriendlyErrorMessage(err, "Could not review this teacher application.");
       setError(message);
@@ -151,7 +151,7 @@ export const AdminTeachersPage: React.FC = () => {
             ? "School rejected."
             : "School suspended.",
       );
-      await load();
+      applyLoadedData(await load());
     } catch (err) {
       const message = getFriendlyErrorMessage(err, "Could not update this school.");
       setError(message);

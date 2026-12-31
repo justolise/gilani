@@ -8,8 +8,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
-from api.core.errors import BadRequestError, NotFoundError, request_id_ctx
+from api.core.errors import BadRequestError, ForbiddenError, NotFoundError, request_id_ctx
 from api.db.models.audit import AuditLog
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     Role,
     School,
@@ -35,6 +36,24 @@ from api.schemas.admin_teachers import (
 class TeacherAdminService:
     def __init__(self, db: AsyncSession):
         self._db = db
+
+    async def _lock_and_verify_admin(self, principal: AuthenticatedPrincipal) -> None:
+        """Serialize sensitive admin changes and re-check the actor after waiting."""
+        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
+        actor_admin_role = await self._db.execute(
+            select(UserRole.id)
+            .join(User, User.id == UserRole.user_id)
+            .where(
+                UserRole.user_id == principal.user_id,
+                UserRole.role_key == "admin",
+                UserRole.revoked_at.is_(None),
+                User.status == "active",
+                User.email_verified_at.is_not(None),
+            )
+            .with_for_update(of=UserRole)
+        )
+        if actor_admin_role.scalar_one_or_none() is None:
+            raise ForbiddenError("Administrator access is no longer active.")
 
     async def list_applications(
         self, status_filter: str | None = "pending", limit: int = 50, offset: int = 0
@@ -130,6 +149,16 @@ class TeacherAdminService:
         application_id: uuid.UUID,
         payload: AdminTeacherApplicationReviewRequest,
     ) -> AdminTeacherApplicationItem:
+        if (
+            payload.status in {"rejected", "needs_information"}
+            and not (payload.review_note or "").strip()
+        ):
+            raise BadRequestError(
+                "A review note is required when rejecting an application or requesting information."
+            )
+
+        # Verify current authority after acquiring the shared role-transition lock.
+        await self._lock_and_verify_admin(principal)
         result = await self._db.execute(
             select(TeacherApplication)
             .where(TeacherApplication.id == application_id)
@@ -142,6 +171,7 @@ class TeacherAdminService:
             raise BadRequestError("This teacher application has already been closed.")
 
         now = datetime.now(UTC)
+        review_note = (payload.review_note or "").strip() or None
         school: School | None = None
         if application.application_type == "school":
             school_result = await self._db.execute(
@@ -156,7 +186,7 @@ class TeacherAdminService:
         application.status = payload.status
         application.reviewed_by = principal.user_id
         application.reviewed_at = now
-        application.review_note = payload.review_note.strip() if payload.review_note else None
+        application.review_note = review_note
 
         if payload.status == "approved":
             profile_result = await self._db.execute(
@@ -227,13 +257,30 @@ class TeacherAdminService:
                 .scalars()
                 .all()
             )
+            target_assignment_school_id = (
+                application.school_id if application.application_type == "school" else None
+            )
             for assignment in active_assignments:
-                if assignment.school_id is not None and (
-                    application.application_type != "school"
-                    or assignment.school_id != application.school_id
-                ):
+                if assignment.school_id != target_assignment_school_id:
                     assignment.status = "revoked"
                     assignment.ended_at = now
+                    assignment.updated_at = now
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=assignment.student_id,
+                            title="Teacher relationship ended",
+                            body=(
+                                "Your teacher's verified affiliation changed, so this "
+                                "learning relationship has ended. You can review new "
+                                "teacher requests in your account."
+                            ),
+                            type="teacher_assignment",
+                            link="/app/teachers",
+                            read=False,
+                            created_at=now,
+                        )
+                    )
 
             if application.application_type == "school" and school:
                 membership_result = await self._db.execute(
@@ -274,8 +321,10 @@ class TeacherAdminService:
             active_role_rows = active_roles_result.scalars().all()
             active_roles = sorted(role.role_key for role in active_role_rows)
             teacher_role_active = "teacher" in active_roles
+            # Teacher approval replaces the default student role, but it must
+            # never revoke a separate administrator grant.
             for role in active_role_rows:
-                if role.role_key != "teacher":
+                if role.role_key == "student":
                     role.revoked_at = now
                     role.updated_at = now
 
@@ -304,16 +353,16 @@ class TeacherAdminService:
                     )
                 )
 
-            if active_roles != ["teacher"]:
+            new_roles = sorted((set(active_roles) - {"student"}) | {"teacher"})
+            if new_roles != active_roles:
                 self._db.add(
                     UserRoleHistory(
                         id=uuid.uuid4(),
                         user_id=application.user_id,
                         actor_id=principal.user_id,
                         previous_role=",".join(active_roles) or None,
-                        new_role="teacher",
-                        reason=payload.review_note
-                        or "Teacher application approved by an administrator.",
+                        new_role=",".join(new_roles),
+                        reason=review_note or "Teacher application approved by an administrator.",
                         created_at=now,
                     )
                 )
@@ -346,7 +395,7 @@ class TeacherAdminService:
                     "application_type": application.application_type,
                     "decision": payload.status,
                     "school_id": str(application.school_id) if application.school_id else None,
-                    "review_note": payload.review_note,
+                    "review_note": review_note,
                 },
                 created_at=now,
             )
@@ -360,6 +409,12 @@ class TeacherAdminService:
         school_id: uuid.UUID,
         payload: AdminSchoolReviewRequest,
     ) -> AdminSchoolItem:
+        await self._lock_and_verify_admin(principal)
+        if payload.status in {"rejected", "suspended"} and not (payload.review_note or "").strip():
+            raise BadRequestError(
+                "A review note is required when rejecting or suspending a school."
+            )
+
         result = await self._db.execute(
             select(School).where(School.id == school_id).with_for_update()
         )
@@ -370,10 +425,11 @@ class TeacherAdminService:
             raise BadRequestError("This school is already verified.")
 
         now = datetime.now(UTC)
+        review_note = (payload.review_note or "").strip() or None
         school.status = payload.status
         school.reviewed_by = principal.user_id
         school.reviewed_at = now
-        school.review_note = payload.review_note.strip() if payload.review_note else None
+        school.review_note = review_note
 
         if payload.status in {"rejected", "suspended"}:
             teacher_profiles = (
@@ -389,6 +445,23 @@ class TeacherAdminService:
             )
             for teacher_profile in teacher_profiles:
                 teacher_profile.verification_status = "suspended"
+                teacher_profile.updated_at = now
+                self._db.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=teacher_profile.user_id,
+                        title="School affiliation suspended",
+                        body=(
+                            f"Your teacher affiliation with {school.name} was {school.status}. "
+                            "You may submit a new application using another school or as an "
+                            "independent teacher."
+                        ),
+                        type="school_membership",
+                        link="/teacher/affiliation",
+                        read=False,
+                        created_at=now,
+                    )
+                )
 
             affected_applications = (
                 (
@@ -420,15 +493,42 @@ class TeacherAdminService:
                 select(SchoolMembership)
                 .where(
                     SchoolMembership.school_id == school.id,
-                    SchoolMembership.member_role == "teacher",
+                    SchoolMembership.member_role.in_(("teacher", "student", "school_admin")),
                     SchoolMembership.status.in_(("pending", "active")),
                 )
                 .with_for_update()
             )
+            notified_student_ids: set[uuid.UUID] = set()
             for membership in membership_result.scalars().all():
-                membership.status = "rejected" if membership.status == "pending" else "revoked"
+                previous_status = membership.status
+                membership.status = "rejected" if previous_status == "pending" else "revoked"
                 membership.reviewed_by = principal.user_id
                 membership.reviewed_at = now
+                membership.review_note = f"School {school.status} by an administrator."
+                membership.updated_at = now
+                if membership.member_role in {"student", "school_admin"}:
+                    notified_student_ids.add(membership.user_id)
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=membership.user_id,
+                            title="School membership updated",
+                            body=(
+                                f"Your request to join {school.name} was not approved because "
+                                f"the school was {school.status}."
+                                if previous_status == "pending"
+                                else (
+                                    f"Your membership at {school.name} ended because the school "
+                                    f"was {school.status}. School-based teacher access has also "
+                                    "ended."
+                                )
+                            ),
+                            type="school_membership",
+                            link="/app/school",
+                            read=False,
+                            created_at=now,
+                        )
+                    )
 
             assignment_result = await self._db.execute(
                 select(TeacherStudentAssignment)
@@ -441,6 +541,23 @@ class TeacherAdminService:
             for assignment in assignment_result.scalars().all():
                 assignment.status = "revoked"
                 assignment.ended_at = now
+                assignment.updated_at = now
+                if assignment.student_id not in notified_student_ids:
+                    self._db.add(
+                        Notification(
+                            id=uuid.uuid4(),
+                            user_id=assignment.student_id,
+                            title="Teacher access ended",
+                            body=(
+                                "Your teacher's school affiliation was suspended, "
+                                "so this learning relationship has ended."
+                            ),
+                            type="teacher_assignment",
+                            link="/app/teachers",
+                            read=False,
+                            created_at=now,
+                        )
+                    )
 
         self._db.add(
             AuditLog(
@@ -451,7 +568,7 @@ class TeacherAdminService:
                 metadata_={
                     "decision": payload.status,
                     "school_name": school.name,
-                    "review_note": payload.review_note,
+                    "review_note": review_note,
                 },
                 created_at=now,
             )

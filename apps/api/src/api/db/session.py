@@ -80,6 +80,12 @@ _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(
         "revision_reminders",
         "curriculum_ingestion",
         "billing_reconciliation",
+        "contact_form",
+        "chat_completion",
+        "account_deletion",
+        "account_deletion_status",
+        "account_deletion_admin",
+        "outbox_worker",
     }
 )
 

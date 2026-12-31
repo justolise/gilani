@@ -131,8 +131,10 @@ class TeacherOnboardingService:
         elif "student" not in roles:
             raise BadRequestError("Complete student onboarding before applying to teach.")
 
+        # Serialize application submissions for this account. The partial unique
+        # index remains the final guard if another writer bypasses this service.
         profile_result = await self._db.execute(
-            select(UserProfile).where(UserProfile.user_id == principal.user_id)
+            select(UserProfile).where(UserProfile.user_id == principal.user_id).with_for_update()
         )
         profile = profile_result.scalar_one_or_none()
         if not profile or not profile.onboarding_completed:
@@ -158,10 +160,12 @@ class TeacherOnboardingService:
         if payload.application_type == "school":
             if payload.school_id:
                 school_result = await self._db.execute(
-                    select(School).where(
+                    select(School)
+                    .where(
                         School.id == payload.school_id,
                         School.status == "verified",
                     )
+                    .with_for_update()
                 )
                 school = school_result.scalar_one_or_none()
                 if not school:
@@ -173,6 +177,7 @@ class TeacherOnboardingService:
                     .where(func.lower(School.name) == school_name.lower())
                     .order_by(School.created_at.desc())
                     .limit(1)
+                    .with_for_update()
                 )
                 school = existing_school_result.scalar_one_or_none()
                 if school and school.status == "verified":
@@ -288,10 +293,12 @@ class TeacherOnboardingService:
         payload: TeacherApplicationUpdateRequest,
     ) -> TeacherApplicationResponse:
         result = await self._db.execute(
-            select(TeacherApplication).where(
+            select(TeacherApplication)
+            .where(
                 TeacherApplication.id == application_id,
                 TeacherApplication.user_id == principal.user_id,
             )
+            .with_for_update()
         )
         application = result.scalar_one_or_none()
         if not application:
@@ -327,10 +334,12 @@ class TeacherOnboardingService:
         application_id: uuid.UUID,
     ) -> TeacherApplicationResponse:
         result = await self._db.execute(
-            select(TeacherApplication).where(
+            select(TeacherApplication)
+            .where(
                 TeacherApplication.id == application_id,
                 TeacherApplication.user_id == principal.user_id,
             )
+            .with_for_update()
         )
         application = result.scalar_one_or_none()
         if not application:

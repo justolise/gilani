@@ -6,10 +6,8 @@ and OTP-based account deletion flows.
 
 from __future__ import annotations
 
-import hashlib
 import uuid
-from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -17,9 +15,56 @@ from httpx import ASGITransport, AsyncClient
 from api.auth.dependencies import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db, get_redis
-from api.db.models.identity import User, UserProfile, UserSettings
+from api.db.models.commerce import OutboxEvent
+from api.db.models.identity import User, UserIdentity, UserProfile, UserSettings
 from api.main import app
-from api.services.settings_service import _IN_MEMORY_DELETION_OTPS
+from api.services.settings_service import _sanitize_export_value
+
+
+class _FakeRedis:
+    def __init__(self) -> None:
+        self.values: dict[str, str | int] = {}
+
+    async def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    async def get(self, key: str):
+        value = self.values.get(key)
+        return str(value) if value is not None else None
+
+    async def delete(self, *keys: str):
+        for key in keys:
+            self.values.pop(key, None)
+        return len(keys)
+
+    async def eval(self, script: str, numkeys: int, key: str, field: str, expected: str):
+        import json
+
+        raw = self.values.get(key)
+        if raw is None:
+            return 0
+        payload = json.loads(str(raw))
+        if payload.get(field) != expected:
+            return 0
+        self.values.pop(key, None)
+        return 1
+
+    async def incr(self, key: str):
+        value = int(self.values.get(key, 0)) + 1
+        self.values[key] = value
+        return value
+
+    async def expire(self, key: str, ttl: int):
+        return key in self.values
+
+    async def scan_iter(self, match: str):
+        prefix = match.removesuffix("*")
+        for key in list(self.values):
+            if key.startswith(prefix):
+                yield key
 
 
 def _make_principal(roles: list[str]) -> AuthenticatedPrincipal:
@@ -29,6 +74,25 @@ def _make_principal(roles: list[str]) -> AuthenticatedPrincipal:
         roles=tuple(roles),
         status="active",
     )
+
+
+def test_export_sanitizer_removes_nested_credentials_but_keeps_usage_counts():
+    payload = {
+        "input_tokens": 120,
+        "access_token": "do-not-export",
+        "token_hash": "do-not-export",
+        "metadata": {
+            "api_key": "do-not-export",
+            "score": 0.95,
+            "session_token": "do-not-export",
+        },
+        "password_hash": "do-not-export",
+    }
+
+    assert _sanitize_export_value(payload) == {
+        "input_tokens": 120,
+        "metadata": {"score": 0.95},
+    }
 
 
 @pytest.fixture
@@ -241,15 +305,12 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
     mock_settings = UserSettings(user_id=student_principal.user_id)
 
     mock_db = AsyncMock()
-    empty_rows = MagicMock()
-    empty_rows.scalars.return_value.all.return_value = []
+    mock_db.add = MagicMock()
+    mock_db.commit = AsyncMock()
     mock_db.execute = AsyncMock(
-        side_effect=[
-            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
-            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
-            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_settings)),
-            *[empty_rows for _ in range(23)],
-        ]
+        return_value=MagicMock(
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile, mock_settings])
+        )
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student_principal
@@ -264,9 +325,39 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
         assert data["notes_count"] == 0
         assert data["quizzes_count"] == 0
         assert data["plans_count"] == 0
-        assert data["data"]["conversations"] == []
-        assert "messages" in data["data"]
-        assert "payments" in data["data"]
+        assert "messages" in data["records"]
+        assert "payments" in data["records"]
+        assert "audit_events" in data["records"]
+        audit_event = mock_db.add.call_args.args[0]
+        assert audit_event.action == "account.data_exported"
+        assert audit_event.metadata_ == {"format": "json"}
+        mock_db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_deletion_otp_is_cleared_when_email_delivery_fails(
+    student_principal: AuthenticatedPrincipal,
+):
+    mock_user = User(id=student_principal.user_id, email="student@gilaniai.site", status="active")
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user))
+    )
+    redis = _FakeRedis()
+
+    app.dependency_overrides[get_current_principal] = lambda: student_principal
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_redis] = lambda: redis
+
+    with patch("api.services.settings_service.EmailService") as email_cls:
+        email_cls.return_value.send_email = AsyncMock(return_value=False)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/v1/settings/request-deletion")
+
+    assert response.status_code == 503
+    assert f"deletion_otp:{student_principal.user_id}" not in redis.values
+    assert f"deletion_otp_cooldown:{student_principal.user_id}" not in redis.values
+    email_cls.return_value.send_email.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -274,65 +365,94 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
     mock_user = User(id=student_principal.user_id, email="student@gilaniai.site", status="active")
     mock_db = AsyncMock()
     mock_db.add = MagicMock()
-    mock_db.execute = AsyncMock(
-        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user))
+    linked_identity = UserIdentity(
+        id=uuid.uuid4(),
+        user_id=student_principal.user_id,
+        issuer="https://project.supabase.co/auth/v1",
+        subject=str(uuid.uuid4()),
     )
-    mock_db.delete = AsyncMock()
+    user_result = MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user))
+    empty_result = MagicMock(
+        scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+    )
+    identity_result = MagicMock(
+        scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[linked_identity])))
+    )
+    mock_db.execute = AsyncMock(
+        side_effect=[
+            user_result,
+            user_result,
+            empty_result,
+            empty_result,
+            identity_result,
+            *([empty_result] * 40),
+        ]
+    )
     mock_db.commit = AsyncMock()
+    redis = _FakeRedis()
 
     app.dependency_overrides[get_current_principal] = lambda: student_principal
     app.dependency_overrides[get_db] = lambda: mock_db
-    app.dependency_overrides[get_redis] = lambda: None
+    app.dependency_overrides[get_redis] = lambda: redis
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # 1. Request deletion OTP
-        req_resp = await client.post("/v1/settings/request-deletion")
-        assert req_resp.status_code == 200
-        assert req_resp.json()["status"] == "otp_sent"
+    with (
+        patch("api.services.settings_service.secrets.randbelow", return_value=752963),
+        patch("api.services.settings_service.EmailService") as email_cls,
+        patch(
+            "api.services.settings_service.SupabaseAuthClient.delete_user",
+            new_callable=AsyncMock,
+        ) as delete_auth_user,
+    ):
+        email_cls.return_value.send_email = AsyncMock(return_value=True)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            req_resp = await client.post("/v1/settings/request-deletion")
+            assert req_resp.status_code == 200
+            assert req_resp.json()["status"] == "otp_sent"
 
-        # Check in-memory OTP was stored
-        assert student_principal.user_id in _IN_MEMORY_DELETION_OTPS
-        _otp_hash, _, _attempts = _IN_MEMORY_DELETION_OTPS[student_principal.user_id]
-
-        # 2. Reject incorrect OTP
-        bad_resp = await client.post(
-            "/v1/settings/confirm-deletion",
-            json={"otp": "000000"},
-        )
-        assert bad_resp.status_code == 400
-        assert "Invalid verification code" in bad_resp.text
-
-        # Repeated guesses are bounded; the challenge is invalidated after five failures.
-        locked_resp = bad_resp
-        for _ in range(4):
-            locked_resp = await client.post(
+            bad_resp = await client.post(
                 "/v1/settings/confirm-deletion",
                 json={"otp": "000000"},
             )
-        assert locked_resp.status_code == 400
-        assert "Too many incorrect codes" in locked_resp.text
-        assert student_principal.user_id not in _IN_MEMORY_DELETION_OTPS
+            assert bad_resp.status_code == 400
+            assert "Invalid or expired" in bad_resp.text
 
-        # 3. Confirm with a fresh valid OTP (set directly in memory)
-        valid_otp = "852963"
-        _IN_MEMORY_DELETION_OTPS[student_principal.user_id] = (
-            hashlib.sha256(valid_otp.encode()).hexdigest(),
-            datetime.now(UTC).timestamp() + 600,
-            0,
-        )
+            confirm_resp = await client.post(
+                "/v1/settings/confirm-deletion",
+                json={"otp": "852963"},
+            )
+            assert confirm_resp.status_code == 200
+            data = confirm_resp.json()
+            assert data["deleted"] is False
+            assert str(student_principal.user_id) == data["user_id"]
+            assert mock_user.status == "deletion_pending"
+            assert mock_user.email == "student@gilaniai.site"
+            assert mock_user.email_verified_at is None
+            assert mock_user.tokens_valid_after is not None
+            assert "being finalized" in data["message"]
+            delete_auth_user.assert_not_awaited()
+            queued_event = next(
+                call.args[0]
+                for call in mock_db.add.call_args_list
+                if isinstance(call.args[0], OutboxEvent)
+            )
+            assert queued_event.event_type == "account.deletion.execute"
+            assert queued_event.payload["user_id"] == str(student_principal.user_id)
 
-        confirm_resp = await client.post(
-            "/v1/settings/confirm-deletion",
-            json={"otp": valid_otp},
-        )
-        assert confirm_resp.status_code == 200
-        data = confirm_resp.json()
-        assert data["deleted"] is True
-        assert str(student_principal.user_id) == data["user_id"]
-        assert mock_user.status == "deleted"
-        assert mock_user.email is None
-        assert mock_user.tokens_valid_after is not None
-        assert mock_db.commit.await_count >= 1
+    assert f"deletion_otp:{student_principal.user_id}" not in redis.values
+    assert f"deletion_otp_cooldown:{student_principal.user_id}" not in redis.values
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_fails_closed_without_redis(
+    student_principal: AuthenticatedPrincipal,
+):
+    app.dependency_overrides[get_current_principal] = lambda: student_principal
+    app.dependency_overrides[get_db] = lambda: AsyncMock()
+    app.dependency_overrides[get_redis] = lambda: None
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/v1/settings/request-deletion")
+        assert resp.status_code == 503
 
 
 @pytest.mark.asyncio

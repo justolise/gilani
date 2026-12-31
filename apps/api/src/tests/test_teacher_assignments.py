@@ -116,6 +116,8 @@ async def test_admin_role_removal_suspends_teacher_and_revokes_assignments():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(SimpleNamespace(id=admin.user_id)),
             _result(user),
             _result(rows=[teacher_role]),
             _result(teacher_profile),
@@ -218,6 +220,7 @@ async def test_verified_independent_teacher_can_request_active_verified_student(
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(scalar=True),
             _result(_teacher_profile(teacher.user_id)),
             _result(student),
             _result(uuid.uuid4()),
@@ -262,6 +265,7 @@ async def test_teacher_cannot_request_duplicate_pending_or_active_relationship()
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(scalar=True),
             _result(_teacher_profile(teacher.user_id)),
             _result(student),
             _result(uuid.uuid4()),
@@ -294,6 +298,7 @@ async def test_school_teacher_can_only_request_student_with_active_school_member
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(scalar=True),
             _result(
                 _teacher_profile(
                     teacher.user_id,
@@ -426,6 +431,7 @@ async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            _result(scalar=True),
             _result(_teacher_profile(teacher.user_id)),
             _result(assignment),
         ]
@@ -444,3 +450,15 @@ async def test_verified_teacher_can_revoke_own_pending_or_active_relationship():
     audit_entries = [item for item in added if isinstance(item, AuditLog)]
     assert any(item.action == "teacher.assignment.revoked" for item in audit_entries)
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_teacher_assignment_requires_live_verified_teacher_authority():
+    teacher = _principal("teacher")
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=_result(scalar=False))
+
+    with pytest.raises(ForbiddenError, match="verified, active teacher affiliation"):
+        await TeacherAssignmentService(db)._get_verified_teacher(teacher)
+
+    db.execute.assert_awaited_once()

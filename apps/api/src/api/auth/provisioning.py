@@ -217,6 +217,12 @@ async def provision_or_resolve_user(
             )
             existing_roles = [DEFAULT_ONBOARDING_ROLE]
 
+    # Never turn a deliberately revoked account into an authenticated, roleless
+    # principal. Fresh accounts with no role history receive the learner role
+    # above; existing accounts whose grants were all revoked must be denied.
+    if not existing_roles:
+        raise ForbiddenError("This account has no active role. Contact an administrator.")
+
     if mutated:
         await session.commit()
 

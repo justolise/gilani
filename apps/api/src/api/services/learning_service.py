@@ -37,6 +37,7 @@ from api.schemas.learning import (
     ThreadResponse,
     UpdateThreadRequest,
 )
+from api.services.teacher_scope import ensure_teacher_student_scope
 
 
 class LearningService:
@@ -276,6 +277,9 @@ class LearningService:
         thread_id: uuid.UUID,
         payload: EscalationRequest,
     ) -> EscalationResponse:
+        if "student" not in principal.roles:
+            raise ForbiddenError("Only student accounts can create teacher-review escalations.")
+
         thread = await self._repo.get_thread(thread_id, principal.user_id)
         if thread is None:
             raise NotFoundError(f"Thread {thread_id} not found.")
@@ -295,6 +299,12 @@ class LearningService:
         reviewer_id = payload.reviewer_id
         if reviewer_id and reviewer_id == principal.user_id:
             raise ConflictError("Cannot assign an escalation to yourself.")
+        if reviewer_id:
+            await ensure_teacher_student_scope(
+                self._s,
+                teacher_id=reviewer_id,
+                student_id=principal.user_id,
+            )
 
         esc = await self._repo.create_escalation(
             thread_id=thread_id,
@@ -317,7 +327,7 @@ class LearningService:
             )
         )
 
-        # Notify assigned teacher (or active teachers/admins if unassigned) in-app and via email
+        # Assigned reviewers are notified directly; unassigned escalations are admin-only.
         try:
             student_profile = (
                 await self._s.execute(
@@ -337,7 +347,7 @@ class LearningService:
                     select(User)
                     .join(UserRole, UserRole.user_id == User.id)
                     .where(
-                        UserRole.role_key.in_(["teacher", "admin"]),
+                        UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
                         User.status == "active",
                         User.id != principal.user_id,
@@ -351,6 +361,7 @@ class LearningService:
                     Notification(
                         id=uuid.uuid4(),
                         user_id=recipient.id,
+                        student_id=principal.user_id,
                         title="New Student Escalation",
                         body=(
                             f'{student_name} escalated "{thread_title}" for review{reason_preview}.'
@@ -375,10 +386,9 @@ class LearningService:
                             event_type="learning.escalation_created",
                             payload={
                                 "email": recipient.email,
+                                "teacher_id": str(recipient.id),
+                                "student_id": str(principal.user_id),
                                 "recipient_name": rec_profile or "Teacher",
-                                "student_name": student_name,
-                                "conversation_title": thread_title,
-                                "reason": payload.reason,
                             },
                             status="pending",
                         )

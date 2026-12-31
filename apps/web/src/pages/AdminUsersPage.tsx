@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Crown,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import {
@@ -23,7 +24,11 @@ import {
 } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { AdminUserProfile, AdminUserRateLimitsResponse } from "../api/client";
+import type {
+  AdminAccountDeletionStatus,
+  AdminUserProfile,
+  AdminUserRateLimitsResponse,
+} from "../api/client";
 
 const ROLE_OPTIONS: AdminUserProfile["role"][] = ["student", "teacher", "admin"];
 const PAGE_SIZE = 20;
@@ -35,6 +40,7 @@ export const AdminUsersPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | AdminUserProfile["role"]>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,19 +63,38 @@ export const AdminUsersPage: React.FC = () => {
   const [planDays, setPlanDays] = useState("30");
   const [savingPlan, setSavingPlan] = useState(false);
 
+  // Administrator-assisted account deletion state
+  const [deletionTarget, setDeletionTarget] = useState<AdminUserProfile | null>(null);
+  const [deletionReason, setDeletionReason] = useState("");
+  const [requestingDeletion, setRequestingDeletion] = useState(false);
+
+  // Deletion status and manual retry state
+  const [deletionStatusTarget, setDeletionStatusTarget] = useState<AdminUserProfile | null>(null);
+  const [deletionStatus, setDeletionStatus] = useState<AdminAccountDeletionStatus | null>(null);
+  const [loadingDeletionStatus, setLoadingDeletionStatus] = useState(false);
+  const [deletionStatusError, setDeletionStatusError] = useState<string | null>(null);
+  const [retryReason, setRetryReason] = useState("");
+  const [retryingDeletion, setRetryingDeletion] = useState(false);
+
   // Rate limits modal state
   const [quotaTarget, setQuotaTarget] = useState<AdminUserProfile | null>(null);
   const [quotaData, setQuotaData] = useState<AdminUserRateLimitsResponse | null>(null);
   const [loadingQuota, setLoadingQuota] = useState(false);
   const [resettingQuota, setResettingQuota] = useState(false);
 
-  const loadUsers = async (targetPage = page) => {
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [query]);
+
+  const loadUsers = async (targetPage = page, search = debouncedQuery) => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.listAdminUsers({
         limit: PAGE_SIZE,
         offset: (targetPage - 1) * PAGE_SIZE,
+        search,
       });
       setUsers(res.users || []);
       setTotal(res.total || 0);
@@ -90,6 +115,7 @@ export const AdminUsersPage: React.FC = () => {
         const res = await api.listAdminUsers({
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
+          search: debouncedQuery,
         });
         if (!ignore) {
           setUsers(res.users || []);
@@ -109,7 +135,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast, page]);
+  }, [api, toast, page, debouncedQuery]);
 
   const openRoleModal = (profile: AdminUserProfile) => {
     setRoleTarget(profile);
@@ -119,11 +145,96 @@ export const AdminUsersPage: React.FC = () => {
     setError(null);
   };
 
+  const openDeletionModal = (profile: AdminUserProfile) => {
+    setDeletionTarget(profile);
+    setDeletionReason("");
+    setError(null);
+    setFeedback(null);
+  };
+
+  const openDeletionStatusModal = async (profile: AdminUserProfile) => {
+    setDeletionStatusTarget(profile);
+    setDeletionStatus(null);
+    setRetryReason("");
+    setDeletionStatusError(null);
+    setLoadingDeletionStatus(true);
+    try {
+      const status = await api.getAdminAccountDeletionStatus(profile.user_id);
+      setDeletionStatus(status);
+    } catch (err: unknown) {
+      const message = getFriendlyErrorMessage(err, "Unable to load account deletion status.");
+      setDeletionStatusError(message);
+      toast.error(message);
+    } finally {
+      setLoadingDeletionStatus(false);
+    }
+  };
+
+  const handleRetryDeletion = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!deletionStatus?.event_id) return;
+    if (retryReason.trim().length < 10) {
+      setDeletionStatusError("Provide an audit reason of at least 10 characters.");
+      return;
+    }
+    setRetryingDeletion(true);
+    setDeletionStatusError(null);
+    try {
+      await api.retryAdminAccountDeletion(deletionStatus.event_id, retryReason.trim());
+      const refreshed = await api.getAdminAccountDeletionStatus(
+        deletionStatusTarget?.user_id || "",
+      );
+      setDeletionStatus(refreshed);
+      setRetryReason("");
+      toast.success("The account deletion job has been queued for immediate retry.");
+    } catch (err: unknown) {
+      const message = getFriendlyErrorMessage(err, "Could not retry account deletion.");
+      setDeletionStatusError(message);
+      toast.error(message);
+    } finally {
+      setRetryingDeletion(false);
+    }
+  };
+
+  const handleRequestAssistedDeletion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deletionTarget) return;
+    if (deletionReason.trim().length < 10) {
+      setError("Provide a reason of at least 10 characters for the audit record.");
+      return;
+    }
+    setRequestingDeletion(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const result = await api.requestAdminAssistedDeletion(
+        deletionTarget.user_id,
+        deletionReason.trim(),
+      );
+      setDeletionTarget(null);
+      setFeedback(result.message);
+      toast.success("Deletion confirmation sent to the account owner.");
+    } catch (err: unknown) {
+      const msg = getFriendlyErrorMessage(
+        err,
+        "Could not initiate administrator-assisted account deletion.",
+      );
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setRequestingDeletion(false);
+    }
+  };
+
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleTarget) return;
     if (roleTarget.user_id === currentUser?.id && selectedRole !== "admin") {
       setError("Self-demotion is prohibited: you cannot remove your own admin role.");
+      return;
+    }
+    if (!roleReason.trim()) {
+      setError("Enter a reason for this role change so it can be recorded in the audit history.");
       return;
     }
 
@@ -133,7 +244,7 @@ export const AdminUsersPage: React.FC = () => {
     try {
       await api.updateAdminUserRole(roleTarget.user_id, {
         role: selectedRole,
-        reason: roleReason.trim() || undefined,
+        reason: roleReason.trim(),
       });
       setRoleTarget(null);
       const msg = `Updated ${roleTarget.email || roleTarget.display_name || "user"} role to ${selectedRole}.`;
@@ -303,7 +414,10 @@ export const AdminUsersPage: React.FC = () => {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name, email, or user ID..."
             className="w-full rounded-xl border border-border bg-surface pl-9 pr-3.5 py-2 text-xs text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
@@ -440,6 +554,28 @@ export const AdminUsersPage: React.FC = () => {
                         </Button>
                       </>
                     )}
+                    {!isSelf && u.role !== "admin" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void openDeletionStatusModal(u)}
+                        className="gap-1.5"
+                      >
+                        <RotateCcw className="size-3.5" />
+                        <span>Deletion status</span>
+                      </Button>
+                    )}
+                    {!isSelf && u.role !== "admin" && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => openDeletionModal(u)}
+                        className="gap-1.5"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Request deletion</span>
+                      </Button>
+                    )}
                   </div>
                 </Card>
               );
@@ -455,6 +591,155 @@ export const AdminUsersPage: React.FC = () => {
           />
         </>
       )}
+
+      {/* Administrator-assisted account deletion */}
+      <Modal
+        isOpen={Boolean(deletionTarget)}
+        onClose={() => setDeletionTarget(null)}
+        title="Request account deletion"
+        description={
+          deletionTarget
+            ? `Request deletion for ${deletionTarget.email || deletionTarget.display_name || deletionTarget.user_id}`
+            : undefined
+        }
+      >
+        <form onSubmit={handleRequestAssistedDeletion} className="space-y-4">
+          <p className="text-xs leading-relaxed text-foreground-muted">
+            This sends a one-time confirmation code to the account owner. No account data is deleted
+            unless the owner signs in and confirms with that code. Your reason is recorded in the
+            administrator audit trail.
+          </p>
+          <Input
+            label="Reason (required)"
+            value={deletionReason}
+            onChange={(event) => setDeletionReason(event.target.value)}
+            placeholder="Explain why this account deletion is being requested"
+            maxLength={1000}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletionTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              disabled={requestingDeletion || deletionReason.trim().length < 10}
+            >
+              {requestingDeletion ? "Sending…" : "Send confirmation request"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Account deletion status and retry */}
+      <Modal
+        isOpen={Boolean(deletionStatusTarget)}
+        onClose={() => setDeletionStatusTarget(null)}
+        title="Account deletion status"
+        description={
+          deletionStatusTarget
+            ? `Deletion job for ${deletionStatusTarget.email || deletionStatusTarget.display_name || deletionStatusTarget.user_id}`
+            : undefined
+        }
+      >
+        {loadingDeletionStatus ? (
+          <Loader />
+        ) : deletionStatus ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 rounded-xl border border-border bg-surface-muted/40 p-3 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-foreground-muted">Status</p>
+                <p className="font-semibold text-foreground">{deletionStatus.status}</p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Processing stage</p>
+                <p className="font-semibold text-foreground">{deletionStatus.stage || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Attempts</p>
+                <p className="font-semibold text-foreground">{deletionStatus.attempts}</p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Last failure category</p>
+                <p className="font-semibold text-foreground">
+                  {deletionStatus.last_error_category || "None"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Next retry</p>
+                <p className="font-semibold text-foreground">
+                  {deletionStatus.next_attempt_at
+                    ? new Date(deletionStatus.next_attempt_at).toLocaleString()
+                    : "Not scheduled"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Completed</p>
+                <p className="font-semibold text-foreground">
+                  {deletionStatus.completed_at
+                    ? new Date(deletionStatus.completed_at).toLocaleString()
+                    : "Not completed"}
+                </p>
+              </div>
+            </div>
+            {deletionStatus.status === "not_requested" ? (
+              <p className="text-xs text-foreground-muted">
+                No account deletion request has been confirmed by this account owner.
+              </p>
+            ) : null}
+            {deletionStatus.event_id &&
+            ["pending", "failed"].includes(deletionStatus.status) &&
+            deletionStatus.attempts > 0 ? (
+              <form
+                onSubmit={handleRetryDeletion}
+                className="space-y-3 border-t border-border pt-4"
+              >
+                <p className="text-xs text-foreground-muted">
+                  Retry now only after checking the failure category and confirming the underlying
+                  issue is safe to retry. The reason is recorded in the audit trail.
+                </p>
+                <Input
+                  label="Retry reason (required)"
+                  value={retryReason}
+                  onChange={(event) => setRetryReason(event.target.value)}
+                  placeholder="Explain why this deletion job is being retried"
+                  maxLength={1000}
+                />
+                {deletionStatusError ? (
+                  <p role="alert" className="text-xs text-danger">
+                    {deletionStatusError}
+                  </p>
+                ) : null}
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="danger"
+                    size="sm"
+                    disabled={retryingDeletion || retryReason.trim().length < 10}
+                  >
+                    {retryingDeletion ? "Queueing…" : "Retry deletion now"}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+            {deletionStatusError && !deletionStatus.event_id ? (
+              <p role="alert" className="text-xs text-danger">
+                {deletionStatusError}
+              </p>
+            ) : null}
+          </div>
+        ) : deletionStatusError ? (
+          <p role="alert" className="text-sm text-danger">
+            {deletionStatusError}
+          </p>
+        ) : null}
+      </Modal>
 
       {/* Role Assignment Modal */}
       <Modal
@@ -484,7 +769,7 @@ export const AdminUsersPage: React.FC = () => {
           </div>
 
           <Input
-            label="Audit Reason (optional)"
+            label="Audit Reason (required)"
             value={roleReason}
             onChange={(e) => setRoleReason(e.target.value)}
             placeholder="e.g. Verified secondary school mathematics teacher"

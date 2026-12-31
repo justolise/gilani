@@ -345,6 +345,12 @@ class TeacherAssignmentService:
     async def _get_verified_teacher(self, principal: AuthenticatedPrincipal) -> TeacherProfile:
         if "teacher" not in principal.roles:
             raise ForbiddenError("A verified teacher account is required.")
+        authority_result = await self._db.execute(
+            select(func.identity.is_verified_teacher(principal.user_id))
+        )
+        if not authority_result.scalar_one():
+            raise ForbiddenError("A verified, active teacher affiliation is required.")
+
         result = await self._db.execute(
             select(TeacherProfile).where(TeacherProfile.user_id == principal.user_id)
         )
@@ -368,7 +374,9 @@ class TeacherAssignmentService:
             raise ForbiddenError("A verified school affiliation is required for this teacher.")
 
         school_result = await self._db.execute(
-            select(School.id).where(School.id == school_id, School.status == "verified")
+            select(School.id)
+            .where(School.id == school_id, School.status == "verified")
+            .with_for_update()
         )
         if school_result.scalar_one_or_none() is None:
             raise ForbiddenError("The teacher's school is not currently verified.")

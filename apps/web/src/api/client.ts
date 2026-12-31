@@ -493,11 +493,7 @@ export interface TeacherLookupResponse {
 
 export type TeacherApplicationType = "independent" | "school";
 export type TeacherApplicationStatus =
-  | "pending"
-  | "needs_information"
-  | "approved"
-  | "rejected"
-  | "withdrawn";
+  "pending" | "needs_information" | "approved" | "rejected" | "withdrawn";
 
 export interface TeacherApplicationPayload {
   application_type: TeacherApplicationType;
@@ -710,8 +706,7 @@ export interface TeacherLearnerProgressResponse {
 }
 
 export type TeacherAssignmentCreatePayload =
-  | { student_email: string; student_id?: never }
-  | { student_id: string; student_email?: never };
+  { student_email: string; student_id?: never } | { student_id: string; student_email?: never };
 
 export interface TeacherAssignmentRespondPayload {
   status: "active" | "declined";
@@ -791,9 +786,20 @@ export interface AdminPlatformReportResponse {
   pending_school_memberships: number;
 }
 
+export interface AdminAccountDeletionStatus {
+  event_id: string | null;
+  status: string;
+  stage: string | null;
+  attempts: number;
+  requested_at: string | null;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+  last_error_category: string | null;
+}
+
 export interface UpdateUserRoleRequest {
   role: "student" | "teacher" | "admin";
-  reason?: string;
+  reason: string;
 }
 
 export interface UpdateUserRoleResponse {
@@ -1818,6 +1824,41 @@ export class GilaniApiClient {
     return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
   }
 
+  async exportDataArchive(): Promise<Blob> {
+    const headers = await this.authHeaders();
+    headers.set("Accept", "application/zip");
+    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.settings.exportArchive}`, {
+      method: "GET",
+      headers,
+    });
+    if (!response.ok) {
+      if (response.status === 401 && headers.has("Authorization")) {
+        this.onUnauthorized?.();
+      }
+      let detail: ApiErrorDetail = {
+        code: "HTTP_ERROR",
+        message: `Request failed with status ${response.status}`,
+      };
+      try {
+        const body = (await response.json()) as {
+          error?: ApiErrorDetail;
+          detail?: string | { message?: string };
+        };
+        if (body?.error) {
+          detail = body.error;
+        } else if (typeof body?.detail === "string") {
+          detail = { code: "HTTP_ERROR", message: body.detail };
+        } else if (body?.detail?.message) {
+          detail = { code: "HTTP_ERROR", message: body.detail.message };
+        }
+      } catch {
+        // Keep the fallback for non-JSON error responses.
+      }
+      throw new ApiClientError(response.status, detail);
+    }
+    return response.blob();
+  }
+
   requestAccountDeletion(): Promise<unknown> {
     return this.request<unknown>(API_ENDPOINTS.settings.requestDeletion, { method: "POST" });
   }
@@ -1897,7 +1938,10 @@ export class GilaniApiClient {
     );
   }
 
-  listTeacherLearners(params?: { limit?: number; offset?: number }): Promise<TeacherAssignmentListResponse> {
+  listTeacherLearners(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherAssignmentListResponse> {
     const qs = new URLSearchParams();
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
     if (params?.offset !== undefined) qs.set("offset", String(params.offset));
@@ -1995,9 +2039,12 @@ export class GilaniApiClient {
   }
 
   withdrawStudentSchoolMembership(id: string): Promise<StudentSchoolMembership> {
-    return this.request<StudentSchoolMembership>(API_ENDPOINTS.student.withdrawSchoolMembership(id), {
-      method: "POST",
-    });
+    return this.request<StudentSchoolMembership>(
+      API_ENDPOINTS.student.withdrawSchoolMembership(id),
+      {
+        method: "POST",
+      },
+    );
   }
 
   getTeacherApplicationStatus(): Promise<TeacherApplicationStatusResponse> {
@@ -2071,10 +2118,9 @@ export class GilaniApiClient {
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
     if (params?.offset !== undefined) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return this.request<AdminSchoolListResponse>(
-      `${API_ENDPOINTS.admin.schools}${suffix}`,
-      { method: "GET" },
-    );
+    return this.request<AdminSchoolListResponse>(`${API_ENDPOINTS.admin.schools}${suffix}`, {
+      method: "GET",
+    });
   }
 
   reviewAdminTeacherSchool(id: string, payload: AdminSchoolReviewPayload): Promise<AdminSchool> {
@@ -2322,9 +2368,7 @@ export class GilaniApiClient {
     );
   }
 
-  importAIProviderInvoice(
-    payload: AIProviderInvoiceImportPayload,
-  ): Promise<AIProviderInvoice> {
+  importAIProviderInvoice(payload: AIProviderInvoiceImportPayload): Promise<AIProviderInvoice> {
     return this.request<AIProviderInvoice>(API_ENDPOINTS.admin.aiBilling.providerInvoices, {
       method: "POST",
       body: JSON.stringify(payload),
@@ -2362,20 +2406,22 @@ export class GilaniApiClient {
     );
   }
 
-  writeOffAIReservation(
-    id: string,
-    payload: { reason: string },
-  ): Promise<AIReservationReviewItem> {
+  writeOffAIReservation(id: string, payload: { reason: string }): Promise<AIReservationReviewItem> {
     return this.request<AIReservationReviewItem>(
       API_ENDPOINTS.admin.aiBilling.writeOffReservation(id),
       { method: "POST", body: JSON.stringify(payload) },
     );
   }
 
-  listAdminUsers(params?: { limit?: number; offset?: number }): Promise<AdminUserListResponse> {
+  listAdminUsers(params?: {
+    limit?: number;
+    offset?: number;
+    search?: string;
+  }): Promise<AdminUserListResponse> {
     const qs = new URLSearchParams();
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
     if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    if (params?.search?.trim()) qs.set("search", params.search.trim());
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
       method: "GET",
@@ -2401,10 +2447,9 @@ export class GilaniApiClient {
   }
 
   getAdminNotificationHealth(): Promise<AdminNotificationHealthResponse> {
-    return this.request<AdminNotificationHealthResponse>(
-      API_ENDPOINTS.admin.notificationHealth,
-      { method: "GET" },
-    );
+    return this.request<AdminNotificationHealthResponse>(API_ENDPOINTS.admin.notificationHealth, {
+      method: "GET",
+    });
   }
 
   listAdminAuditLogs(params?: {
@@ -2425,9 +2470,41 @@ export class GilaniApiClient {
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
     if (params?.offset !== undefined) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return this.request<AdminAuditLogListResponse>(
-      `${API_ENDPOINTS.admin.auditLogs}${suffix}`,
+    return this.request<AdminAuditLogListResponse>(`${API_ENDPOINTS.admin.auditLogs}${suffix}`, {
+      method: "GET",
+    });
+  }
+
+  requestAdminAssistedDeletion(
+    userId: string,
+    reason: string,
+  ): Promise<{ status: string; message: string }> {
+    return this.request<{ status: string; message: string }>(
+      API_ENDPOINTS.admin.requestAccountDeletion(userId),
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  }
+
+  getAdminAccountDeletionStatus(userId: string): Promise<AdminAccountDeletionStatus> {
+    return this.request<AdminAccountDeletionStatus>(
+      `/v1/admin/account-lifecycle/users/${encodeURIComponent(userId)}/deletion-status`,
       { method: "GET" },
+    );
+  }
+
+  retryAdminAccountDeletion(
+    eventId: string,
+    reason: string,
+  ): Promise<{ status: string; message: string }> {
+    return this.request<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/jobs/${encodeURIComponent(eventId)}/retry`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
     );
   }
 
@@ -2487,10 +2564,9 @@ export class GilaniApiClient {
   }
 
   listAdminPaymentPriceVersions(): Promise<AdminPaymentPriceVersionListResponse> {
-    return this.request<AdminPaymentPriceVersionListResponse>(
-      API_ENDPOINTS.admin.paymentPrices,
-      { method: "GET" },
-    );
+    return this.request<AdminPaymentPriceVersionListResponse>(API_ENDPOINTS.admin.paymentPrices, {
+      method: "GET",
+    });
   }
 
   createAdminPaymentPriceVersion(

@@ -10,17 +10,18 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, inspect, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.auth.client import SupabaseAuthClient
 from api.auth.provisioning import AuthenticatedPrincipal, invalidate_principal_cache
 from api.core.cache import CacheService
-from api.core.config import settings
 from api.core.errors import (
     BadRequestError,
     ForbiddenError,
@@ -28,6 +29,7 @@ from api.core.errors import (
     ServiceUnavailableError,
     request_id_ctx,
 )
+from api.db.models.analytics import AnalyticsEvent
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import (
     OutboxEvent,
@@ -37,12 +39,15 @@ from api.db.models.commerce import (
     WalletLedgerEntry,
 )
 from api.db.models.communications import (
+    ContactMessage,
     NewsletterSubscriber,
     Notification,
     NotificationLog,
+    RevisionReminderDelivery,
 )
 from api.db.models.identity import (
     GuardianConsent,
+    School,
     SchoolMembership,
     TeacherApplication,
     TeacherProfile,
@@ -53,7 +58,7 @@ from api.db.models.identity import (
     UserRoleHistory,
     UserSettings,
 )
-from api.db.models.knowledge import Note, NoteChunk
+from api.db.models.knowledge import GlobalNote, Note, NoteChunk
 from api.db.models.learning import (
     Conversation,
     Escalation,
@@ -66,7 +71,7 @@ from api.db.models.learning import (
     StudyPlanItem,
 )
 from api.db.repositories.identity_repository import IdentityRepository
-from api.db.session import set_rls_user_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -84,9 +89,57 @@ logger = logging.getLogger(__name__)
 
 # Account deletion OTP TTL: 10 minutes
 DELETION_OTP_TTL_SECONDS = 600
-# In-memory OTP storage is retained only for local/test environments.
-_IN_MEMORY_DELETION_OTPS: dict[uuid.UUID, tuple[str, float, int]] = {}
-MAX_DELETION_OTP_ATTEMPTS = 5
+
+_SENSITIVE_EXPORT_FIELDS = {
+    "access_token",
+    "api_key",
+    "api_secret",
+    "authorization",
+    "client_secret",
+    "embedding",
+    "id_token",
+    "jwt",
+    "mfa_secret",
+    "otp",
+    "otp_hash",
+    "password",
+    "password_hash",
+    "private_key",
+    "refresh_token",
+    "secret",
+    "service_role_key",
+    "session_token",
+    "token",
+    "token_hash",
+}
+
+
+def _is_sensitive_export_field(name: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return (
+        normalized in _SENSITIVE_EXPORT_FIELDS
+        or normalized.endswith("_token")
+        or normalized.startswith("token_")
+        or any(
+            marker in normalized
+            for marker in ("password", "secret", "credential", "private_key", "authorization")
+        )
+    )
+
+
+def _sanitize_export_value(value: Any) -> Any:
+    """Recursively remove credentials and one-time secrets from exported JSON."""
+    if isinstance(value, dict):
+        return {
+            str(key): _sanitize_export_value(item)
+            for key, item in value.items()
+            if not _is_sensitive_export_field(str(key))
+        }
+    if isinstance(value, list):
+        return [_sanitize_export_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_sanitize_export_value(item) for item in value]
+    return value
 
 
 class SettingsService:
@@ -97,11 +150,13 @@ class SettingsService:
         session: AsyncSession,
         cache: CacheService | None = None,
         email_service: EmailService | None = None,
+        auth_client: SupabaseAuthClient | None = None,
     ) -> None:
         self._s = session
         self._identity_repo = IdentityRepository(session)
         self._cache = cache
         self._email_service = email_service or EmailService(session)
+        self._auth_client = auth_client or SupabaseAuthClient()
 
     async def get_settings(self, principal: AuthenticatedPrincipal) -> SettingsResponse:
         """Fetch role-aware settings tailored to user's permissions from user_settings table."""
@@ -305,7 +360,7 @@ class SettingsService:
         }
 
     async def export_data(self, principal: AuthenticatedPrincipal) -> AccountExportResponse:
-        """Export the authenticated user's personal and learning records."""
+        """Export the authenticated user's actual records, not just aggregate counts."""
         user = await self._identity_repo.get_user_by_id(principal.user_id)
         if user is None:
             raise NotFoundError("User not found.")
@@ -313,312 +368,81 @@ class SettingsService:
         profile = await self._identity_repo.get_profile(principal.user_id)
         user_settings = await self._identity_repo.get_or_create_settings(principal.user_id)
 
-        async def rows_for(model: Any) -> list[Any]:
+        async def own_records(
+            model: Any, owner_field: str = "user_id", owner_value: Any = None
+        ) -> list[dict[str, Any]]:
             result = await self._s.execute(
-                select(model)
-                .where(model.user_id == principal.user_id)
-                .order_by(model.created_at.asc())
+                select(model).where(
+                    getattr(model, owner_field)
+                    == (principal.user_id if owner_value is None else owner_value)
+                )
             )
-            return list(result.scalars().all())
+            rows = result.scalars().all()
+            records: list[dict[str, Any]] = []
+            for row in rows:
+                record: dict[str, Any] = {}
+                for attribute in inspect(model).column_attrs:
+                    column_name = attribute.columns[0].name
+                    if _is_sensitive_export_field(column_name):
+                        continue
+                    record[column_name] = _sanitize_export_value(getattr(row, attribute.key))
+                records.append(record)
+            return records
 
-        conversations = await rows_for(Conversation)
-        messages = await rows_for(Message)
-        notes = await rows_for(Note)
-        note_chunks = await rows_for(NoteChunk)
-        quizzes = await rows_for(Quiz)
-        quiz_attempts = await rows_for(QuizAttempt)
-        study_plans = await rows_for(StudyPlan)
-        study_plan_items = await rows_for(StudyPlanItem)
-        escalations = await rows_for(Escalation)
-        feedback = await rows_for(MessageFeedback)
-        revision_schedules = await rows_for(RevisionSchedule)
-        notifications = await rows_for(Notification)
-        payments = await rows_for(Payment)
-        subscriptions = await rows_for(Subscription)
-        wallet_entries = await rows_for(WalletLedgerEntry)
-        teacher_applications = await rows_for(TeacherApplication)
-        teacher_profiles = await rows_for(TeacherProfile)
-        school_memberships = await rows_for(SchoolMembership)
-        notification_logs = await rows_for(NotificationLog)
-        wallet_accounts = await rows_for(WalletAccount)
-        role_history = await rows_for(UserRoleHistory)
         assignment_result = await self._s.execute(
-            select(TeacherStudentAssignment)
-            .where(
+            select(TeacherStudentAssignment).where(
                 or_(
                     TeacherStudentAssignment.teacher_id == principal.user_id,
                     TeacherStudentAssignment.student_id == principal.user_id,
                 )
             )
-            .order_by(TeacherStudentAssignment.created_at.asc())
         )
-        teacher_assignments = list(assignment_result.scalars().all())
-        consent_result = await self._s.execute(
-            select(GuardianConsent)
-            .where(GuardianConsent.child_user_id == principal.user_id)
-            .order_by(GuardianConsent.created_at.asc())
-        )
-        guardian_consents = list(consent_result.scalars().all())
+        assignments = assignment_result.scalars().all()
+        assignment_records = [
+            {
+                column.name: _sanitize_export_value(getattr(row, column.key))
+                for column in TeacherStudentAssignment.__table__.columns
+                if not _is_sensitive_export_field(column.name)
+            }
+            for row in assignments
+        ]
 
-        def timestamp(value: Any) -> str | None:
-            return value.isoformat() if value is not None else None
-
-        data = {
-            "conversations": [
-                {
-                    "id": str(item.id),
-                    "title": item.title,
-                    "subject": item.subject,
-                    "curriculum": item.curriculum,
-                    "created_at": timestamp(item.created_at),
-                    "updated_at": timestamp(item.updated_at),
-                }
-                for item in conversations
-            ],
-            "messages": [
-                {
-                    "id": str(item.id),
-                    "conversation_id": str(item.conversation_id),
-                    "role": item.role,
-                    "content": item.content,
-                    "parts": item.parts,
-                    "status": item.status,
-                    "usage": item.usage,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in messages
-            ],
-            "notes": [
-                {
-                    "id": str(item.id),
-                    "title": item.title,
-                    "status": item.status,
-                    "summary": item.summary,
-                    "created_at": timestamp(item.created_at),
-                    "updated_at": timestamp(item.updated_at),
-                    "chunks": [
-                        {
-                            "chunk_index": chunk.chunk_index,
-                            "content": chunk.content,
-                        }
-                        for chunk in note_chunks
-                        if chunk.note_id == item.id
-                    ],
-                }
-                for item in notes
-            ],
-            "quizzes": [
-                {
-                    "id": str(item.id),
-                    "topic": item.topic,
-                    "difficulty": item.difficulty,
-                    "questions": item.questions,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in quizzes
-            ],
-            "quiz_attempts": [
-                {
-                    "id": str(item.id),
-                    "quiz_id": str(item.quiz_id),
-                    "answers": item.answers,
-                    "score": item.score,
-                    "total": item.total,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in quiz_attempts
-            ],
-            "study_plans": [
-                {
-                    "id": str(item.id),
-                    "goal": item.goal,
-                    "exam_date": item.exam_date.isoformat() if item.exam_date else None,
-                    "created_at": timestamp(item.created_at),
-                    "updated_at": timestamp(item.updated_at),
-                }
-                for item in study_plans
-            ],
-            "study_plan_items": [
-                {
-                    "id": str(item.id),
-                    "study_plan_id": str(item.study_plan_id),
-                    "scheduled_date": item.scheduled_date.isoformat(),
-                    "subject": item.subject,
-                    "topic": item.topic,
-                    "duration_minutes": item.duration_minutes,
-                    "completed": item.completed,
-                }
-                for item in study_plan_items
-            ],
-            "escalations": [
-                {
-                    "id": str(item.id),
-                    "conversation_id": str(item.conversation_id),
-                    "status": item.status,
-                    "reason": item.reason,
-                    "resolved_at": timestamp(item.resolved_at),
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in escalations
-            ],
-            "message_feedback": [
-                {
-                    "id": str(item.id),
-                    "message_id": str(item.message_id),
-                    "rating": item.rating,
-                    "comment": item.comment,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in feedback
-            ],
-            "revision_schedules": [
-                {
-                    "id": str(item.id),
-                    "topic": item.topic,
-                    "interval_days": item.interval_days,
-                    "repetitions": item.repetitions,
-                    "last_accuracy": item.last_accuracy,
-                    "last_reviewed_at": timestamp(item.last_reviewed_at),
-                    "next_review_at": timestamp(item.next_review_at),
-                }
-                for item in revision_schedules
-            ],
-            "notifications": [
-                {
-                    "id": str(item.id),
-                    "title": item.title,
-                    "body": item.body,
-                    "type": item.type,
-                    "link": item.link,
-                    "read": item.read,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in notifications
-            ],
-            "payments": [
-                {
-                    "id": str(item.id),
-                    "amount_kes": item.amount_kes,
-                    "plan_key": item.plan_key,
-                    "status": item.status,
-                    "provider_receipt": item.provider_receipt,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in payments
-            ],
-            "subscriptions": [
-                {
-                    "id": str(item.id),
-                    "plan_key": item.plan_key,
-                    "status": item.status,
-                    "expires_at": timestamp(item.expires_at),
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in subscriptions
-            ],
-            "wallet_ledger": [
-                {
-                    "id": str(item.id),
-                    "delta_tokens": item.delta_tokens,
-                    "entry_type": item.entry_type,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in wallet_entries
-            ],
-            "wallet_accounts": [
-                {"balance_tokens": item.balance_tokens, "created_at": timestamp(item.created_at)}
-                for item in wallet_accounts
-            ],
-            "teacher_applications": [
-                {
-                    "id": str(item.id),
-                    "application_type": item.application_type,
-                    "school_id": str(item.school_id) if item.school_id else None,
-                    "school_name": item.school_name,
-                    "subjects": item.subjects,
-                    "qualifications": item.qualifications,
-                    "years_experience": item.years_experience,
-                    "professional_bio": item.professional_bio,
-                    "status": item.status,
-                    "submitted_at": timestamp(item.submitted_at),
-                    "reviewed_at": timestamp(item.reviewed_at),
-                    "review_note": item.review_note,
-                }
-                for item in teacher_applications
-            ],
-            "teacher_profiles": [
-                {
-                    "application_type": item.application_type,
-                    "school_id": str(item.school_id) if item.school_id else None,
-                    "subjects": item.subjects,
-                    "qualifications": item.qualifications,
-                    "years_experience": item.years_experience,
-                    "professional_bio": item.professional_bio,
-                    "verification_status": item.verification_status,
-                    "approved_at": timestamp(item.approved_at),
-                }
-                for item in teacher_profiles
-            ],
-            "school_memberships": [
-                {
-                    "id": str(item.id),
-                    "school_id": str(item.school_id),
-                    "member_role": item.member_role,
-                    "status": item.status,
-                    "reviewed_at": timestamp(item.reviewed_at),
-                    "review_note": item.review_note,
-                }
-                for item in school_memberships
-            ],
-            "teacher_student_assignments": [
-                {
-                    "id": str(item.id),
-                    "teacher_id": str(item.teacher_id),
-                    "student_id": str(item.student_id),
-                    "school_id": str(item.school_id) if item.school_id else None,
-                    "status": item.status,
-                    "accepted_at": timestamp(item.accepted_at),
-                    "ended_at": timestamp(item.ended_at),
-                }
-                for item in teacher_assignments
-            ],
-            "guardian_consents": [
-                {
-                    "id": str(item.id),
-                    "guardian_email": item.guardian_email,
-                    "guardian_name": item.guardian_name,
-                    "relationship": item.relationship,
-                    "status": item.status,
-                    "policy_version": item.policy_version,
-                    "verified_at": timestamp(item.verified_at),
-                    "expires_at": timestamp(item.expires_at),
-                }
-                for item in guardian_consents
-            ],
-            "notification_logs": [
-                {
-                    "channel": item.channel,
-                    "status": item.status,
-                    "error_category": item.error_category,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in notification_logs
-            ],
-            "role_history": [
-                {
-                    "previous_role": item.previous_role,
-                    "new_role": item.new_role,
-                    "reason": item.reason,
-                    "created_at": timestamp(item.created_at),
-                }
-                for item in role_history
-            ],
+        records = {
+            "conversations": await own_records(Conversation),
+            "messages": await own_records(Message),
+            "message_feedback": await own_records(MessageFeedback),
+            "escalations": await own_records(Escalation),
+            "quizzes": await own_records(Quiz),
+            "quiz_attempts": await own_records(QuizAttempt),
+            "study_plans": await own_records(StudyPlan),
+            "study_plan_items": await own_records(StudyPlanItem),
+            "revision_schedules": await own_records(RevisionSchedule),
+            "notes": await own_records(Note),
+            "note_chunks": await own_records(NoteChunk),
+            "roles": await own_records(UserRole),
+            "role_history": await own_records(UserRoleHistory),
+            "teacher_student_assignments": assignment_records,
+            "schools_created": await own_records(School, "created_by"),
+            "shared_resources_uploaded": await own_records(GlobalNote, "uploaded_by"),
+            "guardian_consents": await own_records(GuardianConsent, "child_user_id"),
+            "teacher_applications": await own_records(TeacherApplication),
+            "teacher_profiles": await own_records(TeacherProfile),
+            "school_memberships": await own_records(SchoolMembership),
+            "notifications": await own_records(Notification),
+            "notification_logs": await own_records(NotificationLog),
+            "revision_reminder_deliveries": await own_records(RevisionReminderDelivery),
+            "contact_messages": await own_records(ContactMessage, "email", user.email),
+            "newsletter_subscriptions": await own_records(
+                NewsletterSubscriber, "email", user.email
+            ),
+            "analytics_events": await own_records(AnalyticsEvent),
+            "audit_events": await own_records(AuditLog, "actor_id"),
+            "audit_subject_events": await own_records(AuditLog, "subject_id"),
+            "payments": await own_records(Payment),
+            "subscriptions": await own_records(Subscription),
+            "wallet_accounts": await own_records(WalletAccount),
+            "wallet_ledger_entries": await own_records(WalletLedgerEntry),
         }
-
-        t_count = len(conversations)
-        n_count = len(notes)
-        q_count = len(quizzes)
-        p_count = len(study_plans)
 
         return AccountExportResponse(
             exported_at=datetime.now(UTC),
@@ -629,7 +453,7 @@ class SettingsService:
                 "display_name": profile.display_name if profile else None,
                 "curriculum": profile.curriculum if profile else None,
                 "grade_level": profile.grade_level if profile else None,
-                "preferences": profile.preferences if profile else {},
+                "preferences": _sanitize_export_value(profile.preferences if profile else {}),
                 "settings": {
                     "language": user_settings.language,
                     "date_format": user_settings.date_format,
@@ -638,93 +462,87 @@ class SettingsService:
                     "tutor_style": user_settings.tutor_style,
                     "tutor_depth": user_settings.tutor_depth,
                     "avatar_url": user_settings.avatar_url,
-                    "custom_preferences": user_settings.custom_preferences,
-                    "analytics_consent": user_settings.analytics_consent,
+                    "teacher_settings": _sanitize_export_value(user_settings.teacher_settings),
+                    "admin_settings": _sanitize_export_value(user_settings.admin_settings),
+                    "custom_preferences": _sanitize_export_value(user_settings.custom_preferences),
+                    "consent": {
+                        "disclaimer_accepted": user_settings.disclaimer_accepted,
+                        "cookie_consent": user_settings.cookie_consent,
+                        "cookie_categories": user_settings.cookie_categories,
+                        "analytics_consent": user_settings.analytics_consent,
+                    },
                 },
             },
-            threads_count=t_count,
-            notes_count=n_count,
-            quizzes_count=q_count,
-            plans_count=p_count,
-            data=data,
+            threads_count=len(records["conversations"]),
+            notes_count=len(records["notes"]),
+            quizzes_count=len(records["quizzes"]),
+            plans_count=len(records["study_plans"]),
+            records=records,
         )
 
     async def request_account_deletion_otp(
         self, principal: AuthenticatedPrincipal
     ) -> dict[str, str]:
-        """
-        Generate a secure 6-digit OTP, cache its SHA-256 hash, and email it to the user.
-        Admins cannot request self-deletion.
-        """
+        """Send a rate-limited, single-use deletion code using Redis only."""
         if "admin" in set(principal.roles):
             raise ForbiddenError("Admin accounts cannot be self-deleted via automated OTP flow.")
+
+        if self._cache is None:
+            raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
 
         user = await self._identity_repo.get_user_by_id(principal.user_id)
         if user is None or not user.email:
             raise NotFoundError("User email not found for dispatching deletion OTP.")
 
-        # Generate 6-digit numeric OTP
-        otp_number = secrets.randbelow(900_000) + 100_000
-        otp = str(otp_number)
+        cooldown = await self._cache.set_json_if_absent(
+            f"deletion_otp_cooldown:{principal.user_id}",
+            {"requested": True},
+            ttl_seconds=60,
+        )
+        if cooldown is None:
+            raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+        if not cooldown:
+            raise BadRequestError("Please wait before requesting another deletion code.")
+
+        otp = str(secrets.randbelow(900_000) + 100_000)
         otp_hash = hashlib.sha256(otp.encode("utf-8")).hexdigest()
+        stored = await self._cache.set_json(
+            f"deletion_otp:{principal.user_id}",
+            {"hash": otp_hash},
+            ttl_seconds=DELETION_OTP_TTL_SECONDS,
+        )
+        if not stored:
+            await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
+            raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
 
-        # Production deletion challenges must be shared across API instances.
-        cache_key = f"deletion_otp:{principal.user_id}"
-        expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
-        if self._cache is not None:
-            try:
-                await self._cache.set_json_required(
-                    cache_key,
-                    {"hash": otp_hash, "attempts": 0},
-                    ttl_seconds=DELETION_OTP_TTL_SECONDS,
-                )
-            except Exception as exc:
-                logger.exception("Could not persist account deletion challenge")
-                raise ServiceUnavailableError(
-                    "Account deletion verification is temporarily unavailable."
-                ) from exc
-        elif settings.environment.lower() in {"production", "prod"}:
-            raise ServiceUnavailableError(
-                "Account deletion verification is temporarily unavailable."
-            )
-        else:
-            _IN_MEMORY_DELETION_OTPS[principal.user_id] = (otp_hash, expires_at, 0)
-
-        # Send email via EmailService
         html_content = (
-            f"<div style='font-family: sans-serif; max-width: 500px; "
-            f"margin: auto; padding: 20px;'>"
-            f"<h2>Account Deletion Confirmation</h2>"
-            f"<p>You requested to deactivate your GilaniAI account and erase your personal "
-            f"learning data.</p>"
-            f"<p>Use the following 6-digit verification code to confirm deletion:</p>"
+            "<div style='font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px;'>"
+            "<h2>Account Deletion Confirmation</h2>"
+            "<p>You requested to permanently delete your GilaniAI account.</p>"
+            "<p>Use the following 6-digit verification code to confirm deletion:</p>"
             f"<div style='font-size: 28px; font-weight: bold; letter-spacing: 4px; "
             f"background: #fee2e2; color: #b91c1c; padding: 12px 24px; text-align: center; "
             f"border-radius: 8px; margin: 20px 0;'>{otp}</div>"
-            f"<p>This code will expire in <strong>10 minutes</strong>. "
-            f"If you did not request this, please change your password immediately.</p>"
-            f"</div>"
+            "<p>This code expires in <strong>10 minutes</strong>. "
+            "If you did not request this, ignore this email.</p></div>"
         )
         plain_text = (
-            f"GilaniAI Account Deactivation and Data Deletion\n\n"
-            f"Your verification code is: {otp}\n\n"
-            f"This code expires in 10 minutes. If you did not make this request, ignore this email."
+            f"GilaniAI Account Deletion\n\nYour verification code is: {otp}\n\n"
+            "This code expires in 10 minutes. If you did not make this request, ignore this email."
         )
 
-        delivered = await self._email_service.send_email(
+        sent = await self._email_service.send_email(
             to=user.email,
             subject="GilaniAI: Confirm Account Deletion",
             html_content=html_content,
             plain_text=plain_text,
             user_id=principal.user_id,
         )
-        if not delivered:
-            if self._cache is not None:
-                await self._cache.delete(cache_key)
-            else:
-                _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
+        if not sent:
+            await self._cache.delete(f"deletion_otp:{principal.user_id}")
+            await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
             raise ServiceUnavailableError(
-                "The verification email could not be delivered. Please try again later."
+                "The account deletion confirmation email could not be delivered. Please try again."
             )
 
         logger.info("Account deletion OTP sent to user %s", principal.user_id)
@@ -734,235 +552,332 @@ class SettingsService:
         }
 
     async def confirm_delete_account(
-        self, principal: AuthenticatedPrincipal, otp: str
+        self,
+        principal: AuthenticatedPrincipal,
+        otp: str,
+        *,
+        otp_preverified: bool = False,
+        commit: bool = True,
     ) -> AccountDeletionResponse:
         """
-        Verify the deletion OTP, erase private learning data, and retain only
-        pseudonymized financial/audit records required for reconciliation.
+        Disable the account, erase user-owned learning/profile data, and retain
+        pseudonymous financial and immutable audit records where required.
         """
         if "admin" in set(principal.roles):
             raise ForbiddenError("Admin accounts cannot be deleted.")
 
         cache_key = f"deletion_otp:{principal.user_id}"
-        expected_hash: str | None = None
-        attempts = 0
-        expires_at = datetime.now(UTC).timestamp() + DELETION_OTP_TTL_SECONDS
-
-        if self._cache is not None:
-            try:
-                cached_data = await self._cache.get_json_required(cache_key)
-            except Exception as exc:
-                logger.exception("Could not load account deletion challenge")
-                raise ServiceUnavailableError(
-                    "Account deletion verification is temporarily unavailable."
-                ) from exc
-            if isinstance(cached_data, dict):
-                expected_hash = cached_data.get("hash")
-                attempts = int(cached_data.get("attempts", 0))
-        else:
-            in_mem = _IN_MEMORY_DELETION_OTPS.get(principal.user_id)
-            if in_mem:
-                expected_hash, expires_at, attempts = in_mem
-                if datetime.now(UTC).timestamp() > expires_at:
-                    _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
-                    expected_hash = None
-
-        if not expected_hash:
-            raise BadRequestError("Verification code has expired or was not requested.")
-        if attempts >= MAX_DELETION_OTP_ATTEMPTS:
-            raise BadRequestError("Too many incorrect codes. Request a new verification code.")
-
-        candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
-        if not secrets.compare_digest(candidate_hash, expected_hash):
-            attempts += 1
-            if self._cache is not None:
-                remaining_ttl = max(1, int(expires_at - datetime.now(UTC).timestamp()))
-                try:
-                    await self._cache.set_json_required(
-                        cache_key,
-                        {"hash": expected_hash, "attempts": attempts},
-                        ttl_seconds=remaining_ttl,
-                    )
-                except Exception as exc:
-                    logger.exception("Could not update account deletion challenge attempts")
-                    raise ServiceUnavailableError(
-                        "Account deletion verification is temporarily unavailable."
-                    ) from exc
-            else:
-                _IN_MEMORY_DELETION_OTPS[principal.user_id] = (
-                    expected_hash,
-                    expires_at,
-                    attempts,
+        if not otp_preverified:
+            if self._cache is None:
+                raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+            candidate_hash = hashlib.sha256(otp.strip().encode("utf-8")).hexdigest()
+            consumed = await self._cache.compare_and_delete_json_field(
+                cache_key, "hash", candidate_hash
+            )
+            if consumed is None:
+                raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+            if not consumed:
+                attempts = await self._cache.increment_counter(
+                    f"deletion_otp_attempts:{principal.user_id}",
+                    ttl_seconds=DELETION_OTP_TTL_SECONDS,
                 )
-            if attempts >= MAX_DELETION_OTP_ATTEMPTS:
-                if self._cache is not None:
+                if attempts is None:
+                    raise ServiceUnavailableError("Account deletion is temporarily unavailable.")
+                if attempts >= 5:
                     await self._cache.delete(cache_key)
-                else:
-                    _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
-                raise BadRequestError("Too many incorrect codes. Request a new verification code.")
-            raise BadRequestError("Invalid verification code. Please check your email.")
+                raise BadRequestError("Invalid or expired verification code.")
 
         user = await self._identity_repo.get_user_by_id(principal.user_id)
-        if user is None or user.status != "active":
-            raise NotFoundError("Active account not found.")
+        if user is None:
+            raise NotFoundError("User account not found.")
 
-        identities_result = await self._s.execute(
-            select(UserIdentity).where(UserIdentity.user_id == principal.user_id)
-        )
-        identities = list(identities_result.scalars().all())
-        storage_result = await self._s.execute(
+        if not otp_preverified:
+            if user.status != "active":
+                raise BadRequestError("This account already has a deletion request in progress.")
+            now = datetime.now(UTC)
+            status_token = secrets.token_urlsafe(32)
+            status_token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
+            await set_rls_service_context(self._s, "account_deletion")
+            self._s.add(
+                OutboxEvent(
+                    id=uuid.uuid4(),
+                    event_type="account.deletion.execute",
+                    payload={
+                        "user_id": str(principal.user_id),
+                        "requested_at": now.isoformat(),
+                        "status_token_hash": status_token_hash,
+                    },
+                    status="pending",
+                    attempts=0,
+                    next_attempt_at=None,
+                    processed_at=None,
+                    created_at=now,
+                )
+            )
+            self._s.add(
+                AuditLog(
+                    id=uuid.uuid4(),
+                    actor_id=principal.user_id,
+                    action="account.deletion.pending",
+                    subject_id=principal.user_id,
+                    request_id=request_id_ctx.get() or None,
+                    metadata_={
+                        "reason": "user_confirmed_via_email_otp",
+                        "status": "pending",
+                        "provider_cleanup_is_retryable": True,
+                    },
+                    created_at=now,
+                )
+            )
+            user.status = "deletion_pending"
+            user.tokens_valid_after = now
+            user.updated_at = now
+            await self._s.commit()
+            if self._cache is not None:
+                await self._cache.delete(f"deletion_otp_attempts:{principal.user_id}")
+                await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
+                await self._cache.delete_prefix(f"user:{principal.user_id}:")
+                await self._cache.delete_prefix(f"principal:{principal.user_id}:")
+            invalidate_principal_cache(principal.user_id)
+            logger.info("Account %s queued for deletion finalization", principal.user_id)
+            return AccountDeletionResponse(
+                deleted=False,
+                user_id=principal.user_id,
+                message=(
+                    "Your deletion request is confirmed. Your account has been disabled, "
+                    "and secure removal of linked data is being finalized."
+                ),
+                status_token=status_token,
+            )
+
+        # Purge private uploaded objects before removing their database references.
+        # Object keys are always reconstructed inside this user's storage namespace.
+        note_keys_result = await self._s.execute(
             select(Note.storage_key).where(
                 Note.user_id == principal.user_id,
                 Note.storage_key.is_not(None),
             )
         )
-        storage_keys = [key for key in storage_result.scalars().all() if key]
-        now = datetime.now(UTC)
+        storage_keys = {key for key in note_keys_result.scalars().all() if key}
+        message_parts_result = await self._s.execute(
+            select(Message.parts).where(Message.user_id == principal.user_id)
+        )
+        for parts in message_parts_result.scalars().all():
+            if not isinstance(parts, list):
+                continue
+            for part in parts:
+                if not isinstance(part, dict):
+                    continue
+                file_id = part.get("file_id")
+                if isinstance(file_id, str):
+                    try:
+                        parsed_file_id = uuid.UUID(file_id)
+                    except ValueError:
+                        continue
+                    storage_keys.add(f"chat-attachments/{principal.user_id}/{parsed_file_id}")
 
-        # Keep the identity row as a tombstone because payment/subscription and
-        # wallet ledgers intentionally RESTRICT physical user deletion. This
-        # also ensures old provider subjects cannot provision a fresh account.
-        account_email = user.email
-        user.status = "deleted"
-        user.email = None
-        user.email_verified_at = None
-        user.tokens_valid_after = now
+        if storage_keys:
+            from api.storage.factory import get_storage_adapter
+
+            storage = get_storage_adapter()
+            try:
+                # Sweep complete user namespaces first so abandoned uploads that
+                # never reached a database row are removed as well.
+                for namespace in ("notes", "chat-attachments"):
+                    await storage.delete_prefix(prefix=f"{namespace}/{principal.user_id}/")
+                for key in sorted(storage_keys):
+                    await storage.delete_object(key=key)
+            except Exception as exc:
+                logger.exception("Account data storage purge failed for %s", principal.user_id)
+                raise ServiceUnavailableError(
+                    "Account data could not be fully removed from file storage. Please retry."
+                ) from exc
+
+        # Remove upstream Supabase identities before changing local identity state.
+        # A provider failure aborts the operation so the user is not told deletion
+        # succeeded while their external login remains active.
+        identity_result = await self._s.execute(
+            select(UserIdentity).where(UserIdentity.user_id == principal.user_id)
+        )
+        identities = identity_result.scalars().all()
+        if not identities:
+            raise BadRequestError(
+                "The account's external login identity could not be verified for deletion. "
+                "Please contact support."
+            )
         for identity in identities:
-            identity.email = None
+            try:
+                auth_user_id = uuid.UUID(identity.subject)
+            except (ValueError, TypeError) as exc:
+                raise BadRequestError(
+                    "A linked identity requires support-assisted deletion. Contact support."
+                ) from exc
+            await self._auth_client.delete_user(str(auth_user_id))
 
-        # Remove user-owned educational and operational data. Cascades remove
-        # message/quiz/plan children and vector chunks; global curriculum data
-        # is never touched.
-        for model in (
-            Conversation,
-            Note,
-            Quiz,
-            StudyPlan,
-            RevisionSchedule,
-            Notification,
-            TeacherApplication,
-            TeacherProfile,
-            SchoolMembership,
-            UserProfile,
-            UserSettings,
-        ):
-            await self._s.execute(delete(model).where(model.user_id == principal.user_id))
-        await self._s.execute(
-            delete(GuardianConsent).where(GuardianConsent.child_user_id == principal.user_id)
-        )
-        await self._s.execute(
-            delete(TeacherStudentAssignment).where(
-                or_(
-                    TeacherStudentAssignment.teacher_id == principal.user_id,
-                    TeacherStudentAssignment.student_id == principal.user_id,
-                )
-            )
-        )
+        now = datetime.now(UTC)
+        original_email = user.email
 
-        # Preserve role history but revoke every active privilege.
-        await self._s.execute(
-            update(UserRole)
-            .where(UserRole.user_id == principal.user_id, UserRole.revoked_at.is_(None))
-            .values(revoked_at=now)
-        )
-        # Delivery logs retain aggregate operational value without identifying
-        # the deleted account. Financial records remain linked to the tombstone.
-        await self._s.execute(
-            update(NotificationLog)
-            .where(NotificationLog.user_id == principal.user_id)
-            .values(user_id=None)
-        )
-        await self._s.execute(
-            update(Payment).where(Payment.user_id == principal.user_id).values(phone_number=None)
-        )
-        if account_email:
-            await self._s.execute(
-                update(NewsletterSubscriber)
-                .where(NewsletterSubscriber.email == account_email)
-                .values(
-                    email=f"deleted-{uuid.uuid4().hex}@invalid.example",
-                    subscribed=False,
-                )
-            )
-            await self._s.execute(
-                update(OutboxEvent)
-                .where(
-                    OutboxEvent.status == "pending",
-                    OutboxEvent.payload["email"].astext == account_email,
-                )
-                .values(status="cancelled", payload={"cancelled_reason": "account_deleted"})
-            )
+        # The account-deletion context is only set after OTP verification and
+        # upstream identity removal. It permits cross-user artifact cleanup
+        # without weakening ordinary owner/admin RLS policies.
+        await set_rls_service_context(self._s, "account_deletion")
 
-        await self._s.execute(
-            update(OutboxEvent)
-            .where(
-                OutboxEvent.status == "pending",
-                OutboxEvent.payload["user_id"].astext == str(principal.user_id),
-            )
-            .values(status="cancelled", payload={"cancelled_reason": "account_deleted"})
-        )
-        await self._s.execute(
-            update(WalletAccount)
-            .where(WalletAccount.user_id == principal.user_id)
-            .values(balance_tokens=0)
-        )
-        await self._s.execute(
-            update(Subscription)
-            .where(
-                Subscription.user_id == principal.user_id,
-                Subscription.status == "active",
-            )
-            .values(status="cancelled")
-        )
-
-        # The Auth provider deletion is retried by the transactional outbox.
-        # It runs after this transaction commits, so provider downtime cannot
-        # restore app access or cause the personal-data purge to be rolled back.
-        self._s.add(
-            OutboxEvent(
-                id=uuid.uuid4(),
-                event_type="identity.delete_auth_user",
-                payload={
-                    "user_id": str(principal.user_id),
-                    "identities": [
-                        {"issuer": item.issuer, "subject": item.subject} for item in identities
-                    ],
-                    "storage_keys": storage_keys,
-                },
-                status="pending",
-                attempts=0,
-                next_attempt_at=now,
-            )
-        )
+        # Immutable audit evidence deliberately survives account anonymization.
         self._s.add(
             AuditLog(
                 id=uuid.uuid4(),
-                actor_id=None,
+                actor_id=principal.user_id,
                 action="account.deleted",
                 subject_id=principal.user_id,
                 request_id=request_id_ctx.get() or None,
                 metadata_={
                     "reason": "user_confirmed_via_email_otp",
                     "financial_records_retained": True,
+                    "personal_profile_data_erased": True,
                 },
                 created_at=now,
             )
         )
 
-        await self._s.commit()
+        # Remove user-owned learning content and derived indexes.
+        for model in (
+            AnalyticsEvent,
+            MessageFeedback,
+            Escalation,
+            Message,
+            Conversation,
+            QuizAttempt,
+            Quiz,
+            StudyPlanItem,
+            StudyPlan,
+            RevisionSchedule,
+            NoteChunk,
+            Note,
+        ):
+            await self._s.execute(delete(model).where(model.user_id == principal.user_id))
+
+        # Remove role-specific identity and school relationship data, but keep
+        # the school itself and null its creator reference.
+        await self._s.execute(
+            update(School).where(School.created_by == principal.user_id).values(created_by=None)
+        )
+        if original_email:
+            await self._s.execute(
+                update(School)
+                .where(School.contact_email == original_email)
+                .values(contact_email=None)
+            )
+        await self._s.execute(
+            update(GlobalNote)
+            .where(GlobalNote.uploaded_by == principal.user_id)
+            .values(uploaded_by=None)
+        )
+        await self._s.execute(
+            delete(TeacherStudentAssignment).where(
+                (TeacherStudentAssignment.teacher_id == principal.user_id)
+                | (TeacherStudentAssignment.student_id == principal.user_id)
+            )
+        )
+        # Retain guardian-consent evidence, but erase guardian identifiers and
+        # invalidate the one-time consent token for this account and its contacts.
+        consent_identity_filters = [GuardianConsent.child_user_id == principal.user_id]
+        if original_email:
+            consent_identity_filters.append(GuardianConsent.guardian_email == original_email)
+        consent_rows = await self._s.execute(
+            select(GuardianConsent).where(or_(*consent_identity_filters))
+        )
+        for consent in consent_rows.scalars().all():
+            consent.guardian_email = f"deleted+{principal.user_id}@deleted.invalid"
+            consent.guardian_name = None
+            consent.token_hash = hashlib.sha256(
+                f"deleted-consent:{consent.id}".encode()
+            ).hexdigest()
+
+        await self._s.execute(
+            update(Escalation)
+            .where(Escalation.reviewer_id == principal.user_id)
+            .values(reviewer_id=None, updated_at=now)
+        )
+        await self._s.execute(
+            delete(Notification).where(Notification.student_id == principal.user_id)
+        )
+        for model in (
+            SchoolMembership,
+            TeacherApplication,
+            TeacherProfile,
+            Notification,
+            NotificationLog,
+            RevisionReminderDelivery,
+            UserRole,
+            UserIdentity,
+            UserProfile,
+            UserSettings,
+        ):
+            await self._s.execute(delete(model).where(model.user_id == principal.user_id))
+
+        if original_email:
+            await self._s.execute(
+                delete(ContactMessage).where(ContactMessage.email == original_email)
+            )
+            await self._s.execute(
+                delete(NewsletterSubscriber).where(NewsletterSubscriber.email == original_email)
+            )
+
+        # Suppress pending events that could still contain the deleted user's data.
+        outbox_identity_filters = [
+            OutboxEvent.payload["user_id"].astext == str(principal.user_id),
+            OutboxEvent.payload["teacher_id"].astext == str(principal.user_id),
+            OutboxEvent.payload["student_id"].astext == str(principal.user_id),
+        ]
+        if original_email:
+            outbox_identity_filters.append(OutboxEvent.payload["email"].astext == original_email)
+        await self._s.execute(
+            update(OutboxEvent)
+            .where(
+                or_(*outbox_identity_filters),
+                OutboxEvent.event_type != "account.deletion.execute",
+            )
+            .values(
+                payload={"suppressed": True, "reason": "account_deleted"},
+                status="processed",
+                next_attempt_at=None,
+                processed_at=now,
+            )
+        )
+
+        # Keep the stable internal ID for payment/ledger foreign keys and audit
+        # references, but remove direct account identifiers and revoke all sessions.
+        user.email = None
+        user.email_verified_at = None
+        user.status = "deleted"
+        user.tokens_valid_after = now
+        user.updated_at = now
+
+        # Phone numbers are not needed to reconcile a completed payment; provider
+        # receipts, amounts, ledger entries and immutable audit references remain.
+        await self._s.execute(
+            update(Payment).where(Payment.user_id == principal.user_id).values(phone_number=None)
+        )
+
         if self._cache is not None:
             await self._cache.delete(cache_key)
-        else:
-            _IN_MEMORY_DELETION_OTPS.pop(principal.user_id, None)
-        invalidate_principal_cache(principal.user_id)
+            await self._cache.delete(f"deletion_otp_attempts:{principal.user_id}")
+            await self._cache.delete(f"deletion_otp_cooldown:{principal.user_id}")
+            await self._cache.delete_prefix(f"user:{principal.user_id}:")
+            await self._cache.delete_prefix(f"principal:{principal.user_id}:")
 
-        logger.info("Account %s privacy deletion completed", principal.user_id)
+        if commit:
+            await self._s.commit()
+            invalidate_principal_cache(principal.user_id)
+        if commit:
+            logger.info("Account %s successfully anonymized and disabled", principal.user_id)
+
         return AccountDeletionResponse(
             deleted=True,
             user_id=principal.user_id,
             message=(
-                "Your account is deactivated and personal learning data has been deleted. "
-                "Financial and security records are retained only where required; "
-                "authentication-provider deletion is queued for retry."
+                "Your account has been disabled and profile and learning data erased. "
+                "Financial transaction and audit records required for reconciliation "
+                "or accountability are retained without your email or phone number."
             ),
         )

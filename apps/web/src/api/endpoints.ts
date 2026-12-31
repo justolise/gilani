@@ -138,8 +138,7 @@ export const API_ENDPOINTS = {
       plan: (key: string) => `/v1/admin/ai-billing/plans/${encodeURIComponent(key)}`,
       usage: "/v1/admin/ai-billing/usage",
       reservationsForReview: "/v1/admin/ai-billing/reservations/review",
-      writeOffReservation: (id: string) =>
-        `/v1/admin/ai-billing/reservations/${id}/write-off`,
+      writeOffReservation: (id: string) => `/v1/admin/ai-billing/reservations/${id}/write-off`,
       releaseUnusedReservation: (id: string) =>
         `/v1/admin/ai-billing/reservations/${id}/release-unused`,
       routingPolicies: "/v1/admin/ai/routing-policies",
@@ -159,6 +158,8 @@ export const API_ENDPOINTS = {
     auditLogs: "/v1/admin/audit-logs",
     notificationHealth: "/v1/admin/notification-health",
     activityReport: "/v1/admin/reports/activity",
+    requestAccountDeletion: (userId: string) =>
+      `/v1/admin/account-lifecycle/users/${userId}/request-deletion`,
     teacherApplications: "/v1/admin/teachers/applications",
     teacherApplication: (id: string) => `/v1/admin/teachers/applications/${id}`,
     schools: "/v1/admin/teachers/schools",
@@ -204,6 +205,7 @@ export const API_ENDPOINTS = {
     update: "/v1/settings",
     clearChat: "/v1/settings/clear-chat",
     export: "/v1/settings/export",
+    exportArchive: "/v1/settings/export/archive",
     requestDeletion: "/v1/settings/request-deletion",
     confirmDeletion: "/v1/settings/confirm-deletion",
     events: "/v1/settings/events",

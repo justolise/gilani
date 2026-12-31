@@ -14,6 +14,7 @@ from api.auth.provisioning import invalidate_principal_cache
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import (
     BadRequestError,
+    ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
     request_id_ctx,
@@ -553,6 +554,29 @@ async def update_user_role(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> UpdateUserRoleResponse:
+    # Serialize role transitions before reading or locking target-account rows.
+    # Otherwise two concurrent demotions can each lock their own admin row,
+    # then wait on the other row while acquiring the global admin lock set.
+    await db.execute(select(func.pg_advisory_xact_lock(731204001)))
+
+    # The request principal may have been an admin when the request started but
+    # demoted while waiting for the global role-transition lock. Re-check the
+    # authoritative role inside this transaction before changing any account.
+    actor_admin_role = await db.execute(
+        select(UserRole.id)
+        .join(User, User.id == UserRole.user_id)
+        .where(
+            UserRole.user_id == principal.user_id,
+            UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None),
+            User.status == "active",
+            User.email_verified_at.is_not(None),
+        )
+        .with_for_update(of=UserRole)
+    )
+    if actor_admin_role.scalar_one_or_none() is None:
+        raise ForbiddenError("Administrator access is no longer active.")
+
     if principal.user_id == user_id and payload.role != "admin":
         raise BadRequestError("Cannot remove your own admin role.")
 
@@ -588,21 +612,29 @@ async def update_user_role(
     if "admin" in active_role_keys and payload.role != "admin":
         if principal.user_id == user_id:
             raise BadRequestError("Cannot remove your own admin role.")
-        admin_count = int(
+        # Lock every active administrator role row in a stable order before
+        # checking the count. Without this shared lock, two concurrent role
+        # changes could both observe two admins and remove each other's access.
+        active_admin_roles = (
             (
                 await db.execute(
-                    select(func.count())
-                    .select_from(UserRole)
+                    select(UserRole)
                     .join(User, User.id == UserRole.user_id)
                     .where(
                         UserRole.role_key == "admin",
                         UserRole.revoked_at.is_(None),
                         User.status == "active",
+                        User.email_verified_at.is_not(None),
                     )
+                    .order_by(UserRole.user_id)
+                    .with_for_update(of=UserRole)
                 )
-            ).scalar_one()
+            )
+            .scalars()
+            .all()
         )
-        if admin_count <= 1:
+        target_is_active_admin = any(role.user_id == user_id for role in active_admin_roles)
+        if target_is_active_admin and len(active_admin_roles) <= 1:
             raise BadRequestError("Cannot remove the final active administrator.")
 
     if payload.role == "teacher":
@@ -620,6 +652,11 @@ async def update_user_role(
             )
 
     now = datetime.now(UTC)
+    audit_reason = (
+        payload.reason.strip()
+        if payload.reason and payload.reason.strip()
+        else "Administrator role change."
+    )
     if "teacher" in active_role_keys and payload.role != "teacher":
         teacher_profile_result = await db.execute(
             select(TeacherProfile).where(TeacherProfile.user_id == user_id).with_for_update()
@@ -627,6 +664,7 @@ async def update_user_role(
         teacher_profile = teacher_profile_result.scalar_one_or_none()
         if teacher_profile:
             teacher_profile.verification_status = "suspended"
+            teacher_profile.updated_at = now
 
         assignment_result = await db.execute(
             select(TeacherStudentAssignment)
@@ -640,6 +678,7 @@ async def update_user_role(
         for assignment in affected_assignments:
             assignment.status = "revoked"
             assignment.ended_at = now
+            assignment.updated_at = now
             db.add(
                 Notification(
                     id=uuid.uuid4(),
@@ -666,6 +705,19 @@ async def update_user_role(
             membership.status = "revoked"
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
+            membership.updated_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    title="Teacher school affiliation ended",
+                    body="Your school affiliation was ended by an administrator.",
+                    type="school_membership",
+                    link="/app/teacher-application",
+                    read=False,
+                    created_at=now,
+                )
+            )
 
         db.add(
             AuditLog(
@@ -675,7 +727,7 @@ async def update_user_role(
                 subject_id=user_id,
                 request_id=request_id_ctx.get() or None,
                 metadata_={
-                    "reason": payload.reason,
+                    "reason": audit_reason,
                     "revoked_assignments": len(affected_assignments),
                 },
                 created_at=now,
@@ -695,6 +747,7 @@ async def update_user_role(
         for assignment in student_assignments:
             assignment.status = "revoked"
             assignment.ended_at = now
+            assignment.updated_at = now
             db.add(
                 Notification(
                     id=uuid.uuid4(),
@@ -721,6 +774,19 @@ async def update_user_role(
             membership.status = "revoked"
             membership.reviewed_by = principal.user_id
             membership.reviewed_at = now
+            membership.updated_at = now
+            db.add(
+                Notification(
+                    id=uuid.uuid4(),
+                    user_id=user_id,
+                    title="School membership ended",
+                    body="Your school membership was ended because your account role changed.",
+                    type="school_membership",
+                    link="/app/school",
+                    read=False,
+                    created_at=now,
+                )
+            )
 
         db.add(
             AuditLog(
@@ -730,7 +796,7 @@ async def update_user_role(
                 subject_id=user_id,
                 request_id=request_id_ctx.get() or None,
                 metadata_={
-                    "reason": payload.reason,
+                    "reason": audit_reason,
                     "revoked_assignments": len(student_assignments),
                 },
                 created_at=now,
@@ -738,7 +804,13 @@ async def update_user_role(
         )
 
     for role in current_roles:
+        # Keep the requested role active when it is already held. This avoids
+        # a transient revoke/regrant that could invalidate legitimate scoped
+        # teacher access while an administrator is demoted to teacher.
+        if role.role_key == payload.role:
+            continue
         role.revoked_at = now
+        role.updated_at = now
 
     await db.execute(
         pg_insert(Role)
@@ -768,7 +840,7 @@ async def update_user_role(
             actor_id=principal.user_id,
             previous_role=previous_role,
             new_role=payload.role,
-            reason=payload.reason,
+            reason=audit_reason,
             created_at=now,
         )
     )
@@ -782,7 +854,7 @@ async def update_user_role(
             metadata_={
                 "previous_role": previous_role,
                 "new_role": payload.role,
-                "reason": payload.reason,
+                "reason": audit_reason,
             },
             created_at=now,
         )

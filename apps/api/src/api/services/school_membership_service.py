@@ -46,6 +46,24 @@ class SchoolMembershipService:
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
 
+    async def _lock_and_verify_admin(self, principal: AuthenticatedPrincipal) -> None:
+        """Revalidate administrator authority under the shared role-transition lock."""
+        await self._db.execute(select(func.pg_advisory_xact_lock(731204001)))
+        result = await self._db.execute(
+            select(UserRole.id)
+            .join(User, User.id == UserRole.user_id)
+            .where(
+                UserRole.user_id == principal.user_id,
+                UserRole.role_key == "admin",
+                UserRole.revoked_at.is_(None),
+                User.status == "active",
+                User.email_verified_at.is_not(None),
+            )
+            .with_for_update(of=UserRole)
+        )
+        if result.scalar_one_or_none() is None:
+            raise ForbiddenError("Administrator access is no longer active.")
+
     async def list_verified_schools(
         self,
         search: str | None = None,
@@ -90,10 +108,12 @@ class SchoolMembershipService:
             raise ForbiddenError("Only student accounts can request school membership.")
 
         school_result = await self._db.execute(
-            select(School).where(
+            select(School)
+            .where(
                 School.id == payload.school_id,
                 School.status == "verified",
             )
+            .with_for_update()
         )
         school = school_result.scalar_one_or_none()
         if not school:
@@ -313,6 +333,7 @@ class SchoolMembershipService:
         membership_id: uuid.UUID,
         payload: AdminSchoolMembershipReviewRequest,
     ) -> AdminSchoolMembershipItem:
+        await self._lock_and_verify_admin(principal)
         result = await self._db.execute(
             select(SchoolMembership)
             .where(
@@ -326,7 +347,8 @@ class SchoolMembershipService:
             raise NotFoundError("Student school membership request not found.")
         if membership.status != "pending":
             raise ConflictError("Only pending school membership requests can be reviewed.")
-        if payload.status == "rejected" and not payload.review_note:
+        review_note = (payload.review_note or "").strip()
+        if payload.status == "rejected" and not review_note:
             raise BadRequestError("A review note is required when rejecting a student membership.")
 
         school_result = await self._db.execute(
@@ -362,7 +384,7 @@ class SchoolMembershipService:
         membership.status = payload.status
         membership.reviewed_by = principal.user_id
         membership.reviewed_at = now
-        membership.review_note = payload.review_note
+        membership.review_note = review_note or None
         membership.updated_at = now
 
         self._db.add(
@@ -430,6 +452,14 @@ class SchoolMembershipService:
         if "teacher" not in principal.roles:
             raise ForbiddenError("Only verified teachers can view a school roster.")
 
+        authority_result = await self._db.execute(
+            select(func.identity.is_verified_teacher(principal.user_id))
+        )
+        if not authority_result.scalar_one():
+            raise ForbiddenError(
+                "A verified, active teacher affiliation is required to view a school roster."
+            )
+
         profile_result = await self._db.execute(
             select(TeacherProfile).where(
                 TeacherProfile.user_id == principal.user_id,
@@ -469,6 +499,23 @@ class SchoolMembershipService:
             },
         )
         rows = result.mappings().all()
+        total = int(rows[0]["total_count"]) if rows else 0
+        if not rows and offset > 0:
+            # COUNT(*) OVER() cannot return a total when OFFSET removes every row.
+            # Probe the first row only so an out-of-range page still reports the
+            # correct total and the client can navigate back to a valid page.
+            count_probe = await self._db.execute(
+                text(
+                    "SELECT * FROM identity.list_school_student_roster(:school_id, :search, 1, 0)"
+                ),
+                {
+                    "school_id": school.id,
+                    "search": search.strip() if search and search.strip() else None,
+                },
+            )
+            probe_rows = count_probe.mappings().all()
+            total = int(probe_rows[0]["total_count"]) if probe_rows else 0
+
         return TeacherSchoolRosterResponse(
             school_id=school.id,
             school_name=school.name,
@@ -481,5 +528,5 @@ class SchoolMembershipService:
                 )
                 for row in rows
             ],
-            total=int(rows[0]["total_count"]) if rows else 0,
+            total=total,
         )

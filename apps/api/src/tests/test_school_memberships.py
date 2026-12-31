@@ -139,6 +139,8 @@ async def test_admin_approval_activates_membership_and_notifies_student():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(admin.user_id),
             _result(membership),
             _result(school),
             _result(row=(student, profile)),
@@ -198,9 +200,55 @@ async def test_independent_teacher_cannot_read_school_roster():
         verification_status="verified",
     )
     db = MagicMock()
-    db.execute = AsyncMock(return_value=_result(teacher_profile))
+    db.execute = AsyncMock(side_effect=[_result(True), _result(teacher_profile)])
 
     with pytest.raises(ForbiddenError, match="verified school affiliation"):
         await SchoolMembershipService(db).list_teacher_school_roster(teacher)
 
-    db.execute.assert_awaited_once()
+    assert db.execute.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_teacher_roster_keeps_total_when_requested_page_is_out_of_range():
+    teacher = _principal("teacher")
+    school_id = uuid.uuid4()
+    teacher_profile = SimpleNamespace(
+        application_type="school",
+        school_id=school_id,
+        verification_status="verified",
+    )
+    school = SimpleNamespace(id=school_id, name="Nairobi Learning Academy", status="verified")
+
+    empty_page = MagicMock()
+    empty_page.mappings.return_value.all.return_value = []
+    first_page_probe = MagicMock()
+    first_page_probe.mappings.return_value.all.return_value = [
+        {
+            "student_id": uuid.uuid4(),
+            "display_name": "Learner",
+            "grade_level": "Form 2",
+            "curriculum": "KCSE",
+            "total_count": 37,
+        }
+    ]
+
+    db = MagicMock()
+    db.execute = AsyncMock(
+        side_effect=[
+            _result(True),
+            _result(teacher_profile),
+            _result(school),
+            empty_page,
+            first_page_probe,
+        ]
+    )
+
+    response = await SchoolMembershipService(db).list_teacher_school_roster(
+        teacher,
+        limit=20,
+        offset=60,
+    )
+
+    assert response.students == []
+    assert response.total == 37
+    assert db.execute.await_count == 5

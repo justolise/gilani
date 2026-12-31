@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     School,
     SchoolMembership,
@@ -52,6 +53,8 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
     school_id = uuid.uuid4()
     quiz_id = uuid.uuid4()
     plan_id = uuid.uuid4()
+    active_assignment_id = uuid.uuid4()
+    escalation_notification_id = uuid.uuid4()
 
     user_ids = [
         teacher_id,
@@ -84,7 +87,12 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add_all(
                 [
-                    User(id=teacher_id, email=f"{teacher_id}@test.local", status="active"),
+                    User(
+                        id=teacher_id,
+                        email=f"{teacher_id}@test.local",
+                        status="active",
+                        email_verified_at=now,
+                    ),
                     User(id=student_id, email=f"{student_id}@test.local", status="active"),
                     User(
                         id=pending_student_id,
@@ -95,11 +103,13 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         id=other_teacher_id,
                         email=f"{other_teacher_id}@test.local",
                         status="active",
+                        email_verified_at=now,
                     ),
                     User(
                         id=school_teacher_id,
                         email=f"{school_teacher_id}@test.local",
                         status="active",
+                        email_verified_at=now,
                     ),
                     User(
                         id=school_student_id,
@@ -108,8 +118,9 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     ),
                 ]
             )
+            # Insert parent users before rows that reference them; SQLAlchemy does not
+            # infer dependency ordering for these models without mapped relationships.
             await setup.flush()
-
             setup.add_all(
                 [
                     UserRole(id=uuid.uuid4(), user_id=teacher_id, role_key="teacher"),
@@ -172,7 +183,7 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                         status="active",
                     ),
                     TeacherStudentAssignment(
-                        id=uuid.uuid4(),
+                        id=active_assignment_id,
                         teacher_id=teacher_id,
                         student_id=student_id,
                         school_id=None,
@@ -239,12 +250,33 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     ),
                 ]
             )
+            setup.add(
+                Notification(
+                    id=escalation_notification_id,
+                    user_id=teacher_id,
+                    student_id=student_id,
+                    title="New Student Escalation",
+                    body="A student requested help.",
+                    type="escalation",
+                )
+            )
             await setup.commit()
 
         try:
             async with AsyncSession(engine, expire_on_commit=False) as teacher_session:
                 await teacher_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_user_context(teacher_session, teacher_id)
+
+                initial_notice = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {"notification_id": escalation_notification_id},
+                    )
+                ).scalar_one_or_none()
+                assert initial_notice == escalation_notification_id
 
                 raw_attempts = (
                     (
@@ -272,6 +304,25 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                 assert float(summary["study_tasks_completion_percent"]) == 50.0
                 assert summary["upcoming_study_tasks"] == 1
                 assert summary["last_activity_at"] is not None
+
+                active_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": teacher_id, "student_id": student_id},
+                    )
+                ).scalar_one()
+                pending_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": teacher_id, "student_id": pending_student_id},
+                    )
+                ).scalar_one()
+                assert active_scope is True
+                assert pending_scope is False
                 assert "answers" not in summary
                 assert "topics" not in summary
                 assert "goal" not in summary
@@ -292,6 +343,15 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert unrelated_summary is None
+                unrelated_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": other_teacher_id, "student_id": student_id},
+                    )
+                ).scalar_one()
+                assert unrelated_scope is False
 
                 await set_rls_user_context(teacher_session, school_teacher_id)
                 suspended_school_summary = (
@@ -301,40 +361,65 @@ async def test_teacher_progress_requires_active_assignment_and_verified_school_s
                     )
                 ).scalar_one()
                 assert suspended_school_summary is None
-
-                async with AsyncSession(engine, expire_on_commit=False) as owner_session:
-                    await owner_session.execute(
-                        text("UPDATE identity.users SET status = 'suspended' WHERE id = :id"),
-                        {"id": teacher_id},
+                suspended_school_scope = (
+                    await teacher_session.execute(
+                        text(
+                            "SELECT identity.teacher_can_review_student(:teacher_id, :student_id)"
+                        ),
+                        {"teacher_id": school_teacher_id, "student_id": school_student_id},
                     )
-                    await owner_session.commit()
+                ).scalar_one()
+                assert suspended_school_scope is False
+
+                # Revoking the student's consent must immediately remove teacher
+                # access to aggregate progress, even though learning data remains.
+                async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+                    # Exercise the student's permitted revocation path; the database
+                    # trigger rejects status changes without an authorized actor.
+                    await set_rls_user_context(admin_session, student_id)
+                    await admin_session.execute(
+                        text(
+                            """
+                            UPDATE identity.teacher_student_assignments
+                            SET status = 'revoked', ended_at = :ended_at
+                            WHERE id = :assignment_id
+                            """
+                        ),
+                        {
+                            "ended_at": datetime.now(UTC),
+                            "assignment_id": active_assignment_id,
+                        },
+                    )
+                    after_revoke_scope = (
+                        await admin_session.execute(
+                            text(
+                                "SELECT identity.teacher_can_review_student("
+                                ":teacher_id, :student_id)"
+                            ),
+                            {"teacher_id": teacher_id, "student_id": student_id},
+                        )
+                    ).scalar_one()
+                    assert after_revoke_scope is False
+                    await admin_session.commit()
+
                 await set_rls_user_context(teacher_session, teacher_id)
-                suspended_teacher_summary = (
+                revoked_summary = (
                     await teacher_session.execute(
                         text("SELECT identity.teacher_student_progress_summary(:student_id)"),
                         {"student_id": student_id},
                     )
                 ).scalar_one()
-                assert suspended_teacher_summary is None
-
-                async with AsyncSession(engine, expire_on_commit=False) as owner_session:
-                    await owner_session.execute(
-                        text("UPDATE identity.users SET status = 'active' WHERE id = :id"),
-                        {"id": teacher_id},
-                    )
-                    await owner_session.execute(
-                        text("UPDATE identity.users SET status = 'suspended' WHERE id = :id"),
-                        {"id": student_id},
-                    )
-                    await owner_session.commit()
-                await set_rls_user_context(teacher_session, teacher_id)
-                suspended_student_summary = (
+                assert revoked_summary is None
+                revoked_notice = (
                     await teacher_session.execute(
-                        text("SELECT identity.teacher_student_progress_summary(:student_id)"),
-                        {"student_id": student_id},
+                        text(
+                            "SELECT id FROM communications.notifications "
+                            "WHERE id = :notification_id"
+                        ),
+                        {"notification_id": escalation_notification_id},
                     )
-                ).scalar_one()
-                assert suspended_student_summary is None
+                ).scalar_one_or_none()
+                assert revoked_notice is None
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
                 await cleanup.execute(delete(User).where(User.id.in_(user_ids)))

@@ -3,15 +3,18 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from api.auth.guards import get_current_principal
 from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db
 from api.core.errors import BadRequestError
+from api.db.models.communications import Notification
 from api.db.models.identity import (
     School,
     SchoolMembership,
@@ -271,7 +274,7 @@ async def test_school_application_registers_pending_school_and_membership():
 
 
 @pytest.mark.asyncio
-async def test_admin_approval_promotes_student_to_teacher_role():
+async def test_admin_approval_promotes_student_and_preserves_admin_role():
     admin = AuthenticatedPrincipal(
         user_id=uuid.uuid4(),
         email="admin@example.test",
@@ -316,11 +319,19 @@ async def test_admin_approval_promotes_student_to_teacher_role():
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
+    admin_role = UserRole(
+        id=uuid.uuid4(),
+        user_id=applicant_id,
+        role_key="admin",
+        revoked_at=None,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
     old_assignment = TeacherStudentAssignment(
         id=uuid.uuid4(),
         teacher_id=applicant_id,
         student_id=uuid.uuid4(),
-        school_id=uuid.uuid4(),
+        school_id=None,
         requested_by=applicant_id,
         status="active",
     )
@@ -334,13 +345,15 @@ async def test_admin_approval_promotes_student_to_teacher_role():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(admin.user_id),
             _result(application),
             _result(school),
             _result(None),
             _result(rows=[]),
             _result(rows=[old_assignment]),
             _result(membership),
-            _result(rows=[student_role]),
+            _result(rows=[student_role, admin_role]),
             MagicMock(),
             MagicMock(),
             MagicMock(one=MagicMock(return_value=final_row)),
@@ -364,11 +377,15 @@ async def test_admin_approval_promotes_student_to_teacher_role():
     assert membership.status == "active"
     assert old_assignment.status == "revoked"
     assert old_assignment.ended_at is not None
+    assignment_notifications = [item for item in added if isinstance(item, Notification)]
+    assert len(assignment_notifications) == 1
+    assert assignment_notifications[0].user_id == old_assignment.student_id
     assert teacher_profile.verification_status == "verified"
-    assert history.previous_role == "student"
-    assert history.new_role == "teacher"
+    assert history.previous_role == "admin,student"
+    assert history.new_role == "admin,teacher"
     assert student_role.revoked_at is not None
-    assert db.execute.await_count == 10
+    assert admin_role.revoked_at is None
+    assert db.execute.await_count == 12
     db.commit.assert_awaited_once()
 
 
@@ -403,7 +420,9 @@ async def test_admin_cannot_approve_school_teacher_before_school_verification():
         submitted_at=datetime.now(UTC),
     )
     db = MagicMock()
-    db.execute = AsyncMock(side_effect=[_result(application), _result(school)])
+    db.execute = AsyncMock(
+        side_effect=[MagicMock(), _result(admin.user_id), _result(application), _result(school)]
+    )
     db.commit = AsyncMock()
 
     with pytest.raises(BadRequestError, match="Verify the school"):
@@ -611,10 +630,18 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
         member_role="teacher",
         status="active",
     )
+    student_id = uuid.uuid4()
+    student_membership = SchoolMembership(
+        id=uuid.uuid4(),
+        school_id=school.id,
+        user_id=student_id,
+        member_role="student",
+        status="active",
+    )
     assignment = TeacherStudentAssignment(
         id=uuid.uuid4(),
         teacher_id=teacher_profile.user_id,
-        student_id=uuid.uuid4(),
+        student_id=student_id,
         school_id=school.id,
         requested_by=teacher_profile.user_id,
         status="active",
@@ -622,10 +649,12 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     db = MagicMock()
     db.execute = AsyncMock(
         side_effect=[
+            MagicMock(),
+            _result(admin.user_id),
             _result(school),
             _result(rows=[teacher_profile]),
             _result(rows=[approved_application]),
-            _result(rows=[membership]),
+            _result(rows=[membership, student_membership]),
             _result(rows=[assignment]),
         ]
     )
@@ -645,6 +674,27 @@ async def test_school_suspension_revokes_teacher_access_and_assignments():
     assert teacher_profile.verification_status == "suspended"
     assert approved_application.status == "rejected"
     assert membership.status == "revoked"
+    assert student_membership.status == "revoked"
     assert assignment.status == "revoked"
     assert assignment.ended_at is not None
+    notifications = [
+        call.args[0] for call in db.add.call_args_list if isinstance(call.args[0], Notification)
+    ]
+    assert any(item.user_id == assignment.student_id for item in notifications)
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize("status", ["rejected", "needs_information"])
+def test_admin_teacher_application_review_requires_a_note(
+    status: Literal["rejected", "needs_information"],
+):
+    with pytest.raises(ValidationError, match="A review note is required"):
+        AdminTeacherApplicationReviewRequest(status=status, review_note="   ")
+
+
+@pytest.mark.parametrize("status", ["rejected", "suspended"])
+def test_admin_school_review_requires_a_note(
+    status: Literal["rejected", "suspended"],
+):
+    with pytest.raises(ValidationError, match="A review note is required"):
+        AdminSchoolReviewRequest(status=status, review_note="   ")

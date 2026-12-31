@@ -67,9 +67,11 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   const [statusReason, setStatusReason] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
   const [userSearch, setUserSearch] = useState("");
+  const [roleChangeReason, setRoleChangeReason] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [userTotal, setUserTotal] = useState(0);
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
+  const [escalationNotes, setEscalationNotes] = useState<Record<string, string>>({});
   const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
   const [resources, setResources] = useState<AdminResourceItem[]>([]);
   const [resourceOffset, setResourceOffset] = useState(0);
@@ -142,6 +144,99 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
   useEffect(() => {
     void loadSection(section, userSearch);
   }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const inspectAccountDeletion = async (userId: string, email?: string | null) => {
+    try {
+      const status = await mobileApi.getAdminAccountDeletionStatus(accessToken, userId);
+      const details = [
+        `Status: ${status.status}`,
+        `Stage: ${status.stage || "—"}`,
+        `Attempts: ${status.attempts}`,
+        `Last failure: ${status.last_error_category || "None"}`,
+        `Next retry: ${status.next_attempt_at ? new Date(status.next_attempt_at).toLocaleString() : "Not scheduled"}`,
+      ].join("\n");
+      const canRetry =
+        Boolean(status.event_id) &&
+        ["pending", "failed"].includes(status.status) &&
+        status.attempts > 0;
+      Alert.alert(
+        "Account deletion status",
+        `${email || userId}\n\n${details}`,
+        canRetry
+          ? [
+              { text: "Close", style: "cancel" },
+              {
+                text: "Retry now",
+                style: "destructive",
+                onPress: () => {
+                  const reason = roleChangeReason.trim();
+                  if (reason.length < 10) {
+                    Alert.alert(
+                      "Audit reason required",
+                      "Enter an administrator audit reason of at least 10 characters in the field above.",
+                    );
+                    return;
+                  }
+                  Alert.alert(
+                    "Confirm deletion retry",
+                    "This queues the existing deletion job immediately. It does not create a new request or bypass owner confirmation.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Retry",
+                        style: "destructive",
+                        onPress: () => {
+                          void mobileApi
+                            .retryAdminAccountDeletion(accessToken, status.event_id!, reason)
+                            .then(() => {
+                              setRoleChangeReason("");
+                              toast.success("Deletion job queued for immediate retry.");
+                            })
+                            .catch((err) =>
+                              Alert.alert("Retry failed", getFriendlyErrorMessage(err)),
+                            );
+                        },
+                      },
+                    ],
+                  );
+                },
+              },
+            ]
+          : [{ text: "Close" }],
+      );
+    } catch (err) {
+      Alert.alert("Deletion status unavailable", getFriendlyErrorMessage(err));
+    }
+  };
+
+  const updateEscalation = async (
+    escalationId: string,
+    status: "in_review" | "resolved" | "closed",
+  ) => {
+    const note = escalationNotes[escalationId]?.trim() ?? "";
+    if (status === "resolved" && !note) {
+      Alert.alert(
+        "Resolution note required",
+        "Add a resolution note before resolving this escalation.",
+      );
+      return;
+    }
+    try {
+      await mobileApi.reviewTeacherEscalation(accessToken, escalationId, {
+        status,
+        resolution_note: status === "resolved" ? note : undefined,
+      });
+      setEscalationNotes((current) => ({ ...current, [escalationId]: "" }));
+      toast.success(
+        status === "in_review"
+          ? "Escalation claimed for review."
+          : `Escalation marked as ${status}.`,
+      );
+      await loadSection("escalations");
+    } catch (err) {
+      Alert.alert("Escalation update failed", getFriendlyErrorMessage(err));
+    }
+  };
 
   const handleUploadResource = async () => {
     if (!resTitle.trim() || !resSubject.trim()) {
@@ -386,6 +481,21 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                 <Ionicons name="search" size={18} color={colors.white} />
               </Pressable>
             </View>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Administrator action audit reason</Text>
+              <Text style={styles.cardSub}>
+                Required for role changes and manual deletion retries. The reason is saved in the
+                administrator audit history.
+              </Text>
+              <TextInput
+                value={roleChangeReason}
+                onChangeText={setRoleChangeReason}
+                placeholder="Explain why this administrator action is necessary"
+                placeholderTextColor={colors.textMuted}
+                multiline
+                style={[styles.input, { minHeight: 76, textAlignVertical: "top" }]}
+              />
+            </View>
             <View style={styles.row}>
               <Pressable
                 disabled={userOffset === 0 || loading}
@@ -416,20 +526,57 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                   {(["student", "teacher", "admin"] as const).map((role) => (
                     <Pressable
                       key={role}
-                      onPress={async () => {
-                        try {
-                          await mobileApi.updateAdminUserRole(accessToken, u.user_id, role);
-                          toast.success(`Role updated to ${role}.`);
-                          void loadSection("users", userSearch, userOffset);
-                        } catch (err) {
-                          Alert.alert("Error", getFriendlyErrorMessage(err));
+                      onPress={() => {
+                        if (u.role === role) return;
+                        const reason = roleChangeReason.trim();
+                        if (!reason) {
+                          Alert.alert(
+                            "Audit reason required",
+                            "Enter a reason above before changing an account role.",
+                          );
+                          return;
                         }
+                        Alert.alert(
+                          "Confirm role change",
+                          `Change ${u.email || u.user_id} from ${u.role} to ${role}?`,
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Confirm",
+                              onPress: () => {
+                                void (async () => {
+                                  try {
+                                    await mobileApi.updateAdminUserRole(
+                                      accessToken,
+                                      u.user_id,
+                                      role,
+                                      reason,
+                                    );
+                                    setRoleChangeReason("");
+                                    toast.success(`Role updated to ${role}.`);
+                                    void loadSection("users", userSearch, userOffset);
+                                  } catch (err) {
+                                    Alert.alert("Error", getFriendlyErrorMessage(err));
+                                  }
+                                })();
+                              },
+                            },
+                          ],
+                        );
                       }}
                       style={[styles.chip, u.role === role && styles.chipActive]}
                     >
                       <Text style={styles.chipText}>{role}</Text>
                     </Pressable>
                   ))}
+                  {u.role !== "admin" ? (
+                    <Pressable
+                      style={styles.chip}
+                      onPress={() => void inspectAccountDeletion(u.user_id, u.email)}
+                    >
+                      <Text style={styles.chipText}>Deletion Status</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     style={styles.chip}
                     onPress={() => {
@@ -753,13 +900,55 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
         )}
 
         {section === "escalations" &&
-          escalations.map((esc) => (
-            <View key={esc.id} style={styles.card}>
-              <Text style={styles.cardTitle}>
-                {esc.student_display_name || esc.user_display_name || "Student"} · {esc.status}
-              </Text>
-              {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
-            </View>
+          (escalations.length === 0 ? (
+            <Text style={styles.cardSub}>There are no platform escalations to review.</Text>
+          ) : (
+            escalations.map((esc) => (
+              <View key={esc.id} style={styles.card}>
+                <Text style={styles.cardTitle}>
+                  {esc.student_display_name || esc.user_display_name || "Student"} · {esc.status}
+                </Text>
+                {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
+                {esc.status === "open" || esc.status === "pending" ? (
+                  <Pressable
+                    style={styles.primaryBtn}
+                    disabled={loading}
+                    onPress={() => void updateEscalation(esc.id, "in_review")}
+                  >
+                    <Text style={styles.primaryBtnText}>Start Review</Text>
+                  </Pressable>
+                ) : esc.status === "in_review" ? (
+                  <View style={{ gap: 10 }}>
+                    <TextInput
+                      value={escalationNotes[esc.id] ?? ""}
+                      onChangeText={(value) =>
+                        setEscalationNotes((current) => ({ ...current, [esc.id]: value }))
+                      }
+                      placeholder="Add the resolution guidance for the student"
+                      placeholderTextColor={colors.textMuted}
+                      multiline
+                      style={[styles.input, { minHeight: 76, textAlignVertical: "top" }]}
+                    />
+                    <View style={styles.row}>
+                      <Pressable
+                        style={styles.chip}
+                        disabled={loading}
+                        onPress={() => void updateEscalation(esc.id, "closed")}
+                      >
+                        <Text style={styles.chipText}>Close</Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.primaryBtn}
+                        disabled={loading || !(escalationNotes[esc.id] ?? "").trim()}
+                        onPress={() => void updateEscalation(esc.id, "resolved")}
+                      >
+                        <Text style={styles.primaryBtnText}>Resolve</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            ))
           ))}
 
         {section === "payments" && (

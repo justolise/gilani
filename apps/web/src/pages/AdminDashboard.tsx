@@ -34,14 +34,14 @@ export const AdminDashboard: React.FC = () => {
   const [users, setUsers] = useState<AdminUserProfile[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
   const [promoRole, setPromoRole] = useState<AdminUserProfile["role"]>("teacher");
+  const [promoRoleReason, setPromoRoleReason] = useState("");
   const [promoPlan, setPromoPlan] = useState<"pro" | "free">("pro");
   const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
   const [notificationHealth, setNotificationHealth] =
     useState<AdminNotificationHealthResponse | null>(null);
-  const [activityReport, setActivityReport] =
-    useState<AdminPlatformReportResponse | null>(null);
+  const [activityReport, setActivityReport] = useState<AdminPlatformReportResponse | null>(null);
   const [telemetry, setTelemetry] = useState<Awaited<
     ReturnType<typeof api.getAdminTelemetry>
   > | null>(null);
@@ -111,9 +111,17 @@ export const AdminDashboard: React.FC = () => {
 
   const handleQuickPromoteRole = async () => {
     if (!selectedUserId) return;
+    if (!promoRoleReason.trim()) {
+      toast.error("Enter a reason for this role change.");
+      return;
+    }
     setPromoting(true);
     try {
-      await api.updateAdminUserRole(selectedUserId, { role: promoRole });
+      await api.updateAdminUserRole(selectedUserId, {
+        role: promoRole,
+        reason: promoRoleReason.trim(),
+      });
+      setPromoRoleReason("");
       setUsers((prev) =>
         prev.map((u) => (u.user_id === selectedUserId ? { ...u, role: promoRole } : u)),
       );
@@ -389,7 +397,8 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
             <p className="text-[10px] text-foreground-muted">
-              {notificationHealth.processed_outbox_events_24h} events processed in the last 24 hours.
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24
+              hours.
               {notificationHealth.oldest_pending_at
                 ? ` Oldest pending event: ${new Date(notificationHealth.oldest_pending_at).toLocaleString()}.`
                 : ""}
@@ -401,9 +410,7 @@ export const AdminDashboard: React.FC = () => {
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Platform activity report
-                </h2>
+                <h2 className="text-sm font-semibold text-foreground">Platform activity report</h2>
                 <p className="text-xs text-foreground-muted">
                   Daily activity over the last {activityReport.period_days} days
                 </p>
@@ -420,18 +427,24 @@ export const AdminDashboard: React.FC = () => {
               ].map(([label, value]) => (
                 <div key={String(label)} className="rounded-lg bg-surface-muted/50 p-3">
                   <p className="text-[10px] uppercase text-foreground-muted">{String(label)}</p>
-                  <p className="text-xl font-bold text-foreground">{Number(value).toLocaleString()}</p>
+                  <p className="text-xl font-bold text-foreground">
+                    {Number(value).toLocaleString()}
+                  </p>
                 </div>
               ))}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <p className="text-foreground-muted">
                 Pending teacher applications:{" "}
-                <strong className="text-foreground">{activityReport.pending_teacher_applications}</strong>
+                <strong className="text-foreground">
+                  {activityReport.pending_teacher_applications}
+                </strong>
               </p>
               <p className="text-foreground-muted">
                 Pending school memberships:{" "}
-                <strong className="text-foreground">{activityReport.pending_school_memberships}</strong>
+                <strong className="text-foreground">
+                  {activityReport.pending_school_memberships}
+                </strong>
               </p>
             </div>
             <div className="overflow-x-auto">
@@ -447,16 +460,19 @@ export const AdminDashboard: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {activityReport.daily.slice(-7).reverse().map((day: AdminDailyActivityItem) => (
-                    <tr key={day.date} className="border-b border-border/60">
-                      <td className="py-2 pr-3 text-foreground">{day.date}</td>
-                      <td className="py-2 px-2 text-right">{day.new_users}</td>
-                      <td className="py-2 px-2 text-right">{day.conversations}</td>
-                      <td className="py-2 px-2 text-right">{day.messages}</td>
-                      <td className="py-2 px-2 text-right">{day.quiz_attempts}</td>
-                      <td className="py-2 pl-2 text-right">{day.completed_study_items}</td>
-                    </tr>
-                  ))}
+                  {activityReport.daily
+                    .slice(-7)
+                    .reverse()
+                    .map((day: AdminDailyActivityItem) => (
+                      <tr key={day.date} className="border-b border-border/60">
+                        <td className="py-2 pr-3 text-foreground">{day.date}</td>
+                        <td className="py-2 px-2 text-right">{day.new_users}</td>
+                        <td className="py-2 px-2 text-right">{day.conversations}</td>
+                        <td className="py-2 px-2 text-right">{day.messages}</td>
+                        <td className="py-2 px-2 text-right">{day.quiz_attempts}</td>
+                        <td className="py-2 pl-2 text-right">{day.completed_study_items}</td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
@@ -488,7 +504,10 @@ export const AdminDashboard: React.FC = () => {
               <label className="block text-xs font-medium text-foreground-muted">Select User</label>
               <select
                 value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedUserId(e.target.value);
+                  setPromoRoleReason("");
+                }}
                 className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
               >
                 {users.map((u) => (
@@ -512,6 +531,18 @@ export const AdminDashboard: React.FC = () => {
                   <option value="teacher">Teacher</option>
                   <option value="admin">Admin</option>
                 </select>
+              </div>
+              <div className="flex-1 min-w-40 space-y-1">
+                <label className="block text-xs font-medium text-foreground-muted">
+                  Audit reason (required)
+                </label>
+                <input
+                  value={promoRoleReason}
+                  onChange={(e) => setPromoRoleReason(e.target.value)}
+                  maxLength={500}
+                  placeholder="Why is this role change necessary?"
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
               </div>
               <Button
                 variant="secondary"
