@@ -18,6 +18,8 @@ from api.db.models.commerce import OutboxEvent
 from api.schemas.ai_billing import AIProviderInvoiceImportRequest
 from api.services.ai_provider_invoice_service import AIProviderInvoiceService
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 
 def _result(*, scalar: object | None = None, rows: Sequence[Any] | None = None) -> MagicMock:
     result = MagicMock()

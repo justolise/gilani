@@ -25,6 +25,8 @@ from api.main import app
 from api.schemas.learning import EscalationRequest
 from api.services.learning_service import LearningService
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 STUDENT_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 TEACHER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 ADMIN_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")

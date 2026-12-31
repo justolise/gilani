@@ -2,8 +2,9 @@ from collections.abc import AsyncGenerator
 from uuid import UUID
 
 from sqlalchemy import event, text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
@@ -71,6 +72,56 @@ async def set_rls_user_context(session: AsyncSession, user_id: UUID | str) -> No
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with async_session_factory() as session:
         yield session
+
+
+def create_outbox_worker_session_factory() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
+    """Create an isolated pool authenticated as the dedicated worker login.
+
+    The API runtime DATABASE_URL is deliberately never used as a fallback.
+    The returned engine must be disposed by the caller.
+    """
+    worker_url = settings.outbox_worker_database_url.strip()
+    worker_role = settings.outbox_worker_login_role.strip()
+    if not worker_url or not worker_role:
+        raise RuntimeError(
+            "Outbox processing requires OUTBOX_WORKER_DATABASE_URL and "
+            "OUTBOX_WORKER_LOGIN_ROLE; the API runtime database login cannot process jobs."
+        )
+
+    parsed_url = make_url(worker_url)
+    if parsed_url.username != worker_role:
+        raise RuntimeError(
+            "OUTBOX_WORKER_DATABASE_URL username must match OUTBOX_WORKER_LOGIN_ROLE."
+        )
+    runtime_url = make_url(settings.database_url)
+    runtime_role = runtime_url.username
+    if parsed_url.database != runtime_url.database:
+        raise RuntimeError("The outbox worker URL must target the same database as DATABASE_URL.")
+    if worker_role in {"gilani_runtime", runtime_role, settings.database_migration_role.strip()}:
+        raise RuntimeError(
+            "The outbox worker must use a dedicated login, separate from API and migration logins."
+        )
+
+    worker_connect_args = dict(connect_args)
+    if ":6543" in worker_url or "pgbouncer=true" in worker_url.lower():
+        worker_connect_args["statement_cache_size"] = 0
+        worker_connect_args["prepared_statement_cache_size"] = 0
+
+    worker_engine = create_async_engine(
+        worker_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout_seconds,
+        connect_args=worker_connect_args,
+    )
+    worker_factory = async_sessionmaker(
+        bind=worker_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    return worker_engine, worker_factory
 
 
 _ALLOWED_RLS_SERVICE_CONTEXTS = frozenset(

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     database_migration_url: str
     database_migration_role: str = ""
     redis_url: str
+    # Dedicated background-worker connection. Never reuse the API runtime login.
+    outbox_worker_database_url: str = ""
+    outbox_worker_login_role: str = ""
 
     # CORS (loaded from .env / environment)
     allowed_origins: list[str] = Field(default_factory=list)

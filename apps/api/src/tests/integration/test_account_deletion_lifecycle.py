@@ -7,11 +7,13 @@ import json
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.auth.dependencies import get_current_principal
@@ -19,11 +21,11 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.dependencies import get_db, get_redis
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
-from api.db.models.identity import User, UserIdentity, UserProfile
+from api.db.models.identity import AccountDeletionRequest, User, UserIdentity, UserProfile
 from api.db.models.knowledge import Note
 from api.db.models.learning import Conversation, Message
 from api.db.session import set_rls_service_context, set_rls_user_context
-from api.jobs.tasks.outbox_worker import process_outbox_events
+from api.jobs.tasks.outbox_worker import _assume_worker_role, process_outbox_events
 from api.main import app
 
 pytestmark = pytest.mark.integration
@@ -473,6 +475,7 @@ async def test_runtime_role_cannot_forge_account_deletion_or_outbox_context() ->
     target_user_id = uuid.uuid4()
     attacker_id = uuid.uuid4()
     request_id = uuid.uuid4()
+    conversation_id = uuid.uuid4()
     try:
         async with AsyncSession(engine, expire_on_commit=False) as setup:
             setup.add_all(
@@ -482,6 +485,13 @@ async def test_runtime_role_cannot_forge_account_deletion_or_outbox_context() ->
                 ]
             )
             await setup.flush()
+            setup.add(
+                Conversation(
+                    id=conversation_id,
+                    user_id=target_user_id,
+                    title="Victim private conversation",
+                )
+            )
             setup.add(
                 AccountDeletionRequest(
                     id=request_id,
@@ -502,6 +512,10 @@ async def test_runtime_role_cannot_forge_account_deletion_or_outbox_context() ->
                 select(AccountDeletionRequest).where(AccountDeletionRequest.id == request_id)
             )
             assert visible_req is None
+            visible_conversation = await runtime_session.scalar(
+                select(Conversation).where(Conversation.id == conversation_id)
+            )
+            assert visible_conversation is None
 
             await set_rls_service_context(runtime_session, "outbox_worker")
             visible_outbox = await runtime_session.scalar(select(OutboxEvent).limit(1))
@@ -511,6 +525,351 @@ async def test_runtime_role_cannot_forge_account_deletion_or_outbox_context() ->
             await cleanup.execute(
                 delete(AccountDeletionRequest).where(AccountDeletionRequest.id == request_id)
             )
+            await cleanup.execute(delete(Conversation).where(Conversation.id == conversation_id))
             await cleanup.execute(delete(User).where(User.id.in_([target_user_id, attacker_id])))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_migration_preserves_runtime_user_context() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    user_id = uuid.uuid4()
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add(
+                User(
+                    id=user_id,
+                    email=f"{user_id}@runtime-context.test",
+                    status="active",
+                )
+            )
+            await setup.commit()
+
+        async with engine.connect() as connection:
+            users_rls_enabled = await connection.scalar(
+                text(
+                    """
+                    SELECT relation.relrowsecurity
+                    FROM pg_class AS relation
+                    JOIN pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    WHERE namespace.nspname = 'identity'
+                      AND relation.relname = 'users'
+                    """
+                )
+            )
+            assert users_rls_enabled is False
+
+        async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+            await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(runtime_session, user_id)
+            current_user_id = await runtime_session.scalar(text("SELECT app.current_user_id()"))
+            assert current_user_id == user_id
+    finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_worker_role_assumption_fails_closed_without_membership() -> None:
+    class FakeSession:
+        def __init__(self) -> None:
+            self.scalar = AsyncMock(return_value=False)
+            self.execute = AsyncMock()
+
+    session = FakeSession()
+    with pytest.raises(RuntimeError, match="not authorized"):
+        await _assume_worker_role(cast(AsyncSession, session), "gilani_outbox_worker")
+    session.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_runtime_login_cannot_set_privileged_worker_role() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    try:
+        async with engine.connect() as connection:
+            connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+            try:
+                public_execute = await connection.scalar(
+                    text(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM pg_proc AS p
+                            CROSS JOIN LATERAL aclexplode(
+                                COALESCE(p.proacl, acldefault('f', p.proowner))
+                            ) AS acl_entry
+                            WHERE p.oid =
+                                'identity.get_account_deletion_status_by_token_hash(text)'::regprocedure
+                              AND acl_entry.grantee = 0
+                              AND acl_entry.privilege_type = 'EXECUTE'
+                        )
+                        """
+                    )
+                )
+                assert public_execute is False
+                runtime_execute = await connection.scalar(
+                    text(
+                        "SELECT has_function_privilege("
+                        "'gilani_runtime', "
+                        "'identity.get_account_deletion_status_by_token_hash(text)', "
+                        "'EXECUTE')"
+                    )
+                )
+                assert runtime_execute is True
+                runtime_attributes = await connection.execute(
+                    text(
+                        "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, "
+                        "rolreplication, rolinherit FROM pg_roles "
+                        "WHERE rolname = 'gilani_runtime'"
+                    )
+                )
+                runtime_role = runtime_attributes.one()
+                assert runtime_role.rolsuper is False
+                assert runtime_role.rolbypassrls is False
+                assert runtime_role.rolcreaterole is False
+                assert runtime_role.rolcreatedb is False
+                assert runtime_role.rolreplication is False
+                assert runtime_role.rolinherit is False
+                runtime_has_role_memberships = await connection.scalar(
+                    text(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM pg_auth_members
+                            WHERE member = (
+                                SELECT oid FROM pg_roles WHERE rolname = 'gilani_runtime'
+                            )
+                        )
+                        """
+                    )
+                )
+                assert runtime_has_role_memberships is False
+                runtime_owns_protected_table = await connection.scalar(
+                    text(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM pg_class AS tbl
+                            JOIN pg_namespace AS ns ON ns.oid = tbl.relnamespace
+                            JOIN pg_roles AS table_owner ON table_owner.oid = tbl.relowner
+                            WHERE NOT table_owner.rolsuper
+                  AND pg_has_role(table_owner.oid, 'gilani_runtime', 'MEMBER')
+                              AND tbl.relkind IN ('r', 'p')
+                              AND ns.nspname IN (
+                                  'identity', 'learning', 'knowledge', 'commerce',
+                                  'communications', 'analytics', 'audit'
+                              )
+                        )
+                        """
+                    )
+                )
+                assert runtime_owns_protected_table is False
+                await connection.exec_driver_sql("SET SESSION AUTHORIZATION gilani_runtime")
+                identities = (
+                    (
+                        await connection.exec_driver_sql(
+                            "SELECT session_user AS session_user_name, "
+                            "current_user AS current_user_name"
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                assert identities["session_user_name"] == "gilani_runtime"
+                assert identities["current_user_name"] == "gilani_runtime"
+                with pytest.raises(DBAPIError):
+                    await connection.exec_driver_sql("SET ROLE gilani_outbox_worker")
+            finally:
+                # Never return a connection with a changed session identity to the pool.
+                await connection.invalidate()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_deletion_event_without_durable_request_is_retried() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    user_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add(
+                User(
+                    id=user_id,
+                    email=f"{user_id}@missing-request.test",
+                    status="active",
+                )
+            )
+            setup.add(
+                OutboxEvent(
+                    id=event_id,
+                    event_type="account.deletion.execute",
+                    payload={"user_id": str(user_id)},
+                    status="pending",
+                    attempts=0,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await setup.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+            assert await process_outbox_events(worker_session, limit=50) == 0
+
+        async with AsyncSession(engine, expire_on_commit=False) as verify:
+            event = await verify.get(OutboxEvent, event_id)
+            user = await verify.get(User, user_id)
+            assert event is not None
+            assert event.status == "pending"
+            assert event.processing_stage == "retry_wait"
+            assert event.last_error_category == "RuntimeError"
+            assert event.next_attempt_at is not None
+            assert user is not None and user.status == "active"
+    finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(delete(OutboxEvent).where(OutboxEvent.id == event_id))
+            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_dedicated_worker_login_can_assume_only_worker_roles() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    worker_login = f"gilani_outbox_test_{uuid.uuid4().hex[:8]}"
+    try:
+        async with engine.begin() as admin:
+            await admin.exec_driver_sql(
+                f"CREATE ROLE {worker_login} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS"
+            )
+            await admin.exec_driver_sql(f"GRANT gilani_outbox_worker TO {worker_login}")
+            await admin.exec_driver_sql(f"GRANT gilani_account_deletion_worker TO {worker_login}")
+
+        async with engine.connect() as connection:
+            connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+            try:
+                await connection.exec_driver_sql(f"SET SESSION AUTHORIZATION {worker_login}")
+                with pytest.raises(DBAPIError):
+                    await connection.exec_driver_sql(
+                        "SELECT id FROM commerce.outbox_events LIMIT 1"
+                    )
+                can_set_outbox = await connection.scalar(
+                    text("SELECT pg_has_role(session_user, 'gilani_outbox_worker', 'SET')")
+                )
+                assert can_set_outbox is True
+                await connection.exec_driver_sql("SET ROLE gilani_outbox_worker")
+                current_role = await connection.scalar(text("SELECT current_user"))
+                assert current_role == "gilani_outbox_worker"
+
+                await connection.exec_driver_sql("RESET ROLE")
+                can_set_deletion = await connection.scalar(
+                    text(
+                        "SELECT pg_has_role(session_user, 'gilani_account_deletion_worker', 'SET')"
+                    )
+                )
+                assert can_set_deletion is True
+                await connection.exec_driver_sql("SET ROLE gilani_account_deletion_worker")
+                current_role = await connection.scalar(text("SELECT current_user"))
+                assert current_role == "gilani_account_deletion_worker"
+            finally:
+                await connection.invalidate()
+    finally:
+        async with engine.begin() as admin:
+            await admin.exec_driver_sql(f"REVOKE gilani_outbox_worker FROM {worker_login}")
+            await admin.exec_driver_sql(
+                f"REVOKE gilani_account_deletion_worker FROM {worker_login}"
+            )
+            await admin.exec_driver_sql(f"DROP ROLE IF EXISTS {worker_login}")
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_deletion_event_cannot_process_another_users_request() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    event_user_id = uuid.uuid4()
+    request_user_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    request_id = uuid.uuid4()
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add_all(
+                [
+                    User(
+                        id=event_user_id,
+                        email=f"{event_user_id}@event-user.test",
+                        status="active",
+                    ),
+                    User(
+                        id=request_user_id,
+                        email=f"{request_user_id}@request-user.test",
+                        status="active",
+                    ),
+                ]
+            )
+            await setup.flush()
+            setup.add(
+                OutboxEvent(
+                    id=event_id,
+                    event_type="account.deletion.execute",
+                    payload={"user_id": str(event_user_id)},
+                    status="pending",
+                    attempts=0,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            setup.add(
+                AccountDeletionRequest(
+                    id=request_id,
+                    user_id=request_user_id,
+                    outbox_event_id=event_id,
+                    status="queued",
+                    processing_stage="queued",
+                    idempotency_key=f"mismatched-deletion:{request_id}",
+                )
+            )
+            await setup.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+            assert await process_outbox_events(worker_session, limit=50) == 0
+
+        async with AsyncSession(engine, expire_on_commit=False) as verify:
+            event = await verify.get(OutboxEvent, event_id)
+            request = await verify.get(AccountDeletionRequest, request_id)
+            event_user = await verify.get(User, event_user_id)
+            request_user = await verify.get(User, request_user_id)
+            assert event is not None and event.status == "pending"
+            assert request is not None and request.status == "queued"
+            assert event_user is not None and event_user.status == "active"
+            assert request_user is not None and request_user.status == "active"
+    finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(
+                delete(AccountDeletionRequest).where(AccountDeletionRequest.id == request_id)
+            )
+            await cleanup.execute(delete(OutboxEvent).where(OutboxEvent.id == event_id))
+            await cleanup.execute(delete(User).where(User.id.in_([event_user_id, request_user_id])))
             await cleanup.commit()
         await engine.dispose()

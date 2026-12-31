@@ -9,9 +9,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from api.db.models.commerce import OutboxEvent
-from api.db.models.identity import User
+from api.db.models.identity import AccountDeletionRequest, User
 from api.jobs.tasks.outbox_worker import process_outbox_events
 from api.services.settings_service import SettingsService
+
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
 
 
 def _pending_deletion_event(user_id: uuid.UUID) -> OutboxEvent:
@@ -27,6 +29,16 @@ def _pending_deletion_event(user_id: uuid.UUID) -> OutboxEvent:
     )
 
 
+def _deletion_request(event: OutboxEvent, user_id: uuid.UUID) -> AccountDeletionRequest:
+    return AccountDeletionRequest(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        outbox_event_id=event.id,
+        idempotency_key=f"test:{event.id}",
+        status="queued",
+    )
+
+
 @pytest.mark.asyncio
 async def test_worker_finalizes_owner_confirmed_deletion():
     user_id = uuid.uuid4()
@@ -36,7 +48,9 @@ async def test_worker_finalizes_owner_confirmed_deletion():
     result.scalars.return_value.all.return_value = [event]
     session = AsyncMock()
     session.execute = AsyncMock(return_value=result)
-    session.scalar = AsyncMock(return_value=user)
+    session.add = MagicMock()
+    deletion_request = _deletion_request(event, user_id)
+    session.scalar = AsyncMock(side_effect=[deletion_request, user])
     session.commit = AsyncMock()
 
     with patch.object(
@@ -69,7 +83,9 @@ async def test_worker_retries_provider_failure_without_dead_lettering_deletion()
     result.scalars.return_value.all.return_value = [event]
     session = AsyncMock()
     session.execute = AsyncMock(return_value=result)
-    session.scalar = AsyncMock(return_value=user)
+    session.add = MagicMock()
+    deletion_request = _deletion_request(event, user_id)
+    session.scalar = AsyncMock(side_effect=[deletion_request, user, deletion_request])
     session.commit = AsyncMock()
 
     with patch.object(
@@ -99,7 +115,9 @@ async def test_worker_queues_one_private_admin_alert_after_repeated_deletion_fai
     result.scalars.return_value.all.return_value = [event]
     session = AsyncMock()
     session.execute = AsyncMock(return_value=result)
-    session.scalar = AsyncMock(return_value=user)
+    session.add = MagicMock()
+    deletion_request = _deletion_request(event, user_id)
+    session.scalar = AsyncMock(side_effect=[deletion_request, user, deletion_request])
     session.commit = AsyncMock()
 
     with patch.object(
@@ -144,7 +162,9 @@ async def test_worker_does_not_queue_duplicate_deletion_stall_alert():
     result.scalars.return_value.all.return_value = [event]
     session = AsyncMock()
     session.execute = AsyncMock(return_value=result)
-    session.scalar = AsyncMock(return_value=user)
+    session.add = MagicMock()
+    deletion_request = _deletion_request(event, user_id)
+    session.scalar = AsyncMock(side_effect=[deletion_request, user, deletion_request])
     session.commit = AsyncMock()
 
     with patch.object(

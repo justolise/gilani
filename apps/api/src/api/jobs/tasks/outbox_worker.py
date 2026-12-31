@@ -13,6 +13,8 @@ from html import escape
 from typing import Any
 
 import redis.asyncio as redis
+from arq import create_pool
+from arq.connections import RedisSettings
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +25,7 @@ from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
 from api.db.models.identity import AccountDeletionRequest, User
-from api.db.session import async_session_factory
+from api.db.session import create_outbox_worker_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
     contact_auto_reply_email,
@@ -48,20 +50,22 @@ async def _send_email_or_raise(email_service: EmailService, **kwargs: Any) -> No
 
 
 async def _assume_worker_role(session: AsyncSession, role_name: str) -> None:
-    """Assume a dedicated NOLOGIN worker role in PostgreSQL when available."""
+    """Assume a dedicated worker role or fail closed.
+
+    The connection must authenticate as the separately provisioned worker login.
+    Application runtime connections are never allowed to fall back to GUC-based
+    authorization or silently continue without the database role.
+    """
     if role_name not in {"gilani_outbox_worker", "gilani_account_deletion_worker"}:
         raise ValueError("Unsupported worker database role.")
-    try:
-        can_set = await session.scalar(
-            text("SELECT pg_has_role(session_user, :role_name, 'SET')"),
-            {"role_name": role_name},
-        )
-        if can_set is True:
-            await session.execute(text("RESET ROLE"))
-            await session.execute(text(f"SET LOCAL ROLE {role_name}"))
-    except Exception:
-        # Unit-test sessions with mocked execute/scalar do not run real PostgreSQL roles.
-        return
+    can_set = await session.scalar(
+        text("SELECT pg_has_role(session_user, :role_name, 'SET')"),
+        {"role_name": role_name},
+    )
+    if can_set is not True:
+        raise RuntimeError(f"Database login is not authorized to assume required role {role_name}.")
+    await session.execute(text("RESET ROLE"))
+    await session.execute(text(f"SET LOCAL ROLE {role_name}"))
 
 
 async def process_outbox_events(
@@ -78,7 +82,6 @@ async def process_outbox_events(
     # The outbox contains private payloads. Only the dedicated worker context
     # can claim/update rows; account deletion switches to its narrower context
     # only while erasing the associated user's records.
-    await _assume_worker_role(session, "gilani_outbox_worker")
     stmt = (
         select(OutboxEvent)
         .where(
@@ -146,11 +149,22 @@ async def process_outbox_events(
                         AccountDeletionRequest.outbox_event_id == event.id
                     )
                 )
+                if (
+                    isinstance(deletion_request, AccountDeletionRequest)
+                    and deletion_request.user_id != user_id
+                ):
+                    raise RuntimeError(
+                        "Account deletion event user does not match its durable request."
+                    )
                 if isinstance(deletion_request, AccountDeletionRequest):
                     deletion_request.status = "processing"
                     deletion_request.processing_stage = "provider_and_database_cleanup"
                     deletion_request.attempts = event.attempts
                 user = await session.scalar(select(User).where(User.id == user_id))
+                if deletion_request is None and user is not None and user.status != "deleted":
+                    raise RuntimeError(
+                        "Account deletion event has no matching durable deletion request."
+                    )
                 if user is None or user.status == "deleted":
                     event.payload = {
                         "suppressed": True,
@@ -606,7 +620,15 @@ async def process_outbox_events(
                         AccountDeletionRequest.outbox_event_id == event.id
                     )
                 )
-                if isinstance(deletion_request, AccountDeletionRequest):
+                try:
+                    event_user_id = uuid.UUID(str(payload.get("user_id")))
+                except (ValueError, TypeError):
+                    event_user_id = None
+                if (
+                    isinstance(deletion_request, AccountDeletionRequest)
+                    and event_user_id is not None
+                    and deletion_request.user_id == event_user_id
+                ):
                     deletion_request.status = "retry_wait"
                     deletion_request.processing_stage = event.processing_stage
                     deletion_request.attempts = event.attempts
@@ -625,22 +647,41 @@ async def process_outbox_events(
     return processed_count
 
 
-async def dispatch_outbox_in_background(limit: int = 20) -> None:
-    """Best-effort immediate outbox processor for FastAPI BackgroundTasks."""
+async def process_outbox_events_in_worker(limit: int = 50) -> int:
+    """Process durable outbox rows using the isolated worker database login."""
     redis_client = redis.from_url(
         settings.redis_url,
         socket_connect_timeout=settings.redis_timeout_seconds,
         socket_timeout=settings.redis_timeout_seconds,
         health_check_interval=30,
     )
+    worker_engine = None
     try:
-        async with async_session_factory() as session:
-            await process_outbox_events(
+        worker_engine, worker_session_factory = create_outbox_worker_session_factory()
+        async with worker_session_factory() as session:
+            return await process_outbox_events(
                 session,
                 limit=limit,
                 cache=CacheService(redis_client),
             )
-    except Exception as exc:
-        logger.warning("Background outbox dispatch failed: %s", exc)
     finally:
+        if worker_engine is not None:
+            await worker_engine.dispose()
         await redis_client.aclose()
+
+
+async def dispatch_outbox_in_background(limit: int = 20) -> None:
+    """Enqueue outbox processing without exposing worker DB credentials to the API."""
+    pool = None
+    try:
+        pool = await create_pool(
+            RedisSettings.from_dsn(settings.arq_redis_url or settings.redis_url)
+        )
+        await pool.enqueue_job("dispatch_outbox_task", limit=limit)
+    except Exception as exc:
+        # The durable outbox remains pending and the worker's scheduled poll
+        # will recover it if this best-effort enqueue cannot reach Redis.
+        logger.warning("Could not enqueue background outbox dispatch: %s", exc)
+    finally:
+        if pool is not None:
+            await pool.aclose()

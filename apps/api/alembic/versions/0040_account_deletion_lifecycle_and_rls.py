@@ -56,7 +56,7 @@ _ACCOUNT_DELETION_TABLES = (
 
 def upgrade() -> None:
     # 1. Dedicated non-login, non-bypassrls database roles for trusted workers.
-    # These are NOT granted to gilani_runtime, preventing runtime session GUC forgery.
+    # Membership is assigned separately by migration 0041 to a dedicated login.
     op.execute(
         """
         DO $$
@@ -64,13 +64,15 @@ def upgrade() -> None:
             IF NOT EXISTS (
                 SELECT 1 FROM pg_roles WHERE rolname = 'gilani_account_deletion_worker'
             ) THEN
-                CREATE ROLE gilani_account_deletion_worker NOLOGIN NOBYPASSRLS;
+                CREATE ROLE gilani_account_deletion_worker
+                    NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
+                    NOCREATEROLE NOCREATEDB NOREPLICATION;
             END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_outbox_worker') THEN
-                CREATE ROLE gilani_outbox_worker NOLOGIN NOBYPASSRLS;
+                CREATE ROLE gilani_outbox_worker
+                    NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
+                    NOCREATEROLE NOCREATEDB NOREPLICATION;
             END IF;
-            EXECUTE format('GRANT gilani_account_deletion_worker TO %I', current_user);
-            EXECUTE format('GRANT gilani_outbox_worker TO %I', current_user);
         END $$;
         """
     )
@@ -184,14 +186,14 @@ def upgrade() -> None:
         )
         SELECT
             e.id,
-            (e.payload->>'user_id')::uuid,
+            parsed.user_id,
             e.id,
             CASE
                 WHEN e.status = 'processed' THEN 'completed'
                 WHEN e.status = 'failed' THEN 'failed'
                 WHEN e.processing_stage = 'retry_wait' THEN 'retry_wait'
-                WHEN e.processing_stage IS NOT NULL THEN 'processing'
-                ELSE 'queued'
+                WHEN e.processing_stage = 'queued' OR e.processing_stage IS NULL THEN 'queued'
+                ELSE 'processing'
             END,
             e.processing_stage,
             'outbox:' || e.id::text,
@@ -204,15 +206,27 @@ def upgrade() -> None:
             e.created_at,
             e.updated_at
         FROM commerce.outbox_events AS e
-        JOIN identity.users AS u ON u.id = (e.payload->>'user_id')::uuid
+        CROSS JOIN LATERAL (
+            SELECT CASE
+                WHEN (e.payload->>'user_id') ~
+                    '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN (e.payload->>'user_id')::uuid
+                ELSE NULL
+            END AS user_id
+        ) AS parsed
+        JOIN identity.users AS u ON u.id = parsed.user_id
         WHERE e.event_type = 'account.deletion.execute'
-          AND (e.payload->>'user_id') ~ '^[0-9a-fA-F-]{36}$'
+          AND parsed.user_id IS NOT NULL
         ON CONFLICT (idempotency_key) DO NOTHING
         """
     )
 
     # 4. Replace forgeable GUC policies with role-based PostgreSQL policies.
     for schema, table in _ACCOUNT_DELETION_TABLES:
+        # Preserve the table's existing RLS enablement state. Some tables (notably
+        # identity.users) intentionally rely on the invoker-visible user lookup;
+        # enabling RLS here without restoring their complete owner policies would
+        # make app.current_user_id() return NULL for every runtime request.
         policy = f"{table}_account_deletion_access"
         op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
         op.execute(
@@ -344,6 +358,13 @@ def upgrade() -> None:
         $$
         """
     )
+    op.execute(
+        """
+        REVOKE ALL ON FUNCTION
+            identity.get_account_deletion_status_by_token_hash(text)
+            FROM PUBLIC
+        """
+    )
 
     op.execute(
         """
@@ -409,8 +430,82 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Do not silently discard durable deletion lifecycle history.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM identity.account_deletion_requests) THEN
+                RAISE EXCEPTION
+                    'Cannot downgrade while deletion request history exists; archive it first';
+            END IF;
+        END $$;
+        """
+    )
+
+    # Restore the pre-0040 policy definitions. This intentionally restores the
+    # legacy GUC-based policies only when an operator explicitly downgrades.
     op.execute("DROP FUNCTION IF EXISTS identity.get_account_deletion_status_by_token_hash(text)")
     op.execute("DROP TABLE IF EXISTS identity.account_deletion_requests")
-    op.execute('DROP POLICY IF EXISTS "outbox_events_enqueue_insert" ON commerce.outbox_events')
-    op.execute('DROP POLICY IF EXISTS "outbox_events_admin_access" ON commerce.outbox_events')
-    op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')
+
+    for schema, table in _ACCOUNT_DELETION_TABLES:
+        policy = f"{table}_account_deletion_access"
+        op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
+        op.execute(
+            f"""
+            CREATE POLICY "{policy}" ON {schema}.{table}
+            FOR ALL
+            USING (current_setting('app.service_context', true) = 'account_deletion')
+            WITH CHECK (current_setting('app.service_context', true) = 'account_deletion')
+            """
+        )
+
+    for policy in (
+        "outbox_events_enqueue_insert",
+        "outbox_events_admin_access",
+        "outbox_events_worker_access",
+        "outbox_events_status_read",
+    ):
+        op.execute(f'DROP POLICY IF EXISTS "{policy}" ON commerce.outbox_events')
+
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_worker_access" ON commerce.outbox_events
+        FOR ALL
+        USING (current_setting('app.service_context', true) = 'outbox_worker')
+        WITH CHECK (current_setting('app.service_context', true) = 'outbox_worker')
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_admin_access" ON commerce.outbox_events
+        FOR ALL
+        USING (current_setting('app.service_context', true) = 'account_deletion_admin')
+        WITH CHECK (current_setting('app.service_context', true) = 'account_deletion_admin')
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_status_read" ON commerce.outbox_events
+        FOR SELECT
+        USING (current_setting('app.service_context', true) = 'account_deletion_status')
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_enqueue_insert" ON commerce.outbox_events
+        FOR INSERT
+        WITH CHECK (
+            event_type <> 'account.deletion.execute'
+            OR current_setting('app.service_context', true)
+                IN ('account_deletion', 'account_deletion_admin')
+        )
+        """
+    )
+
+    # Worker roles are migration-owned NOLOGIN roles. Remove their grants and
+    # memberships after policies no longer reference them.
+    op.execute("DROP OWNED BY gilani_account_deletion_worker")
+    op.execute("DROP OWNED BY gilani_outbox_worker")
+    op.execute("DROP ROLE IF EXISTS gilani_account_deletion_worker")
+    op.execute("DROP ROLE IF EXISTS gilani_outbox_worker")

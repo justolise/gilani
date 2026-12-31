@@ -30,6 +30,7 @@ Before running journeys, the release owner verifies:
 - [ ] M-Pesa Daraja sandbox credentials and callback URL are configured as protected secrets.
 - [ ] Database migrations have completed and readiness checks pass.
 - [ ] Background workers and scheduled jobs are running.
+- [ ] The dedicated outbox worker login is provisioned; `OUTBOX_WORKER_LOGIN_ROLE` is set for the migration runner and worker process; `OUTBOX_WORKER_DATABASE_URL` reaches only the Arq process (the combined Render supervisor strips it from Uvicorn).
 - [ ] Admin alert delivery is configured to a designated test recipient.
 - [ ] Backups, restore point and rollback owner are documented.
 - [ ] No production secrets or production data are present in staging.
@@ -38,9 +39,9 @@ Do not mark this gate passed if any item is unknown. Record the blocker and owne
 
 ## Automation readiness
 
-The staging smoke scripts and the protected manual GitHub Actions workflow are separate release components. Before dispatching an automated journey, verify that the exact candidate branch contains the scripts and workflow being invoked. PR #195 contains the workflow and scripts and its standard CI, Browser E2E Smoke and Dependency Review checks have passed, but it remains a separate draft, unmerged PR. Its workflow is not included merely because this runbook exists.
+The staging smoke scripts and the protected manual GitHub Actions workflow are repository components in PR #247. The workflow is `.github/workflows/staging-role-acceptance.yml`. Before dispatching an automated journey, verify that the exact candidate branch contains the scripts and workflow and that the candidate SHA is the one intended for staging. The workflow file does not provision staging services or credentials.
 
-When the protected workflow is available on the candidate branch:
+Configure the protected workflow on the candidate branch:
 
 - Configure the GitHub environment named `staging`.
 - Set `GILANI_STAGING_API_ORIGIN`, `GILANI_STAGING_ALLOWED_ORIGIN` and `GILANI_STAGING_STUDENT_EMAIL` as environment variables.

@@ -1,6 +1,8 @@
 # GilaniAI — Release Readiness Report
 
-**Readiness Classification:** `IMPLEMENTATION READY` (code, migrations, security boundaries, and local unit/lint/type checks are ready; isolated staging provisioning and CI/staging PostgreSQL execution remain).
+**Readiness Classification:** `REPOSITORY IMPLEMENTATION VERIFIED — STAGING ACCEPTANCE BLOCKED`.
+
+PR #247's source tree passes the repository CI gates: Python, PostgreSQL/pgvector/RLS, OpenAPI, JavaScript/web/mobile, dependency review and browser E2E. The final consolidated commit must rerun those checks on its exact head. Isolated staging has not been provisioned, so this is not staging acceptance or production approval.
 
 ## Summary of Fixes Completed
 
@@ -14,7 +16,13 @@
    - Added `SECURITY DEFINER` function `identity.get_account_deletion_status_by_token_hash(text)` for unauthenticated status-token polling without exposing raw `outbox_events`.
    - Added PostgreSQL security boundary test `test_runtime_role_cannot_forge_account_deletion_or_outbox_context`.
 
-## Remaining Steps Before Staging Sign-off
+## Remaining Repository and Release Gates
 
-1. Commit and push changes to PR #247 so GitHub Actions `PostgreSQL & pgvector Migration Validation` runs `0040_deletion_lifecycle_rls` and the new integration tests.
-2. Provision isolated staging PostgreSQL, Redis, Supabase, and M-Pesa sandbox credentials, then execute `.github/workflows/staging-role-acceptance.yml`.
+1. Re-run all required CI jobs on the final consolidated PR head.
+2. Provision isolated staging PostgreSQL, Redis, Supabase Auth/Storage, HTTPS endpoints, the dedicated worker login and provider sandbox credentials.
+3. Run the synthetic student/teacher/admin journeys, M-Pesa sandbox replay/idempotency checks and account export/deletion acceptance.
+4. Complete Android physical-device smoke and EAS release build verification.
+5. Complete the backup restore drill, load/soak test and rollback rehearsal.
+6. Obtain explicit approval of data-retention periods and legal-hold behaviour before treating account deletion as legally complete.
+
+`render.yaml` is production configuration only. It declares the dedicated worker credentials for the combined supervisor; `api.run_services` passes them only to Arq and strips them from Uvicorn. A separate staging blueprint and staging services do not currently exist.

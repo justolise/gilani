@@ -29,7 +29,7 @@ from api.db.session import (
     set_rls_user_context,
 )
 from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
-from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
+from api.jobs.tasks.outbox_worker import process_outbox_events_in_worker
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 from api.jobs.tasks.thread_title import generate_thread_title_task
 from api.services.ai_credit_billing_service import AICreditBillingService
@@ -170,9 +170,9 @@ async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
     return reconciled_count
 
 
-async def dispatch_outbox_task(ctx: dict[str, object]) -> None:
+async def dispatch_outbox_task(ctx: dict[str, object], limit: int = 50) -> None:
     """Arq entrypoint for durable transactional outbox delivery."""
-    await dispatch_outbox_in_background(limit=50)
+    await process_outbox_events_in_worker(limit=limit)
 
 
 async def on_startup(ctx: dict[str, object]) -> None:

@@ -1,15 +1,15 @@
 # GilaniAI Production Readiness
 
-**Last reconciled:** 27 December 2026  
+**Last reconciled:** 31 December 2026  
 **Repository:** `justolise/gilani`  
-**Baseline main commit:** `1340824b757c5d00e567294eea85a81671cd3a86`  
-**Current readiness work:** `chore/database-schema-reconciliation`
+**Baseline main commit:** `94db30ab8fd79e8ce6de27ec2c6b71508bd105ab`  
+**Current readiness work:** PR #247, branch `feature/staging-acceptance-readiness-clean`
 
 This document is the authoritative list of work still required before a production cutover. It distinguishes source-code implementation from staging verification and external production acceptance. A feature is not production-ready merely because its unit tests pass.
 
 ## Verified baseline
 
-The current main commit (`1340824b757c5d00e567294eea85a81671cd3a86`) has successful push-triggered CI runs [52095355546](https://github.com/justolise/gilani/actions/runs/52095355546) and [52095355580](https://github.com/justolise/gilani/actions/runs/52095355580), completed on 27 December 2026:
+The 27 December baseline commit (`1340824b757c5d00e567294eea85a81671cd3a86`) had successful push-triggered CI runs [52095355546](https://github.com/justolise/gilani/actions/runs/52095355546) and [52095355580](https://github.com/justolise/gilani/actions/runs/52095355580), completed on 27 December 2026:
 
 - JavaScript quality and builds: passed (TypeScript, ESLint, rendering tests, Astro build, sitemap validation and Vite build).
 - Python API: 361 passed, 3 skipped; Ruff and Pyright passed.
@@ -17,6 +17,19 @@ The current main commit (`1340824b757c5d00e567294eea85a81671cd3a86`) has success
 - All three CI jobs concluded successfully.
 
 The workflow log still reports upstream Node.js 20 deprecation warnings from older GitHub Actions versions. They are warnings, not failed checks; this branch updates the affected action major versions.
+
+## Current candidate verification
+
+PR #247's current source tree has passed the full repository CI gate:
+
+- Python API: 714 passed, 27 skipped; Ruff, formatting and Pyright passed with no test warnings.
+- PostgreSQL/pgvector: migrations through `0041_worker_login_isolation`, RLS isolation and teacher/student integration tests passed.
+- JavaScript/web/mobile builds, including the Android bundle smoke, passed.
+- OpenAPI contract generation, runtime dependency review and browser E2E passed.
+
+The final consolidated commit must rerun CI for its exact head. These results verify repository code, not a deployed staging environment.
+
+Staging is not provisioned. No staging acceptance, live database migration, secret change or deployment has been performed.
 
 ## Reconciliation of the previous board
 
@@ -30,9 +43,10 @@ The workflow log still reports upstream Node.js 20 deprecation warnings from old
 | PROD-BACKUP — scheduled backups | Encrypted PostgreSQL backup and guarded restore-drill scripts are added in this branch | Scripts added; scheduler, bucket lifecycle and successful restore drill pending |
 | PROD-DB-SNAPSHOT — live Supabase schema reconciliation | Local Alembic baseline and RLS checks exist; this PR adds a read-only catalog snapshot runner and SQL inventory | Blocked on owner-run snapshot and reconciliation against live production DB |
 | PROD-DARAJA — live Safaricom certification | Sandbox/mock tests exist; no live certification evidence is available | Blocked on Safaricom approval and production credentials |
-| PROD-STAGING — full end-to-end validation | Automated CI is green; no signed-off staging acceptance record is present | Not verified |
-| PROD-ANDROID — Android regression | Capacitor configuration and frontend checklist exist | Manual device regression pending |
+| PROD-STAGING — full end-to-end validation | Repository CI passes; no staging services or signed-off acceptance record exist | Blocked: staging is not provisioned |
+| PROD-ANDROID — Android regression | Android bundle smoke passes in CI; no physical-device evidence exists | Manual device regression and EAS release build pending |
 | PROD-ROLLBACK — rollback rehearsal | Rollback procedure is documented; no rehearsal evidence is present | Not started |
+| PRIV-RETENTION — deletion retention and legal hold | Technical deletion lifecycle and worker isolation are implemented | Blocked on approved retention periods and legal-hold policy |
 | PROD-CUT — DNS and production cutover | Deployment/domain assignment and data reconciliation gates remain | Blocked by the prerequisites below |
 
 ## Repository-side preparation on main and in the current readiness PR

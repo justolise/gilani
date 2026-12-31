@@ -36,6 +36,7 @@ Before testing:
 4. Confirm the API's configured allowed origin exactly matches the staging API origin.
 5. Confirm PostgreSQL backups and a disposable restore target are available.
 6. Confirm queue workers are running and the notification/payment providers are in sandbox mode.
+7. Confirm `OUTBOX_WORKER_LOGIN_ROLE` is a dedicated non-admin login and `OUTBOX_WORKER_DATABASE_URL` uses that login and points to the staging database. In the combined Render supervisor layout, verify the URL is passed only to the Arq child and stripped from Uvicorn.
 7. Confirm synthetic accounts have only their intended roles. Teacher accounts must have approved teacher status and only the required synthetic assignments.
 
 Do not continue when any preflight item is unknown.
@@ -43,12 +44,13 @@ Do not continue when any preflight item is unknown.
 ## 2. Deploy and migrate staging
 
 1. Deploy the candidate API and worker image by immutable digest.
-2. Apply Alembic migrations using the staging-only migration URL:
+2. Before applying migration `0041_worker_login_isolation`, provision the dedicated worker login and set `OUTBOX_WORKER_LOGIN_ROLE` for the migration runner and worker process. Set `OUTBOX_WORKER_DATABASE_URL` in the worker environment; with the combined Render supervisor, the supervisor forwards it only to Arq and removes it from Uvicorn. The worker URL must use the configured login and target the same staging database.
+3. Apply Alembic migrations using the staging-only migration URL:
    `cd apps/api && uv run --locked alembic upgrade head`.
-3. Record the resulting Alembic revision.
-4. Deploy the matching web and Astro site assets.
-5. Verify the configured API origin and public-site origins.
-6. Do not run destructive downgrade migrations as a rollback shortcut.
+4. Record the resulting Alembic revision (expected head: `0041_worker_login_isolation`).
+5. Deploy the matching web and Astro site assets.
+6. Verify the configured API origin and public-site origins.
+7. Do not run destructive downgrade migrations as a rollback shortcut.
 
 ## 3. Role and API smoke checks
 
@@ -174,7 +176,7 @@ Verify that the encrypted dump and checksum are present in the private staging b
 
 Download one backup into a protected temporary directory and restore it into a newly created, empty, disposable staging PostgreSQL database.
 
-**Important:** `pg_dump` is a database-level dump. The backup script deliberately uses `--no-owner --no-acl`; it does not back up PostgreSQL cluster roles, role passwords, ownership, or grants. Before running the restore script, provision the required database roles (`gilani_owner`, `gilani_migrator`, and `gilani_runtime`) and any required cluster-level settings using the approved database bootstrap procedure. Ensure the disposable database has the required PostgreSQL version and can install `vector`. Do not copy production role credentials into staging.
+**Important:** `pg_dump` is a database-level dump. The backup script deliberately uses `--no-owner --no-acl`; it does not back up PostgreSQL cluster roles, role passwords, ownership, or grants. Before running the restore script, provision the required database roles (`gilani_owner`, `gilani_migrator`, `gilani_runtime`, and the dedicated `OUTBOX_WORKER_LOGIN_ROLE`) and any required cluster-level settings using the approved database bootstrap procedure. Ensure the disposable database has the required PostgreSQL version and can install `vector`. Do not copy production role credentials into staging.
 
 ```bash
 BACKUP_FILE='/secure/restore-drill/gilani-postgres-YYYYMMDDTHHMMSSZ.dump.gpg' \

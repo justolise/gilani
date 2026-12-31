@@ -12,6 +12,8 @@ from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
 from api.jobs.tasks import outbox_worker
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 
 def _session_with_event(event: OutboxEvent) -> MagicMock:
     result = MagicMock()

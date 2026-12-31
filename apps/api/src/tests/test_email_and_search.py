@@ -39,6 +39,8 @@ from api.main import app
 from api.services.email_service import EmailService
 from api.services.search_service import SearchService
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 USER_A_ID = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 USER_B_ID = uuid.UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 

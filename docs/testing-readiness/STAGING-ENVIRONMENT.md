@@ -3,7 +3,8 @@
 ## 1. Isolation Rules
 
 - Staging MUST NOT share `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `REDIS_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, S3 buckets, or M-Pesa production credentials with production.
-- Use separate runtime (`gilani_runtime`, `NOBYPASSRLS`) and migration/worker (`DATABASE_MIGRATION_ROLE` with `gilani_outbox_worker` and `gilani_account_deletion_worker` membership) database credentials.
+- Use three distinct PostgreSQL logins: runtime (`gilani_runtime`, `NOBYPASSRLS`), migration (`DATABASE_MIGRATION_ROLE`), and a dedicated worker login (`OUTBOX_WORKER_LOGIN_ROLE`). The migration login and runtime login must not be members of either worker role.
+- The dedicated worker login must be `LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS`, have no unrelated role memberships or protected-object ownership, and receive only the two worker-role memberships from migration `0041`.
 
 ## 2. Proposed Hostnames
 
@@ -19,8 +20,10 @@
 | `APP_URL`                                                                                                                             | `https://app-staging.gilaniai.site`                                                |
 | `ALLOWED_ORIGINS`                                                                                                                     | `["https://staging.gilaniai.site","https://app-staging.gilaniai.site"]`            |
 | `DATABASE_URL`                                                                                                                        | Staging PostgreSQL runtime connection (`gilani_runtime`)                           |
-| `DATABASE_MIGRATION_URL`                                                                                                              | Staging PostgreSQL migration/worker connection                                     |
-| `DATABASE_MIGRATION_ROLE`                                                                                                             | Dedicated migration owner role                                                     |
+| `DATABASE_MIGRATION_URL`                                                                                                               | Staging PostgreSQL migration connection only                                       |
+| `DATABASE_MIGRATION_ROLE`                                                                                                              | Dedicated migration role; separate from runtime and worker logins                 |
+| `OUTBOX_WORKER_LOGIN_ROLE`                                                                                                             | Dedicated worker login role; set for migration runner and Arq worker               |
+| `OUTBOX_WORKER_DATABASE_URL`                                                                                                           | Dedicated URL; supervisor forwards only to Arq child, never Uvicorn                 |
 | `REDIS_URL` / `ARQ_REDIS_URL`                                                                                                         | Isolated staging Redis / Render Key Value                                          |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_KEY`                                                                                               | Isolated staging Supabase Auth & Storage                                           |
 | `AUTH_ISSUER` / `AUTH_AUDIENCE` / `AUTH_JWKS_URL` / `AUTH_JWT_SECRET`                                                                 | Staging JWT verification settings                                                  |
@@ -31,6 +34,7 @@
 
 ## 4. Database Security Boundary (Account Deletion & Outbox)
 
-- Migration `0040_deletion_lifecycle_rls` creates non-login, `NOBYPASSRLS` roles `gilani_account_deletion_worker` and `gilani_outbox_worker`, granted only to the migration/worker role and **never** to `gilani_runtime`.
+- Migration `0040_account_deletion_lifecycle_and_rls` creates the non-login, `NOBYPASSRLS` worker roles. Migration `0041_worker_login_isolation` grants them only to the dedicated `OUTBOX_WORKER_LOGIN_ROLE`; they are never granted to `gilani_runtime` or the migration login.
+- `OUTBOX_WORKER_DATABASE_URL` must use the dedicated worker login and target the same isolated staging database as the API. In the combined Render `api.run_services` layout, configure it on the supervisor; the supervisor passes it to Arq and removes it from the Uvicorn child. With separate services, configure it only on the Arq service. The API process must never receive it.
 - `identity.account_deletion_requests` tracks the durable lifecycle (`queued -> processing -> retry_wait -> completed / failed`) independently of `commerce.outbox_events`.
 - Unauthenticated `GET /v1/settings/deletion-status` calls `SECURITY DEFINER` function `identity.get_account_deletion_status_by_token_hash(text)` rather than reading raw `outbox_events` or `account_deletion_requests`.
