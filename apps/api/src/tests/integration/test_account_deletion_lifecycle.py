@@ -235,25 +235,30 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 )
                 assert hidden_count == 0
 
-            # The narrowly-scoped deletion service context can read its own job.
+            # Forging legacy GUC values as gilani_runtime does NOT grant OutboxEvent access.
             async with AsyncSession(engine, expire_on_commit=False) as rls_session:
                 await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 await set_rls_service_context(rls_session, "account_deletion")
-                visible = await rls_session.scalar(
+                forged_visible = await rls_session.scalar(
                     select(OutboxEvent).where(OutboxEvent.id == event_id)
                 )
-                assert visible is not None and visible.id == event_id
+                assert forged_visible is None
 
-            # A status token grants read-only access to the queue row, while the
-            # admin context can explicitly expedite it. Neither context grants
-            # broad account-table deletion privileges.
+            # Unauthenticated status polling works via the SECURITY DEFINER function
+            # without allowing writes to OutboxEvent or AccountDeletionRequest.
             async with AsyncSession(engine, expire_on_commit=False) as rls_session:
                 await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
-                await set_rls_service_context(rls_session, "account_deletion_status")
-                visible = await rls_session.scalar(
-                    select(OutboxEvent).where(OutboxEvent.id == event_id)
-                )
-                assert visible is not None
+                token_hash = hashlib.sha256(status_token.encode()).hexdigest()
+                row = (
+                    await rls_session.execute(
+                        text(
+                            "SELECT status FROM identity.get_account_deletion_status_by_token_hash("
+                            ":token_hash)"
+                        ),
+                        {"token_hash": token_hash},
+                    )
+                ).first()
+                assert row is not None and row[0] == "queued"
                 status_update = await rls_session.execute(
                     update(OutboxEvent)
                     .where(OutboxEvent.id == event_id)
@@ -263,21 +268,9 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 assert status_update.scalar_one_or_none() is None
                 await rls_session.rollback()
 
+            # The dedicated NOLOGIN worker role can read and claim the outbox job.
             async with AsyncSession(engine, expire_on_commit=False) as rls_session:
-                await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
-                await set_rls_service_context(rls_session, "account_deletion_admin")
-                admin_update = await rls_session.execute(
-                    update(OutboxEvent)
-                    .where(OutboxEvent.id == event_id)
-                    .values(processing_stage="admin_test")
-                    .returning(OutboxEvent.id)
-                )
-                assert admin_update.scalar_one_or_none() == event_id
-                await rls_session.rollback()
-
-            async with AsyncSession(engine, expire_on_commit=False) as rls_session:
-                await rls_session.execute(text("SET LOCAL ROLE gilani_runtime"))
-                await set_rls_service_context(rls_session, "outbox_worker")
+                await rls_session.execute(text("SET LOCAL ROLE gilani_outbox_worker"))
                 worker_visible = await rls_session.scalar(
                     select(OutboxEvent).where(OutboxEvent.id == event_id)
                 )
@@ -285,7 +278,6 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
 
             # First attempt: provider failure is persisted as retryable state.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
-                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) == 0
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 event = await db.get(OutboxEvent, event_id)
@@ -300,7 +292,6 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
             # Second attempt completes provider work, but a failed DB commit rolls
             # back the database deletion and leaves the durable job retryable.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
-                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 with patch.object(
                     worker_session,
                     "commit",

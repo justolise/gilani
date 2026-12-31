@@ -362,6 +362,8 @@ def upgrade() -> None:
     op.execute(
         """
         GRANT USAGE ON SCHEMA commerce, identity, communications TO gilani_outbox_worker;
+        GRANT EXECUTE ON FUNCTION identity.is_active_administrator(uuid)
+            TO gilani_outbox_worker, gilani_account_deletion_worker;
         GRANT SELECT, INSERT, UPDATE ON commerce.outbox_events TO gilani_outbox_worker;
         GRANT SELECT ON identity.users TO gilani_outbox_worker;
         GRANT SELECT, INSERT ON communications.notifications TO gilani_outbox_worker;
