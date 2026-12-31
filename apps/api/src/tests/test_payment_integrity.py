@@ -245,6 +245,55 @@ async def test_callback_amount_mismatch_never_claims_fulfilment():
 
 
 @pytest.mark.asyncio
+async def test_duplicate_success_callback_credits_wallet_only_once():
+    user_id = uuid.uuid4()
+    session = FakeSession()
+    repository = FakeRepository()
+    repository.payment = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        idempotency_key="duplicate-callback-test",
+        amount_kes=10,
+        plan_key="topup",
+        phone_number="254712345678",
+        topup_credits=10_000,
+        checkout_request_id="ws_CO_duplicate_callback",
+        status="pending",
+        provider_receipt=None,
+    )
+    service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, FakeMpesa(session)),
+        commerce_repo=cast(Any, repository),
+    )
+    payload = MpesaCallbackPayload(
+        Body={
+            "stkCallback": {
+                "CheckoutRequestID": "ws_CO_duplicate_callback",
+                "ResultCode": 0,
+                "ResultDesc": "Success",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 10},
+                        {"Name": "MpesaReceiptNumber", "Value": "DUPLICATE123"},
+                        {"Name": "PhoneNumber", "Value": 254712345678},
+                    ]
+                },
+            }
+        }
+    )
+
+    first = await service.process_callback(payload)
+    second = await service.process_callback(payload)
+
+    assert first["ResultDesc"] == "Success"
+    assert second["ResultDesc"] == "Already processed"
+    assert repository.fulfilment_calls == 1
+    assert repository.credited_tokens == [10_000]
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_production_callback_cannot_settle_without_daraja_credentials(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     session = FakeSession()
