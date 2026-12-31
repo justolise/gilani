@@ -444,3 +444,54 @@ class TeacherStudentAssignment(TimestampMixin, Base):
     )
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AccountDeletionRequest(TimestampMixin, Base):
+    """Dedicated durable lifecycle record for account deletion requests."""
+
+    __tablename__ = "account_deletion_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('requested', 'confirmed', 'queued', 'processing', "
+            "'retry_wait', 'completed', 'failed', 'cancelled')",
+            name="valid_account_deletion_request_status",
+        ),
+        Index(
+            "uq_account_deletion_requests_active_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('requested', 'confirmed', 'queued', 'processing', 'retry_wait')"
+            ),
+        ),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    outbox_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("commerce.outbox_events.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="queued", server_default="queued"
+    )
+    processing_stage: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
+    status_token_hash: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_category: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

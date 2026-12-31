@@ -58,7 +58,7 @@ class _FakeRedis:
 
     async def delete(self, *keys: str) -> int:
         for key in keys:
-            self.values.pop(str(key), None)
+            self.values.pop(key, None)
         return len(keys)
 
     async def eval(
@@ -445,14 +445,13 @@ async def test_outbox_skip_locked_prevents_two_workers_claiming_same_deletion() 
             AsyncSession(engine, expire_on_commit=False) as first_worker,
             AsyncSession(engine, expire_on_commit=False) as second_worker,
         ):
-            await first_worker.execute(text("SET LOCAL ROLE gilani_runtime"))
-            await set_rls_service_context(first_worker, "outbox_worker")
+            await first_worker.execute(text("SET LOCAL ROLE gilani_outbox_worker"))
             await first_worker.execute(
                 select(OutboxEvent).where(OutboxEvent.id == event_id).with_for_update()
             )
             # process_outbox_events uses FOR UPDATE SKIP LOCKED. A second worker
             # must not see or process the row while the first transaction owns it.
-            await second_worker.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await second_worker.execute(text("SET LOCAL ROLE gilani_outbox_worker"))
             assert await process_outbox_events(second_worker, limit=50) == 0
             await first_worker.rollback()
 
@@ -464,5 +463,60 @@ async def test_outbox_skip_locked_prevents_two_workers_claiming_same_deletion() 
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
             await cleanup.execute(delete(OutboxEvent).where(OutboxEvent.id == event_id))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_runtime_role_cannot_forge_account_deletion_or_outbox_context() -> None:
+    database_url = _database_url()
+    if not database_url:
+        pytest.skip("INTEGRATION_DATABASE_URL is not configured.")
+
+    from api.db.models.identity import AccountDeletionRequest
+
+    engine = create_async_engine(database_url)
+    target_user_id = uuid.uuid4()
+    attacker_id = uuid.uuid4()
+    request_id = uuid.uuid4()
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup:
+            setup.add_all(
+                [
+                    User(id=target_user_id, email=f"{target_user_id}@victim.test", status="active"),
+                    User(id=attacker_id, email=f"{attacker_id}@attacker.test", status="active"),
+                ]
+            )
+            await setup.flush()
+            setup.add(
+                AccountDeletionRequest(
+                    id=request_id,
+                    user_id=target_user_id,
+                    status="queued",
+                    processing_stage="queued",
+                    idempotency_key=f"rls-test-{request_id}",
+                )
+            )
+            await setup.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
+            await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(runtime_session, attacker_id)
+            # Attempt to forge the legacy GUC values; PostgreSQL must still deny access.
+            await set_rls_service_context(runtime_session, "account_deletion")
+            visible_req = await runtime_session.scalar(
+                select(AccountDeletionRequest).where(AccountDeletionRequest.id == request_id)
+            )
+            assert visible_req is None
+
+            await set_rls_service_context(runtime_session, "outbox_worker")
+            visible_outbox = await runtime_session.scalar(select(OutboxEvent).limit(1))
+            assert visible_outbox is None
+    finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(
+                delete(AccountDeletionRequest).where(AccountDeletionRequest.id == request_id)
+            )
+            await cleanup.execute(delete(User).where(User.id.in_([target_user_id, attacker_id])))
             await cleanup.commit()
         await engine.dispose()

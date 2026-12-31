@@ -29,6 +29,7 @@ from api.db.models.communications import (
     RevisionReminderDelivery,
 )
 from api.db.models.identity import (
+    AccountDeletionRequest,
     GuardianConsent,
     Permission,
     Role,
@@ -67,6 +68,7 @@ __all__ = [
     "AIProviderSpendLimit",
     "AITaskRoutingPolicy",
     "AIUsageEvent",
+    "AccountDeletionRequest",
     "AnalyticsEvent",
     "AuditLog",
     "Base",

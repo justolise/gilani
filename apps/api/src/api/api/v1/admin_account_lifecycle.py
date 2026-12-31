@@ -25,8 +25,7 @@ from api.core.errors import (
 )
 from api.db.models.audit import AuditLog
 from api.db.models.commerce import OutboxEvent
-from api.db.models.identity import User, UserRole
-from api.db.session import set_rls_service_context
+from api.db.models.identity import AccountDeletionRequest, User, UserRole
 from api.services.email_service import EmailService
 
 router = APIRouter(
@@ -164,36 +163,32 @@ async def get_admin_account_deletion_status(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Allow active administrators to inspect one account's deletion job state."""
-    await set_rls_service_context(db, "account_deletion_admin")
-    event = await db.scalar(
-        select(OutboxEvent)
-        .where(
-            OutboxEvent.event_type == "account.deletion.execute",
-            OutboxEvent.payload["user_id"].astext == str(user_id),
-        )
-        .order_by(OutboxEvent.created_at.desc())
+    req = await db.scalar(
+        select(AccountDeletionRequest)
+        .where(AccountDeletionRequest.user_id == user_id)
+        .order_by(AccountDeletionRequest.created_at.desc())
         .limit(1)
     )
-    if event is None:
+    if req is not None:
         return {
-            "event_id": None,
-            "status": "not_requested",
-            "stage": None,
-            "attempts": 0,
-            "requested_at": None,
-            "next_attempt_at": None,
-            "completed_at": None,
-            "last_error_category": None,
+            "event_id": str(req.outbox_event_id or req.id),
+            "status": req.status,
+            "stage": req.processing_stage,
+            "attempts": req.attempts or 0,
+            "requested_at": req.created_at,
+            "next_attempt_at": req.next_attempt_at,
+            "completed_at": req.completed_at,
+            "last_error_category": req.last_error_category,
         }
     return {
-        "event_id": str(event.id),
-        "status": event.status,
-        "stage": event.processing_stage,
-        "attempts": event.attempts or 0,
-        "requested_at": event.created_at,
-        "next_attempt_at": event.next_attempt_at,
-        "completed_at": event.processed_at,
-        "last_error_category": event.last_error_category,
+        "event_id": None,
+        "status": "not_requested",
+        "stage": None,
+        "attempts": 0,
+        "requested_at": None,
+        "next_attempt_at": None,
+        "completed_at": None,
+        "last_error_category": None,
     }
 
 
@@ -224,7 +219,6 @@ async def retry_account_deletion_job(
     if active_admin is None:
         raise ForbiddenError("Administrator access is no longer active.")
 
-    await set_rls_service_context(db, "account_deletion_admin")
     event = await db.scalar(
         select(OutboxEvent)
         .where(
@@ -252,6 +246,13 @@ async def retry_account_deletion_job(
     event.status = "pending"
     event.next_attempt_at = datetime.now(UTC)
     event.processing_stage = "admin_retry_requested"
+    deletion_request = await db.scalar(
+        select(AccountDeletionRequest).where(AccountDeletionRequest.outbox_event_id == event.id)
+    )
+    if isinstance(deletion_request, AccountDeletionRequest):
+        deletion_request.status = "queued"
+        deletion_request.processing_stage = "admin_retry_requested"
+        deletion_request.next_attempt_at = event.next_attempt_at
     db.add(
         AuditLog(
             id=uuid.uuid4(),
@@ -281,7 +282,6 @@ async def get_account_deletion_queue_health(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Return aggregate queue health without exposing account identifiers."""
-    await set_rls_service_context(db, "account_deletion_admin")
     pending_count = await db.scalar(
         select(func.count(OutboxEvent.id)).where(
             OutboxEvent.event_type == "account.deletion.execute",
@@ -302,7 +302,7 @@ async def get_account_deletion_queue_health(
         )
     )
     return {
-        "pending_count": int(pending_count or 0),
-        "retrying_over_five_attempts": int(retrying_count or 0),
+        "pending_count": (pending_count or 0),
+        "retrying_over_five_attempts": (retrying_count or 0),
         "oldest_pending_at": oldest_pending,
     }

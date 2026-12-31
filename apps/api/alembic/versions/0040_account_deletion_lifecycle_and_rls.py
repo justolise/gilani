@@ -1,0 +1,354 @@
+"""Add dedicated account deletion lifecycle table and database-enforced RLS boundary.
+
+Revision ID: 0040_deletion_lifecycle_rls
+Revises: 0039_outbox_events_insert
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision: str = "0040_deletion_lifecycle_rls"
+down_revision: str | Sequence[str] | None = "0039_outbox_events_insert"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+_ACCOUNT_DELETION_TABLES = (
+    ("identity", "users"),
+    ("identity", "user_profiles"),
+    ("identity", "user_settings"),
+    ("identity", "user_identities"),
+    ("identity", "user_roles"),
+    ("identity", "guardian_consents"),
+    ("identity", "schools"),
+    ("identity", "teacher_applications"),
+    ("identity", "teacher_profiles"),
+    ("identity", "school_memberships"),
+    ("identity", "teacher_student_assignments"),
+    ("learning", "conversations"),
+    ("learning", "messages"),
+    ("learning", "message_feedback"),
+    ("learning", "quizzes"),
+    ("learning", "quiz_attempts"),
+    ("learning", "study_plans"),
+    ("learning", "study_plan_items"),
+    ("learning", "escalations"),
+    ("learning", "revision_schedules"),
+    ("knowledge", "notes"),
+    ("knowledge", "note_chunks"),
+    ("knowledge", "global_notes"),
+    ("commerce", "payments"),
+    ("commerce", "subscriptions"),
+    ("commerce", "wallet_accounts"),
+    ("commerce", "wallet_ledger_entries"),
+    ("commerce", "outbox_events"),
+    ("communications", "notifications"),
+    ("communications", "notification_logs"),
+    ("communications", "revision_reminder_deliveries"),
+    ("communications", "contact_messages"),
+    ("communications", "newsletter_subscribers"),
+    ("analytics", "analytics_events"),
+    ("audit", "audit_logs"),
+)
+
+
+def upgrade() -> None:
+    # 1. Dedicated non-login, non-bypassrls database roles for trusted workers.
+    # These are NOT granted to gilani_runtime, preventing runtime session GUC forgery.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_roles WHERE rolname = 'gilani_account_deletion_worker'
+            ) THEN
+                CREATE ROLE gilani_account_deletion_worker NOLOGIN NOBYPASSRLS;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_outbox_worker') THEN
+                CREATE ROLE gilani_outbox_worker NOLOGIN NOBYPASSRLS;
+            END IF;
+            EXECUTE format('GRANT gilani_account_deletion_worker TO %I', current_user);
+            EXECUTE format('GRANT gilani_outbox_worker TO %I', current_user);
+        END $$;
+        """
+    )
+
+    # 2. Dedicated durable account_deletion_requests table in identity schema.
+    op.create_table(
+        "account_deletion_requests",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "user_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
+        sa.Column(
+            "outbox_event_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("commerce.outbox_events.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column("status", sa.String(length=24), nullable=False, server_default="queued"),
+        sa.Column("processing_stage", sa.String(length=48), nullable=True),
+        sa.Column("idempotency_key", sa.String(length=160), nullable=False, unique=True),
+        sa.Column("status_token_hash", sa.String(length=128), nullable=True),
+        sa.Column("requested_by_user_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("reason", sa.Text(), nullable=True),
+        sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_error_category", sa.String(length=80), nullable=True),
+        sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        sa.CheckConstraint(
+            "status IN ('requested', 'confirmed', 'queued', 'processing', "
+            "'retry_wait', 'completed', 'failed', 'cancelled')",
+            name="valid_account_deletion_request_status",
+        ),
+        schema="identity",
+    )
+    op.create_index(
+        "ix_account_deletion_requests_user_id",
+        "account_deletion_requests",
+        ["user_id"],
+        schema="identity",
+    )
+    op.create_index(
+        "ix_account_deletion_requests_outbox_event_id",
+        "account_deletion_requests",
+        ["outbox_event_id"],
+        schema="identity",
+    )
+    op.create_index(
+        "ix_account_deletion_requests_status_token_hash",
+        "account_deletion_requests",
+        ["status_token_hash"],
+        schema="identity",
+    )
+    op.create_index(
+        "uq_account_deletion_requests_active_user",
+        "account_deletion_requests",
+        ["user_id"],
+        unique=True,
+        schema="identity",
+        postgresql_where=sa.text(
+            "status IN ('requested', 'confirmed', 'queued', 'processing', 'retry_wait')"
+        ),
+    )
+
+    # 3. Idempotent backfill from historical outbox account.deletion.execute rows.
+    op.execute(
+        """
+        INSERT INTO identity.account_deletion_requests (
+            id,
+            user_id,
+            outbox_event_id,
+            status,
+            processing_stage,
+            idempotency_key,
+            status_token_hash,
+            attempts,
+            next_attempt_at,
+            last_error_category,
+            confirmed_at,
+            completed_at,
+            created_at,
+            updated_at
+        )
+        SELECT
+            e.id,
+            (e.payload->>'user_id')::uuid,
+            e.id,
+            CASE
+                WHEN e.status = 'processed' THEN 'completed'
+                WHEN e.status = 'failed' THEN 'failed'
+                WHEN e.processing_stage = 'retry_wait' THEN 'retry_wait'
+                WHEN e.processing_stage IS NOT NULL THEN 'processing'
+                ELSE 'queued'
+            END,
+            e.processing_stage,
+            'outbox:' || e.id::text,
+            NULLIF(e.payload->>'status_token_hash', ''),
+            COALESCE(e.attempts, 0),
+            e.next_attempt_at,
+            e.last_error_category,
+            e.created_at,
+            e.processed_at,
+            e.created_at,
+            e.updated_at
+        FROM commerce.outbox_events AS e
+        JOIN identity.users AS u ON u.id = (e.payload->>'user_id')::uuid
+        WHERE e.event_type = 'account.deletion.execute'
+          AND (e.payload->>'user_id') ~ '^[0-9a-fA-F-]{36}$'
+        ON CONFLICT (idempotency_key) DO NOTHING
+        """
+    )
+
+    # 4. Replace forgeable GUC policies with role-based PostgreSQL policies.
+    for schema, table in _ACCOUNT_DELETION_TABLES:
+        policy = f"{table}_account_deletion_access"
+        op.execute(f'DROP POLICY IF EXISTS "{policy}" ON {schema}.{table}')
+        op.execute(
+            f"""
+            CREATE POLICY "{policy}" ON {schema}.{table}
+            FOR ALL
+            USING (pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER'))
+            WITH CHECK (pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER'))
+            """
+        )
+
+    op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_admin_access" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_status_read" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_enqueue_insert" ON commerce.outbox_events')
+
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_worker_access" ON commerce.outbox_events
+        FOR ALL
+        USING (pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER'))
+        WITH CHECK (pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER'))
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_admin_access" ON commerce.outbox_events
+        FOR ALL
+        USING (
+            identity.is_active_administrator(NULLIF(current_setting('app.user_id', true), '')::uuid)
+            OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
+        )
+        WITH CHECK (
+            identity.is_active_administrator(NULLIF(current_setting('app.user_id', true), '')::uuid)
+            OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
+        )
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "outbox_events_enqueue_insert" ON commerce.outbox_events
+        FOR INSERT
+        WITH CHECK (
+            event_type <> 'account.deletion.execute'
+            OR (payload->>'user_id') = NULLIF(current_setting('app.user_id', true), '')
+            OR pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
+            OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
+        )
+        """
+    )
+
+    # 5. RLS and grants on identity.account_deletion_requests
+    op.execute("ALTER TABLE identity.account_deletion_requests ENABLE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY "account_deletion_requests_owner_select"
+        ON identity.account_deletion_requests
+        FOR SELECT
+        USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "account_deletion_requests_owner_insert"
+        ON identity.account_deletion_requests
+        FOR INSERT
+        WITH CHECK (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "account_deletion_requests_admin_select"
+        ON identity.account_deletion_requests
+        FOR SELECT
+        USING (
+            identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
+        )
+        """
+    )
+    op.execute(
+        """
+        CREATE POLICY "account_deletion_requests_worker_access"
+        ON identity.account_deletion_requests
+        FOR ALL
+        USING (
+            pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
+            OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
+        )
+        WITH CHECK (
+            pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
+            OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
+        )
+        """
+    )
+
+    # 6. SECURITY DEFINER lookup for unauthenticated status-token polling
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION identity.get_account_deletion_status_by_token_hash(
+            p_token_hash text
+        )
+        RETURNS TABLE (
+            status varchar,
+            stage varchar,
+            attempts integer,
+            requested_at timestamptz,
+            next_attempt_at timestamptz,
+            completed_at timestamptz,
+            last_error_category varchar
+        )
+        LANGUAGE sql
+        SECURITY DEFINER
+        SET search_path = identity, commerce, pg_temp
+        AS $$
+            SELECT
+                r.status,
+                r.processing_stage AS stage,
+                r.attempts,
+                r.created_at AS requested_at,
+                r.next_attempt_at,
+                r.completed_at,
+                r.last_error_category
+            FROM identity.account_deletion_requests AS r
+            WHERE r.status_token_hash = p_token_hash
+            ORDER BY r.created_at DESC
+            LIMIT 1;
+        $$
+        """
+    )
+
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gilani_runtime') THEN
+                GRANT SELECT, INSERT ON identity.account_deletion_requests TO gilani_runtime;
+                GRANT EXECUTE ON FUNCTION identity.get_account_deletion_status_by_token_hash(text)
+                    TO gilani_runtime;
+            END IF;
+        END $$;
+        """
+    )
+
+
+def downgrade() -> None:
+    op.execute("DROP FUNCTION IF EXISTS identity.get_account_deletion_status_by_token_hash(text)")
+    op.execute("DROP TABLE IF EXISTS identity.account_deletion_requests")
+    op.execute('DROP POLICY IF EXISTS "outbox_events_enqueue_insert" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_admin_access" ON commerce.outbox_events')
+    op.execute('DROP POLICY IF EXISTS "outbox_events_worker_access" ON commerce.outbox_events')

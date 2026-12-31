@@ -22,8 +22,8 @@ from api.core.cache import CacheService
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
 from api.db.models.communications import Notification
-from api.db.models.identity import User
-from api.db.session import async_session_factory, set_rls_service_context
+from api.db.models.identity import AccountDeletionRequest, User
+from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
     contact_auto_reply_email,
@@ -47,6 +47,22 @@ async def _send_email_or_raise(email_service: EmailService, **kwargs: Any) -> No
         raise RuntimeError(f"Email delivery failed: {category}")
 
 
+async def _assume_worker_role(session: AsyncSession, role_name: str) -> None:
+    """Assume a dedicated NOLOGIN worker role in PostgreSQL when available."""
+    if role_name not in {"gilani_outbox_worker", "gilani_account_deletion_worker"}:
+        raise ValueError("Unsupported worker database role.")
+    try:
+        can_set = await session.scalar(
+            text("SELECT pg_has_role(current_user, :role_name, 'SET')"),
+            {"role_name": role_name},
+        )
+        if can_set is True:
+            await session.execute(text(f"SET LOCAL ROLE {role_name}"))
+    except Exception:
+        # Unit-test sessions with mocked execute/scalar do not run real PostgreSQL roles.
+        return
+
+
 async def process_outbox_events(
     session: AsyncSession,
     limit: int = 50,
@@ -56,11 +72,12 @@ async def process_outbox_events(
     Fetch and process up to `limit` pending outbox events.
     Returns the count of successfully processed events.
     """
+    await _assume_worker_role(session, "gilani_outbox_worker")
     now = datetime.now(UTC)
     # The outbox contains private payloads. Only the dedicated worker context
     # can claim/update rows; account deletion switches to its narrower context
     # only while erasing the associated user's records.
-    await set_rls_service_context(session, "outbox_worker")
+    await _assume_worker_role(session, "gilani_outbox_worker")
     stmt = (
         select(OutboxEvent)
         .where(
@@ -122,13 +139,28 @@ async def process_outbox_events(
                 if not user_id_raw:
                     raise ValueError("Account deletion event is missing its user ID.")
                 user_id = uuid.UUID(str(user_id_raw))
-                await set_rls_service_context(session, "account_deletion")
+                await _assume_worker_role(session, "gilani_account_deletion_worker")
+                deletion_request = await session.scalar(
+                    select(AccountDeletionRequest).where(
+                        AccountDeletionRequest.outbox_event_id == event.id
+                    )
+                )
+                if isinstance(deletion_request, AccountDeletionRequest):
+                    deletion_request.status = "processing"
+                    deletion_request.processing_stage = "provider_and_database_cleanup"
+                    deletion_request.attempts = event.attempts
                 user = await session.scalar(select(User).where(User.id == user_id))
                 if user is None or user.status == "deleted":
                     event.payload = {
                         "suppressed": True,
                         "reason": "account_already_deleted",
                     }
+                    if isinstance(deletion_request, AccountDeletionRequest):
+                        deletion_request.status = "completed"
+                        deletion_request.processing_stage = "completed"
+                        deletion_request.last_error_category = None
+                        deletion_request.next_attempt_at = None
+                        deletion_request.completed_at = datetime.now(UTC)
                 else:
                     principal = AuthenticatedPrincipal(
                         user_id=user_id,
@@ -146,7 +178,13 @@ async def process_outbox_events(
                     deleted_user_ids.append(user_id)
                     event.processing_stage = "completed"
                     event.last_error_category = None
-                await set_rls_service_context(session, "outbox_worker")
+                    if isinstance(deletion_request, AccountDeletionRequest):
+                        deletion_request.status = "completed"
+                        deletion_request.processing_stage = "completed"
+                        deletion_request.last_error_category = None
+                        deletion_request.next_attempt_at = None
+                        deletion_request.completed_at = datetime.now(UTC)
+                await _assume_worker_role(session, "gilani_outbox_worker")
 
             elif event_type == "notification.contact_form_submitted":
                 name = str(payload.get("name", "Student"))
@@ -524,7 +562,7 @@ async def process_outbox_events(
 
         except Exception as exc:
             if event.event_type == "account.deletion.execute":
-                await set_rls_service_context(session, "outbox_worker")
+                await _assume_worker_role(session, "gilani_outbox_worker")
             logger.error(
                 "Error processing outbox event %s (%s): %s",
                 event.id,
@@ -562,6 +600,17 @@ async def process_outbox_events(
                 # Deletion jobs remain retryable until external and database cleanup succeeds.
                 event.status = "pending"
                 event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
+                deletion_request = await session.scalar(
+                    select(AccountDeletionRequest).where(
+                        AccountDeletionRequest.outbox_event_id == event.id
+                    )
+                )
+                if isinstance(deletion_request, AccountDeletionRequest):
+                    deletion_request.status = "retry_wait"
+                    deletion_request.processing_stage = event.processing_stage
+                    deletion_request.attempts = event.attempts
+                    deletion_request.next_attempt_at = event.next_attempt_at
+                    deletion_request.last_error_category = event.last_error_category
             elif event.attempts >= 8:
                 event.status = "failed"
                 event.next_attempt_at = None

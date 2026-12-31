@@ -10,7 +10,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from redis.asyncio import Redis
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -19,9 +18,8 @@ from api.core.cache import CacheService
 from api.core.dependencies import get_db, get_redis
 from api.core.errors import BadRequestError, NotFoundError, RateLimitError, ServiceUnavailableError
 from api.db.models.audit import AuditLog
-from api.db.models.commerce import OutboxEvent
 from api.db.repositories.identity_repository import IdentityRepository
-from api.db.session import set_rls_service_context, set_rls_user_context
+from api.db.session import set_rls_user_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -228,28 +226,34 @@ async def get_account_deletion_status(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Return deletion progress using the one-time secret issued at OTP confirmation."""
+    from sqlalchemy import text
+
     token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
-    await set_rls_service_context(db, "account_deletion_status")
-    event = await db.scalar(
-        select(OutboxEvent)
-        .where(
-            OutboxEvent.event_type == "account.deletion.execute",
-            OutboxEvent.payload["status_token_hash"].astext == token_hash,
+    row = (
+        (
+            await db.execute(
+                text(
+                    "SELECT status, stage, attempts, requested_at, "
+                    "next_attempt_at, completed_at, last_error_category "
+                    "FROM identity.get_account_deletion_status_by_token_hash(:token_hash)"
+                ),
+                {"token_hash": token_hash},
+            )
         )
-        .order_by(OutboxEvent.created_at.desc())
-        .limit(1)
+        .mappings()
+        .first()
     )
-    if event is None:
-        raise BadRequestError("The deletion status token is invalid or expired.")
-    return {
-        "status": event.status,
-        "stage": event.processing_stage,
-        "attempts": event.attempts,
-        "requested_at": event.created_at,
-        "next_attempt_at": event.next_attempt_at,
-        "completed_at": event.processed_at,
-        "last_error_category": event.last_error_category,
-    }
+    if row is not None:
+        return {
+            "status": row["status"],
+            "stage": row["stage"],
+            "attempts": row["attempts"],
+            "requested_at": row["requested_at"],
+            "next_attempt_at": row["next_attempt_at"],
+            "completed_at": row["completed_at"],
+            "last_error_category": row["last_error_category"],
+        }
+    raise BadRequestError("The deletion status token is invalid or expired.")
 
 
 @router.post("/confirm-deletion", response_model=AccountDeletionResponse)

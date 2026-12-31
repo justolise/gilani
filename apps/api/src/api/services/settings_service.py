@@ -46,6 +46,7 @@ from api.db.models.communications import (
     RevisionReminderDelivery,
 )
 from api.db.models.identity import (
+    AccountDeletionRequest,
     GuardianConsent,
     School,
     SchoolMembership,
@@ -71,7 +72,7 @@ from api.db.models.learning import (
     StudyPlanItem,
 )
 from api.db.repositories.identity_repository import IdentityRepository
-from api.db.session import set_rls_service_context, set_rls_user_context
+from api.db.session import set_rls_user_context
 from api.schemas.settings import (
     AccountDeletionResponse,
     AccountExportResponse,
@@ -597,10 +598,10 @@ class SettingsService:
             now = datetime.now(UTC)
             status_token = secrets.token_urlsafe(32)
             status_token_hash = hashlib.sha256(status_token.encode("utf-8")).hexdigest()
-            await set_rls_service_context(self._s, "account_deletion")
+            outbox_event_id = uuid.uuid4()
             self._s.add(
                 OutboxEvent(
-                    id=uuid.uuid4(),
+                    id=outbox_event_id,
                     event_type="account.deletion.execute",
                     payload={
                         "user_id": str(principal.user_id),
@@ -611,6 +612,23 @@ class SettingsService:
                     attempts=0,
                     next_attempt_at=None,
                     processed_at=None,
+                    processing_stage="queued",
+                    created_at=now,
+                )
+            )
+            self._s.add(
+                AccountDeletionRequest(
+                    id=uuid.uuid4(),
+                    user_id=principal.user_id,
+                    outbox_event_id=outbox_event_id,
+                    status="queued",
+                    processing_stage="queued",
+                    idempotency_key=f"account-deletion:{principal.user_id}:{outbox_event_id}",
+                    status_token_hash=status_token_hash,
+                    requested_by_user_id=principal.user_id,
+                    reason="user_confirmed_via_email_otp",
+                    attempts=0,
+                    confirmed_at=now,
                     created_at=now,
                 )
             )
@@ -716,11 +734,6 @@ class SettingsService:
 
         now = datetime.now(UTC)
         original_email = user.email
-
-        # The account-deletion context is only set after OTP verification and
-        # upstream identity removal. It permits cross-user artifact cleanup
-        # without weakening ordinary owner/admin RLS policies.
-        await set_rls_service_context(self._s, "account_deletion")
 
         # Immutable audit evidence deliberately survives account anonymization.
         self._s.add(

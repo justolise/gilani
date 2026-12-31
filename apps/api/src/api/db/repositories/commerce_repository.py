@@ -96,12 +96,14 @@ class CommerceRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_or_create_wallet(self, user_id: uuid.UUID) -> WalletAccount:
-        stmt = select(WalletAccount).where(WalletAccount.user_id == user_id)
-        wallet = (await self._session.execute(stmt)).scalar_one_or_none()
-        if wallet is None:
-            wallet = WalletAccount(user_id=user_id, balance_tokens=0)
-            self._session.add(wallet)
-            await self._session.flush()
+        stmt = (
+            insert(WalletAccount)
+            .values(user_id=user_id, balance_tokens=0)
+            .on_conflict_do_nothing(index_elements=["user_id"])
+        )
+        await self._session.execute(stmt)
+        wallet_stmt = select(WalletAccount).where(WalletAccount.user_id == user_id)
+        wallet = (await self._session.execute(wallet_stmt)).scalar_one()
         return wallet
 
     async def credit_wallet_tokens(
@@ -112,19 +114,41 @@ class CommerceRepository:
         tokens_to_add: int,
         entry_type: str = "topup_credit",
     ) -> WalletAccount:
-        wallet = await self.get_or_create_wallet(user_id)
-        wallet.balance_tokens += tokens_to_add
-
-        ledger_entry = WalletLedgerEntry(
-            id=uuid.uuid4(),
-            user_id=user_id,
-            payment_id=payment_id,
-            delta_tokens=tokens_to_add,
-            entry_type=entry_type,
-            created_at=datetime.now(UTC),
+        await self._session.execute(
+            insert(WalletAccount)
+            .values(user_id=user_id, balance_tokens=0)
+            .on_conflict_do_nothing(index_elements=["user_id"])
         )
-        self._session.add(ledger_entry)
-        await self._session.flush()
+
+        idempotency_key = f"payment:{payment_id}:{entry_type}"
+        ledger_stmt = (
+            insert(WalletLedgerEntry)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                payment_id=payment_id,
+                idempotency_key=idempotency_key,
+                delta_tokens=tokens_to_add,
+                entry_type=entry_type,
+                created_at=datetime.now(UTC),
+            )
+            .on_conflict_do_nothing(index_elements=["idempotency_key"])
+            .returning(WalletLedgerEntry.id)
+        )
+        inserted_ledger_id = (await self._session.execute(ledger_stmt)).scalar_one_or_none()
+
+        if inserted_ledger_id is not None and tokens_to_add != 0:
+            from sqlalchemy import update
+
+            await self._session.execute(
+                update(WalletAccount)
+                .where(WalletAccount.user_id == user_id)
+                .values(balance_tokens=WalletAccount.balance_tokens + tokens_to_add)
+            )
+
+        wallet_stmt = select(WalletAccount).where(WalletAccount.user_id == user_id)
+        wallet = (await self._session.execute(wallet_stmt)).scalar_one()
+        await self._session.refresh(wallet)
         return wallet
 
     async def get_active_subscription(self, user_id: uuid.UUID) -> Subscription | None:
