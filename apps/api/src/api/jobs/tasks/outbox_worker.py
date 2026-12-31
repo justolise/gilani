@@ -261,6 +261,63 @@ async def process_outbox_events(
                     raise RuntimeError(
                         email_service.last_error_category or "ADMIN_ALERT_EMAIL_FAILED"
                     )
+            elif event_type == "admin.ai_provider_invoice_variance":
+                variance_lines = payload.get("variance_lines", [])
+                incomplete_lines = payload.get("incomplete_lines", [])
+                if not isinstance(variance_lines, list) or not isinstance(incomplete_lines, list):
+                    raise ValueError("Provider invoice alert contains invalid line collections.")
+                if not variance_lines and not incomplete_lines:
+                    raise ValueError("Provider invoice alert has no reconciliation issues.")
+                safe_lines = []
+                for line in variance_lines[:50]:
+                    if not isinstance(line, dict):
+                        raise ValueError(
+                            "Provider invoice alert contains an invalid variance line."
+                        )
+                    safe_lines.append(
+                        f"{line.get('model_key', 'unknown')!s}: "
+                        f"reported ${line.get('reported_cost_usd', 'unknown')!s}, "
+                        f"metered ${line.get('metered_cost_usd', 'unknown')!s}, "
+                        f"variance ${line.get('variance_usd', 'unknown')!s}"
+                    )
+                incomplete_summaries = []
+                for line in incomplete_lines[:50]:
+                    if not isinstance(line, dict):
+                        raise ValueError(
+                            "Provider invoice alert contains an invalid incomplete line."
+                        )
+                    incomplete_summaries.append(
+                        f"{line.get('model_key', 'unknown')!s}: "
+                        f"{line.get('unpriced_usage_event_count', 0)} of "
+                        f"{line.get('usage_event_count', 0)} usage events are unpriced"
+                    )
+                provider = str(payload.get("provider_key", "unknown"))
+                invoice_reference = str(payload.get("invoice_reference", "unknown"))
+                period_start = str(payload.get("period_start", "unknown"))
+                period_end = str(payload.get("period_end", "unknown"))
+                all_summaries = safe_lines + incomplete_summaries
+                summary = "\n".join(all_summaries)
+                html_summary = "\n".join(escape(line) for line in all_summaries)
+                await _send_email_or_raise(
+                    email_service,
+                    to=settings.email_admin_address,
+                    subject="GilaniAI AI provider invoice reconciliation needs review",
+                    html_content=(
+                        "<p>Provider invoice reconciliation found cost variances "
+                        "or unpriced usage.</p>"
+                        f"<p>Provider: {escape(provider)}<br>"
+                        f"Invoice: {escape(invoice_reference)}<br>"
+                        f"Period: {escape(period_start)} to {escape(period_end)}</p>"
+                        f"<pre>{html_summary}</pre>"
+                        "<p>Review the immutable invoice and metered usage in Admin AI Billing.</p>"
+                    ),
+                    plain_text=(
+                        "Provider invoice reconciliation found cost variances or unpriced usage.\n"
+                        f"Provider: {provider}\nInvoice: {invoice_reference}\n"
+                        f"Period: {period_start} to {period_end}\n{summary}\n"
+                        "Review the immutable invoice and metered usage in Admin AI Billing."
+                    ),
+                )
 
             elif event_type == "learning.escalation_resolved":
                 email = str(payload.get("email", ""))
