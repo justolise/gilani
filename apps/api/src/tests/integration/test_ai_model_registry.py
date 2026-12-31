@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from api.db.models.ai_billing import AIModelPriceVersion, AITaskRoutingPolicy
 from api.db.models.commerce import OutboxEvent
 from api.db.models.identity import User, UserRole
-from api.db.session import set_rls_user_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.ai_billing import (
     AIModelCreateRequest,
     AIModelPriceCreateRequest,
@@ -96,6 +96,7 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
             assert second_price.version == 2
             assert first_price.effective_to == next_effective
 
+            await set_rls_service_context(admin_session, "outbox_worker")
             price_alerts = (
                 (
                     await admin_session.execute(
