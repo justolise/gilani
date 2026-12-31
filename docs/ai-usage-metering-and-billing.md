@@ -99,6 +99,24 @@ Reservations are idempotent by operation ID. Wallet rows are locked during
 reservation and settlement to prevent concurrent requests from spending the
 same balance. Financial ledger rows and provider usage events are append-only.
 
+## Preflight credit reservation estimates
+
+Chat, quiz and study-plan operations estimate their reserve before calling a
+provider. The estimate includes the system prompt, actual request/context text,
+and chat tool definitions. It uses a conservative UTF-8 byte estimate, each
+candidate model's context window and output cap, the configured tool-step
+budget, and every model that may be attempted in the ordered fallback chain.
+The estimator applies a 20% reserve buffer and refuses requests whose estimated
+token use exceeds the configured task policy or model context window.
+
+The resulting reserve is still bounded by the plan/task operation-credit cap.
+A model without an explicit context window or output limit cannot be used for
+customer-billed text generation. Settlement continues to use measured provider
+usage and captured immutable price versions; estimates are never used as the
+final customer charge. Audio transcription still reserves the strict operation
+cap until a validated media-duration preflight is available. Audio duration is
+never guessed from upload size.
+
 ## Payment pricing and M-Pesa settlement
 
 Pro subscription prices and wallet top-up conversion rates are stored as
