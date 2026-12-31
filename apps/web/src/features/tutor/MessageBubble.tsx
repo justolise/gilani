@@ -16,7 +16,7 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useToast } from "../../context/toast-context-def";
 import { useAuth } from "../../context/useAuth";
 import { cn } from "../../components/ui/cn";
-import type { CitationAudit, CitationSource } from "../../api/client";
+import type { BillingEstimate, CitationAudit, CitationSource } from "../../api/client";
 
 function formatAttachmentSize(bytes?: number): string {
   if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
@@ -147,6 +147,7 @@ export interface Message {
   attachments?: MessageAttachment[];
   citations?: CitationSource[];
   citationAudit?: CitationAudit;
+  billingEstimate?: BillingEstimate;
 }
 
 const MessageAttachmentPreview: React.FC<{ attachment: MessageAttachment }> = ({ attachment }) => {
@@ -413,6 +414,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   return (
     <div className="flex flex-col items-start gap-2 w-full max-w-full min-w-0 mr-auto sm:max-w-4xl">
       <div className="w-full min-w-0 max-w-full overflow-hidden bg-transparent border-0 shadow-none px-0 py-1 text-foreground wrap-break-word">
+        {message.billingEstimate ? (
+          <div className="mb-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+            <p className="font-semibold text-primary">
+              Estimated credit hold: {message.billingEstimate.estimatedCredits.toLocaleString()} credits
+            </p>
+            <p className="mt-1 text-foreground-muted">
+              {message.billingEstimate.includedCredits.toLocaleString()} from monthly allowance ·{" "}
+              {message.billingEstimate.purchasedCredits.toLocaleString()} from purchased credits.
+            </p>
+            <p className="mt-1 text-foreground-muted">
+              Temporary reservation. Final charge uses measured AI usage; unused credits are released.
+            </p>
+          </div>
+        ) : null}
         <StreamingMarkdown content={message.content} isStreaming={isStreaming} />
       </div>
 

@@ -1160,6 +1160,13 @@ export type SseActivityChunk = {
   label: string;
   status: "waiting" | "active" | "completed" | "error";
 };
+export interface BillingEstimate {
+  estimatedCredits: number;
+  includedCredits: number;
+  purchasedCredits: number;
+  maxOperationCredits: number | null;
+}
+export type SseBillingEstimateChunk = BillingEstimate & { type: "billing-estimate" };
 export type SseErrorChunk = { type: "error"; error: string };
 export type SseChunk =
   | SseDeltaChunk
@@ -1170,6 +1177,7 @@ export type SseChunk =
   | SseToolResultChunk
   | SseToolStatusChunk
   | SseActivityChunk
+  | SseBillingEstimateChunk
   | SseErrorChunk;
 
 export interface StreamCallbacks {
@@ -1187,6 +1195,7 @@ export interface StreamCallbacks {
     label: string;
     status: "waiting" | "active" | "completed" | "error";
   }) => void;
+  onBillingEstimate?: (estimate: BillingEstimate) => void;
   onStepFinish?: (step: number, finishReason?: string) => void;
   onError?: (message: string) => void;
   onDone?: () => void;
@@ -2748,6 +2757,22 @@ export class GilaniApiClient {
               label: chunk.label,
               status: chunk.status,
             });
+          } else if (chunk.type === "billing-estimate") {
+            if (
+              Number.isSafeInteger(chunk.estimatedCredits) &&
+              chunk.estimatedCredits >= 0 &&
+              Number.isSafeInteger(chunk.includedCredits) &&
+              chunk.includedCredits >= 0 &&
+              Number.isSafeInteger(chunk.purchasedCredits) &&
+              chunk.purchasedCredits >= 0
+            ) {
+              callbacks.onBillingEstimate?.({
+                estimatedCredits: chunk.estimatedCredits,
+                includedCredits: chunk.includedCredits,
+                purchasedCredits: chunk.purchasedCredits,
+                maxOperationCredits: chunk.maxOperationCredits,
+              });
+            }
           } else if (chunk.type === "step-finish") {
             callbacks.onStepFinish?.(chunk.step, chunk.finishReason);
           } else if (chunk.type === "message-annotations") {

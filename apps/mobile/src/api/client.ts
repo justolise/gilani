@@ -86,6 +86,13 @@ export interface MessageListResponse {
   total: number;
 }
 
+export interface BillingEstimate {
+  estimatedCredits: number;
+  includedCredits: number;
+  purchasedCredits: number;
+  maxOperationCredits: number | null;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant" | "system";
@@ -95,6 +102,7 @@ export interface ChatMessageItem {
   sources?: CitationSource[];
   citationAudit?: CitationAudit;
   activitySteps?: TutorActivityStep[];
+  billingEstimate?: BillingEstimate;
   feedback?: "up" | "down" | null;
   status?: string | null;
   errorText?: string;
@@ -205,6 +213,33 @@ export interface LearningResourceItem {
   level?: string | null;
   resource_type?: string | null;
   description?: string | null;
+}
+
+export interface AIMonthlySpendStatus {
+  plan_key: string;
+  period_start: string;
+  period_end: string;
+  monthly_included_credits: number;
+  monthly_credit_spend_cap: number | null;
+  spent_credits: number;
+  remaining_credits: number | null;
+}
+
+export interface AIUsageHistoryItem {
+  operation_id: string;
+  created_at: string;
+  task_type: string;
+  provider_key: string;
+  model_key: string;
+  status: "completed" | "interrupted" | "failed" | "partial" | string;
+  usage_source: "provider" | "provider_total_only" | "estimated" | "unknown" | string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  quoted_customer_charge_credits: number | null;
+  quoted_customer_charge_exact: string | number | null;
 }
 
 export interface WalletBalanceResponse {
@@ -658,6 +693,13 @@ export type StreamEvent =
   | { type: "tool-result"; toolCallId: string; toolName: string; ok?: boolean }
   | { type: "tool-status"; toolName?: string; status?: string; message?: string }
   | { type: "activity"; activityId?: string; label?: string; status?: string }
+  | {
+      type: "billing-estimate";
+      estimatedCredits: number;
+      includedCredits: number;
+      purchasedCredits: number;
+      maxOperationCredits: number | null;
+    }
   | {
       type: "annotations";
       messageId?: string;
@@ -1496,6 +1538,17 @@ export const mobileApi = {
   },
 
   // ── Billing, Rate Limits & M-Pesa ──────────────────────────────────────────
+  getAIMonthlySpendStatus(token: string) {
+    return requestJson<AIMonthlySpendStatus>("/v1/me/ai-spend", token);
+  },
+
+  getAIUsageHistory(token: string, limit = 50, offset = 0) {
+    return requestJson<AIUsageHistoryItem[]>(
+      `/v1/me/ai-usage?limit=${limit}&offset=${offset}`,
+      token,
+    );
+  },
+
   getWallet(token: string) {
     return requestJson<WalletBalanceResponse>("/v1/payments/wallet", token);
   },
