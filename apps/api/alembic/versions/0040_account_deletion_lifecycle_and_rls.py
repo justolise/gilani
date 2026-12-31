@@ -361,16 +361,25 @@ def upgrade() -> None:
     # 7. Narrow schema and table privileges for dedicated worker roles.
     op.execute(
         """
-        GRANT USAGE ON SCHEMA commerce, identity, communications TO gilani_outbox_worker;
+        GRANT USAGE ON SCHEMA commerce, identity, communications, app TO gilani_outbox_worker;
         GRANT EXECUTE ON FUNCTION identity.is_active_administrator(uuid)
             TO gilani_outbox_worker, gilani_account_deletion_worker;
+        GRANT EXECUTE ON FUNCTION
+            identity.teacher_can_review_student(uuid, uuid),
+            identity.has_teacher_assignment_relationship(uuid, uuid),
+            identity.has_active_school_membership(uuid, uuid, text),
+            identity.student_owns_conversation(uuid, uuid),
+            identity.is_verified_teacher(uuid),
+            app.current_user_id()
+            TO gilani_account_deletion_worker;
+        GRANT EXECUTE ON FUNCTION app.current_user_id() TO gilani_outbox_worker;
         GRANT SELECT, INSERT, UPDATE ON commerce.outbox_events TO gilani_outbox_worker;
         GRANT SELECT ON identity.users TO gilani_outbox_worker;
         GRANT SELECT, INSERT ON communications.notifications TO gilani_outbox_worker;
         GRANT SELECT, UPDATE ON identity.account_deletion_requests TO gilani_outbox_worker;
 
         GRANT USAGE ON SCHEMA
-            identity, learning, knowledge, commerce, communications, analytics, audit
+            identity, learning, knowledge, commerce, communications, analytics, audit, app
             TO gilani_account_deletion_worker;
         GRANT SELECT, UPDATE, DELETE ON identity.users, identity.user_profiles,
             identity.user_settings, identity.user_identities, identity.user_roles,
