@@ -1852,6 +1852,17 @@ export const mobileApi = {
     );
   },
 
+  requestAdminAccountDeletion(token: string, userId: string, reason: string) {
+    return requestJson<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/users/${userId}/request-deletion`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+
   listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
     const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (search?.trim()) qs.set("search", search.trim());
