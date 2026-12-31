@@ -18,6 +18,7 @@ def _session_with_event(event: OutboxEvent) -> MagicMock:
     result.scalars.return_value.all.return_value = [event]
     session = MagicMock()
     session.execute = AsyncMock(return_value=result)
+    session.scalar = AsyncMock(return_value=uuid.uuid4())
     session.commit = AsyncMock()
     return session
 

@@ -199,35 +199,6 @@ class SupabaseAuthClient:
         if resp.status_code >= 400:
             logger.warning("Supabase sign out returned %d", resp.status_code)
 
-    async def delete_user(self, user_id: str) -> None:
-        """Delete a Supabase Auth user using the server-side service-role key."""
-        self._ensure_configured()
-        url = f"{self._auth_base_url}/admin/users/{user_id}"
-        async with pooled_http_client() as client:
-            try:
-                response = await client.delete(
-                    url,
-                    headers=self._get_headers(),
-                    timeout=10.0,
-                )
-            except httpx.RequestError as exc:
-                logger.error("Supabase Auth user deletion request failed: %s", exc)
-                raise AppError(
-                    code="AUTH_PROVIDER_UNREACHABLE",
-                    message="Authentication provider unreachable",
-                    status_code=503,
-                ) from exc
-
-        # Treat an already-absent provider identity as successful/idempotent.
-        if response.status_code == 404:
-            return
-        if response.status_code >= 400:
-            logger.error("Supabase Auth user deletion failed with status %d", response.status_code)
-            raise SupabaseAuthError(
-                "Authentication provider could not delete the account.",
-                status_code=503 if response.status_code >= 500 else 502,
-            )
-
     def get_oauth_sign_in_url(
         self,
         provider: str,
