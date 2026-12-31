@@ -53,10 +53,11 @@ async def _assume_worker_role(session: AsyncSession, role_name: str) -> None:
         raise ValueError("Unsupported worker database role.")
     try:
         can_set = await session.scalar(
-            text("SELECT pg_has_role(current_user, :role_name, 'SET')"),
+            text("SELECT pg_has_role(session_user, :role_name, 'SET')"),
             {"role_name": role_name},
         )
         if can_set is True:
+            await session.execute(text("RESET ROLE"))
             await session.execute(text(f"SET LOCAL ROLE {role_name}"))
     except Exception:
         # Unit-test sessions with mocked execute/scalar do not run real PostgreSQL roles.
