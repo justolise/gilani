@@ -20,7 +20,7 @@ expect_refusal() {
   fi
 }
 
-expect_refusal "Refusing to run against a known production GilaniAI domain." env \
+expect_refusal "API hostname must contain a staging, stage, or preview label." env \
   GILANI_STAGING_CONFIRM=STAGING \
   GILANI_STAGING_API_ORIGIN=https://gilaniai.site \
   GILANI_STAGING_ALLOWED_ORIGIN=https://gilaniai.site \

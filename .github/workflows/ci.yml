@@ -223,8 +223,12 @@ jobs:
             ../../scripts/restore-postgres-drill.sh \
             ../../scripts/capture-schema-snapshot.sh \
             ../../scripts/staging-smoke.sh \
-            ../../scripts/test-staging-smoke-guards.sh
+            ../../scripts/test-staging-smoke-guards.sh \
+            ../../scripts/staging-journey-smoke.sh \
+            ../../scripts/test-staging-journey-guards.sh
           bash ../../scripts/test-staging-smoke-guards.sh
+          bash ../../scripts/test-staging-journey-guards.sh
+          ruby -e 'require "yaml"; YAML.load_file("../../.github/workflows/staging-role-acceptance.yml")'
 
       - name: Lint — ruff
         run: uv run --locked ruff check src alembic
