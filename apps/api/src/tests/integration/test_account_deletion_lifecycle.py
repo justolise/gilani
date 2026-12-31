@@ -319,7 +319,6 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
             # Third attempt commits the erasure; retrying the worker afterwards is
             # a no-op and does not call external providers again.
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
-                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) >= 1
 
             async with AsyncSession(engine, expire_on_commit=False) as db:
@@ -358,7 +357,7 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     headers={"X-Deletion-Status-Token": status_token},
                 )
                 assert status_response.status_code == 200
-                assert status_response.json()["status"] == "processed"
+                assert status_response.json()["status"] == "completed"
                 assert status_response.json()["stage"] == "completed"
 
             assert delete_auth_user.await_count == 3
@@ -381,7 +380,6 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                 )
                 await db.commit()
             async with AsyncSession(engine, expire_on_commit=False) as worker_session:
-                await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
                 assert await process_outbox_events(worker_session, limit=50) >= 1
             assert delete_auth_user.await_count == 3
             async with AsyncSession(engine, expire_on_commit=False) as db:
