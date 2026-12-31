@@ -393,7 +393,12 @@ def upgrade() -> None:
             learning.study_plans, learning.study_plan_items, learning.escalations,
             learning.revision_schedules, knowledge.notes, knowledge.note_chunks,
             communications.notifications, communications.notification_logs,
-            communications.revision_reminder_deliveries, analytics.analytics_events
+            communications.revision_reminder_deliveries,
+            communications.contact_messages, communications.newsletter_subscribers,
+            analytics.analytics_events
+            TO gilani_account_deletion_worker;
+        GRANT SELECT, UPDATE ON identity.schools, knowledge.global_notes,
+            learning.escalations
             TO gilani_account_deletion_worker;
         GRANT SELECT, INSERT ON audit.audit_logs TO gilani_account_deletion_worker;
         GRANT SELECT, UPDATE ON commerce.payments, commerce.subscriptions,
