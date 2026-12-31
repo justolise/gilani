@@ -187,6 +187,25 @@ def normalize_provider_usage(
     )
 
 
+def _has_explicit_zero_token_usage(usage: NormalizedUsage) -> bool:
+    """Return true only when a recognized provider schema explicitly reports zero."""
+    raw_usage = usage.provider_usage or {}
+    field_groups = (
+        ("prompt_tokens", "completion_tokens", "total_tokens"),
+        ("prompt_token_count", "candidates_token_count", "total_token_count"),
+        ("input_tokens", "output_tokens"),
+    )
+    for fields in field_groups:
+        if all(field in raw_usage for field in fields):
+            token_fields = (*fields, "total_tokens") if "total_tokens" not in fields else fields
+            return all(
+                _nonnegative_int(raw_usage[field]) == 0
+                for field in token_fields
+                if field in raw_usage
+            )
+    return False
+
+
 def calculate_usage_cost(
     usage: NormalizedUsage,
     price: Any,
@@ -251,6 +270,12 @@ def calculate_usage_cost(
         )
 
     if usage.usage_source != "provider" or usage.total_tokens <= 0:
+        if usage.total_tokens == 0 and _has_explicit_zero_token_usage(usage):
+            return UsageCost(
+                provider_cost_usd=Decimal("0"),
+                customer_charge_credits=0,
+                customer_charge_exact=Decimal("0"),
+            )
         return UsageCost(
             provider_cost_usd=None,
             customer_charge_credits=None,

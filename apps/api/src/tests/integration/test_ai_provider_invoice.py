@@ -38,7 +38,7 @@ async def test_provider_invoice_import_reconciliation_and_admin_rls() -> None:
     priced_model = f"invoice-priced-{uuid.uuid4().hex[:10]}"
     platform_model = f"invoice-platform-{uuid.uuid4().hex[:10]}"
     missing_model = f"invoice-missing-{uuid.uuid4().hex[:10]}"
-    now = datetime.now(UTC)
+    now = datetime(2001, 1, 1, 12, tzinfo=UTC)
     period_day = now.date()
     invoice_id: uuid.UUID | None = None
 
