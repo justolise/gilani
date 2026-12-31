@@ -43,21 +43,28 @@ app = FastAPI(
 
 
 class SensitiveQueryRedactionMiddleware:
-    """Remove M-Pesa callback secrets from the ASGI scope before access logging."""
+    """Remove callback and one-time export secrets before access logging."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope.get("path", "").endswith(
-            "/v1/payments/mpesa/callback"
-        ):
-            raw_query = scope.get("query_string", b"").decode("latin-1")
-            pairs = parse_qsl(raw_query, keep_blank_values=True)
-            tokens = [value for key, value in pairs if key == "token"]
-            scope.setdefault("state", {})["mpesa_callback_token"] = tokens[0] if tokens else None
-            safe_pairs = [(key, value) for key, value in pairs if key != "token"]
-            scope["query_string"] = urlencode(safe_pairs).encode("ascii")
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            if path.endswith("/v1/payments/mpesa/callback"):
+                state_key = "mpesa_callback_token"
+            elif path.endswith("/v1/settings/export/archive-download"):
+                state_key = "account_export_download_token"
+            else:
+                state_key = None
+
+            if state_key is not None:
+                raw_query = scope.get("query_string", b"").decode("latin-1")
+                pairs = parse_qsl(raw_query, keep_blank_values=True)
+                tokens = [value for key, value in pairs if key == "token"]
+                scope.setdefault("state", {})[state_key] = tokens[0] if tokens else None
+                safe_pairs = [(key, value) for key, value in pairs if key != "token"]
+                scope["query_string"] = urlencode(safe_pairs).encode("ascii")
         await self.app(scope, receive, send)
 
 

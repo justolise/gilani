@@ -466,3 +466,75 @@ async def test_admin_cannot_delete_account(admin_principal: AuthenticatedPrincip
         resp = await client.post("/v1/settings/request-deletion")
         assert resp.status_code == 403
         assert "Admin accounts cannot be self-deleted" in resp.text
+
+
+@pytest.mark.asyncio
+async def test_mobile_archive_export_link_is_short_lived_and_single_use(
+    student_principal: AuthenticatedPrincipal,
+):
+    from urllib.parse import parse_qs, urlparse
+
+    mock_user = User(
+        id=student_principal.user_id,
+        email="student@gilaniai.site",
+        status="active",
+    )
+    mock_db = AsyncMock()
+    redis = _FakeRedis()
+    app.dependency_overrides[get_current_principal] = lambda: student_principal
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_redis] = lambda: redis
+
+    with (
+        patch(
+            "api.api.v1.settings.IdentityRepository.get_user_by_id",
+            new_callable=AsyncMock,
+            return_value=mock_user,
+        ),
+        patch(
+            "api.api.v1.settings.IdentityRepository.get_active_roles",
+            new_callable=AsyncMock,
+            return_value=["student"],
+        ),
+        patch(
+            "api.api.v1.settings.SettingsService.export_data",
+            new_callable=AsyncMock,
+            return_value=MagicMock(),
+        ),
+        patch(
+            "api.api.v1.settings.build_account_export_archive",
+            new_callable=AsyncMock,
+            return_value=b"PK\x03\x04test-zip",
+        ),
+        patch("api.api.v1.settings._record_export_audit", new_callable=AsyncMock),
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            link_response = await client.post("/v1/settings/export/archive-link")
+            assert link_response.status_code == 200
+            link_data = link_response.json()
+            assert link_data["expires_in_seconds"] == 60
+            token = parse_qs(urlparse(link_data["download_path"]).query)["token"][0]
+            assert len(token) >= 32
+
+            throttled_link_response = await client.post("/v1/settings/export/archive-link")
+            assert throttled_link_response.status_code == 429
+
+            download_response = await client.get(
+                "/v1/settings/export/archive-download",
+                params={"token": token},
+            )
+            assert download_response.status_code == 200
+            assert download_response.content == b"PK\x03\x04test-zip"
+            assert download_response.headers["content-type"] == "application/zip"
+            assert download_response.headers["cache-control"] == "no-store, private"
+            assert "attachment;" in download_response.headers["content-disposition"]
+
+            replay_response = await client.get(
+                "/v1/settings/export/archive-download",
+                params={"token": token},
+            )
+            assert replay_response.status_code == 400
+            assert "invalid or expired" in replay_response.text.lower()
