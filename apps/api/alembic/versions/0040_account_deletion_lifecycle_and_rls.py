@@ -76,79 +76,92 @@ def upgrade() -> None:
     )
 
     # 2. Dedicated durable account_deletion_requests table in identity schema.
-    op.create_table(
-        "account_deletion_requests",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column(
-            "user_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
-            nullable=False,
-        ),
-        sa.Column(
-            "outbox_event_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("commerce.outbox_events.id", ondelete="SET NULL"),
-            nullable=True,
-        ),
-        sa.Column("status", sa.String(length=24), nullable=False, server_default="queued"),
-        sa.Column("processing_stage", sa.String(length=48), nullable=True),
-        sa.Column("idempotency_key", sa.String(length=160), nullable=False, unique=True),
-        sa.Column("status_token_hash", sa.String(length=128), nullable=True),
-        sa.Column("requested_by_user_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("reason", sa.Text(), nullable=True),
-        sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("last_error_category", sa.String(length=80), nullable=True),
-        sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-        sa.CheckConstraint(
-            "status IN ('requested', 'confirmed', 'queued', 'processing', "
-            "'retry_wait', 'completed', 'failed', 'cancelled')",
-            name="valid_account_deletion_request_status",
-        ),
-        schema="identity",
-    )
-    op.create_index(
-        "ix_account_deletion_requests_user_id",
-        "account_deletion_requests",
-        ["user_id"],
-        schema="identity",
-    )
-    op.create_index(
-        "ix_account_deletion_requests_outbox_event_id",
-        "account_deletion_requests",
-        ["outbox_event_id"],
-        schema="identity",
-    )
-    op.create_index(
-        "ix_account_deletion_requests_status_token_hash",
-        "account_deletion_requests",
-        ["status_token_hash"],
-        schema="identity",
-    )
-    op.create_index(
-        "uq_account_deletion_requests_active_user",
-        "account_deletion_requests",
-        ["user_id"],
-        unique=True,
-        schema="identity",
-        postgresql_where=sa.text(
-            "status IN ('requested', 'confirmed', 'queued', 'processing', 'retry_wait')"
-        ),
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("account_deletion_requests", schema="identity"):
+        op.create_table(
+            "account_deletion_requests",
+            sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+            sa.Column(
+                "user_id",
+                postgresql.UUID(as_uuid=True),
+                sa.ForeignKey("identity.users.id", ondelete="RESTRICT"),
+                nullable=False,
+            ),
+            sa.Column(
+                "outbox_event_id",
+                postgresql.UUID(as_uuid=True),
+                sa.ForeignKey("commerce.outbox_events.id", ondelete="SET NULL"),
+                nullable=True,
+            ),
+            sa.Column("status", sa.String(length=24), nullable=False, server_default="queued"),
+            sa.Column("processing_stage", sa.String(length=48), nullable=True),
+            sa.Column("idempotency_key", sa.String(length=160), nullable=False, unique=True),
+            sa.Column("status_token_hash", sa.String(length=128), nullable=True),
+            sa.Column("requested_by_user_id", postgresql.UUID(as_uuid=True), nullable=True),
+            sa.Column("reason", sa.Text(), nullable=True),
+            sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+            sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("last_error_category", sa.String(length=80), nullable=True),
+            sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.text("now()"),
+            ),
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.text("now()"),
+            ),
+            sa.CheckConstraint(
+                "status IN ('requested', 'confirmed', 'queued', 'processing', "
+                "'retry_wait', 'completed', 'failed', 'cancelled')",
+                name="valid_account_deletion_request_status",
+            ),
+            schema="identity",
+        )
+    existing_indexes = {
+        idx["name"]
+        for idx in sa.inspect(op.get_bind()).get_indexes(
+            "account_deletion_requests", schema="identity"
+        )
+    }
+    if "ix_account_deletion_requests_user_id" not in existing_indexes:
+        op.create_index(
+            "ix_account_deletion_requests_user_id",
+            "account_deletion_requests",
+            ["user_id"],
+            schema="identity",
+        )
+    if "ix_account_deletion_requests_outbox_event_id" not in existing_indexes:
+        op.create_index(
+            "ix_account_deletion_requests_outbox_event_id",
+            "account_deletion_requests",
+            ["outbox_event_id"],
+            schema="identity",
+        )
+    if "ix_account_deletion_requests_status_token_hash" not in existing_indexes:
+        op.create_index(
+            "ix_account_deletion_requests_status_token_hash",
+            "account_deletion_requests",
+            ["status_token_hash"],
+            schema="identity",
+        )
+    if "uq_account_deletion_requests_active_user" not in existing_indexes:
+        op.create_index(
+            "uq_account_deletion_requests_active_user",
+            "account_deletion_requests",
+            ["user_id"],
+            unique=True,
+            schema="identity",
+            postgresql_where=sa.text(
+                "status IN ('requested', 'confirmed', 'queued', 'processing', 'retry_wait')"
+            ),
+        )
 
     # 3. Idempotent backfill from historical outbox account.deletion.execute rows.
     op.execute(

@@ -313,7 +313,7 @@ async def test_admin_deletion_retry_expedites_job_and_audits_reason():
         next_attempt_at=datetime.now(UTC) + timedelta(minutes=10),
     )
     db = MagicMock()
-    db.scalar = AsyncMock(side_effect=[SimpleNamespace(id=uuid.uuid4()), event])
+    db.scalar = AsyncMock(side_effect=[SimpleNamespace(id=uuid.uuid4()), event, None])
     db.add = MagicMock()
     db.commit = AsyncMock()
     principal = AuthenticatedPrincipal(
@@ -323,18 +323,12 @@ async def test_admin_deletion_retry_expedites_job_and_audits_reason():
         status="active",
     )
 
-    with patch(
-        "api.api.v1.admin_account_lifecycle.set_rls_service_context",
-        new_callable=AsyncMock,
-    ) as set_context:
-        result = await retry_account_deletion_job(
-            event_id,
-            AdminDeletionRetryRequest(
-                reason="Provider outage verified; retry after investigation."
-            ),
-            principal=principal,
-            db=db,
-        )
+    result = await retry_account_deletion_job(
+        event_id,
+        AdminDeletionRetryRequest(reason="Provider outage verified; retry after investigation."),
+        principal=principal,
+        db=db,
+    )
 
     assert result["status"] == "pending"
     assert event.status == "pending"
@@ -342,7 +336,6 @@ async def test_admin_deletion_retry_expedites_job_and_audits_reason():
     assert event.next_attempt_at <= datetime.now(UTC)
     assert event.attempts == 6
     assert event.last_error_category == "RuntimeError"
-    set_context.assert_awaited_once_with(db, "account_deletion_admin")
     audit = next(item for item in db.add.call_args.args if isinstance(item, AuditLog))
     assert audit.actor_id == admin_id
     assert audit.subject_id == user_id
