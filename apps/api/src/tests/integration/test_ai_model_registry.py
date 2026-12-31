@@ -43,7 +43,12 @@ async def test_admin_model_registry_versions_prices_and_scopes_routing_policy() 
         async with AsyncSession(engine, expire_on_commit=False) as setup_session:
             setup_session.add_all(
                 [
-                    User(id=admin_id, email=f"{admin_id}@registry.test", status="active"),
+                    User(
+                        id=admin_id,
+                        email=f"{admin_id}@registry.test",
+                        status="active",
+                        email_verified_at=now,
+                    ),
                     User(id=learner_id, email=f"{learner_id}@registry.test", status="active"),
                     UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
                 ]

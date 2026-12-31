@@ -402,8 +402,13 @@ async def test_otp_to_erasure_retries_commit_failure_and_preserves_status_token(
                     "reason": "account_already_deleted",
                 }
     finally:
+        from api.db.models.identity import AccountDeletionRequest
+
         app.dependency_overrides.clear()
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(
+                delete(AccountDeletionRequest).where(AccountDeletionRequest.user_id == user_id)
+            )
             await cleanup.execute(
                 delete(OutboxEvent).where(OutboxEvent.payload["user_id"].astext == str(user_id))
             )

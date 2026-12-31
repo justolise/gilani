@@ -358,6 +358,39 @@ def upgrade() -> None:
         """
     )
 
+    # 7. Narrow schema and table privileges for dedicated worker roles.
+    op.execute(
+        """
+        GRANT USAGE ON SCHEMA commerce, identity, communications TO gilani_outbox_worker;
+        GRANT SELECT, INSERT, UPDATE ON commerce.outbox_events TO gilani_outbox_worker;
+        GRANT SELECT ON identity.users TO gilani_outbox_worker;
+        GRANT SELECT, INSERT ON communications.notifications TO gilani_outbox_worker;
+        GRANT SELECT, UPDATE ON identity.account_deletion_requests TO gilani_outbox_worker;
+
+        GRANT USAGE ON SCHEMA
+            identity, learning, knowledge, commerce, communications, analytics, audit
+            TO gilani_account_deletion_worker;
+        GRANT SELECT, UPDATE, DELETE ON identity.users, identity.user_profiles,
+            identity.user_settings, identity.user_identities, identity.user_roles,
+            identity.guardian_consents, identity.teacher_applications, identity.teacher_profiles,
+            identity.school_memberships, identity.teacher_student_assignments
+            TO gilani_account_deletion_worker;
+        GRANT SELECT, UPDATE ON identity.account_deletion_requests
+            TO gilani_account_deletion_worker;
+        GRANT SELECT, DELETE ON learning.conversations, learning.messages,
+            learning.message_feedback, learning.quizzes, learning.quiz_attempts,
+            learning.study_plans, learning.study_plan_items, learning.escalations,
+            learning.revision_schedules, knowledge.notes, knowledge.note_chunks,
+            communications.notifications, communications.notification_logs,
+            communications.revision_reminder_deliveries, analytics.analytics_events
+            TO gilani_account_deletion_worker;
+        GRANT SELECT, INSERT ON audit.audit_logs TO gilani_account_deletion_worker;
+        GRANT SELECT, UPDATE ON commerce.payments, commerce.subscriptions,
+            commerce.wallet_accounts, commerce.wallet_ledger_entries, commerce.outbox_events
+            TO gilani_account_deletion_worker;
+        """
+    )
+
 
 def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS identity.get_account_deletion_status_by_token_hash(text)")
