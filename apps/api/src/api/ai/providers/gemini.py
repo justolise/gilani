@@ -115,6 +115,7 @@ class GeminiProvider(LLMProvider):
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
@@ -158,7 +159,7 @@ class GeminiProvider(LLMProvider):
         # do not add per-user data, timestamps, or request IDs to this instruction.
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
-            "max_output_tokens": 8192,
+            "max_output_tokens": max_output_tokens or 8192,
             "system_instruction": system_prompt if system_prompt else None,
             "response_mime_type": "application/json" if response_schema is not None else None,
             "response_schema": response_schema,

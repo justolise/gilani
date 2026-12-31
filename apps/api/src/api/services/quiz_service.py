@@ -5,18 +5,25 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 import uuid
 from typing import Any
 
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.ai.base import ChatMessage
-from api.ai.factory import get_llm_provider
+from api.ai.base import ChatMessage, get_provider_models
+from api.ai.factory import get_task_llm_provider
 from api.ai.prompts.quiz import build_quiz_prompt
 from api.core.cache import CacheService
 from api.core.config import settings
-from api.core.errors import AppError, ConflictError, NotFoundError, UnprocessableEntityError
+from api.core.errors import (
+    AppError,
+    ConflictError,
+    NotFoundError,
+    UnprocessableEntityError,
+    request_id_ctx,
+)
 from api.db.models.learning import Quiz, QuizAttempt
 from api.db.repositories.identity_repository import IdentityRepository
 from api.db.repositories.quiz_repository import QuizRepository
@@ -93,10 +100,15 @@ class QuizService:
 
         rag_context = ""
         try:
-            if settings.gemini_api_key:
+            if settings.embedding_api_key or settings.gemini_api_key:
                 from api.services.knowledge_service import KnowledgeService
 
-                embedding = await KnowledgeService._embed(topic)
+                embedding = await KnowledgeService._embed(
+                    topic,
+                    db=self._s,
+                    user_id=user_id,
+                    billing_task_type="quiz_rag_embedding",
+                )
                 if embedding:
                     search_results = await self._vector_repo.search_user_note_chunks(
                         user_id=user_id,
@@ -116,10 +128,16 @@ class QuizService:
             rag_context=rag_context,
         )
 
-        provider = get_llm_provider(redis_client=self._redis)
-        messages = [ChatMessage(role="user", content=prompt)]
-
-        collected_text = ""
+        # Release read-only DB work before the provider stream.
+        await self._s.commit()
+        provider = await get_task_llm_provider(
+            self._s,
+            task_type="quiz_generation",
+            user_id=user_id,
+            redis_client=self._redis,
+            preferred_model=settings.gemini_model,
+        )
+        provider_model = getattr(provider, "resolved_model", None) or settings.gemini_model
         system_prompt = (
             "You are a strict JSON quiz generator. "
             "You only output valid JSON with no markdown formatting. "
@@ -128,6 +146,66 @@ class QuizService:
             "Matrices must be complete LaTeX environments inside delimiters; "
             "never return bare matrix commands."
         )
+        operation_id = uuid.uuid4()
+        from api.services.ai_credit_billing_service import AICreditBillingService
+
+        credit_reservation = await AICreditBillingService(self._s).reserve(
+            user_id=user_id,
+            operation_id=operation_id,
+            task_type="quiz_generation",
+            provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+            model_key=provider_model,
+            provider_models=get_provider_models(
+                provider,
+                settings.gemini_model,
+                getattr(provider, "provider_name", None) or settings.llm_provider,
+            ),
+            prompt_text=f"{system_prompt}\n{prompt}",
+            max_tool_steps=1,
+        )
+        provider_started_at = time.perf_counter()
+        provider_usage: dict[str, Any] | None = None
+        provider_total_tokens = 0
+        messages = [ChatMessage(role="user", content=prompt)]
+
+        collected_text = ""
+
+        async def persist_provider_usage(
+            status: str,
+            error_code: str | None = None,
+        ) -> None:
+            from api.db.session import set_rls_user_context
+            from api.services.ai_usage_service import AIUsageService
+
+            await set_rls_user_context(self._s, user_id)
+            usage_service = AIUsageService(self._s)
+            attempts = getattr(provider, "attempt_records", None)
+            if isinstance(attempts, list) and attempts:
+                await usage_service.record_provider_attempts(
+                    operation_id=operation_id,
+                    user_id=user_id,
+                    task_type="quiz_generation",
+                    attempts=attempts,
+                    request_id=request_id_ctx.get() or None,
+                    routing_policy_version=getattr(provider, "routing_policy_version", None),
+                )
+            else:
+                await usage_service.record_provider_call(
+                    operation_id=operation_id,
+                    provider_call_index=0,
+                    user_id=user_id,
+                    task_type="quiz_generation",
+                    provider_key=getattr(provider, "provider_name", None) or settings.llm_provider,
+                    model_key=getattr(provider, "resolved_model", None) or settings.gemini_model,
+                    raw_usage=provider_usage,
+                    fallback_total_tokens=provider_total_tokens,
+                    request_id=request_id_ctx.get() or None,
+                    status=status,
+                    latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
+                    error_code=error_code,
+                )
+            await self._s.commit()
+
         try:
             async for chunk in provider.stream(
                 messages,
@@ -138,8 +216,29 @@ class QuizService:
             ):
                 if chunk.text:
                     collected_text += chunk.text
+                if chunk.is_final:
+                    provider_usage = dict(chunk.usage)
+                    provider_total_tokens = chunk.total_tokens
+            await persist_provider_usage("completed")
+            if credit_reservation is not None:
+                await AICreditBillingService(self._s).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
         except Exception as exc:
             logger.error("LLM quiz generation failed: %s", exc)
+            try:
+                await persist_provider_usage(
+                    "failed",
+                    getattr(exc, "code", "AI_GENERATION_FAILED"),
+                )
+                if credit_reservation is not None:
+                    await AICreditBillingService(self._s).settle_from_usage(
+                        user_id=user_id,
+                        operation_id=operation_id,
+                    )
+            except Exception:
+                logger.exception("Could not persist failed quiz-generation usage")
             raise AppError(
                 code="AI_GENERATION_FAILED", message="Failed to generate quiz", status_code=502
             ) from exc

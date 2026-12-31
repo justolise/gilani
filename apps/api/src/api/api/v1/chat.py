@@ -36,8 +36,8 @@ from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.ai.base import ChatMessage
-from api.ai.factory import get_llm_provider
+from api.ai.base import ChatMessage, get_provider_models
+from api.ai.factory import get_task_llm_provider
 from api.ai.prompt_builder import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -629,6 +629,7 @@ def _collect_stored_chat_audio_transcripts(stored_messages: Sequence[Any]) -> di
 async def _transcribe_chat_audio_attachments(
     records: Sequence[Mapping[str, str]],
     user_id: uuid.UUID,
+    db: AsyncSession,
     existing_transcripts: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Transcribe audio for hidden chat context without indexing it into personal RAG."""
@@ -660,7 +661,13 @@ async def _transcribe_chat_audio_attachments(
 
         if mime not in SUPPORTED_AUDIO_MIME_TYPES:
             raise UnprocessableEntityError("Unsupported audio attachment type.")
-        transcripts[identity] = await transcribe_audio_attachment(data, mime, filename)
+        transcripts[identity] = await transcribe_audio_attachment(
+            data,
+            mime,
+            filename,
+            db=db,
+            user_id=user_id,
+        )
 
     return transcripts
 
@@ -967,6 +974,7 @@ async def _stream_chat(
             raw_audio_transcripts = await _transcribe_chat_audio_attachments(
                 attachment_records,
                 principal.user_id,
+                db,
                 existing_audio_transcripts,
             )
             raw_image_transcripts = await _recognize_chat_image_attachments(
@@ -1481,6 +1489,13 @@ async def _stream_chat(
     full_text = ""
     total_tokens = 0
     usage_metrics: dict[str, int] = {}
+    operation_id = uuid.uuid4()
+    credit_reservation = None
+    provider_call_records: list[dict[str, Any]] = []
+    provider_call_index = 0
+    provider_call_started_at = time.perf_counter()
+    provider_call_completed = False
+    provider_call_started = False
     active_step: int | None = None
     final_finish_reason = "stop"
     continuation_count = 0
@@ -1501,9 +1516,98 @@ async def _stream_chat(
     llm_started_at = time.perf_counter()
     first_token_logged = False
 
+    async def persist_provider_usage(*, status: str, error_code: str | None = None) -> None:
+        if provider is None or not provider_call_started:
+            return
+        from api.services.ai_usage_service import AIUsageService
+
+        provider_key = getattr(provider, "provider_name", None)
+        if not isinstance(provider_key, str):
+            provider_key = settings.llm_provider
+        resolved_model = getattr(provider, "resolved_model", None)
+        if not isinstance(resolved_model, str) or not resolved_model:
+            resolved_model = model
+        calls = provider_call_records or [
+            {
+                "provider_call_index": 0,
+                "provider_key": provider_key,
+                "model_key": resolved_model,
+                "raw_usage": None,
+                "fallback_total_tokens": 0,
+                "latency_ms": None,
+                "status": status,
+            }
+        ]
+        from api.db.session import set_rls_user_context
+
+        await set_rls_user_context(db, principal.user_id)
+        usage_service = AIUsageService(db)
+        for call in calls:
+            await usage_service.record_provider_call(
+                operation_id=operation_id,
+                provider_call_index=call["provider_call_index"],
+                user_id=principal.user_id,
+                assistant_message_id=assistant_msg.id,
+                request_id=call.get("request_id") or request_id_ctx.get() or None,
+                task_type="chat",
+                provider_key=call["provider_key"],
+                model_key=call["model_key"],
+                raw_usage=call.get("raw_usage"),
+                fallback_total_tokens=call.get("fallback_total_tokens", 0),
+                status=call.get("status", status),
+                latency_ms=call.get("latency_ms"),
+                error_code=call.get("error_code") or error_code,
+                routing_policy_version=getattr(provider, "routing_policy_version", None),
+            )
+
+    def capture_fallback_attempts() -> bool:
+        nonlocal provider_call_index
+        attempts = getattr(provider, "attempt_records", None)
+        if not isinstance(attempts, list) or not attempts:
+            return False
+        for attempt in attempts:
+            provider_call_records.append(
+                {
+                    **attempt,
+                    "provider_call_index": provider_call_index,
+                    "request_id": request_id_ctx.get() or None,
+                }
+            )
+            provider_call_index += 1
+        return True
+
     try:
+        from api.services.ai_credit_billing_service import AICreditBillingService
+
+        provider = await get_task_llm_provider(
+            db,
+            task_type="chat",
+            user_id=principal.user_id,
+            redis_client=redis,
+            preferred_model=model,
+        )
+        selected_provider = getattr(provider, "provider_name", None) or settings.llm_provider
+        selected_model = getattr(provider, "resolved_model", None) or model
+        provider_models = get_provider_models(provider, model, selected_provider)
+        credit_reservation = await AICreditBillingService(db).reserve(
+            user_id=principal.user_id,
+            operation_id=operation_id,
+            task_type="chat",
+            provider_key=selected_provider,
+            model_key=selected_model,
+            provider_models=provider_models,
+            prompt_text=(
+                SYSTEM_PROMPT
+                + "\n"
+                + "\n".join(str(getattr(message, "content", message)) for message in final_messages)
+                + "\n"
+                + str(tutor_tools)
+            ),
+            max_tool_steps=8,
+        )
         yield _sse_message_id(str(assistant_msg.id))
-        provider = get_llm_provider(redis_client=redis)
+        provider_call_started_at = time.perf_counter()
+        provider_call_completed = False
         async with chat_bulkhead.acquire():
             async for chunk in _stream_with_keepalives(
                 provider.stream(
@@ -1629,6 +1733,30 @@ async def _stream_chat(
                     )
                     active_step = None
                 if chunk.is_final:
+                    if not callable(getattr(provider, "get_provider_models", None)):
+                        call_provider = getattr(provider, "provider_name", None)
+                        if not isinstance(call_provider, str):
+                            call_provider = settings.llm_provider
+                        call_model = getattr(provider, "resolved_model", None)
+                        if not isinstance(call_model, str) or not call_model:
+                            call_model = model
+                        provider_call_records.append(
+                            {
+                                "provider_call_index": provider_call_index,
+                                "provider_key": call_provider,
+                                "model_key": call_model,
+                                "raw_usage": dict(chunk.usage),
+                                "fallback_total_tokens": chunk.total_tokens,
+                                "status": "completed",
+                                "latency_ms": int(
+                                    (time.perf_counter() - provider_call_started_at) * 1000
+                                ),
+                                "finish_reason": chunk.finish_reason or "stop",
+                                "request_id": request_id_ctx.get() or None,
+                            }
+                        )
+                        provider_call_index += 1
+                        provider_call_completed = True
                     total_tokens = chunk.total_tokens
                     for metric, value in chunk.usage.items():
                         usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
@@ -1642,6 +1770,10 @@ async def _stream_chat(
                             }
                         )
                         active_step = None
+
+            if callable(getattr(provider, "get_provider_models", None)):
+                if capture_fallback_attempts():
+                    provider_call_completed = True
 
             # Auto-continue if the model hit max_tokens mid-sentence or mid-formula
             for _cont_attempt in range(2):
@@ -1660,6 +1792,8 @@ async def _stream_chat(
                         ),
                     ),
                 ]
+                provider_call_started_at = time.perf_counter()
+                provider_call_completed = False
                 async for cont_chunk in _stream_with_keepalives(
                     provider.stream(
                         cont_messages,
@@ -1683,10 +1817,38 @@ async def _stream_chat(
                             last_checkpoint_length = len(full_text)
                         yield _sse_text_delta(cont_chunk.text)
                     if cont_chunk.is_final:
+                        if not callable(getattr(provider, "get_provider_models", None)):
+                            call_provider = getattr(provider, "provider_name", None)
+                            if not isinstance(call_provider, str):
+                                call_provider = settings.llm_provider
+                            call_model = getattr(provider, "resolved_model", None)
+                            if not isinstance(call_model, str) or not call_model:
+                                call_model = model
+                            provider_call_records.append(
+                                {
+                                    "provider_call_index": provider_call_index,
+                                    "provider_key": call_provider,
+                                    "model_key": call_model,
+                                    "raw_usage": dict(cont_chunk.usage),
+                                    "fallback_total_tokens": cont_chunk.total_tokens,
+                                    "status": "completed",
+                                    "latency_ms": int(
+                                        (time.perf_counter() - provider_call_started_at) * 1000
+                                    ),
+                                    "finish_reason": cont_chunk.finish_reason or "stop",
+                                    "request_id": request_id_ctx.get() or None,
+                                }
+                            )
+                            provider_call_index += 1
+                            provider_call_completed = True
                         total_tokens += cont_chunk.total_tokens
                         for metric, value in cont_chunk.usage.items():
                             usage_metrics[metric] = usage_metrics.get(metric, 0) + int(value)
                         final_finish_reason = cont_chunk.finish_reason or "stop"
+
+                if callable(getattr(provider, "get_provider_models", None)):
+                    if capture_fallback_attempts():
+                        provider_call_completed = True
 
             if active_step is not None:
                 yield _sse_data(
@@ -1703,6 +1865,30 @@ async def _stream_chat(
         try:
             repo.evict_message(assistant_msg.id)
             await db.rollback()
+            if (
+                provider is not None
+                and provider_call_started
+                and not provider_call_completed
+                and not capture_fallback_attempts()
+            ):
+                call_provider = getattr(provider, "provider_name", None)
+                if not isinstance(call_provider, str):
+                    call_provider = settings.llm_provider
+                call_model = getattr(provider, "resolved_model", None)
+                if not isinstance(call_model, str) or not call_model:
+                    call_model = model
+                provider_call_records.append(
+                    {
+                        "provider_call_index": provider_call_index,
+                        "provider_key": call_provider,
+                        "model_key": call_model,
+                        "raw_usage": None,
+                        "status": "interrupted",
+                        "latency_ms": int((time.perf_counter() - provider_call_started_at) * 1000),
+                        "finish_reason": "cancelled",
+                        "request_id": request_id_ctx.get() or None,
+                    }
+                )
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
@@ -1717,7 +1903,22 @@ async def _stream_chat(
                     "finish_reason": "cancelled",
                 },
             )
+            await persist_provider_usage(status="interrupted", error_code="client_disconnected")
             await db.commit()
+            if credit_reservation is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                billing = AICreditBillingService(db)
+                if not provider_call_started:
+                    await billing.release(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
+                else:
+                    await billing.settle_from_usage(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
         except Exception:
             logger.exception("[chat] Could not persist cancelled partial response")
         raise
@@ -1728,6 +1929,23 @@ async def _stream_chat(
             provider_name = getattr(provider, "provider_name", None)
             if not isinstance(provider_name, str):
                 provider_name = settings.llm_provider
+            if provider is not None and not provider_call_completed:
+                call_model = getattr(provider, "resolved_model", None)
+                if not isinstance(call_model, str) or not call_model:
+                    call_model = model
+                provider_call_records.append(
+                    {
+                        "provider_call_index": provider_call_index,
+                        "provider_key": provider_name,
+                        "model_key": call_model,
+                        "raw_usage": None,
+                        "status": "failed",
+                        "latency_ms": int((time.perf_counter() - provider_call_started_at) * 1000),
+                        "finish_reason": "error",
+                        "error_code": getattr(exc, "code", "AI_PROVIDER_ERROR"),
+                        "request_id": request_id_ctx.get() or None,
+                    }
+                )
             await repo.update_message_state(
                 assistant_msg,
                 content=full_text,
@@ -1738,11 +1956,35 @@ async def _stream_chat(
                     "finish_reason": "error",
                 },
             )
+            await persist_provider_usage(status="failed", error_code="provider_error")
             await db.commit()
+            if credit_reservation is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                billing = AICreditBillingService(db)
+                if provider is None:
+                    await billing.release(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
+                else:
+                    await billing.settle_from_usage(
+                        user_id=principal.user_id,
+                        operation_id=operation_id,
+                    )
         except Exception:
             logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)
         if isinstance(exc, AppError) and exc.code in {
+            "INSUFFICIENT_AI_CREDITS",
+            "AI_BILLING_REVIEW_REQUIRED",
+            "AI_BILLING_NOT_CONFIGURED",
+            "AI_AUDIO_BILLING_NOT_CONFIGURED",
+            "AI_OPERATION_LIMIT",
+            "AI_PLAN_UNAVAILABLE",
+        }:
+            yield _sse_error(exc.message)
+        elif isinstance(exc, AppError) and exc.code in {
             "UNSUPPORTED_ATTACHMENT_TYPE",
             "INVALID_ATTACHMENT_DATA",
             "ATTACHMENT_PROCESSING_UNAVAILABLE",
@@ -1800,6 +2042,7 @@ async def _stream_chat(
         )
         if msg is None:
             raise RuntimeError("Assistant message disappeared before completion could be saved.")
+        await persist_provider_usage(status="completed")
         db.add(
             AuditLog(
                 id=uuid.uuid4(),
@@ -1824,6 +2067,13 @@ async def _stream_chat(
             )
         )
         await db.commit()
+        if credit_reservation is not None:
+            from api.services.ai_credit_billing_service import AICreditBillingService
+
+            await AICreditBillingService(db).settle_from_usage(
+                user_id=principal.user_id,
+                operation_id=operation_id,
+            )
         _log_chat_timing(
             "assistant_persist_and_audit",
             persistence_started_at,

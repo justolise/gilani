@@ -4,9 +4,26 @@ import { useAuth } from "../context/useAuth";
 import { Card, Badge, Button, EmptyState, Loader, PaginationBar } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { AdminPaymentItem, StuckPaymentsResponse } from "../api/client";
+import type {
+  AdminPaymentItem,
+  AdminPaymentPriceVersion,
+  StuckPaymentsResponse,
+} from "../api/client";
 
 const PAGE_SIZE = 20;
+
+const findCurrentPrice = (
+  prices: AdminPaymentPriceVersion[],
+  planKey: "pro" | "topup",
+): AdminPaymentPriceVersion | undefined => {
+  const now = Date.now();
+  return prices.find(
+    (price) =>
+      price.plan_key === planKey &&
+      new Date(price.effective_from).getTime() <= now &&
+      (price.effective_to === null || new Date(price.effective_to).getTime() > now),
+  );
+};
 
 export const AdminPaymentsPage: React.FC = () => {
   const { api } = useAuth();
@@ -14,6 +31,12 @@ export const AdminPaymentsPage: React.FC = () => {
   const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
   const [page, setPage] = useState(1);
   const [stuckReport, setStuckReport] = useState<StuckPaymentsResponse | null>(null);
+  const [paymentPrices, setPaymentPrices] = useState<AdminPaymentPriceVersion[]>([]);
+  const [proPriceKes, setProPriceKes] = useState("");
+  const [topupTokensPerKes, setTopupTokensPerKes] = useState("");
+  const [topupMinimumKes, setTopupMinimumKes] = useState("");
+  const [priceChangeReason, setPriceChangeReason] = useState("");
+  const [savingPrice, setSavingPrice] = useState(false);
   const [loading, setLoading] = useState(true);
   const [checkingStuck, setCheckingStuck] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,11 +63,28 @@ export const AdminPaymentsPage: React.FC = () => {
     let ignore = false;
     async function init() {
       try {
-        const data = await api.listAdminPayments({
-          limit: PAGE_SIZE,
-          offset: (page - 1) * PAGE_SIZE,
-        });
-        if (!ignore) setPayments(Array.isArray(data) ? data : []);
+        const [data, priceData] = await Promise.all([
+          api.listAdminPayments({
+            limit: PAGE_SIZE,
+            offset: (page - 1) * PAGE_SIZE,
+          }),
+          api.listAdminPaymentPriceVersions(),
+        ]);
+        if (!ignore) {
+          setPayments(Array.isArray(data) ? data : []);
+          setPaymentPrices(priceData.items);
+          const activePro = findCurrentPrice(priceData.items, "pro");
+          const activeTopup = findCurrentPrice(priceData.items, "topup");
+          setProPriceKes(activePro?.amount_kes === null || activePro?.amount_kes === undefined
+            ? ""
+            : String(activePro.amount_kes));
+          setTopupTokensPerKes(activeTopup?.tokens_per_kes === null || activeTopup?.tokens_per_kes === undefined
+            ? ""
+            : String(activeTopup.tokens_per_kes));
+          setTopupMinimumKes(activeTopup?.minimum_amount_kes === null || activeTopup?.minimum_amount_kes === undefined
+            ? ""
+            : String(activeTopup.minimum_amount_kes));
+        }
       } catch (err: unknown) {
         if (!ignore) {
           const msg = getFriendlyErrorMessage(err, "Unable to load payment records.");
@@ -77,6 +117,64 @@ export const AdminPaymentsPage: React.FC = () => {
     }
   };
 
+  const refreshPaymentPrices = async () => {
+    const result = await api.listAdminPaymentPriceVersions();
+    setPaymentPrices(result.items);
+    const activePro = findCurrentPrice(result.items, "pro");
+    const activeTopup = findCurrentPrice(result.items, "topup");
+    setProPriceKes(activePro?.amount_kes == null ? "" : String(activePro.amount_kes));
+    setTopupTokensPerKes(activeTopup?.tokens_per_kes == null ? "" : String(activeTopup.tokens_per_kes));
+    setTopupMinimumKes(activeTopup?.minimum_amount_kes == null ? "" : String(activeTopup.minimum_amount_kes));
+  };
+
+  const handleSaveProPrice = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!priceChangeReason.trim() || priceChangeReason.trim().length < 10) {
+      toast.error("Provide a reason of at least 10 characters for the price change.");
+      return;
+    }
+    setSavingPrice(true);
+    try {
+      await api.createAdminPaymentPriceVersion({
+        plan_key: "pro",
+        amount_kes: Number(proPriceKes),
+        tokens_per_kes: null,
+        minimum_amount_kes: null,
+        change_reason: priceChangeReason.trim(),
+      });
+      await refreshPaymentPrices();
+      toast.success("Pro subscription price version published.");
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to update the Pro subscription price."));
+    } finally {
+      setSavingPrice(false);
+    }
+  };
+
+  const handleSaveTopupPrice = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!priceChangeReason.trim() || priceChangeReason.trim().length < 10) {
+      toast.error("Provide a reason of at least 10 characters for the price change.");
+      return;
+    }
+    setSavingPrice(true);
+    try {
+      await api.createAdminPaymentPriceVersion({
+        plan_key: "topup",
+        amount_kes: null,
+        tokens_per_kes: Number(topupTokensPerKes),
+        minimum_amount_kes: Number(topupMinimumKes),
+        change_reason: priceChangeReason.trim(),
+      });
+      await refreshPaymentPrices();
+      toast.success("Wallet top-up price version published.");
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to update wallet top-up pricing."));
+    } finally {
+      setSavingPrice(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
@@ -106,6 +204,133 @@ export const AdminPaymentsPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <section className="grid gap-4 md:grid-cols-2">
+        <Card className="space-y-3">
+          <div>
+            <h2 className="font-semibold text-foreground">Pro subscription price</h2>
+            <p className="text-xs text-foreground-muted">
+              Active version: {findCurrentPrice(paymentPrices, "pro")?.version ?? "Not configured"}
+              {" · "}KES {findCurrentPrice(paymentPrices, "pro")?.amount_kes ?? "—"}
+            </p>
+          </div>
+          <form onSubmit={handleSaveProPrice} className="space-y-3">
+            <label className="block text-xs font-medium">
+              Monthly price (KES)
+              <input
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={proPriceKes}
+                onChange={(event) => setProPriceKes(event.target.value)}
+              />
+            </label>
+            <Button type="submit" size="sm" disabled={savingPrice || !proPriceKes.trim()}>
+              Publish new Pro price
+            </Button>
+          </form>
+        </Card>
+        <Card className="space-y-3">
+          <div>
+            <h2 className="font-semibold text-foreground">Wallet top-up conversion</h2>
+            <p className="text-xs text-foreground-muted">
+              Active version: {findCurrentPrice(paymentPrices, "topup")?.version ?? "Not configured"}
+              {" · "}{findCurrentPrice(paymentPrices, "topup")?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
+              {" · "}minimum KES {findCurrentPrice(paymentPrices, "topup")?.minimum_amount_kes ?? "—"}
+            </p>
+          </div>
+          <form onSubmit={handleSaveTopupPrice} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium">
+                Credits per KES
+                <input
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={topupTokensPerKes}
+                  onChange={(event) => setTopupTokensPerKes(event.target.value)}
+                />
+              </label>
+              <label className="block text-xs font-medium">
+                Minimum top-up (KES)
+                <input
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={topupMinimumKes}
+                  onChange={(event) => setTopupMinimumKes(event.target.value)}
+                />
+              </label>
+            </div>
+            <Button type="submit" size="sm" disabled={savingPrice || !topupTokensPerKes.trim() || !topupMinimumKes.trim()}>
+              Publish top-up pricing
+            </Button>
+          </form>
+        </Card>
+      </section>
+      <Card className="space-y-3">
+        <div>
+          <h2 className="font-semibold text-foreground">Payment price history</h2>
+          <p className="text-xs text-foreground-muted">
+            Published price versions are immutable. Only the previous version's effective end is closed.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-xs">
+            <thead className="border-b border-border text-foreground-muted">
+              <tr>
+                <th className="px-3 py-2">Plan</th>
+                <th className="px-3 py-2">Version</th>
+                <th className="px-3 py-2">Price / conversion</th>
+                <th className="px-3 py-2">Effective from</th>
+                <th className="px-3 py-2">Effective to</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {paymentPrices.map((price) => (
+                <tr key={price.id}>
+                  <td className="px-3 py-2 capitalize">{price.plan_key}</td>
+                  <td className="px-3 py-2">{price.version}</td>
+                  <td className="px-3 py-2">
+                    {price.plan_key === "pro"
+                      ? `KES ${price.amount_kes ?? "—"}`
+                      : `${price.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES · min KES ${price.minimum_amount_kes ?? "—"}`}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">{new Date(price.effective_from).toLocaleString()}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{price.effective_to
+                      ? new Date(price.effective_to).toLocaleString()
+                      : findCurrentPrice(paymentPrices, price.plan_key) === price
+                        ? "Current"
+                        : "Scheduled"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card className="space-y-2">
+        <label className="block text-xs font-medium">
+          Reason for price change (required for audit)
+          <input
+            className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            minLength={10}
+            maxLength={500}
+            required
+            value={priceChangeReason}
+            onChange={(event) => setPriceChangeReason(event.target.value)}
+            placeholder="Explain why this price version is changing"
+          />
+        </label>
+        <p className="text-xs text-foreground-muted">
+          New prices are effective immediately. Existing payment intents retain the price version and credit amount captured when checkout was created.
+        </p>
+      </Card>
 
       {error && (
         <div

@@ -16,7 +16,7 @@ import logging
 from abc import abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 from api.core.errors import AppError
 
@@ -147,6 +147,26 @@ class StreamChunk:
     tool_results: list[dict[str, Any]] = field(default_factory=list)
 
 
+def get_provider_models(
+    provider: LLMProvider,
+    requested_model: str,
+    fallback_provider: str,
+) -> list[tuple[str, str]]:
+    """Return every provider/model that may execute this request."""
+    getter = getattr(provider, "get_provider_models", None)
+    if callable(getter):
+        typed_getter = cast(Callable[[str], list[tuple[str, str]]], getter)
+        models = typed_getter(requested_model)
+        if models:
+            return models
+
+    resolved_model = getattr(provider, "resolved_model", None)
+    model_key = requested_model
+    if isinstance(resolved_model, str) and resolved_model:
+        model_key = resolved_model
+    return [(fallback_provider, model_key)]
+
+
 @runtime_checkable
 class LLMProvider(Protocol):
     """Port for any LLM streaming backend."""
@@ -160,6 +180,7 @@ class LLMProvider(Protocol):
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:

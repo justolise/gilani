@@ -9,12 +9,16 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from html import escape
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.auth.client import SupabaseAuthClient
 from api.core.config import settings
 from api.db.models.commerce import OutboxEvent
+from api.db.models.communications import Notification
 from api.db.session import async_session_factory
 from api.email.templates import (
     contact_admin_notification_email,
@@ -25,8 +29,17 @@ from api.email.templates import (
     newsletter_welcome_email,
 )
 from api.services.email_service import EmailService
+from api.storage.factory import get_storage_adapter
 
 logger = logging.getLogger(__name__)
+
+
+async def _send_email_or_raise(email_service: EmailService, **kwargs: Any) -> None:
+    """Treat provider-reported delivery failures as retryable outbox failures."""
+    delivered = await email_service.send_email(**kwargs)
+    if not delivered:
+        category = email_service.last_error_category or "EMAIL_DELIVERY_FAILED"
+        raise RuntimeError(f"Email delivery failed: {category}")
 
 
 async def process_outbox_events(
@@ -80,7 +93,8 @@ async def process_outbox_events(
                         category=category,
                         message=message,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=settings.email_admin_address,
                         subject=adm_sub,
                         html_content=adm_html,
@@ -94,7 +108,8 @@ async def process_outbox_events(
                         subject_text=str(subject_text) if subject_text else None,
                         category=category,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=email,
                         subject=rep_sub,
                         html_content=rep_html,
@@ -105,7 +120,8 @@ async def process_outbox_events(
                 email = str(payload.get("email", ""))
                 if email:
                     nl_sub, nl_html, nl_text = newsletter_welcome_email(email=email)
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=email,
                         subject=nl_sub,
                         html_content=nl_html,
@@ -136,7 +152,8 @@ async def process_outbox_events(
                     )
                     uid_raw = payload.get("user_id")
                     uid = uuid.UUID(str(uid_raw)) if uid_raw else None
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=email,
                         subject=pay_sub,
                         html_content=pay_html,
@@ -160,7 +177,8 @@ async def process_outbox_events(
                         resolution_notes=str(notes) if notes else None,
                         conversation_id=str(convo_id) if convo_id else None,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=email,
                         subject=esc_sub,
                         html_content=esc_html,
@@ -181,12 +199,131 @@ async def process_outbox_events(
                         conversation_title=convo_title,
                         reason=str(reason) if reason else None,
                     )
-                    await email_service.send_email(
+                    await _send_email_or_raise(
+                        email_service,
                         to=email,
                         subject=esc_sub,
                         html_content=esc_html,
                         plain_text=esc_text,
                     )
+
+            elif event_type == "identity.delete_auth_user":
+                expected_issuer = settings.auth_issuer.rstrip("/")
+                if not expected_issuer:
+                    raise RuntimeError("AUTH_ISSUER must be configured for account deletion.")
+
+                storage_keys = payload.get("storage_keys", [])
+                if not isinstance(storage_keys, list):
+                    raise ValueError("Account deletion event storage_keys must be a list.")
+                if storage_keys:
+                    storage = get_storage_adapter()
+                    for storage_key in storage_keys:
+                        if not isinstance(storage_key, str) or not storage_key:
+                            raise ValueError(
+                                "Account deletion event contains an invalid storage key."
+                            )
+                        await storage.delete_object(key=storage_key)
+
+                identities = payload.get("identities", [])
+                if not isinstance(identities, list) or not identities:
+                    raise ValueError("Account deletion event has no external identities.")
+
+                auth_client = SupabaseAuthClient()
+                matched_identities = 0
+                for identity in identities:
+                    if not isinstance(identity, dict):
+                        raise ValueError("Account deletion event contains an invalid identity.")
+                    issuer = str(identity.get("issuer", "")).rstrip("/")
+                    subject = str(identity.get("subject", "")).strip()
+                    if issuer != expected_issuer:
+                        continue
+                    if not subject:
+                        raise ValueError("Account deletion event contains an empty Auth subject.")
+                    await auth_client.delete_user(subject)
+                    matched_identities += 1
+                if matched_identities == 0:
+                    raise ValueError(
+                        "Account deletion event has no identity for the configured Auth issuer."
+                    )
+
+            elif event_type == "subscription.activated":
+                raw_user_id = payload.get("user_id")
+                if not raw_user_id:
+                    raise ValueError("Subscription activation event is missing user_id.")
+                session.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=uuid.UUID(str(raw_user_id)),
+                        title="Subscription activated",
+                        body="Your GilaniAI Pro subscription is now active.",
+                        type="billing",
+                        link="/billing",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+            elif event_type == "wallet.tokens_credited":
+                raw_user_id = payload.get("user_id")
+                if not raw_user_id:
+                    raise ValueError("Wallet credit event is missing user_id.")
+                tokens = int(payload.get("tokens", 0))
+                if tokens <= 0:
+                    raise ValueError("Wallet credit event must contain a positive token amount.")
+                session.add(
+                    Notification(
+                        id=uuid.uuid4(),
+                        user_id=uuid.UUID(str(raw_user_id)),
+                        title="Wallet credited",
+                        body=f"Your wallet was credited with {tokens:,} tokens.",
+                        type="billing",
+                        link="/billing",
+                        read=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+            elif event_type == "admin.ai_model_price_version_created":
+                provider = str(payload.get("provider_key", "unknown"))
+                model_key = str(payload.get("model_key", "unknown"))
+                display_name = str(payload.get("display_name", model_key))
+                version = int(payload.get("version", 0))
+                currency = str(payload.get("currency", "USD"))
+                input_price = str(payload.get("input_usd_per_million", "unknown"))
+                output_price = str(payload.get("output_usd_per_million", "unknown"))
+                effective_from = str(payload.get("effective_from", "unknown"))
+                source_reference = str(payload.get("source_reference", ""))
+                if version < 1 or not provider or not model_key:
+                    raise ValueError("AI model price alert contains invalid model details.")
+                if not source_reference.startswith(("https://", "http://")):
+                    raise ValueError("AI model price alert contains an invalid source reference.")
+                summary = (
+                    f"{display_name} ({provider}/{model_key}), version {version}, "
+                    f"effective {effective_from}; input {currency} {input_price} per million, "
+                    f"output {currency} {output_price} per million."
+                )
+                await _send_email_or_raise(
+                    email_service,
+                    to=settings.email_admin_address,
+                    subject="GilaniAI AI model pricing schedule updated",
+                    html_content=(
+                        "<p>An administrator created a new immutable AI provider price version.</p>"
+                        f"<p>{escape(summary)}</p>"
+                        f'<p>Source: <a href="{escape(source_reference, quote=True)}">'
+                        f"{escape(source_reference)}</a></p>"
+                        "<p>This is an informational notice. It does not change existing "
+                        "learner balances or historical usage charges.</p>"
+                    ),
+                    plain_text=(
+                        "An administrator created a new immutable AI provider price version.\n"
+                        f"{summary}\nSource: {source_reference}\n"
+                        "This notice does not change existing learner balances or historical "
+                        "usage charges."
+                    ),
+                )
+
+            else:
+                raise ValueError(f"Unsupported outbox event type: {event_type}")
 
             # Mark processed
             event.status = "processed"

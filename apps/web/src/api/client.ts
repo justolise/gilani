@@ -231,8 +231,207 @@ export interface PushSubscriptionPayload {
 
 export interface WalletBalanceResponse {
   balance_tokens: number;
+  purchased_credits: number;
+  included_credits_remaining: number;
+  billing_hold: boolean;
+  included_period_end?: string | null;
   active_plan: string;
   plan_expires_at?: string | null;
+}
+
+export interface AIUsageHistoryItem {
+  operation_id: string;
+  created_at: string;
+  task_type: string;
+  provider_key: string;
+  model_key: string;
+  status: string;
+  usage_source: string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  quoted_customer_charge_credits: number | null;
+  quoted_customer_charge_exact: string | null;
+}
+
+export interface AIModelItem {
+  id: string;
+  provider_key: string;
+  model_key: string;
+  display_name: string;
+  supported_tasks: string[];
+  capabilities: Record<string, unknown>;
+  context_window_tokens: number | null;
+  max_output_tokens: number | null;
+  enabled: boolean;
+  routing_priority: number;
+  metadata: Record<string, unknown>;
+  active_price_version?: AIModelPriceItem | null;
+}
+
+export interface AIModelPriceItem {
+  id: string;
+  model_id: string;
+  version: number;
+  currency: string;
+  input_usd_per_million: string;
+  output_usd_per_million: string;
+  cached_input_usd_per_million: string | null;
+  reasoning_usd_per_million: string | null;
+  cache_write_usd_per_million: string | null;
+  audio_input_usd_per_million: string | null;
+  audio_input_credits_per_million: string | null;
+  audio_usd_per_minute: string | null;
+  audio_credits_per_minute: string | null;
+  audio_input_usd_per_minute?: string | null;
+  audio_output_usd_per_minute?: string | null;
+  audio_input_credits_per_minute?: string | null;
+  audio_output_credits_per_minute?: string | null;
+  input_credits_per_million: string | null;
+  output_credits_per_million: string | null;
+  cached_input_credits_per_million: string | null;
+  reasoning_credits_per_million: string | null;
+  cache_write_credits_per_million: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  source_reference: string | null;
+}
+
+export type AIRoutingTaskType =
+  | "chat"
+  | "quiz_generation"
+  | "study_plan_generation"
+  | "thread_title"
+  | "rag_query_embedding"
+  | "quiz_rag_embedding"
+  | "note_embedding"
+  | "audio_transcription";
+
+export interface AIRoutingPolicyItem {
+  id: string;
+  task_type: AIRoutingTaskType;
+  plan_key: string;
+  primary_model_id: string;
+  fallback_model_ids: string[];
+  allow_fallback: boolean;
+  max_input_tokens: number | null;
+  max_output_tokens: number | null;
+  max_operation_cost_usd: string | null;
+  max_operation_credits: number | null;
+  version: number;
+  enabled: boolean;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIRoutingPolicyPayload {
+  task_type: AIRoutingTaskType;
+  plan_key: string;
+  primary_model_id: string;
+  fallback_model_ids: string[];
+  allow_fallback: boolean;
+  max_input_tokens: number | null;
+  max_output_tokens: number | null;
+  max_operation_cost_usd: string | null;
+  max_operation_credits: number | null;
+  enabled: boolean;
+}
+
+export interface AIPlanEntitlement {
+  plan_key: string;
+  monthly_included_credits: number;
+  max_operation_credits: number;
+  monthly_credit_spend_cap: number | null;
+  enabled: boolean;
+  billing_enabled: boolean;
+}
+
+export interface AIUsageReportRow {
+  provider_key: string;
+  model_key: string;
+  task_type: string;
+  call_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  provider_cost_usd: string | null;
+  customer_charge_credits: number | null;
+}
+
+export interface AIProviderSpendLimit {
+  provider_key: "*" | "gemini" | "openai" | "anthropic" | "groq";
+  monthly_limit_usd: string;
+  enabled: boolean;
+  updated_at: string;
+}
+
+export interface AIProviderSpendLimitPayload {
+  monthly_limit_usd: string;
+  enabled: boolean;
+}
+
+export interface AIProviderInvoiceLineImport {
+  model_key: string;
+  line_reference?: string | null;
+  reported_cost_usd: string;
+}
+
+export interface AIProviderInvoiceImportPayload {
+  provider_key: "gemini" | "openai" | "anthropic" | "groq";
+  invoice_reference: string;
+  period_start: string;
+  period_end: string;
+  source_reference?: string | null;
+  lines: AIProviderInvoiceLineImport[];
+}
+
+export interface AIProviderInvoice {
+  id: string;
+  provider_key: string;
+  invoice_reference: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  total_reported_cost_usd: string;
+  line_count: number;
+  source_reference: string | null;
+  created_at: string;
+}
+
+export interface AIProviderInvoiceReconciliationLine {
+  model_key: string;
+  reported_cost_usd: string;
+  metered_cost_usd: string;
+  variance_usd: string | null;
+  usage_event_count: number;
+  unpriced_usage_event_count: number;
+  status: "matched" | "variance" | "incomplete";
+}
+
+export interface AIProviderInvoiceReconciliation {
+  invoice: AIProviderInvoice;
+  lines: AIProviderInvoiceReconciliationLine[];
+  metered_total_usd: string;
+  unpriced_usage_event_count: number;
+  status: "matched" | "variance" | "incomplete";
+}
+
+export interface AIReservationReviewItem {
+  id: string;
+  operation_id: string;
+  user_id: string;
+  plan_key: string;
+  reserved_credits: number;
+  settled_credits: number;
+  unpaid_credits: number;
+  usage_event_count: number;
+  status: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface PlanDetailsResponse {
@@ -245,8 +444,8 @@ export interface PlanDetailsResponse {
   daily_planners: number;
   daily_notes: number;
   features: string[];
-  topup_tokens_per_kes?: number;
-  topup_min_kes?: number;
+  topup_tokens_per_kes: number;
+  topup_min_kes: number;
   topup_non_expiring?: boolean;
   topup_non_refundable?: boolean;
 }
@@ -292,6 +491,174 @@ export interface TeacherLookupResponse {
   display_name: string;
 }
 
+export type TeacherApplicationType = "independent" | "school";
+export type TeacherApplicationStatus =
+  | "pending"
+  | "needs_information"
+  | "approved"
+  | "rejected"
+  | "withdrawn";
+
+export interface TeacherApplicationPayload {
+  application_type: TeacherApplicationType;
+  school_id?: string;
+  school_name?: string;
+  school_contact_email?: string;
+  school_website?: string;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherApplicationUpdatePayload {
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherSchoolOption {
+  id: string;
+  name: string;
+  slug: string;
+  website?: string | null;
+}
+
+export interface TeacherSchoolListResponse {
+  items: TeacherSchoolOption[];
+  total: number;
+}
+
+export interface TeacherApplication {
+  id: string;
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  school_name?: string | null;
+  school_status?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  status: TeacherApplicationStatus;
+  submitted_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface TeacherProfileSummary {
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  verification_status: "pending" | "verified" | "suspended";
+  approved_at?: string | null;
+}
+
+export interface TeacherApplicationStatusResponse {
+  application?: TeacherApplication | null;
+  teacher_profile?: TeacherProfileSummary | null;
+}
+
+export interface AdminTeacherApplication extends TeacherApplication {
+  user_id: string;
+  user_email?: string | null;
+  user_display_name?: string | null;
+}
+
+export interface AdminTeacherApplicationListResponse {
+  items: AdminTeacherApplication[];
+  total: number;
+}
+
+export interface AdminTeacherApplicationReviewPayload {
+  status: "approved" | "rejected" | "needs_information";
+  review_note?: string;
+}
+
+export interface AdminSchool {
+  id: string;
+  name: string;
+  slug: string;
+  contact_email?: string | null;
+  website?: string | null;
+  address?: string | null;
+  country: string;
+  status: "pending" | "verified" | "rejected" | "suspended";
+  created_by?: string | null;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminSchoolListResponse {
+  items: AdminSchool[];
+  total: number;
+}
+
+export interface AdminSchoolReviewPayload {
+  status: "verified" | "rejected" | "suspended";
+  review_note?: string;
+}
+
+export type SchoolMembershipStatus = "pending" | "active" | "rejected" | "revoked";
+
+export interface VerifiedSchool {
+  id: string;
+  name: string;
+  country: string;
+  address?: string | null;
+}
+
+export interface VerifiedSchoolListResponse {
+  items: VerifiedSchool[];
+  total: number;
+}
+
+export interface StudentSchoolMembership {
+  id: string;
+  school_id: string;
+  school_name: string;
+  country: string;
+  status: SchoolMembershipStatus;
+  requested_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminStudentSchoolMembership extends StudentSchoolMembership {
+  student_id: string;
+  student_email: string;
+  student_display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface AdminStudentSchoolMembershipListResponse {
+  items: AdminStudentSchoolMembership[];
+  total: number;
+}
+
+export interface AdminStudentSchoolMembershipReviewPayload {
+  status: "active" | "rejected";
+  review_note?: string;
+}
+
+export interface TeacherSchoolRosterItem {
+  student_id: string;
+  display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface TeacherSchoolRosterResponse {
+  school_id: string;
+  school_name: string;
+  students: TeacherSchoolRosterItem[];
+  total: number;
+}
+
 export interface TeacherEscalationItem {
   id: string;
   conversation_id: string;
@@ -304,6 +671,52 @@ export interface TeacherEscalationItem {
   resolved_at?: string | null;
 }
 
+export type TeacherAssignmentStatus = "pending" | "active" | "declined" | "revoked";
+
+export interface TeacherAssignmentItem {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  school_id?: string | null;
+  requested_by: string;
+  status: TeacherAssignmentStatus;
+  accepted_at?: string | null;
+  ended_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  student_display_name?: string | null;
+  student_grade_level?: string | null;
+  student_curriculum?: string | null;
+  teacher_display_name?: string | null;
+  teacher_subjects: string[];
+  teacher_professional_bio?: string | null;
+  school_name?: string | null;
+}
+
+export interface TeacherAssignmentListResponse {
+  items: TeacherAssignmentItem[];
+  total: number;
+}
+
+export interface TeacherLearnerProgressResponse {
+  student_id: string;
+  quiz_attempts: number;
+  quiz_average_accuracy_percent: number;
+  study_tasks_completed: number;
+  study_tasks_total: number;
+  study_tasks_completion_percent: number;
+  upcoming_study_tasks: number;
+  last_activity_at?: string | null;
+}
+
+export type TeacherAssignmentCreatePayload =
+  | { student_email: string; student_id?: never }
+  | { student_id: string; student_email?: never };
+
+export interface TeacherAssignmentRespondPayload {
+  status: "active" | "declined";
+}
+
 export interface AdminUserProfile {
   user_id: string;
   display_name?: string | null;
@@ -311,6 +724,7 @@ export interface AdminUserProfile {
   curriculum?: string | null;
   grade_level?: string | null;
   role: "student" | "teacher" | "admin";
+  status: string;
   plan_key?: string;
   conversation_count: number;
   created_at: string;
@@ -319,6 +733,62 @@ export interface AdminUserProfile {
 export interface AdminUserListResponse {
   users: AdminUserProfile[];
   total: number;
+}
+
+export interface UpdateUserStatusRequest {
+  status: "active" | "suspended";
+  reason: string;
+}
+
+export interface UpdateUserStatusResponse {
+  user_id: string;
+  previous_status: string;
+  new_status: string;
+  revoked_assignments: number;
+  revoked_memberships: number;
+  updated_at: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actor_id?: string | null;
+  action: string;
+  subject_id?: string | null;
+  request_id?: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  items: AdminAuditLogItem[];
+  total: number;
+}
+
+export interface AdminNotificationHealthResponse {
+  pending_outbox_events: number;
+  due_outbox_events: number;
+  failed_outbox_events: number;
+  oldest_pending_at?: string | null;
+  processed_outbox_events_24h: number;
+  failed_email_deliveries_24h: number;
+  last_email_failure_at?: string | null;
+}
+
+export interface AdminDailyActivityItem {
+  date: string;
+  new_users: number;
+  conversations: number;
+  messages: number;
+  quiz_attempts: number;
+  completed_study_items: number;
+}
+
+export interface AdminPlatformReportResponse {
+  period_days: number;
+  totals: AdminDailyActivityItem;
+  daily: AdminDailyActivityItem[];
+  pending_teacher_applications: number;
+  pending_school_memberships: number;
 }
 
 export interface UpdateUserRoleRequest {
@@ -373,6 +843,36 @@ export interface AdminPaymentItem {
   status: string;
   provider_receipt?: string | null;
   created_at: string;
+}
+
+export interface AdminPaymentPriceVersion {
+  id: string;
+  plan_key: "pro" | "topup";
+  version: number;
+  currency: string;
+  amount_kes: number | null;
+  tokens_per_kes: number | null;
+  minimum_amount_kes: number | null;
+  effective_from: string;
+  effective_to: string | null;
+  source_reference: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface AdminPaymentPriceVersionCreate {
+  plan_key: "pro" | "topup";
+  amount_kes: number | null;
+  tokens_per_kes: number | null;
+  minimum_amount_kes: number | null;
+  effective_from?: string | null;
+  source_reference?: string | null;
+  change_reason: string;
+}
+
+export interface AdminPaymentPriceVersionListResponse {
+  items: AdminPaymentPriceVersion[];
+  total: number;
 }
 
 export interface AdminRateLimitItem {
@@ -1262,6 +1762,13 @@ export class GilaniApiClient {
 
   // ── Payments, Wallet & Rate Limits ────────────────────────────────────────
 
+  getAIUsageHistory(limit = 50, offset = 0): Promise<AIUsageHistoryItem[]> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return this.request<AIUsageHistoryItem[]>(`${API_ENDPOINTS.payments.aiUsage}?${params}`, {
+      method: "GET",
+    });
+  }
+
   getWallet(): Promise<WalletBalanceResponse> {
     return this.request<WalletBalanceResponse>(API_ENDPOINTS.payments.wallet, { method: "GET" });
   }
@@ -1355,6 +1862,244 @@ export class GilaniApiClient {
     payload: { resolution_note?: string; status: "in_review" | "resolved" | "closed" },
   ): Promise<TeacherEscalationItem> {
     return this.request<TeacherEscalationItem>(API_ENDPOINTS.teacher.reviewEscalation(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getTeacherEscalationMessages(
+    id: string,
+    params?: { limit?: number; offset?: number },
+  ): Promise<MessageListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<MessageListResponse>(
+      `${API_ENDPOINTS.teacher.escalationMessages(id)}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  listTeacherAssignments(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.teacher.assignments}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  listTeacherLearners(params?: { limit?: number; offset?: number }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.teacher.learners}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  getTeacherLearnerProgress(studentId: string): Promise<TeacherLearnerProgressResponse> {
+    return this.request<TeacherLearnerProgressResponse>(
+      API_ENDPOINTS.teacher.learnerProgress(studentId),
+      { method: "GET" },
+    );
+  }
+
+  createTeacherAssignment(payload: TeacherAssignmentCreatePayload): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.teacher.assignments, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listTeacherSchoolRoster(params?: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherSchoolRosterResponse> {
+    return this.request<TeacherSchoolRosterResponse>(API_ENDPOINTS.teacher.schoolRoster(params), {
+      method: "GET",
+    });
+  }
+
+  revokeTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.teacher.revokeAssignment(id), {
+      method: "POST",
+    });
+  }
+
+  listStudentTeacherAssignments(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<TeacherAssignmentListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<TeacherAssignmentListResponse>(
+      `${API_ENDPOINTS.student.teacherAssignments}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  respondToTeacherAssignment(
+    id: string,
+    payload: TeacherAssignmentRespondPayload,
+  ): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.student.teacherAssignment(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  endTeacherAssignment(id: string): Promise<TeacherAssignmentItem> {
+    return this.request<TeacherAssignmentItem>(API_ENDPOINTS.student.endTeacherAssignment(id), {
+      method: "POST",
+    });
+  }
+
+  listVerifiedSchools(params?: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<VerifiedSchoolListResponse> {
+    return this.request<VerifiedSchoolListResponse>(API_ENDPOINTS.student.schools(params), {
+      method: "GET",
+    });
+  }
+
+  listStudentSchoolMemberships(): Promise<{ items: StudentSchoolMembership[] }> {
+    return this.request<{ items: StudentSchoolMembership[] }>(
+      API_ENDPOINTS.student.schoolMemberships,
+      { method: "GET" },
+    );
+  }
+
+  requestStudentSchoolMembership(schoolId: string): Promise<StudentSchoolMembership> {
+    return this.request<StudentSchoolMembership>(API_ENDPOINTS.student.schoolMemberships, {
+      method: "POST",
+      body: JSON.stringify({ school_id: schoolId }),
+    });
+  }
+
+  withdrawStudentSchoolMembership(id: string): Promise<StudentSchoolMembership> {
+    return this.request<StudentSchoolMembership>(API_ENDPOINTS.student.withdrawSchoolMembership(id), {
+      method: "POST",
+    });
+  }
+
+  getTeacherApplicationStatus(): Promise<TeacherApplicationStatusResponse> {
+    return this.request<TeacherApplicationStatusResponse>(API_ENDPOINTS.teacher.application, {
+      method: "GET",
+    });
+  }
+
+  listTeacherSchools(search?: string): Promise<TeacherSchoolListResponse> {
+    return this.request<TeacherSchoolListResponse>(API_ENDPOINTS.teacher.schools(search), {
+      method: "GET",
+    });
+  }
+
+  submitTeacherApplication(payload: TeacherApplicationPayload): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.applications, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateTeacherApplication(
+    id: string,
+    payload: TeacherApplicationUpdatePayload,
+  ): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.updateApplication(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  withdrawTeacherApplication(id: string): Promise<TeacherApplication> {
+    return this.request<TeacherApplication>(API_ENDPOINTS.teacher.withdrawApplication(id), {
+      method: "POST",
+    });
+  }
+
+  listAdminTeacherApplications(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminTeacherApplicationListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminTeacherApplicationListResponse>(
+      `${API_ENDPOINTS.admin.teacherApplications}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminTeacherApplication(
+    id: string,
+    payload: AdminTeacherApplicationReviewPayload,
+  ): Promise<AdminTeacherApplication> {
+    return this.request<AdminTeacherApplication>(API_ENDPOINTS.admin.teacherApplication(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminTeacherSchools(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminSchoolListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminSchoolListResponse>(
+      `${API_ENDPOINTS.admin.schools}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminTeacherSchool(id: string, payload: AdminSchoolReviewPayload): Promise<AdminSchool> {
+    return this.request<AdminSchool>(API_ENDPOINTS.admin.school(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAdminStudentSchoolMemberships(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminStudentSchoolMembershipListResponse> {
+    return this.request<AdminStudentSchoolMembershipListResponse>(
+      API_ENDPOINTS.admin.schoolMemberships(params),
+      { method: "GET" },
+    );
+  }
+
+  reviewAdminStudentSchoolMembership(
+    id: string,
+    payload: AdminStudentSchoolMembershipReviewPayload,
+  ): Promise<AdminStudentSchoolMembership> {
+    return this.request<AdminStudentSchoolMembership>(API_ENDPOINTS.admin.schoolMembership(id), {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
@@ -1482,6 +2227,151 @@ export class GilaniApiClient {
 
   // ── Admin ─────────────────────────────────────────────────────────────────
 
+  // ── AI Billing Administration ────────────────────────────────────────────
+
+  listAIModels(): Promise<AIModelItem[]> {
+    return this.request<AIModelItem[]>(API_ENDPOINTS.admin.aiBilling.models, { method: "GET" });
+  }
+
+  createAIModel(payload: Omit<AIModelItem, "id">): Promise<AIModelItem> {
+    return this.request<AIModelItem>(API_ENDPOINTS.admin.aiBilling.models, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateAIModel(id: string, payload: Partial<Omit<AIModelItem, "id">>): Promise<AIModelItem> {
+    return this.request<AIModelItem>(API_ENDPOINTS.admin.aiBilling.model(id), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIModelPrices(modelId: string): Promise<AIModelPriceItem[]> {
+    return this.request<AIModelPriceItem[]>(API_ENDPOINTS.admin.aiBilling.modelPrices(modelId), {
+      method: "GET",
+    });
+  }
+
+  createAIModelPrice(
+    modelId: string,
+    payload: Omit<AIModelPriceItem, "id" | "model_id" | "version" | "effective_to">,
+  ): Promise<AIModelPriceItem> {
+    return this.request<AIModelPriceItem>(API_ENDPOINTS.admin.aiBilling.modelPrices(modelId), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listAIRoutingPolicies(): Promise<AIRoutingPolicyItem[]> {
+    const response = await this.request<{ items: AIRoutingPolicyItem[]; total: number }>(
+      API_ENDPOINTS.admin.aiBilling.routingPolicies,
+      { method: "GET" },
+    );
+    return response.items;
+  }
+
+  upsertAIRoutingPolicy(payload: AIRoutingPolicyPayload): Promise<AIRoutingPolicyItem> {
+    return this.request<AIRoutingPolicyItem>(API_ENDPOINTS.admin.aiBilling.routingPolicies, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIPlanEntitlements(): Promise<AIPlanEntitlement[]> {
+    return this.request<AIPlanEntitlement[]>(API_ENDPOINTS.admin.aiBilling.plans, {
+      method: "GET",
+    });
+  }
+
+  updateAIPlanEntitlement(
+    planKey: string,
+    payload: Omit<AIPlanEntitlement, "plan_key">,
+  ): Promise<AIPlanEntitlement> {
+    return this.request<AIPlanEntitlement>(API_ENDPOINTS.admin.aiBilling.plan(planKey), {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getAIUsageReport(params?: { startAt?: string; endAt?: string }): Promise<AIUsageReportRow[]> {
+    const query = new URLSearchParams();
+    if (params?.startAt) query.set("start_at", params.startAt);
+    if (params?.endAt) query.set("end_at", params.endAt);
+    const suffix = query.toString();
+    return this.request<AIUsageReportRow[]>(
+      `${API_ENDPOINTS.admin.aiBilling.usage}${suffix ? `?${suffix}` : ""}`,
+      { method: "GET" },
+    );
+  }
+
+  listAIProviderSpendLimits(): Promise<AIProviderSpendLimit[]> {
+    return this.request<AIProviderSpendLimit[]>(API_ENDPOINTS.admin.aiBilling.providerSpendLimits, {
+      method: "GET",
+    });
+  }
+
+  updateAIProviderSpendLimit(
+    providerKey: string,
+    payload: AIProviderSpendLimitPayload,
+  ): Promise<AIProviderSpendLimit> {
+    const routeKey = providerKey === "*" ? "global" : providerKey;
+    return this.request<AIProviderSpendLimit>(
+      API_ENDPOINTS.admin.aiBilling.providerSpendLimit(routeKey),
+      { method: "PUT", body: JSON.stringify(payload) },
+    );
+  }
+
+  importAIProviderInvoice(
+    payload: AIProviderInvoiceImportPayload,
+  ): Promise<AIProviderInvoice> {
+    return this.request<AIProviderInvoice>(API_ENDPOINTS.admin.aiBilling.providerInvoices, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listAIProviderInvoices(): Promise<AIProviderInvoice[]> {
+    return this.request<AIProviderInvoice[]>(API_ENDPOINTS.admin.aiBilling.providerInvoices, {
+      method: "GET",
+    });
+  }
+
+  reconcileAIProviderInvoice(id: string): Promise<AIProviderInvoiceReconciliation> {
+    return this.request<AIProviderInvoiceReconciliation>(
+      API_ENDPOINTS.admin.aiBilling.providerInvoiceReconciliation(id),
+      { method: "GET" },
+    );
+  }
+
+  listAIReservationsForReview(limit = 50): Promise<AIReservationReviewItem[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    return this.request<AIReservationReviewItem[]>(
+      `${API_ENDPOINTS.admin.aiBilling.reservationsForReview}?${params}`,
+      { method: "GET" },
+    );
+  }
+
+  releaseUnusedAIReservation(
+    id: string,
+    payload: { reason: string },
+  ): Promise<AIReservationReviewItem> {
+    return this.request<AIReservationReviewItem>(
+      API_ENDPOINTS.admin.aiBilling.releaseUnusedReservation(id),
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  }
+
+  writeOffAIReservation(
+    id: string,
+    payload: { reason: string },
+  ): Promise<AIReservationReviewItem> {
+    return this.request<AIReservationReviewItem>(
+      API_ENDPOINTS.admin.aiBilling.writeOffReservation(id),
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  }
+
   listAdminUsers(params?: { limit?: number; offset?: number }): Promise<AdminUserListResponse> {
     const qs = new URLSearchParams();
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
@@ -1490,6 +2380,55 @@ export class GilaniApiClient {
     return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
       method: "GET",
     });
+  }
+
+  updateAdminUserStatus(
+    userId: string,
+    payload: UpdateUserStatusRequest,
+  ): Promise<UpdateUserStatusResponse> {
+    return this.request<UpdateUserStatusResponse>(API_ENDPOINTS.admin.updateStatus(userId), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getAdminActivityReport(days = 30): Promise<AdminPlatformReportResponse> {
+    const params = new URLSearchParams({ days: String(days) });
+    return this.request<AdminPlatformReportResponse>(
+      `${API_ENDPOINTS.admin.activityReport}?${params.toString()}`,
+      { method: "GET" },
+    );
+  }
+
+  getAdminNotificationHealth(): Promise<AdminNotificationHealthResponse> {
+    return this.request<AdminNotificationHealthResponse>(
+      API_ENDPOINTS.admin.notificationHealth,
+      { method: "GET" },
+    );
+  }
+
+  listAdminAuditLogs(params?: {
+    action?: string;
+    actor_id?: string;
+    subject_id?: string;
+    start_at?: string;
+    end_at?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminAuditLogListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.actor_id) qs.set("actor_id", params.actor_id);
+    if (params?.subject_id) qs.set("subject_id", params.subject_id);
+    if (params?.start_at) qs.set("start_at", params.start_at);
+    if (params?.end_at) qs.set("end_at", params.end_at);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<AdminAuditLogListResponse>(
+      `${API_ENDPOINTS.admin.auditLogs}${suffix}`,
+      { method: "GET" },
+    );
   }
 
   updateAdminUserRole(
@@ -1545,6 +2484,22 @@ export class GilaniApiClient {
     }>;
   }> {
     return this.request(`/v1/admin/telemetry?limit=${limit}`, { method: "GET" });
+  }
+
+  listAdminPaymentPriceVersions(): Promise<AdminPaymentPriceVersionListResponse> {
+    return this.request<AdminPaymentPriceVersionListResponse>(
+      API_ENDPOINTS.admin.paymentPrices,
+      { method: "GET" },
+    );
+  }
+
+  createAdminPaymentPriceVersion(
+    payload: AdminPaymentPriceVersionCreate,
+  ): Promise<AdminPaymentPriceVersion> {
+    return this.request<AdminPaymentPriceVersion>(API_ENDPOINTS.admin.paymentPrices, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
   listAdminPayments(params?: { limit?: number; offset?: number }): Promise<AdminPaymentItem[]> {

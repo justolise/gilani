@@ -324,6 +324,12 @@ def test_chat_stream_auto_continues_on_max_tokens():
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_redis] = override_redis
 
+    mock_knowledge = MagicMock()
+    mock_knowledge.has_user_notes = AsyncMock(return_value=False)
+    mock_knowledge.retrieve_context = AsyncMock(
+        return_value=SimpleNamespace(formatted="", citations=[])
+    )
+
     try:
         with (
             patch("api.api.v1.chat.LearningRepository", return_value=mock_repo),
@@ -338,14 +344,14 @@ def test_chat_stream_auto_continues_on_max_tokens():
                     return_value=SimpleNamespace(formatted_context=lambda: "", sources=[])
                 ),
             ),
-            patch("api.api.v1.chat.get_llm_provider", return_value=provider),
             patch(
-                "api.api.v1.chat.KnowledgeService.has_user_notes",
-                new=AsyncMock(return_value=False),
+                "api.api.v1.chat.get_task_llm_provider",
+                new=AsyncMock(return_value=provider),
             ),
+            patch("api.api.v1.chat.KnowledgeService", return_value=mock_knowledge),
             patch(
-                "api.api.v1.chat.KnowledgeService.retrieve_context",
-                new=AsyncMock(return_value=SimpleNamespace(formatted="", citations=[])),
+                "api.services.ai_credit_billing_service.AICreditBillingService.reserve",
+                new=AsyncMock(return_value=None),
             ),
         ):
             client = TestClient(app)

@@ -52,6 +52,8 @@ class Settings(BaseSettings):
 
     # Provider-neutral LLM (loaded from .env / environment)
     llm_provider: str = "gemini"  # "gemini" | "groq" | "anthropic" | "openai" | "fallback"
+    ai_model_routing_enabled: bool = False
+    ai_billing_enabled: bool = False
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 

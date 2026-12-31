@@ -29,6 +29,9 @@ import {
   WalletBalanceResponse,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { TeacherApplicationScreen } from "./TeacherApplicationScreen";
+import { TeacherStudentAssignmentsScreen } from "./TeacherStudentAssignmentsScreen";
+import { StudentSchoolMembershipScreen } from "./StudentSchoolMembershipScreen";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -41,7 +44,17 @@ import { ThemeColors } from "../theme/colors";
 import { ThemeMode, useTheme } from "../theme/ThemeContext";
 
 export type MoreSection =
-  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher" | "support";
+  | "menu"
+  | "billing"
+  | "notifications"
+  | "settings"
+  | "studentEscalations"
+  | "studentTeachers"
+  | "studentSchool"
+  | "teacher"
+  | "teacherAssignments"
+  | "teacherApplication"
+  | "support";
 
 function formatNotificationDate(value?: string | null): string {
   if (!value) return "";
@@ -500,6 +513,34 @@ export function MoreScreen({
       setSendingSupport(false);
     }
   };
+
+  if (section === "teacherApplication") {
+    return (
+      <View style={styles.root}>
+        <Pressable onPress={() => setSection("menu")} style={styles.backBar}>
+          <Ionicons name="arrow-back" size={18} color={colors.primary} />
+          <Text style={styles.backText}>Back to More</Text>
+        </Pressable>
+        <TeacherApplicationScreen accessToken={accessToken} />
+      </View>
+    );
+  }
+
+  if (section === "teacherAssignments" || section === "studentTeachers") {
+    return (
+      <TeacherStudentAssignmentsScreen
+        accessToken={accessToken}
+        mode={section === "teacherAssignments" ? "teacher" : "student"}
+        onBack={() => setSection("menu")}
+      />
+    );
+  }
+
+  if (section === "studentSchool") {
+    return (
+      <StudentSchoolMembershipScreen accessToken={accessToken} onBack={() => setSection("menu")} />
+    );
+  }
 
   if (section !== "menu") {
     const pendingCount = escalations.filter((e) => e.status === "pending").length;
@@ -1077,23 +1118,29 @@ export function MoreScreen({
                   )}
                   <Pressable
                     onPress={() =>
-                      Alert.alert("Delete Account", "Request permanent account deletion?", [
-                        { text: "Cancel", style: "cancel" },
-                        {
-                          text: "Request Deletion",
-                          style: "destructive",
-                          onPress: async () => {
-                            try {
-                              await mobileApi.requestAccountDeletion(accessToken);
-                              setDeleteOtp("");
-                              setDeleteOtpOpen(true);
-                              toast.info("Enter the 6-digit code sent to your email.");
-                            } catch (err) {
-                              Alert.alert("Error", getFriendlyErrorMessage(err));
-                            }
+                      Alert.alert(
+                        "Delete Account",
+                        "Deactivate your account and delete personal learning data? Financial and security records may be retained where required.",
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Request Deletion",
+                            style: "destructive",
+                            onPress: async () => {
+                              try {
+                                await mobileApi.requestAccountDeletion(accessToken);
+                                setDeleteOtp("");
+                                setDeleteOtpOpen(true);
+                                toast.info(
+                                  "Enter the 6-digit code sent to your registered email address.",
+                                );
+                              } catch (err) {
+                                Alert.alert("Error", getFriendlyErrorMessage(err));
+                              }
+                            },
                           },
-                        },
-                      ])
+                        ],
+                      )
                     }
                     style={styles.dangerBtn}
                   >
@@ -1147,10 +1194,16 @@ export function MoreScreen({
                         <Pressable
                           onPress={async () => {
                             try {
+                              if (esc.status === "pending") {
+                                await mobileApi.reviewTeacherEscalation(accessToken, esc.id, {
+                                  status: "in_review",
+                                });
+                                await loadTeacherQueue();
+                              }
                               const msgs = await mobileApi.listTeacherEscalationMessages(
                                 accessToken,
                                 esc.id,
-                                20,
+                                100,
                                 0,
                               );
                               setThreadPreview(
@@ -1164,7 +1217,9 @@ export function MoreScreen({
                             }
                           }}
                         >
-                          <Text style={styles.linkText}>Inspect Chat</Text>
+                          <Text style={styles.linkText}>
+                            {esc.status === "pending" ? "Claim & Inspect" : "Inspect Chat"}
+                          </Text>
                         </Pressable>
                       </View>
                       {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
@@ -1467,6 +1522,21 @@ export function MoreScreen({
                 icon: "school-outline",
                 label: "Ask a Teacher",
               },
+              {
+                key: "studentTeachers",
+                icon: "people-outline",
+                label: "My Teachers",
+              },
+              {
+                key: "studentSchool",
+                icon: "school-outline",
+                label: "My School",
+              },
+              {
+                key: "teacherApplication",
+                icon: "school",
+                label: "Become a Teacher",
+              },
             ]
           : []),
         {
@@ -1481,6 +1551,20 @@ export function MoreScreen({
         },
         ...(isTeacherOrAdmin
           ? [
+              ...(profile?.roles?.includes("teacher")
+                ? [
+                    {
+                      key: "teacherApplication",
+                      icon: "school",
+                      label: "Teacher Affiliation",
+                    },
+                    {
+                      key: "teacherAssignments",
+                      icon: "people-outline",
+                      label: "My Learners",
+                    },
+                  ]
+                : []),
               {
                 key: "teacher",
                 icon: "school-outline",

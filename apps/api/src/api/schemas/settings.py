@@ -178,6 +178,7 @@ class AccountExportResponse(BaseModel):
     notes_count: int
     quizzes_count: int
     plans_count: int
+    data: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
 
 class SettingsEventRequest(BaseModel):

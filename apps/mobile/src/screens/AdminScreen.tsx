@@ -13,6 +13,10 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AdminAuditLogItem,
+  AdminDailyActivityItem,
+  AdminNotificationHealthResponse,
+  AdminPlatformReportResponse,
   AdminContactMessage,
   AdminFeedbackItem,
   AdminPaymentItem,
@@ -23,6 +27,7 @@ import {
   mobileApi,
 } from "../api/client";
 import { SkeletonCard } from "../components/SkeletonLoader";
+import { AdminTeacherReviewSection } from "./AdminTeacherReviewSection";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import { useResponsiveLayout } from "../lib/responsive";
@@ -30,7 +35,8 @@ import { ADMIN_RESOURCE_PICKER_MIME_TYPES, resolveUploadMimeType } from "../lib/
 import { ThemeColors } from "../theme/colors";
 import { useTheme } from "../theme/ThemeContext";
 
-type AdminSection = "overview" | "users" | "resources" | "escalations" | "payments" | "comms";
+type AdminSection =
+  "overview" | "users" | "teachers" | "resources" | "escalations" | "payments" | "comms" | "audit";
 
 function unwrapItems<T>(res: T[] | { items?: T[]; users?: T[] } | null | undefined): T[] {
   if (Array.isArray(res)) return res;
@@ -53,6 +59,13 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
 
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [notificationHealth, setNotificationHealth] =
+    useState<AdminNotificationHealthResponse | null>(null);
+  const [activityReport, setActivityReport] = useState<AdminPlatformReportResponse | null>(null);
+  const [statusTarget, setStatusTarget] = useState<AdminUserItem | null>(null);
+  const [statusReason, setStatusReason] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
   const [userSearch, setUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
   const [userTotal, setUserTotal] = useState(0);
@@ -80,8 +93,14 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
       setLoading(true);
       try {
         if (target === "overview") {
-          const s = await mobileApi.getAdminStats(accessToken);
-          setStats(s);
+          const [statsResult, healthResult, reportResult] = await Promise.allSettled([
+            mobileApi.getAdminStats(accessToken),
+            mobileApi.getAdminNotificationHealth(accessToken),
+            mobileApi.getAdminActivityReport(accessToken, 30),
+          ]);
+          if (statsResult.status === "fulfilled") setStats(statsResult.value);
+          if (healthResult.status === "fulfilled") setNotificationHealth(healthResult.value);
+          if (reportResult.status === "fulfilled") setActivityReport(reportResult.value);
         } else if (target === "users") {
           const res = await mobileApi.listAdminUsers(accessToken, search, 50, offset);
           setUsers(res.users);
@@ -98,6 +117,9 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
         } else if (target === "payments") {
           const res = await mobileApi.listAdminPayments(accessToken);
           setPayments(unwrapItems(res));
+        } else if (target === "audit") {
+          const result = await mobileApi.listAdminAuditLogs(accessToken, { limit: 50, offset: 0 });
+          setAuditLogs(result.items);
         } else if (target === "comms") {
           const [c, sub, fb] = await Promise.allSettled([
             mobileApi.listAdminContactMessages(accessToken),
@@ -180,6 +202,38 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
     }
   };
 
+  const handleUpdateStatus = async () => {
+    if (!statusTarget) return;
+    if (statusReason.trim().length < 5) {
+      Alert.alert("Reason required", "Enter an audit reason of at least five characters.");
+      return;
+    }
+    const nextStatus = statusTarget.status === "suspended" ? "active" : "suspended";
+    setSavingStatus(true);
+    try {
+      const result = await mobileApi.updateAdminUserStatus(
+        accessToken,
+        statusTarget.user_id,
+        nextStatus,
+        statusReason.trim(),
+      );
+      setStatusTarget(null);
+      setStatusReason("");
+      if (nextStatus === "suspended") {
+        toast.success(
+          `Account suspended. ${result.revoked_assignments} relationships and ${result.revoked_memberships} school memberships revoked.`,
+        );
+      } else {
+        toast.success("Account reactivated. Previous relationships remain revoked.");
+      }
+      await loadSection("users", userSearch, userOffset);
+    } catch (err) {
+      Alert.alert("Account update failed", getFriendlyErrorMessage(err));
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -199,10 +253,12 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           [
             ["overview", "Overview"],
             ["users", "Users"],
+            ["teachers", "Teachers"],
             ["resources", "Resources"],
             ["escalations", "Escalations"],
             ["payments", "Payments"],
             ["comms", "Comms"],
+            ["audit", "Audit"],
           ] as Array<[AdminSection, string]>
         ).map(([key, label]) => (
           <Pressable
@@ -249,6 +305,69 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
           </View>
         )}
 
+        {section === "overview" && notificationHealth ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Notification delivery health</Text>
+            <View style={styles.grid}>
+              {[
+                ["Pending", notificationHealth.pending_outbox_events],
+                ["Due to retry", notificationHealth.due_outbox_events],
+                ["Failed outbox", notificationHealth.failed_outbox_events],
+                ["Failed email (24h)", notificationHealth.failed_email_deliveries_24h],
+              ].map(([label, value]) => (
+                <View key={String(label)} style={styles.statCard}>
+                  <Text style={styles.statVal}>{String(value)}</Text>
+                  <Text style={styles.statLabel}>{String(label)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.cardSub}>
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24
+              hours.
+            </Text>
+            {notificationHealth.oldest_pending_at ? (
+              <Text style={styles.cardSub}>
+                Oldest pending: {new Date(notificationHealth.oldest_pending_at).toLocaleString()}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {section === "overview" && activityReport ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Platform activity report · 30 days</Text>
+            <View style={styles.grid}>
+              {[
+                ["New users", activityReport.totals.new_users],
+                ["Conversations", activityReport.totals.conversations],
+                ["Messages", activityReport.totals.messages],
+                ["Quiz attempts", activityReport.totals.quiz_attempts],
+                ["Study tasks", activityReport.totals.completed_study_items],
+                ["Teacher applications", activityReport.pending_teacher_applications],
+                ["School memberships", activityReport.pending_school_memberships],
+              ].map(([label, value]) => (
+                <View key={String(label)} style={styles.statCard}>
+                  <Text style={styles.statVal}>{String(value)}</Text>
+                  <Text style={styles.statLabel}>{String(label)}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.cardSub, { marginTop: 10 }]}>Daily activity · last 7 days</Text>
+            {activityReport.daily
+              .slice(-7)
+              .reverse()
+              .map((day: AdminDailyActivityItem) => (
+                <View key={day.date} style={[styles.row, styles.reportRow]}>
+                  <Text style={styles.reportDate}>{day.date}</Text>
+                  <Text style={styles.reportMetric}>U {day.new_users}</Text>
+                  <Text style={styles.reportMetric}>C {day.conversations}</Text>
+                  <Text style={styles.reportMetric}>M {day.messages}</Text>
+                  <Text style={styles.reportMetric}>Q {day.quiz_attempts}</Text>
+                </View>
+              ))}
+          </View>
+        ) : null}
+
         {section === "users" && (
           <>
             <View style={styles.searchRow}>
@@ -291,7 +410,7 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
               <View key={u.user_id} style={styles.card}>
                 <Text style={styles.cardTitle}>{u.display_name || u.email}</Text>
                 <Text style={styles.cardSub}>
-                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"}
+                  {u.email} · Role: {u.role} · Plan: {u.plan_key || "free"} · Status: {u.status}
                 </Text>
                 <View style={styles.row}>
                   {(["student", "teacher", "admin"] as const).map((role) => (
@@ -311,6 +430,58 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
                       <Text style={styles.chipText}>{role}</Text>
                     </Pressable>
                   ))}
+                  <Pressable
+                    style={styles.chip}
+                    onPress={() => {
+                      setStatusTarget(u);
+                      setStatusReason("");
+                    }}
+                  >
+                    <Text style={styles.chipText}>
+                      {u.status === "suspended" ? "Reactivate" : "Suspend"}
+                    </Text>
+                  </Pressable>
+                  {statusTarget?.user_id === u.user_id ? (
+                    <View style={styles.statusForm}>
+                      <Text style={styles.cardSub}>
+                        {u.status === "suspended"
+                          ? "Reactivation requires a reason. Previous relationships will not be restored."
+                          : "Suspension immediately revokes sessions, active learning relationships, and school memberships."}
+                      </Text>
+                      <TextInput
+                        value={statusReason}
+                        onChangeText={setStatusReason}
+                        placeholder="Required audit reason (minimum 5 characters)"
+                        placeholderTextColor={colors.textMuted}
+                        multiline
+                        style={[styles.input, styles.statusReasonInput]}
+                      />
+                      <View style={styles.row}>
+                        <Pressable
+                          style={styles.chip}
+                          onPress={() => {
+                            setStatusTarget(null);
+                            setStatusReason("");
+                          }}
+                        >
+                          <Text style={styles.chipText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={savingStatus || statusReason.trim().length < 5}
+                          style={[styles.chip, styles.chipActive]}
+                          onPress={() => void handleUpdateStatus()}
+                        >
+                          <Text style={styles.chipText}>
+                            {savingStatus
+                              ? "Saving…"
+                              : u.status === "suspended"
+                                ? "Confirm reactivation"
+                                : "Confirm suspension"}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : null}
                   <Pressable
                     style={styles.chip}
                     onPress={() =>
@@ -386,6 +557,35 @@ export function AdminScreen({ accessToken }: { accessToken: string }) {
             ))}
           </>
         )}
+
+        {section === "audit" && (
+          <>
+            <Text style={styles.sectionHeading}>Recent audit events ({auditLogs.length})</Text>
+            {auditLogs.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>No audit events found</Text>
+                <Text style={styles.cardSub}>Privileged operations will appear here.</Text>
+              </View>
+            ) : (
+              auditLogs.map((item) => (
+                <View key={item.id} style={styles.card}>
+                  <Text style={styles.cardTitle}>{item.action}</Text>
+                  <Text style={styles.cardSub}>{new Date(item.created_at).toLocaleString()}</Text>
+                  <Text style={styles.cardSub}>Actor: {item.actor_id || "System"}</Text>
+                  <Text style={styles.cardSub}>Subject: {item.subject_id || "—"}</Text>
+                  {Object.keys(item.metadata).length > 0 ? (
+                    <Text style={styles.cardSub}>
+                      {Object.entries(item.metadata)
+                        .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`)
+                        .join(" · ")}
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </>
+        )}
+        {section === "teachers" && <AdminTeacherReviewSection accessToken={accessToken} />}
 
         {section === "resources" && (
           <>
@@ -725,6 +925,14 @@ const createStyles = (
       gap: 8,
     },
     cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+    reportRow: {
+      justifyContent: "space-between",
+      paddingVertical: 6,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    reportDate: { flex: 1.3, fontSize: 10, color: colors.text },
+    reportMetric: { flex: 0.7, fontSize: 10, color: colors.textMuted, textAlign: "right" },
     cardSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
     resourceRow: {
       borderTopWidth: 1,
@@ -747,6 +955,14 @@ const createStyles = (
       backgroundColor: colors.primarySoft,
     },
     chipText: { fontSize: 12, fontWeight: "600", color: colors.text },
+    statusForm: {
+      width: "100%",
+      gap: 8,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceMuted,
+    },
+    statusReasonInput: { minHeight: 64, textAlignVertical: "top" },
     input: {
       borderWidth: 1,
       borderColor: colors.borderStrong,

@@ -854,6 +854,12 @@ async def test_global_resource_ingestion_creates_citable_vector_chunks(monkeypat
         async def execute(self, statement):
             return None
 
+        async def commit(self):
+            return None
+
+        async def rollback(self):
+            return None
+
         def add_all(self, chunks):
             self.chunks.extend(chunks)
 
@@ -902,6 +908,12 @@ async def test_global_resource_ingestion_marks_failures_for_admin_retry(monkeypa
 
         async def get(self, model, resource_id):
             return resource
+
+        async def commit(self):
+            return None
+
+        async def rollback(self):
+            return None
 
     session = FakeSession()
     monkeypatch.setattr("api.db.session.async_session_factory", lambda: session)

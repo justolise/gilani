@@ -230,12 +230,27 @@ def test_admin_update_target_user_role_success():
     user_res.scalar_one_or_none.return_value = mock_user
 
     role_res = MagicMock()
-    role_res.scalar.return_value = "student"
-
-    delete_res = MagicMock()
+    role_res.scalars.return_value.all.return_value = [MagicMock(role_key="student")]
+    teacher_profile_res = MagicMock()
+    teacher_profile_res.scalar_one_or_none.return_value = TARGET_USER_ID
+    student_assignments_res = MagicMock()
+    student_assignments_res.scalars.return_value.all.return_value = []
+    student_memberships_res = MagicMock()
+    student_memberships_res.scalars.return_value.all.return_value = []
     insert_role_res = MagicMock()
+    insert_user_role_res = MagicMock()
 
-    mock_session.execute = AsyncMock(side_effect=[user_res, role_res, delete_res, insert_role_res])
+    mock_session.execute = AsyncMock(
+        side_effect=[
+            user_res,
+            role_res,
+            teacher_profile_res,
+            student_assignments_res,
+            student_memberships_res,
+            insert_role_res,
+            insert_user_role_res,
+        ]
+    )
 
     client = _setup_client(principal=ADMIN_PRINCIPAL, mock_session=mock_session)
     resp = client.patch(

@@ -9,6 +9,31 @@ from api.core.errors import AppError
 from api.services import audio_transcription_service as service
 
 
+@pytest.mark.parametrize(
+    ("candidates", "expected"),
+    [
+        ([("usage_metadata.audio_seconds", 1.5)], (1.5, "usage_metadata.audio_seconds")),
+        ([("response.audio_duration_seconds", "75.5")], (75.5, "response.audio_duration_seconds")),
+        (
+            [
+                ("usage.audio_seconds", float("nan")),
+                ("usage.duration_seconds", 0),
+                ("response.duration", 90),
+            ],
+            (90.0, "response.duration"),
+        ),
+        ([("response.duration", True), ("usage.seconds", -3)], (None, None)),
+        ([("response.duration", "infinite")], (None, None)),
+        ([("response.duration", "1e1000")], (None, None)),
+    ],
+)
+def test_audio_duration_requires_a_finite_positive_provider_value(
+    candidates: list[tuple[str, object]],
+    expected: tuple[float | None, str | None],
+) -> None:
+    assert service._extract_audio_duration(candidates) == expected
+
+
 def _valid_wav() -> bytes:
     return b"RIFF" + (36).to_bytes(4, "little") + b"WAVE" + b"fmt " + b"\x00" * 20
 
@@ -53,13 +78,13 @@ async def test_prefers_configured_provider_and_uses_available_fallback(
 
     called: list[str] = []
 
-    async def fake_gemini(*_args: object) -> str:
+    async def fake_gemini(*_args: object) -> tuple[str, dict]:
         called.append("gemini")
-        return "  recognised words  "
+        return "  recognised words  ", {}
 
-    async def fake_openai_compatible(**kwargs: object) -> str:
+    async def fake_openai_compatible(**kwargs: object) -> tuple[str, dict]:
         called.append(str(kwargs["provider"]))
-        return " recognised words "
+        return " recognised words ", {}
 
     monkeypatch.setattr(service, "_transcribe_with_gemini", fake_gemini)
     monkeypatch.setattr(service, "_transcribe_with_openai_compatible", fake_openai_compatible)
@@ -106,8 +131,8 @@ async def test_truncates_excessively_long_transcripts(
     monkeypatch.setattr(settings, "llm_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", "gemini-key")
 
-    async def fake_gemini(*_args: object) -> str:
-        return "x" * (service.MAX_AUDIO_TRANSCRIPT_CHARS + 20)
+    async def fake_gemini(*_args: object) -> tuple[str, dict]:
+        return "x" * (service.MAX_AUDIO_TRANSCRIPT_CHARS + 20), {}
 
     monkeypatch.setattr(service, "_transcribe_with_gemini", fake_gemini)
 

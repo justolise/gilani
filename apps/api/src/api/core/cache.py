@@ -57,6 +57,24 @@ class CacheService:
         except Exception as exc:
             logger.warning("Cache set error for key=%s: %s", key, exc)
 
+    async def get_json_required(self, key: str) -> dict[str, Any] | list[Any] | None:
+        """Fetch JSON without swallowing Redis errors for security-sensitive flows."""
+        val = await self._redis.get(key)
+        if val is None:
+            return None
+        return json.loads(val)  # type: ignore[no-any-return]
+
+    async def set_json_required(
+        self,
+        key: str,
+        value: dict[str, Any] | list[Any] | BaseModel,
+        *,
+        ttl_seconds: int = 300,
+    ) -> None:
+        """Store JSON and propagate Redis errors when durability is required."""
+        payload = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
+        await self._redis.set(key, json.dumps(payload), ex=ttl_seconds)
+
     async def delete(self, key: str) -> None:
         """Invalidate a specific cache key."""
         try:

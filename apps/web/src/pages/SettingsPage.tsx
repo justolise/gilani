@@ -397,8 +397,7 @@ export const SettingsPage: React.FC = () => {
         {deletionStep === "idle" && (
           <>
             <p className="text-xs text-foreground-muted mb-4">
-              Permanently delete your account and all associated data. This action cannot be undone
-              and your learning history, notes, and quiz results will be irrevocably removed.
+              Deactivate your account and permanently delete personal learning data. Financial and security records may be retained where legally required.
             </p>
             <Button
               variant="danger"
@@ -415,8 +414,7 @@ export const SettingsPage: React.FC = () => {
         {deletionStep === "confirm" && (
           <div className="space-y-4">
             <p className="text-xs text-foreground-muted">
-              Are you sure? This will permanently erase your account, all conversations, notes, quiz
-              history and billing records. We will send a verification code to confirm.
+              Are you sure? Your account will be deactivated and personal learning content will be deleted. Financial and security records may be retained where required. We will send a verification code to confirm.
             </p>
             <div className="flex gap-2">
               <Button

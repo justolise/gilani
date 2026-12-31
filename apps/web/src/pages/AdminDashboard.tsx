@@ -18,6 +18,9 @@ import { useAuth } from "../context/useAuth";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type {
+  AdminDailyActivityItem,
+  AdminNotificationHealthResponse,
+  AdminPlatformReportResponse,
   AdminPlatformStats,
   AdminUserProfile,
   DependencyHealthResponse,
@@ -35,6 +38,10 @@ export const AdminDashboard: React.FC = () => {
   const [promoting, setPromoting] = useState(false);
   const [stats, setStats] = useState<AdminPlatformStats | null>(null);
   const [depsHealth, setDepsHealth] = useState<DependencyHealthResponse | null>(null);
+  const [notificationHealth, setNotificationHealth] =
+    useState<AdminNotificationHealthResponse | null>(null);
+  const [activityReport, setActivityReport] =
+    useState<AdminPlatformReportResponse | null>(null);
   const [telemetry, setTelemetry] = useState<Awaited<
     ReturnType<typeof api.getAdminTelemetry>
   > | null>(null);
@@ -47,11 +54,20 @@ export const AdminDashboard: React.FC = () => {
     let ignore = false;
     async function loadStats() {
       try {
-        const [usersRes, statsRes, healthRes, telemetryRes] = await Promise.allSettled([
+        const [
+          usersRes,
+          statsRes,
+          healthRes,
+          telemetryRes,
+          notificationHealthRes,
+          activityReportRes,
+        ] = await Promise.allSettled([
           api.listAdminUsers({ limit: 50, offset: 0 }),
           api.getAdminStats(),
           api.getHealthDependencies(),
           api.getAdminTelemetry(50),
+          api.getAdminNotificationHealth(),
+          api.getAdminActivityReport(30),
         ]);
 
         if (!ignore) {
@@ -72,6 +88,12 @@ export const AdminDashboard: React.FC = () => {
           }
           if (telemetryRes.status === "fulfilled") {
             setTelemetry(telemetryRes.value);
+          }
+          if (notificationHealthRes.status === "fulfilled") {
+            setNotificationHealth(notificationHealthRes.value);
+          }
+          if (activityReportRes.status === "fulfilled") {
+            setActivityReport(activityReportRes.value);
           }
           if (usersRes.status === "rejected" && statsRes.status === "rejected") {
             setError("Unable to load platform administration metrics.");
@@ -314,6 +336,131 @@ export const AdminDashboard: React.FC = () => {
               </Badge>
             ))}
           </div>
+        )}
+
+        {notificationHealth && (
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase text-foreground-muted">
+                Notification delivery health
+              </h3>
+              <Badge
+                variant={
+                  notificationHealth.failed_outbox_events > 0 ||
+                  notificationHealth.failed_email_deliveries_24h > 0
+                    ? "danger"
+                    : notificationHealth.pending_outbox_events > 0
+                      ? "warning"
+                      : "success"
+                }
+              >
+                {notificationHealth.failed_outbox_events > 0 ||
+                notificationHealth.failed_email_deliveries_24h > 0
+                  ? "Delivery failures"
+                  : notificationHealth.pending_outbox_events > 0
+                    ? "Pending queue"
+                    : "Healthy"}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Pending</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.pending_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Due to retry</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.due_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Failed outbox</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.failed_outbox_events}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-foreground-muted">Failed email (24h)</p>
+                <p className="text-xl font-bold text-foreground">
+                  {notificationHealth.failed_email_deliveries_24h}
+                </p>
+              </div>
+            </div>
+            <p className="text-[10px] text-foreground-muted">
+              {notificationHealth.processed_outbox_events_24h} events processed in the last 24 hours.
+              {notificationHealth.oldest_pending_at
+                ? ` Oldest pending event: ${new Date(notificationHealth.oldest_pending_at).toLocaleString()}.`
+                : ""}
+            </p>
+          </div>
+        )}
+
+        {activityReport && (
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  Platform activity report
+                </h2>
+                <p className="text-xs text-foreground-muted">
+                  Daily activity over the last {activityReport.period_days} days
+                </p>
+              </div>
+              <Badge variant="neutral">30-day report</Badge>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {[
+                ["New users", activityReport.totals.new_users],
+                ["Conversations", activityReport.totals.conversations],
+                ["Messages", activityReport.totals.messages],
+                ["Quiz attempts", activityReport.totals.quiz_attempts],
+                ["Study items completed", activityReport.totals.completed_study_items],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="rounded-lg bg-surface-muted/50 p-3">
+                  <p className="text-[10px] uppercase text-foreground-muted">{String(label)}</p>
+                  <p className="text-xl font-bold text-foreground">{Number(value).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <p className="text-foreground-muted">
+                Pending teacher applications:{" "}
+                <strong className="text-foreground">{activityReport.pending_teacher_applications}</strong>
+              </p>
+              <p className="text-foreground-muted">
+                Pending school memberships:{" "}
+                <strong className="text-foreground">{activityReport.pending_school_memberships}</strong>
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border text-left text-foreground-muted">
+                    <th className="py-2 pr-3">Date</th>
+                    <th className="py-2 px-2 text-right">Users</th>
+                    <th className="py-2 px-2 text-right">Chats</th>
+                    <th className="py-2 px-2 text-right">Messages</th>
+                    <th className="py-2 px-2 text-right">Quizzes</th>
+                    <th className="py-2 pl-2 text-right">Study tasks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activityReport.daily.slice(-7).reverse().map((day: AdminDailyActivityItem) => (
+                    <tr key={day.date} className="border-b border-border/60">
+                      <td className="py-2 pr-3 text-foreground">{day.date}</td>
+                      <td className="py-2 px-2 text-right">{day.new_users}</td>
+                      <td className="py-2 px-2 text-right">{day.conversations}</td>
+                      <td className="py-2 px-2 text-right">{day.messages}</td>
+                      <td className="py-2 px-2 text-right">{day.quiz_attempts}</td>
+                      <td className="py-2 pl-2 text-right">{day.completed_study_items}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         )}
 
         {stuckResult && (

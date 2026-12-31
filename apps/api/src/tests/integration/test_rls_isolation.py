@@ -17,8 +17,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from api.db.models.ai_billing import AIUsageEvent
 from api.db.models.communications import Notification, RevisionReminderDelivery
 from api.db.models.identity import GuardianConsent, User, UserProfile, UserRole, UserSettings
 from api.db.models.learning import RevisionSchedule
@@ -506,4 +508,106 @@ async def test_rls_allows_only_admin_and_cron_scoped_cross_user_reads() -> None:
                 )
                 await cleanup_session.commit()
     finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_platform_ai_usage_requires_worker_context_and_is_admin_only() -> None:
+    db_url = _live_database_url()
+    if not db_url:
+        pytest.skip("No INTEGRATION_DATABASE_URL configured; skipping live RLS integration test.")
+
+    engine = create_async_engine(db_url, pool_pre_ping=True)
+    admin_id = uuid.uuid4()
+    learner_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    operation_id = uuid.uuid4()
+
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as setup_session:
+            setup_session.add_all(
+                [
+                    User(id=admin_id, email=f"{admin_id}@test.local", status="active"),
+                    User(id=learner_id, email=f"{learner_id}@test.local", status="active"),
+                    UserRole(id=uuid.uuid4(), user_id=admin_id, role_key="admin"),
+                ]
+            )
+            await setup_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as worker_session:
+            await worker_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_service_context(worker_session, "curriculum_ingestion")
+            worker_session.add(
+                AIUsageEvent(
+                    id=event_id,
+                    operation_id=operation_id,
+                    provider_call_index=0,
+                    user_id=None,
+                    billing_scope="platform",
+                    task_type="global_resource_embedding",
+                    provider_key="gemini",
+                    model_key="gemini-embedding-001",
+                    status="completed",
+                    usage_source="unknown",
+                    input_tokens=0,
+                    output_tokens=0,
+                    cached_input_tokens=0,
+                    cache_write_input_tokens=0,
+                    reasoning_tokens=0,
+                    total_tokens=0,
+                    modality_usage={},
+                    provider_usage={},
+                    provider_cost_usd=None,
+                    quoted_customer_charge_credits=None,
+                    price_version_id=None,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await worker_session.commit()
+
+        async with AsyncSession(engine, expire_on_commit=False) as learner_session:
+            await learner_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(learner_session, learner_id)
+            learner_event = await learner_session.get(AIUsageEvent, event_id)
+            assert learner_event is None
+
+        async with AsyncSession(engine, expire_on_commit=False) as admin_session:
+            await admin_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(admin_session, admin_id)
+            admin_event = await admin_session.get(AIUsageEvent, event_id)
+            assert admin_event is not None
+            assert admin_event.billing_scope == "platform"
+
+        async with AsyncSession(engine, expire_on_commit=False) as unauthorized_session:
+            await unauthorized_session.execute(text("SET LOCAL ROLE gilani_runtime"))
+            await set_rls_user_context(unauthorized_session, admin_id)
+            unauthorized_session.add(
+                AIUsageEvent(
+                    id=uuid.uuid4(),
+                    operation_id=uuid.uuid4(),
+                    provider_call_index=0,
+                    user_id=None,
+                    billing_scope="platform",
+                    task_type="forged_platform_usage",
+                    provider_key="gemini",
+                    model_key="gemini-embedding-001",
+                    status="completed",
+                    usage_source="unknown",
+                    created_at=datetime.now(UTC),
+                )
+            )
+            with pytest.raises(DBAPIError):
+                await unauthorized_session.commit()
+            await unauthorized_session.rollback()
+    finally:
+        async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
+            await cleanup_session.execute(
+                text("DELETE FROM identity.user_roles WHERE user_id = :admin_id"),
+                {"admin_id": admin_id},
+            )
+            await cleanup_session.execute(
+                text("DELETE FROM identity.users WHERE id IN (:admin_id, :learner_id)"),
+                {"admin_id": admin_id, "learner_id": learner_id},
+            )
+            await cleanup_session.commit()
         await engine.dispose()

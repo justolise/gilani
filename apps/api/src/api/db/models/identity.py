@@ -1,7 +1,18 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -219,3 +230,217 @@ class UserSettings(TimestampMixin, Base):
     custom_preferences: Mapped[dict] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
     )
+
+
+class School(TimestampMixin, Base):
+    """A school or educational organisation that must be verified by an admin."""
+
+    __tablename__ = "schools"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_schools_slug"),
+        CheckConstraint(
+            "status IN ('pending', 'verified', 'rejected', 'suspended')",
+            name="valid_school_status",
+        ),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    slug: Mapped[str] = mapped_column(String(180), nullable=False)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    country: Mapped[str] = mapped_column(
+        String(2), nullable=False, default="KE", server_default="KE"
+    )
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class TeacherApplication(TimestampMixin, Base):
+    """A teacher's request to be approved as an independent or school-affiliated teacher."""
+
+    __tablename__ = "teacher_applications"
+    __table_args__ = (
+        CheckConstraint(
+            "application_type IN ('independent', 'school')",
+            name="valid_teacher_application_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'needs_information', 'approved', 'rejected', 'withdrawn')",
+            name="valid_teacher_application_status",
+        ),
+        CheckConstraint(
+            "(application_type = 'independent' AND school_id IS NULL) OR "
+            "(application_type = 'school')",
+            name="valid_teacher_application_school",
+        ),
+        Index(
+            "uq_teacher_applications_open_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'needs_information')"),
+        ),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    application_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    school_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.schools.id", ondelete="RESTRICT"), nullable=True
+    )
+    school_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    school_contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    school_website: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    subjects: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    qualifications: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    years_experience: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    professional_bio: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class TeacherProfile(TimestampMixin, Base):
+    """Approved teacher credentials and teaching specialisations."""
+
+    __tablename__ = "teacher_profiles"
+    __table_args__ = (
+        CheckConstraint(
+            "application_type IN ('independent', 'school')",
+            name="valid_teacher_profile_type",
+        ),
+        CheckConstraint(
+            "verification_status IN ('pending', 'verified', 'suspended')",
+            name="valid_teacher_profile_status",
+        ),
+        {"schema": "identity"},
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.users.id", ondelete="CASCADE"), primary_key=True
+    )
+    application_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    school_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.schools.id", ondelete="RESTRICT"), nullable=True
+    )
+    subjects: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    qualifications: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    years_experience: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    professional_bio: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SchoolMembership(TimestampMixin, Base):
+    """A user's requested or approved membership in a school."""
+
+    __tablename__ = "school_memberships"
+    __table_args__ = (
+        UniqueConstraint("school_id", "user_id", name="uq_school_memberships_school_user"),
+        CheckConstraint(
+            "member_role IN ('teacher', 'student', 'school_admin')",
+            name="valid_school_member_role",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'active', 'rejected', 'revoked')",
+            name="valid_school_membership_status",
+        ),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    school_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.schools.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    member_role: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class TeacherStudentAssignment(TimestampMixin, Base):
+    """Explicit teacher-to-student relationship; school assignments require verified membership."""
+
+    __tablename__ = "teacher_student_assignments"
+    __table_args__ = (
+        CheckConstraint("teacher_id <> student_id", name="teacher_assignment_distinct_users"),
+        CheckConstraint(
+            "status IN ('pending', 'active', 'declined', 'revoked')",
+            name="valid_teacher_assignment_status",
+        ),
+        Index(
+            "uq_teacher_student_assignments_open_pair",
+            "teacher_id",
+            "student_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'active')"),
+        ),
+        {"schema": "identity"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    teacher_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("identity.users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    school_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("identity.schools.id", ondelete="RESTRICT"), nullable=True
+    )
+    requested_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -46,6 +46,11 @@ export const AdminUsersPage: React.FC = () => {
   const [roleReason, setRoleReason] = useState("");
   const [savingRole, setSavingRole] = useState(false);
 
+  // Account status modal state
+  const [statusTarget, setStatusTarget] = useState<AdminUserProfile | null>(null);
+  const [statusReason, setStatusReason] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
+
   // Plan modal state
   const [planTarget, setPlanTarget] = useState<AdminUserProfile | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<"free" | "pro">("pro");
@@ -141,6 +146,46 @@ export const AdminUsersPage: React.FC = () => {
       toast.error(msg);
     } finally {
       setSavingRole(false);
+    }
+  };
+
+  const openStatusModal = (profile: AdminUserProfile) => {
+    setStatusTarget(profile);
+    setStatusReason("");
+    setError(null);
+    setFeedback(null);
+  };
+
+  const handleSaveStatus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusTarget) return;
+    const nextStatus = statusTarget.status === "suspended" ? "active" : "suspended";
+    if (statusReason.trim().length < 5) {
+      setError("Enter an audit reason of at least five characters.");
+      return;
+    }
+
+    setSavingStatus(true);
+    setError(null);
+    try {
+      const result = await api.updateAdminUserStatus(statusTarget.user_id, {
+        status: nextStatus,
+        reason: statusReason.trim(),
+      });
+      setStatusTarget(null);
+      const message =
+        nextStatus === "suspended"
+          ? `Suspended account. ${result.revoked_assignments} learning relationships and ${result.revoked_memberships} school memberships were revoked.`
+          : "Account reactivated. Previous learning relationships remain revoked.";
+      setFeedback(message);
+      toast.success(message);
+      await loadUsers();
+    } catch (err: unknown) {
+      const message = getFriendlyErrorMessage(err, "Could not update account status.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setSavingStatus(false);
     }
   };
 
@@ -349,6 +394,9 @@ export const AdminUsersPage: React.FC = () => {
                         >
                           {u.plan_key || "free"}
                         </Badge>
+                        <Badge variant={u.status === "suspended" ? "danger" : "success"}>
+                          {u.status}
+                        </Badge>
                         {isSelf && <Badge variant="info">You</Badge>}
                       </div>
                       <p className="text-xs text-foreground-muted wrap-break-word">
@@ -379,9 +427,18 @@ export const AdminUsersPage: React.FC = () => {
                       <span>Plan</span>
                     </Button>
                     {!isSelf && (
-                      <Button variant="secondary" size="sm" onClick={() => openRoleModal(u)}>
-                        Change Role
-                      </Button>
+                      <>
+                        <Button variant="secondary" size="sm" onClick={() => openRoleModal(u)}>
+                          Change Role
+                        </Button>
+                        <Button
+                          variant={u.status === "suspended" ? "outline" : "danger"}
+                          size="sm"
+                          onClick={() => openStatusModal(u)}
+                        >
+                          {u.status === "suspended" ? "Reactivate" : "Suspend"}
+                        </Button>
+                      </>
                     )}
                   </div>
                 </Card>
@@ -440,6 +497,51 @@ export const AdminUsersPage: React.FC = () => {
             </Button>
             <Button type="submit" variant="primary" size="sm" disabled={savingRole}>
               {savingRole ? "Saving…" : "Save Role"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Account Status Modal */}
+      <Modal
+        isOpen={Boolean(statusTarget)}
+        onClose={() => setStatusTarget(null)}
+        title={statusTarget?.status === "suspended" ? "Reactivate Account" : "Suspend Account"}
+        description={
+          statusTarget
+            ? `Update access for ${statusTarget.email || statusTarget.display_name || statusTarget.user_id}. Suspending revokes active learning relationships and school memberships.`
+            : undefined
+        }
+      >
+        <form onSubmit={handleSaveStatus} className="space-y-4">
+          <Input
+            label="Audit reason (required)"
+            value={statusReason}
+            onChange={(e) => setStatusReason(e.target.value)}
+            placeholder="Explain the account status change"
+            minLength={5}
+            maxLength={500}
+            required
+          />
+          <p className="text-xs text-foreground-muted">
+            Reactivation does not restore revoked teacher-student relationships. Students must
+            approve any new relationship request.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setStatusTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={statusTarget?.status === "suspended" ? "primary" : "danger"}
+              size="sm"
+              disabled={savingStatus || statusReason.trim().length < 5}
+            >
+              {savingStatus
+                ? "Saving…"
+                : statusTarget?.status === "suspended"
+                  ? "Reactivate Account"
+                  : "Suspend Account"}
             </Button>
           </div>
         </form>

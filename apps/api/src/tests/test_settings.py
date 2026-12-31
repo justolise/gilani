@@ -241,12 +241,16 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
     mock_settings = UserSettings(user_id=student_principal.user_id)
 
     mock_db = AsyncMock()
+    empty_rows = MagicMock()
+    empty_rows.scalars.return_value.all.return_value = []
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile, mock_settings])
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_settings)),
+            *[empty_rows for _ in range(23)],
+        ]
     )
-    mock_db.scalar = AsyncMock(side_effect=[10, 4, 3, 1])
 
     app.dependency_overrides[get_current_principal] = lambda: student_principal
     app.dependency_overrides[get_db] = lambda: mock_db
@@ -256,10 +260,13 @@ async def test_export_data(student_principal: AuthenticatedPrincipal):
         resp = await client.get("/v1/settings/export")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["threads_count"] == 10
-        assert data["notes_count"] == 4
-        assert data["quizzes_count"] == 3
-        assert data["plans_count"] == 1
+        assert data["threads_count"] == 0
+        assert data["notes_count"] == 0
+        assert data["quizzes_count"] == 0
+        assert data["plans_count"] == 0
+        assert data["data"]["conversations"] == []
+        assert "messages" in data["data"]
+        assert "payments" in data["data"]
 
 
 @pytest.mark.asyncio
@@ -285,7 +292,7 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
 
         # Check in-memory OTP was stored
         assert student_principal.user_id in _IN_MEMORY_DELETION_OTPS
-        _otp_hash, _ = _IN_MEMORY_DELETION_OTPS[student_principal.user_id]
+        _otp_hash, _, _attempts = _IN_MEMORY_DELETION_OTPS[student_principal.user_id]
 
         # 2. Reject incorrect OTP
         bad_resp = await client.post(
@@ -295,11 +302,23 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         assert bad_resp.status_code == 400
         assert "Invalid verification code" in bad_resp.text
 
-        # 3. Confirm with valid OTP (set directly in memory)
+        # Repeated guesses are bounded; the challenge is invalidated after five failures.
+        locked_resp = bad_resp
+        for _ in range(4):
+            locked_resp = await client.post(
+                "/v1/settings/confirm-deletion",
+                json={"otp": "000000"},
+            )
+        assert locked_resp.status_code == 400
+        assert "Too many incorrect codes" in locked_resp.text
+        assert student_principal.user_id not in _IN_MEMORY_DELETION_OTPS
+
+        # 3. Confirm with a fresh valid OTP (set directly in memory)
         valid_otp = "852963"
         _IN_MEMORY_DELETION_OTPS[student_principal.user_id] = (
             hashlib.sha256(valid_otp.encode()).hexdigest(),
             datetime.now(UTC).timestamp() + 600,
+            0,
         )
 
         confirm_resp = await client.post(
@@ -310,6 +329,10 @@ async def test_request_and_confirm_account_deletion_otp(student_principal: Authe
         data = confirm_resp.json()
         assert data["deleted"] is True
         assert str(student_principal.user_id) == data["user_id"]
+        assert mock_user.status == "deleted"
+        assert mock_user.email is None
+        assert mock_user.tokens_valid_after is not None
+        assert mock_db.commit.await_count >= 1
 
 
 @pytest.mark.asyncio

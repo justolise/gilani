@@ -92,6 +92,7 @@ class AnthropicProvider(LLMProvider):
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
@@ -118,6 +119,7 @@ class AnthropicProvider(LLMProvider):
 
         steps_limit = max(1, max_steps)
         cumulative_tokens = 0
+        cumulative_usage: dict[str, int] = {}
         final_step = 1
         last_finish_reason = "stop"
 
@@ -127,7 +129,7 @@ class AnthropicProvider(LLMProvider):
                 body: dict[str, Any] = {
                     "model": resolved_model,
                     "messages": formatted_messages,
-                    "max_tokens": 8192,
+                    "max_tokens": max_output_tokens or 8192,
                     "temperature": temperature,
                     "stream": True,
                 }
@@ -138,6 +140,7 @@ class AnthropicProvider(LLMProvider):
 
                 blocks_by_idx: dict[int, dict[str, Any]] = {}
                 step_tokens = 0
+                step_usage: dict[str, int] = {}
                 step_finish_reason = "stop"
 
                 try:
@@ -212,8 +215,24 @@ class AnthropicProvider(LLMProvider):
                                     or (event.get("message") or {}).get("usage")
                                     or {}
                                 )
-                                step_tokens += int(usage.get("input_tokens", 0)) + int(
-                                    usage.get("output_tokens", 0)
+                                normalized = {
+                                    "input_tokens": int(usage.get("input_tokens") or 0),
+                                    "output_tokens": int(usage.get("output_tokens") or 0),
+                                    "cache_read_input_tokens": int(
+                                        usage.get("cache_read_input_tokens") or 0
+                                    ),
+                                    "cache_creation_input_tokens": int(
+                                        usage.get("cache_creation_input_tokens") or 0
+                                    ),
+                                }
+                                for metric, value in normalized.items():
+                                    step_usage[metric] = max(step_usage.get(metric, 0), value)
+                                step_tokens = max(
+                                    step_tokens,
+                                    normalized["input_tokens"]
+                                    + normalized["output_tokens"]
+                                    + normalized["cache_read_input_tokens"]
+                                    + normalized["cache_creation_input_tokens"],
                                 )
                             elif event_type == "message_stop":
                                 break
@@ -225,6 +244,11 @@ class AnthropicProvider(LLMProvider):
                     ) from exc
 
                 cumulative_tokens += step_tokens
+                for metric, value in step_usage.items():
+                    cumulative_usage[metric] = cumulative_usage.get(metric, 0) + value
+                cumulative_usage["total_tokens"] = (
+                    cumulative_usage.get("total_tokens", 0) + step_tokens
+                )
                 tool_blocks = [
                     blocks_by_idx[i]
                     for i in sorted(blocks_by_idx)
@@ -298,5 +322,6 @@ class AnthropicProvider(LLMProvider):
             is_final=True,
             finish_reason=last_finish_reason,
             total_tokens=cumulative_tokens,
+            usage=cumulative_usage,
             step=final_step,
         )

@@ -11,20 +11,28 @@ Configuration (from env):
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from arq import cron
 from arq.connections import RedisSettings
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from api.core.config import settings
+from api.db.models.ai_billing import AICreditReservation, AIUsageEvent
+from api.db.models.audit import AuditLog
 from api.db.models.knowledge import Note
 from api.db.models.learning import Message
-from api.db.session import async_session_factory
+from api.db.session import (
+    async_session_factory,
+    set_rls_service_context,
+    set_rls_user_context,
+)
 from api.jobs.tasks.document_ingest import ingest_document, ingest_global_resource
 from api.jobs.tasks.outbox_worker import dispatch_outbox_in_background
 from api.jobs.tasks.revision_reminders import dispatch_due_revision_reminders
 from api.jobs.tasks.thread_title import generate_thread_title_task
+from api.services.ai_credit_billing_service import AICreditBillingService
 
 
 async def fail_stale_note_ingestions(ctx: dict[str, object]) -> None:
@@ -73,6 +81,95 @@ async def recover_stale_chat_streams(ctx: dict[str, object]) -> None:
         )
 
 
+async def reconcile_expired_ai_reservations(ctx: dict[str, object]) -> int:
+    """Settle expired reservations from recorded usage or hold them for admin review.
+
+    A reservation without a usage event is never automatically refunded: the
+    provider call may have completed just before a worker crashed.
+    """
+    now = datetime.now(UTC)
+    reconciliation_cutoff = now - timedelta(minutes=10)
+    async with async_session_factory() as scan_session:
+        await set_rls_service_context(scan_session, "billing_reconciliation")
+        result = await scan_session.execute(
+            select(
+                AICreditReservation.id,
+                AICreditReservation.user_id,
+                AICreditReservation.operation_id,
+            )
+            .where(
+                AICreditReservation.status == "reserved",
+                AICreditReservation.expires_at <= reconciliation_cutoff,
+            )
+            .order_by(AICreditReservation.expires_at.asc())
+            .limit(100)
+        )
+        candidates = [(row.id, row.user_id, row.operation_id) for row in result.all()]
+        await scan_session.commit()
+
+    reconciled_count = 0
+    logger = logging.getLogger(__name__)
+    for reservation_id, user_id, operation_id in candidates:
+        async with async_session_factory() as session:
+            try:
+                await set_rls_user_context(session, user_id)
+                reservation_result = await session.execute(
+                    select(AICreditReservation)
+                    .where(AICreditReservation.id == reservation_id)
+                    .with_for_update()
+                )
+                reservation = reservation_result.scalar_one_or_none()
+                if (
+                    reservation is None
+                    or reservation.status != "reserved"
+                    or reservation.expires_at > reconciliation_cutoff
+                ):
+                    continue
+
+                usage_result = await session.execute(
+                    select(func.count(AIUsageEvent.id)).where(
+                        AIUsageEvent.operation_id == operation_id,
+                        AIUsageEvent.user_id == user_id,
+                        AIUsageEvent.billing_scope == "user",
+                    )
+                )
+                usage_event_count = int(usage_result.scalar_one() or 0)
+                settled = await AICreditBillingService(session).settle_from_usage(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                )
+                if settled.status not in {"settled", "needs_review"}:
+                    continue
+
+                session.add(
+                    AuditLog(
+                        id=uuid.uuid4(),
+                        actor_id=None,
+                        action="ai_billing.expired_reservation_reconciled",
+                        subject_id=reservation.id,
+                        request_id=None,
+                        metadata_={
+                            "user_id": str(user_id),
+                            "operation_id": str(operation_id),
+                            "usage_event_count": usage_event_count,
+                            "reservation_status": settled.status,
+                            "reserved_credits": reservation.reserved_credits,
+                        },
+                        created_at=now,
+                    )
+                )
+                await session.commit()
+                reconciled_count += 1
+            except Exception:
+                logger.exception(
+                    "Failed to reconcile expired AI reservation %s",
+                    reservation_id,
+                )
+    if reconciled_count:
+        logger.info("Reconciled %d expired AI credit reservations", reconciled_count)
+    return reconciled_count
+
+
 async def dispatch_outbox_task(ctx: dict[str, object]) -> None:
     """Arq entrypoint for durable transactional outbox delivery."""
     await dispatch_outbox_in_background(limit=50)
@@ -85,6 +182,10 @@ async def on_startup(ctx: dict[str, object]) -> None:
     except Exception:
         # A temporary database outage must not prevent the worker from starting.
         logging.getLogger(__name__).exception("Initial stale-note recovery failed")
+    try:
+        await reconcile_expired_ai_reservations(ctx)
+    except Exception:
+        logging.getLogger(__name__).exception("Initial AI billing reconciliation failed")
 
 
 async def on_shutdown(ctx: dict[str, object]) -> None:
@@ -106,6 +207,7 @@ class WorkerSettings:
         recover_stale_chat_streams,
         dispatch_outbox_task,
         generate_thread_title_task,
+        reconcile_expired_ai_reservations,
     ]
     cron_jobs = [
         cron(
@@ -125,6 +227,11 @@ class WorkerSettings:
         ),
         cron(
             dispatch_outbox_task,
+            minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+            unique=True,
+        ),
+        cron(
+            reconcile_expired_ai_reservations,
             minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
             unique=True,
         ),

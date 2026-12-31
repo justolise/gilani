@@ -27,6 +27,12 @@ const StudentDashboard = lazy(() =>
 const TeacherDashboard = lazy(() =>
   import("./pages/TeacherDashboard").then((m) => ({ default: m.TeacherDashboard })),
 );
+const TeacherApplicationPage = lazy(() =>
+  import("./pages/TeacherApplicationPage").then((m) => ({ default: m.TeacherApplicationPage })),
+);
+const AdminTeachersPage = lazy(() =>
+  import("./pages/AdminTeachersPage").then((m) => ({ default: m.AdminTeachersPage })),
+);
 const AdminDashboard = lazy(() =>
   import("./pages/AdminDashboard").then((m) => ({ default: m.AdminDashboard })),
 );
@@ -56,8 +62,20 @@ const StudentEscalationsPage = lazy(() =>
 const TeacherEscalationsPage = lazy(() =>
   import("./pages/TeacherEscalationsPage").then((m) => ({ default: m.TeacherEscalationsPage })),
 );
+const TeacherAssignmentsPage = lazy(() =>
+  import("./pages/TeacherAssignmentsPage").then((m) => ({ default: m.TeacherAssignmentsPage })),
+);
+const StudentTeachersPage = lazy(() =>
+  import("./pages/StudentTeachersPage").then((m) => ({ default: m.StudentTeachersPage })),
+);
+const StudentSchoolPage = lazy(() =>
+  import("./pages/StudentSchoolPage").then((m) => ({ default: m.StudentSchoolPage })),
+);
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
+);
+const AdminAuditLogsPage = lazy(() =>
+  import("./pages/AdminAuditLogsPage").then((m) => ({ default: m.AdminAuditLogsPage })),
 );
 const AdminEscalationsPage = lazy(() =>
   import("./pages/AdminEscalationsPage").then((m) => ({ default: m.AdminEscalationsPage })),
@@ -67,6 +85,9 @@ const AdminPaymentsPage = lazy(() =>
 );
 const AdminCommunicationsPage = lazy(() =>
   import("./pages/AdminCommunicationsPage").then((m) => ({ default: m.AdminCommunicationsPage })),
+);
+const AdminAIBillingPage = lazy(() =>
+  import("./pages/AdminAIBillingPage").then((m) => ({ default: m.AdminAIBillingPage })),
 );
 const AdminResourcesPage = lazy(() =>
   import("./pages/AdminResourcesPage").then((m) => ({ default: m.AdminResourcesPage })),
@@ -134,10 +155,13 @@ export const App: React.FC = () => {
                     <Route path="quizzes/:quizId" element={<QuizzesPage />} />
                     <Route path="planner" element={<PlannerPage />} />
                     <Route path="escalations" element={<StudentEscalationsPage />} />
+                    <Route path="teachers" element={<StudentTeachersPage />} />
+                    <Route path="school" element={<StudentSchoolPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="billing" element={<BillingPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                     <Route path="settings" element={<SettingsPage />} />
+                    <Route path="teacher-application" element={<TeacherApplicationPage />} />
                   </Route>
 
                   {/* ─── Teacher Routes (/teacher/*) ──────────────────────────── */}
@@ -152,9 +176,11 @@ export const App: React.FC = () => {
                     <Route index element={<TeacherDashboard />} />
                     <Route path="escalations" element={<TeacherEscalationsPage />} />
                     <Route path="escalations/:escalationId" element={<TeacherEscalationsPage />} />
+                    <Route path="learners" element={<TeacherAssignmentsPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                     <Route path="settings" element={<SettingsPage />} />
+                    <Route path="affiliation" element={<TeacherApplicationPage />} />
                   </Route>
 
                   {/* ─── Admin Routes (/admin/*) ──────────────────────────────── */}
@@ -168,9 +194,12 @@ export const App: React.FC = () => {
                   >
                     <Route index element={<AdminDashboard />} />
                     <Route path="users" element={<AdminUsersPage />} />
+                    <Route path="audit" element={<AdminAuditLogsPage />} />
                     <Route path="roles" element={<AdminUsersPage />} />
+                    <Route path="teachers" element={<AdminTeachersPage />} />
                     <Route path="escalations" element={<AdminEscalationsPage />} />
                     <Route path="payments" element={<AdminPaymentsPage />} />
+                    <Route path="ai-billing" element={<AdminAIBillingPage />} />
                     <Route path="communications" element={<AdminCommunicationsPage />} />
                     <Route path="resources" element={<AdminResourcesPage />} />
                     <Route path="settings" element={<SettingsPage />} />

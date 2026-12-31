@@ -34,14 +34,6 @@ from api.schemas.commerce import (
 
 logger = logging.getLogger(__name__)
 
-# Plan Pricing (Server-owned, never trusted from client)
-PLAN_PRICES: dict[str, int] = {
-    "free": 0,
-    "pro": 500,  # KES 500
-}
-TOPUP_TOKENS_PER_KES = 1000  # 1 KES = 1,000 tokens
-TOPUP_MIN_KES = 10
-
 
 class MpesaClient:
     """Client for Safaricom Daraja STK Push API."""
@@ -202,22 +194,16 @@ class PaymentService:
         The client idempotency key is scoped to the authenticated user. A retry
         returns the existing payment and never sends a second STK Push.
         """
-        if req.plan == "pro":
-            amount_kes = PLAN_PRICES["pro"]
-        elif req.plan == "topup":
-            if not req.amount or req.amount < TOPUP_MIN_KES:
-                raise BadRequestError(f"Minimum top-up amount is KES {TOPUP_MIN_KES}.")
-            amount_kes = req.amount
-        else:
-            raise BadRequestError(f"Unsupported plan key: {req.plan}")
-
         idempotency_key = f"{user_id}:{req.idempotency_key}"
         existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
         if existing is not None:
             if (
-                existing.amount_kes != amount_kes
-                or existing.plan_key != req.plan
+                existing.plan_key != req.plan
                 or existing.phone_number != req.phone
+                or (
+                    req.plan == "topup"
+                    and (req.amount is None or existing.amount_kes != req.amount)
+                )
             ):
                 raise ConflictError(
                     "This idempotency key was already used for a different payment."
@@ -247,6 +233,28 @@ class PaymentService:
                 plan=existing.plan_key or req.plan,
             )
 
+        price = await self._repo.get_active_payment_price(req.plan)
+        if price is None:
+            raise ServiceUnavailableError(
+                f"Payment pricing is not configured for the {req.plan} plan."
+            )
+        if req.plan == "pro":
+            if price.amount_kes is None:
+                raise ServiceUnavailableError("The Pro subscription price is not configured.")
+            amount_kes = price.amount_kes
+            topup_credits = 0
+        elif req.plan == "topup":
+            minimum_amount = price.minimum_amount_kes
+            tokens_per_kes = price.tokens_per_kes
+            if minimum_amount is None or tokens_per_kes is None or tokens_per_kes <= 0:
+                raise ServiceUnavailableError("Wallet top-up pricing is not configured.")
+            if req.amount is None or req.amount < minimum_amount:
+                raise BadRequestError(f"Minimum top-up amount is KES {minimum_amount}.")
+            amount_kes = req.amount
+            topup_credits = amount_kes * tokens_per_kes
+        else:
+            raise BadRequestError(f"Unsupported plan key: {req.plan}")
+
         payment_id = uuid.uuid4()
         try:
             payment = await self._repo.create_payment_intent(
@@ -255,6 +263,8 @@ class PaymentService:
                 idempotency_key=idempotency_key,
                 amount_kes=amount_kes,
                 plan_key=req.plan,
+                payment_price_version_id=price.id,
+                topup_credits=topup_credits,
                 phone_number=req.phone,
                 status="initiating",
             )
@@ -266,9 +276,12 @@ class PaymentService:
             existing = await self._repo.get_payment_by_idempotency_key(idempotency_key)
             if existing is not None:
                 if (
-                    existing.amount_kes != amount_kes
-                    or existing.plan_key != req.plan
+                    existing.plan_key != req.plan
                     or existing.phone_number != req.phone
+                    or (
+                        req.plan == "topup"
+                        and (req.amount is None or existing.amount_kes != req.amount)
+                    )
                 ):
                     raise ConflictError(
                         "This idempotency key was already used for a different payment."
@@ -480,7 +493,11 @@ class PaymentService:
                 payload={"user_id": str(payment.user_id), "plan": "pro"},
             )
         elif payment.plan_key == "topup":
-            tokens_to_credit = payment.amount_kes * TOPUP_TOKENS_PER_KES
+            tokens_to_credit = payment.topup_credits
+            if tokens_to_credit <= 0:
+                raise ServiceUnavailableError(
+                    "The payment intent has no valid top-up credit snapshot."
+                )
             await self._repo.credit_wallet_tokens(
                 user_id=payment.user_id,
                 payment_id=payment.id,
@@ -505,6 +522,24 @@ class PaymentService:
             raise NotFoundError("Payment not found.")
         return PaymentStatusResponse.model_validate(payment)
 
+    async def get_public_pricing(self) -> dict[str, int]:
+        """Return active public prices without exposing internal price-version IDs."""
+        pro_price = await self._repo.get_active_payment_price("pro")
+        topup_price = await self._repo.get_active_payment_price("topup")
+        if (
+            pro_price is None
+            or pro_price.amount_kes is None
+            or topup_price is None
+            or topup_price.tokens_per_kes is None
+            or topup_price.minimum_amount_kes is None
+        ):
+            raise ServiceUnavailableError("Public payment pricing is not fully configured.")
+        return {
+            "pro_price_kes": pro_price.amount_kes,
+            "topup_tokens_per_kes": topup_price.tokens_per_kes,
+            "topup_min_kes": topup_price.minimum_amount_kes,
+        }
+
     async def get_wallet_balance(self, user_id: uuid.UUID) -> WalletBalanceResponse:
         """Get current user wallet tokens and active subscription."""
         wallet = await self._repo.get_or_create_wallet(user_id)
@@ -515,6 +550,10 @@ class PaymentService:
 
         return WalletBalanceResponse(
             balance_tokens=wallet.balance_tokens,
+            purchased_credits=wallet.balance_tokens,
+            included_credits_remaining=wallet.included_credits_remaining,
+            billing_hold=wallet.billing_hold,
+            included_period_end=wallet.included_period_end,
             active_plan=active_plan,
             plan_expires_at=plan_expires,
         )

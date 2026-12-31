@@ -24,6 +24,7 @@ from api.db.models.commerce import (
     OutboxEvent,
     Payment,
     PaymentFulfilment,
+    PaymentPriceVersion,
     Subscription,
     WalletAccount,
     WalletLedgerEntry,
@@ -44,6 +45,8 @@ class CommerceRepository:
         idempotency_key: str,
         amount_kes: int,
         plan_key: str,
+        payment_price_version_id: uuid.UUID,
+        topup_credits: int = 0,
         phone_number: str | None = None,
         checkout_request_id: str | None = None,
         status: str = "pending",
@@ -55,12 +58,30 @@ class CommerceRepository:
             phone_number=phone_number,
             amount_kes=amount_kes,
             plan_key=plan_key,
+            payment_price_version_id=payment_price_version_id,
+            topup_credits=topup_credits,
             checkout_request_id=checkout_request_id,
             status=status,
         )
         self._session.add(payment)
         await self._session.flush()
         return payment
+
+    async def get_active_payment_price(self, plan_key: str) -> PaymentPriceVersion | None:
+        """Return the currently effective server-owned price for a payment plan."""
+        now = datetime.now(UTC)
+        stmt = (
+            select(PaymentPriceVersion)
+            .where(
+                PaymentPriceVersion.plan_key == plan_key,
+                PaymentPriceVersion.effective_from <= now,
+                (PaymentPriceVersion.effective_to.is_(None))
+                | (PaymentPriceVersion.effective_to > now),
+            )
+            .order_by(PaymentPriceVersion.version.desc())
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_payment_by_idempotency_key(self, idempotency_key: str) -> Payment | None:
         stmt = select(Payment).where(Payment.idempotency_key == idempotency_key)

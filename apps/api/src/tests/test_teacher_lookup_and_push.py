@@ -57,7 +57,7 @@ async def test_teacher_lookup_success():
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, "verified", mock_profile]),
             scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
         )
     )
@@ -90,7 +90,7 @@ async def test_teacher_lookup_handles_missing_display_name():
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
         return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, "verified", mock_profile]),
             scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
         )
     )
@@ -104,6 +104,38 @@ async def test_teacher_lookup_handles_missing_display_name():
         data = resp.json()
         assert data["id"] == str(teacher_id)
         assert data["display_name"] == "onungae5"
+
+
+@pytest.mark.asyncio
+async def test_teacher_lookup_rejects_suspended_teacher():
+    student = _make_student()
+    teacher_id = uuid.uuid4()
+    teacher_email = "suspended.teacher@gilaniai.site"
+    mock_user = User(
+        id=teacher_id,
+        email=teacher_email,
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        return_value=MagicMock(
+            scalar_one_or_none=MagicMock(side_effect=[mock_user, "suspended"]),
+            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
+        )
+    )
+
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.mark.asyncio
