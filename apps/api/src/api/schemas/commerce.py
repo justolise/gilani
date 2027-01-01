@@ -143,3 +143,43 @@ class RateLimitStatusResponse(BaseModel):
     daily_notes_limit: int
     daily_notes_remaining: int
     resets_in_seconds: int
+
+
+class AdminPaymentReconcileRequest(BaseModel):
+    """Admin request to safely reconcile an unresolved M-Pesa payment."""
+
+    action: Literal["mark_failed", "mark_completed"]
+    reason: str = Field(..., min_length=10, max_length=500)
+    evidence: dict[str, Any] = Field(
+        ...,
+        description="Structured supporting evidence (e.g. Daraja query result or audit note).",
+    )
+    checkout_request_id: str | None = Field(default=None, min_length=4, max_length=128)
+    provider_receipt: str | None = Field(default=None, min_length=4, max_length=128)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 10:
+            raise ValueError("Reconciliation reason must be at least 10 characters.")
+        return cleaned
+
+    @field_validator("evidence")
+    @classmethod
+    def validate_evidence(cls, v: dict[str, Any]) -> dict[str, Any]:
+        if not v:
+            raise ValueError("Supporting evidence must not be empty.")
+        return v
+
+
+class AdminPaymentReconcileResponse(BaseModel):
+    """Result of an admin payment reconciliation operation."""
+
+    payment_id: uuid.UUID
+    previous_status: str
+    status: str
+    already_reconciled: bool = False
+    checkout_request_id: str | None = None
+    provider_receipt: str | None = None
+    reconciled_at: datetime

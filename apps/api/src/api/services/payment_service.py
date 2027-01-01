@@ -23,8 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.core.config import settings
 from api.core.errors import BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError
 from api.core.http_client import get_http_client
+from api.core.logging import request_id_ctx
+from api.db.models.audit import AuditLog
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.schemas.commerce import (
+    AdminPaymentReconcileResponse,
     MpesaCallbackPayload,
     MpesaInitiateRequest,
     MpesaInitiateResponse,
@@ -33,6 +36,14 @@ from api.schemas.commerce import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class MpesaConfigurationError(ServiceUnavailableError):
+    """Raised when local M-Pesa Daraja configuration is missing or invalid."""
+
+
+class MpesaRejectedError(BadRequestError):
+    """Raised when Safaricom Daraja explicitly rejects an STK Push request."""
 
 
 class MpesaClient:
@@ -46,6 +57,30 @@ class MpesaClient:
         self.passkey = getattr(settings, "mpesa_passkey", "")
         self.callback_url = getattr(settings, "mpesa_callback_url", "")
 
+    def validate_initiation_config(self) -> None:
+        """Validate local M-Pesa configuration before creating a payment or calling Daraja."""
+        if self.env not in {"sandbox", "production"}:
+            raise MpesaConfigurationError("Invalid M-Pesa environment configuration.")
+
+        is_production = (
+            self.env == "production" or getattr(settings, "environment", "").lower() == "production"
+        )
+        has_any_credentials = bool(self.consumer_key or self.consumer_secret or self.passkey)
+        if not is_production and not has_any_credentials:
+            # Non-production environments without credentials use local sandbox simulation.
+            return
+
+        if not self.consumer_key or not self.consumer_secret:
+            raise MpesaConfigurationError("M-Pesa Daraja credentials are not configured.")
+        if not self.passkey or not self.shortcode:
+            raise MpesaConfigurationError("M-Pesa Daraja shortcode and passkey must be configured.")
+        if not self.callback_url:
+            raise MpesaConfigurationError("M-Pesa callback URL is not configured.")
+        if is_production and not self.callback_url.startswith("https://"):
+            raise MpesaConfigurationError("Production M-Pesa callback URL must use HTTPS.")
+        if not self.callback_url.startswith(("https://", "http://")):
+            raise MpesaConfigurationError("M-Pesa callback URL must be a valid HTTP(S) URL.")
+
     async def initiate_stk_push(
         self,
         *,
@@ -56,15 +91,10 @@ class MpesaClient:
     ) -> dict[str, Any]:
         """
         Sends STK push to Safaricom Daraja.
-        In sandbox or mock mode (when credentials not set), returns simulated checkout.
+        In non-production mock mode (when credentials not set), returns simulated checkout.
         """
+        self.validate_initiation_config()
         if not self.consumer_key or not self.consumer_secret:
-            is_production = (
-                self.env == "production"
-                or getattr(settings, "environment", "").lower() == "production"
-            )
-            if is_production:
-                raise ServiceUnavailableError("M-Pesa Daraja credentials are not configured.")
             logger.info("Daraja credentials not configured; using sandbox simulation.")
             mock_checkout_id = (
                 f"ws_CO_{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -95,8 +125,14 @@ class MpesaClient:
             auth=(self.consumer_key, self.consumer_secret),
             timeout=10.0,
         )
+        if auth_resp.status_code in {401, 403}:
+            raise MpesaConfigurationError("M-Pesa Daraja credentials were rejected by OAuth.")
+        if auth_resp.status_code >= 400:
+            raise ServiceUnavailableError("Unable to authenticate with M-Pesa Daraja.")
         auth_data = auth_resp.json()
         access_token = auth_data.get("access_token")
+        if not access_token:
+            raise MpesaConfigurationError("M-Pesa Daraja OAuth did not return an access token.")
 
         stk_url = f"{base_url}/mpesa/stkpush/v1/processrequest"
         payload = {
@@ -118,7 +154,17 @@ class MpesaClient:
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=10.0,
         )
-        return resp.json()
+        data = resp.json()
+        if 400 <= resp.status_code < 500:
+            msg = (
+                data.get("errorMessage")
+                or data.get("ResponseDescription")
+                or "Safaricom rejected the STK Push request."
+            )
+            raise MpesaRejectedError(msg)
+        if resp.status_code >= 500:
+            raise ServiceUnavailableError("Safaricom Daraja returned an upstream server error.")
+        return data
 
     async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
         """
@@ -233,6 +279,10 @@ class PaymentService:
                 plan=existing.plan_key or req.plan,
             )
 
+        validate_cfg = getattr(self._mpesa, "validate_initiation_config", None)
+        if callable(validate_cfg):
+            validate_cfg()
+
         price = await self._repo.get_active_payment_price(req.plan)
         if price is None:
             raise ServiceUnavailableError(
@@ -318,9 +368,19 @@ class PaymentService:
                 account_reference=f"Gilani-{str(payment_id)[:8]}",
                 transaction_desc=f"Gilani {req.plan.upper()}",
             )
+        except MpesaConfigurationError:
+            payment.status = "failed"
+            await self._db.commit()
+            logger.error("M-Pesa local configuration invalid for payment %s", payment_id)
+            raise
+        except MpesaRejectedError:
+            payment.status = "failed"
+            await self._db.commit()
+            logger.warning("Daraja explicitly rejected payment initiation %s", payment_id)
+            raise
         except Exception as exc:
-            # A timeout is ambiguous: Safaricom may have accepted the request.
-            # Keep the durable intent and block automatic re-submission.
+            # A timeout or network error is ambiguous: Safaricom may have accepted
+            # the request. Keep the durable intent and block automatic re-submission.
             payment.status = "initiation_unknown"
             await self._db.commit()
             logger.exception("M-Pesa initiation outcome is unknown for payment %s", payment_id)
@@ -556,4 +616,230 @@ class PaymentService:
             included_period_end=wallet.included_period_end,
             active_plan=active_plan,
             plan_expires_at=plan_expires,
+        )
+
+    async def reconcile_payment(
+        self,
+        *,
+        admin_user_id: uuid.UUID,
+        payment_id: uuid.UUID,
+        action: str,
+        reason: str,
+        evidence: dict[str, Any],
+        checkout_request_id: str | None = None,
+        provider_receipt: str | None = None,
+    ) -> AdminPaymentReconcileResponse:
+        """
+        Safely reconcile an unresolved payment under row lock with audit logging.
+
+        Guards:
+        - Locks the payment row (FOR UPDATE) before inspecting or mutating state.
+        - Never reverses a completed or already-fulfilled payment.
+        - Requires a non-empty reason and supporting evidence.
+        - Records an append-only AuditLog entry.
+        - Prevents duplicate financial credits/subscriptions across retries.
+        """
+        if action not in {"mark_failed", "mark_completed"}:
+            raise BadRequestError(f"Unsupported reconciliation action: {action}")
+        cleaned_reason = reason.strip()
+        if len(cleaned_reason) < 10:
+            raise BadRequestError("Reconciliation reason must be at least 10 characters.")
+        if not evidence:
+            raise BadRequestError("Supporting evidence is required to reconcile a payment.")
+
+        payment = await self._repo.get_payment_for_update(payment_id)
+        if payment is None:
+            raise NotFoundError("Payment not found.")
+
+        previous_status = payment.status
+        has_fulfilment = await self._repo.has_fulfilment(payment.id)
+        has_wallet_credit = await self._repo.has_wallet_credit(payment.id)
+        has_subscription = await self._repo.has_subscription_for_payment(payment.id)
+        already_fulfilled = has_fulfilment or has_wallet_credit or has_subscription
+        now = datetime.now(UTC)
+
+        if payment.status == "completed" or already_fulfilled:
+            if action == "mark_failed":
+                raise ConflictError(
+                    "Cannot mark a completed or already-fulfilled payment as failed."
+                )
+            if payment.status != "completed":
+                payment.status = "completed"
+                payment.updated_at = now
+                if provider_receipt and not payment.provider_receipt:
+                    payment.provider_receipt = provider_receipt
+                if checkout_request_id and not payment.checkout_request_id:
+                    payment.checkout_request_id = checkout_request_id
+                self._db.add(
+                    AuditLog(
+                        id=uuid.uuid4(),
+                        actor_id=admin_user_id,
+                        action="admin.payment.reconcile.completed_status_synced",
+                        subject_id=payment.id,
+                        request_id=request_id_ctx.get() or None,
+                        metadata_={
+                            "payment_id": str(payment.id),
+                            "previous_status": previous_status,
+                            "new_status": payment.status,
+                            "reason": cleaned_reason,
+                            "evidence": evidence,
+                        },
+                        created_at=now,
+                    )
+                )
+                await self._db.commit()
+            return AdminPaymentReconcileResponse(
+                payment_id=payment.id,
+                previous_status=previous_status,
+                status=payment.status,
+                already_reconciled=True,
+                checkout_request_id=payment.checkout_request_id,
+                provider_receipt=payment.provider_receipt,
+                reconciled_at=now,
+            )
+
+        if action == "mark_failed":
+            if payment.status == "failed":
+                return AdminPaymentReconcileResponse(
+                    payment_id=payment.id,
+                    previous_status=previous_status,
+                    status="failed",
+                    already_reconciled=True,
+                    checkout_request_id=payment.checkout_request_id,
+                    provider_receipt=payment.provider_receipt,
+                    reconciled_at=now,
+                )
+            if payment.status not in {"initiating", "initiation_unknown", "pending"}:
+                raise ConflictError(
+                    f"Payment in status '{payment.status}' cannot be marked failed."
+                )
+
+            payment.status = "failed"
+            payment.updated_at = now
+            self._db.add(
+                AuditLog(
+                    id=uuid.uuid4(),
+                    actor_id=admin_user_id,
+                    action="admin.payment.reconcile.mark_failed",
+                    subject_id=payment.id,
+                    request_id=request_id_ctx.get() or None,
+                    metadata_={
+                        "payment_id": str(payment.id),
+                        "previous_status": previous_status,
+                        "new_status": "failed",
+                        "checkout_request_id": payment.checkout_request_id,
+                        "reason": cleaned_reason,
+                        "evidence": evidence,
+                    },
+                    created_at=now,
+                )
+            )
+            await self._db.commit()
+            return AdminPaymentReconcileResponse(
+                payment_id=payment.id,
+                previous_status=previous_status,
+                status=payment.status,
+                already_reconciled=False,
+                checkout_request_id=payment.checkout_request_id,
+                provider_receipt=payment.provider_receipt,
+                reconciled_at=now,
+            )
+
+        # action == "mark_completed"
+        effective_checkout_id = checkout_request_id or payment.checkout_request_id
+        if not effective_checkout_id:
+            raise BadRequestError("A checkout_request_id is required to mark a payment completed.")
+        if not provider_receipt or not provider_receipt.strip():
+            raise BadRequestError(
+                "A verified provider_receipt is required to mark a payment completed."
+            )
+
+        has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
+        is_production = (
+            getattr(settings, "environment", "").lower() == "production"
+            or getattr(self._mpesa, "env", "") == "production"
+        )
+        if is_production and not has_daraja_credentials:
+            raise ServiceUnavailableError(
+                "M-Pesa Daraja credentials are required to verify completion in production."
+            )
+        if has_daraja_credentials:
+            verify_resp = await self._mpesa.query_stk_status(
+                checkout_request_id=effective_checkout_id
+            )
+            if str(verify_resp.get("ResultCode")) != "0":
+                raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
+
+        can_fulfill = await self._repo.record_fulfilment(payment.id)
+        if not can_fulfill:
+            return AdminPaymentReconcileResponse(
+                payment_id=payment.id,
+                previous_status=previous_status,
+                status=payment.status,
+                already_reconciled=True,
+                checkout_request_id=payment.checkout_request_id,
+                provider_receipt=payment.provider_receipt,
+                reconciled_at=now,
+            )
+
+        payment.checkout_request_id = effective_checkout_id
+        payment.provider_receipt = provider_receipt.strip()
+        payment.status = "completed"
+        payment.updated_at = now
+
+        if payment.plan_key == "pro":
+            expires_at = now + timedelta(days=30)
+            await self._repo.activate_subscription(
+                user_id=payment.user_id,
+                payment_id=payment.id,
+                plan_key="pro",
+                expires_at=expires_at,
+            )
+            await self._repo.add_outbox_event(
+                event_type="subscription.activated",
+                payload={"user_id": str(payment.user_id), "plan": "pro"},
+            )
+        elif payment.plan_key == "topup":
+            if payment.topup_credits <= 0:
+                raise ServiceUnavailableError(
+                    "The payment intent has no valid top-up credit snapshot."
+                )
+            await self._repo.credit_wallet_tokens(
+                user_id=payment.user_id,
+                payment_id=payment.id,
+                tokens_to_add=payment.topup_credits,
+            )
+            await self._repo.add_outbox_event(
+                event_type="wallet.tokens_credited",
+                payload={"user_id": str(payment.user_id), "tokens": payment.topup_credits},
+            )
+
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=admin_user_id,
+                action="admin.payment.reconcile.mark_completed",
+                subject_id=payment.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "payment_id": str(payment.id),
+                    "previous_status": previous_status,
+                    "new_status": "completed",
+                    "checkout_request_id": payment.checkout_request_id,
+                    "provider_receipt": payment.provider_receipt,
+                    "reason": cleaned_reason,
+                    "evidence": evidence,
+                },
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        return AdminPaymentReconcileResponse(
+            payment_id=payment.id,
+            previous_status=previous_status,
+            status=payment.status,
+            already_reconciled=False,
+            checkout_request_id=payment.checkout_request_id,
+            provider_receipt=payment.provider_receipt,
+            reconciled_at=now,
         )
