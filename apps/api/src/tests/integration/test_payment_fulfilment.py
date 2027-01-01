@@ -307,7 +307,7 @@ async def test_concurrent_callback_and_admin_reconciliation_serialize_cleanly() 
                     AuditLog.metadata_.contains({"checkout_request_id": checkout_id}),
                 )
             )
-            assert evidence_count >= 1
+            assert evidence_count is not None and evidence_count >= 1
     finally:
         await engine.dispose()
 
