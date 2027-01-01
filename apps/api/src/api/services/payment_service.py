@@ -539,7 +539,7 @@ class PaymentService:
         # The route has already authenticated the callback token (and optional
         # source-IP allow-list). Commit this evidence before fulfilment so it
         # survives a later Daraja query outage or a failed fulfilment transaction.
-        normalized_callback_phone = re.sub(r"\\D", "", str(callback_phone or ""))
+        normalized_callback_phone = re.sub(r"\D", "", str(callback_phone or ""))
         if normalized_callback_phone.startswith("0"):
             normalized_callback_phone = f"254{normalized_callback_phone[1:]}"
         callback_evidence = {
