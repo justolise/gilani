@@ -9,7 +9,7 @@ import pytest
 
 from api.auth.provisioning import _parse_uuid_or_new, provision_or_resolve_user
 from api.auth.token_verifier import TokenClaims
-from api.core.errors import UnauthorizedError
+from api.core.errors import ForbiddenError, UnauthorizedError
 from api.services.auth_service import AuthService
 
 
@@ -36,6 +36,78 @@ async def test_provisioning_rejects_access_token_issued_before_revocation():
 
     with pytest.raises(UnauthorizedError, match="session has been revoked"):
         await provision_or_resolve_user(session, claims)
+
+
+@pytest.mark.asyncio
+async def test_provisioning_rejects_suspended_account_before_loading_roles():
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="suspended@example.test",
+        status="suspended",
+        tokens_valid_after=None,
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = user
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=result)
+    claims = TokenClaims(
+        issuer="https://auth.example.test",
+        subject=str(user.id),
+        email=user.email,
+        email_verified=True,
+        issued_at=int(datetime.now(UTC).timestamp()),
+    )
+
+    with pytest.raises(ForbiddenError, match="Account is not active"):
+        await provision_or_resolve_user(session, claims)
+
+    session.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_provisioning_rejects_account_after_all_roles_are_revoked(monkeypatch):
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        email="revoked@example.test",
+        status="active",
+        tokens_valid_after=None,
+    )
+    user_result = MagicMock()
+    user_result.scalar_one_or_none.return_value = user
+    profile_result = MagicMock()
+    profile_result.scalar_one_or_none.return_value = None
+    active_roles_result = MagicMock()
+    active_roles_result.scalars.return_value.all.return_value = []
+    role_history_result = MagicMock()
+    role_history_result.scalar_one_or_none.return_value = uuid.uuid4()
+
+    session = MagicMock()
+    session.execute = AsyncMock(
+        side_effect=[
+            user_result,
+            profile_result,
+            active_roles_result,
+            role_history_result,
+        ]
+    )
+    session.commit = AsyncMock()
+    monkeypatch.setattr(
+        "api.auth.provisioning.set_rls_user_context",
+        AsyncMock(),
+    )
+    claims = TokenClaims(
+        issuer="https://auth.example.test",
+        subject=str(user.id),
+        email=user.email,
+        email_verified=True,
+        issued_at=int(datetime.now(UTC).timestamp()),
+    )
+
+    with pytest.raises(ForbiddenError, match="no active role"):
+        await provision_or_resolve_user(session, claims)
+
+    assert session.execute.await_count == 4
+    session.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio

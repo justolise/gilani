@@ -86,6 +86,13 @@ export interface MessageListResponse {
   total: number;
 }
 
+export interface BillingEstimate {
+  estimatedCredits: number;
+  includedCredits: number;
+  purchasedCredits: number;
+  maxOperationCredits: number | null;
+}
+
 export interface ChatMessageItem {
   id: string;
   role: "user" | "assistant" | "system";
@@ -95,6 +102,7 @@ export interface ChatMessageItem {
   sources?: CitationSource[];
   citationAudit?: CitationAudit;
   activitySteps?: TutorActivityStep[];
+  billingEstimate?: BillingEstimate;
   feedback?: "up" | "down" | null;
   status?: string | null;
   errorText?: string;
@@ -205,6 +213,33 @@ export interface LearningResourceItem {
   level?: string | null;
   resource_type?: string | null;
   description?: string | null;
+}
+
+export interface AIMonthlySpendStatus {
+  plan_key: string;
+  period_start: string;
+  period_end: string;
+  monthly_included_credits: number;
+  monthly_credit_spend_cap: number | null;
+  spent_credits: number;
+  remaining_credits: number | null;
+}
+
+export interface AIUsageHistoryItem {
+  operation_id: string;
+  created_at: string;
+  task_type: string;
+  provider_key: string;
+  model_key: string;
+  status: "completed" | "interrupted" | "failed" | "partial" | string;
+  usage_source: "provider" | "provider_total_only" | "estimated" | "unknown" | string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  quoted_customer_charge_credits: number | null;
+  quoted_customer_charge_exact: string | number | null;
 }
 
 export interface WalletBalanceResponse {
@@ -327,9 +362,249 @@ export interface TeacherLookupResponse {
   display_name: string;
 }
 
+export type TeacherApplicationType = "independent" | "school";
+export type TeacherApplicationStatus =
+  "pending" | "needs_information" | "approved" | "rejected" | "withdrawn";
+
+export interface TeacherApplicationPayload {
+  application_type: TeacherApplicationType;
+  school_id?: string;
+  school_name?: string;
+  school_contact_email?: string;
+  school_website?: string;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherApplicationUpdatePayload {
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+}
+
+export interface TeacherSchoolOption {
+  id: string;
+  name: string;
+  slug: string;
+  website?: string | null;
+}
+
+export interface TeacherSchoolListResponse {
+  items: TeacherSchoolOption[];
+  total: number;
+}
+
+export interface TeacherApplication {
+  id: string;
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  school_name?: string | null;
+  school_status?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  status: TeacherApplicationStatus;
+  submitted_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface TeacherProfileSummary {
+  application_type: TeacherApplicationType;
+  school_id?: string | null;
+  subjects: string[];
+  qualifications: string[];
+  years_experience: number;
+  professional_bio: string;
+  verification_status: "pending" | "verified" | "suspended";
+  approved_at?: string | null;
+}
+
+export interface TeacherApplicationStatusResponse {
+  application?: TeacherApplication | null;
+  teacher_profile?: TeacherProfileSummary | null;
+}
+
+export type TeacherAssignmentStatus = "pending" | "active" | "declined" | "revoked";
+
+export interface TeacherAssignmentItem {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  school_id?: string | null;
+  requested_by: string;
+  status: TeacherAssignmentStatus;
+  accepted_at?: string | null;
+  ended_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  student_display_name?: string | null;
+  student_grade_level?: string | null;
+  student_curriculum?: string | null;
+  teacher_display_name?: string | null;
+  teacher_subjects: string[];
+  teacher_professional_bio?: string | null;
+  school_name?: string | null;
+}
+
+export interface TeacherAssignmentListResponse {
+  items: TeacherAssignmentItem[];
+  total: number;
+}
+
+export interface TeacherLearnerProgressResponse {
+  student_id: string;
+  quiz_attempts: number;
+  quiz_average_accuracy_percent: number;
+  study_tasks_completed: number;
+  study_tasks_total: number;
+  study_tasks_completion_percent: number;
+  upcoming_study_tasks: number;
+  last_activity_at?: string | null;
+}
+
+export interface AdminTeacherApplication extends TeacherApplication {
+  user_id: string;
+  user_email?: string | null;
+  user_display_name?: string | null;
+}
+
+export interface AdminTeacherApplicationListResponse {
+  items: AdminTeacherApplication[];
+  total: number;
+}
+
+export interface AdminSchool {
+  id: string;
+  name: string;
+  slug: string;
+  contact_email?: string | null;
+  website?: string | null;
+  address?: string | null;
+  country: string;
+  status: "pending" | "verified" | "rejected" | "suspended";
+  created_by?: string | null;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminSchoolListResponse {
+  items: AdminSchool[];
+  total: number;
+}
+
+export type SchoolMembershipStatus = "pending" | "active" | "rejected" | "revoked";
+
+export interface VerifiedSchool {
+  id: string;
+  name: string;
+  country: string;
+  address?: string | null;
+}
+
+export interface VerifiedSchoolListResponse {
+  items: VerifiedSchool[];
+  total: number;
+}
+
+export interface StudentSchoolMembership {
+  id: string;
+  school_id: string;
+  school_name: string;
+  country: string;
+  status: SchoolMembershipStatus;
+  requested_at: string;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface AdminStudentSchoolMembership extends StudentSchoolMembership {
+  student_id: string;
+  student_email: string;
+  student_display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface AdminStudentSchoolMembershipListResponse {
+  items: AdminStudentSchoolMembership[];
+  total: number;
+}
+
+export interface TeacherSchoolRosterItem {
+  student_id: string;
+  display_name: string;
+  grade_level?: string | null;
+  curriculum?: string | null;
+}
+
+export interface TeacherSchoolRosterResponse {
+  school_id: string;
+  school_name: string;
+  students: TeacherSchoolRosterItem[];
+  total: number;
+}
+
 export interface AdminUserListResponse {
   users: AdminUserItem[];
   total: number;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actor_id?: string | null;
+  action: string;
+  subject_id?: string | null;
+  request_id?: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  created_at: string;
+}
+
+export interface AdminAuditLogListResponse {
+  items: AdminAuditLogItem[];
+  total: number;
+}
+
+export interface AdminNotificationHealthResponse {
+  pending_outbox_events: number;
+  due_outbox_events: number;
+  failed_outbox_events: number;
+  oldest_pending_at?: string | null;
+  processed_outbox_events_24h: number;
+  failed_email_deliveries_24h: number;
+  last_email_failure_at?: string | null;
+}
+
+export interface AdminDailyActivityItem {
+  date: string;
+  new_users: number;
+  conversations: number;
+  messages: number;
+  quiz_attempts: number;
+  completed_study_items: number;
+}
+
+export interface AdminPlatformReportResponse {
+  period_days: number;
+  totals: AdminDailyActivityItem;
+  daily: AdminDailyActivityItem[];
+  pending_teacher_applications: number;
+  pending_school_memberships: number;
+}
+
+export interface AdminAccountDeletionStatus {
+  event_id: string | null;
+  status: string;
+  stage: string | null;
+  attempts: number;
+  requested_at: string | null;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+  last_error_category: string | null;
 }
 
 export interface AdminResourceItem {
@@ -365,6 +640,7 @@ export interface AdminUserItem {
   curriculum?: string | null;
   grade_level?: string | null;
   role: string;
+  status: string;
   plan_key?: string;
   conversation_count?: number;
   created_at: string;
@@ -417,6 +693,13 @@ export type StreamEvent =
   | { type: "tool-result"; toolCallId: string; toolName: string; ok?: boolean }
   | { type: "tool-status"; toolName?: string; status?: string; message?: string }
   | { type: "activity"; activityId?: string; label?: string; status?: string }
+  | {
+      type: "billing-estimate";
+      estimatedCredits: number;
+      includedCredits: number;
+      purchasedCredits: number;
+      maxOperationCredits: number | null;
+    }
   | {
       type: "annotations";
       messageId?: string;
@@ -595,6 +878,7 @@ async function requestJson<T>(
     method === "GET" &&
     !path.startsWith("/v1/auth/") &&
     !path.startsWith("/v1/payments/") &&
+    path !== "/v1/settings/deletion-status" &&
     path !== "/v1/payments" &&
     path !== "/v1/rate-limits/status";
 
@@ -1254,6 +1538,17 @@ export const mobileApi = {
   },
 
   // ── Billing, Rate Limits & M-Pesa ──────────────────────────────────────────
+  getAIMonthlySpendStatus(token: string) {
+    return requestJson<AIMonthlySpendStatus>("/v1/me/ai-spend", token);
+  },
+
+  getAIUsageHistory(token: string, limit = 50, offset = 0) {
+    return requestJson<AIUsageHistoryItem[]>(
+      `/v1/me/ai-usage?limit=${limit}&offset=${offset}`,
+      token,
+    );
+  },
+
   getWallet(token: string) {
     return requestJson<WalletBalanceResponse>("/v1/payments/wallet", token);
   },
@@ -1341,6 +1636,14 @@ export const mobileApi = {
     return requestJson<Record<string, unknown>>("/v1/settings/export", token);
   },
 
+  createAccountExportArchiveLink(token: string) {
+    return requestJson<{ download_path: string; expires_in_seconds: number }>(
+      "/v1/settings/export/archive-link",
+      token,
+      { method: "POST" },
+    );
+  },
+
   requestAccountDeletion(token: string) {
     return requestJson<{ message?: string }>("/v1/settings/request-deletion", token, {
       method: "POST",
@@ -1348,7 +1651,7 @@ export const mobileApi = {
   },
 
   confirmAccountDeletion(token: string, otp: string) {
-    return requestJson<{ deleted?: boolean; message?: string }>(
+    return requestJson<{ deleted?: boolean; message?: string; status_token?: string | null }>(
       "/v1/settings/confirm-deletion",
       token,
       {
@@ -1356,6 +1659,20 @@ export const mobileApi = {
         body: JSON.stringify({ otp }),
       },
     );
+  },
+
+  getAccountDeletionStatus(statusToken: string) {
+    return requestJson<{
+      status: string;
+      stage: string | null;
+      attempts: number;
+      requested_at?: string | null;
+      next_attempt_at?: string | null;
+      completed_at?: string | null;
+      last_error_category?: string | null;
+    }>("/v1/settings/deletion-status", null, {
+      headers: { "X-Deletion-Status-Token": statusToken },
+    });
   },
 
   listTeacherEscalations(token: string, status?: string) {
@@ -1382,9 +1699,221 @@ export const mobileApi = {
     });
   },
 
+  listTeacherAssignments(token: string, status = "all", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status !== "all") qs.set("status", status);
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/teacher/assignments?${qs.toString()}`,
+      token,
+    );
+  },
+
+  listTeacherLearners(token: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/teacher/learners?${qs.toString()}`,
+      token,
+    );
+  },
+
+  getTeacherLearnerProgress(token: string, studentId: string) {
+    return requestJson<TeacherLearnerProgressResponse>(
+      `/v1/teacher/learners/${encodeURIComponent(studentId)}/progress`,
+      token,
+    );
+  },
+
+  createTeacherAssignment(token: string, studentEmail: string) {
+    return requestJson<TeacherAssignmentItem>("/v1/teacher/assignments", token, {
+      method: "POST",
+      body: JSON.stringify({ student_email: studentEmail }),
+    });
+  },
+
+  createTeacherAssignmentByStudent(token: string, studentId: string) {
+    return requestJson<TeacherAssignmentItem>("/v1/teacher/assignments", token, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    });
+  },
+
+  listTeacherSchoolRoster(token: string, search?: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<TeacherSchoolRosterResponse>(
+      "/v1/teacher/school/roster?" + qs.toString(),
+      token,
+    );
+  },
+
+  revokeTeacherAssignment(token: string, assignmentId: string) {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/teacher/assignments/${assignmentId}/revoke`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  listStudentTeacherAssignments(token: string, status = "all", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status !== "all") qs.set("status", status);
+    return requestJson<TeacherAssignmentListResponse>(
+      `/v1/student/teacher-assignments?${qs.toString()}`,
+      token,
+    );
+  },
+
+  respondToTeacherAssignment(token: string, assignmentId: string, status: "active" | "declined") {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/student/teacher-assignments/${assignmentId}`,
+      token,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
+  },
+
+  endStudentTeacherAssignment(token: string, assignmentId: string) {
+    return requestJson<TeacherAssignmentItem>(
+      `/v1/student/teacher-assignments/${assignmentId}/end`,
+      token,
+      { method: "POST" },
+    );
+  },
+
+  listVerifiedSchools(token: string, search?: string, limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search?.trim()) qs.set("search", search.trim());
+    return requestJson<VerifiedSchoolListResponse>("/v1/student/schools?" + qs.toString(), token);
+  },
+
+  listStudentSchoolMemberships(token: string) {
+    return requestJson<{ items: StudentSchoolMembership[] }>(
+      "/v1/student/school-memberships",
+      token,
+    );
+  },
+
+  requestStudentSchoolMembership(token: string, schoolId: string) {
+    return requestJson<StudentSchoolMembership>("/v1/student/school-memberships", token, {
+      method: "POST",
+      body: JSON.stringify({ school_id: schoolId }),
+    });
+  },
+
+  withdrawStudentSchoolMembership(token: string, membershipId: string) {
+    return requestJson<StudentSchoolMembership>(
+      "/v1/student/school-memberships/" + membershipId + "/withdraw",
+      token,
+      { method: "POST" },
+    );
+  },
+
+  getTeacherApplicationStatus(token: string) {
+    return requestJson<TeacherApplicationStatusResponse>("/v1/teacher/application", token);
+  },
+
+  listTeacherSchools(token: string, search?: string) {
+    const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    return requestJson<TeacherSchoolListResponse>(`/v1/teacher/schools${query}`, token);
+  },
+
+  submitTeacherApplication(token: string, payload: TeacherApplicationPayload) {
+    return requestJson<TeacherApplication>("/v1/teacher/applications", token, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateTeacherApplication(token: string, id: string, payload: TeacherApplicationUpdatePayload) {
+    return requestJson<TeacherApplication>(`/v1/teacher/applications/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  withdrawTeacherApplication(token: string, id: string) {
+    return requestJson<TeacherApplication>(`/v1/teacher/applications/${id}/withdraw`, token, {
+      method: "POST",
+    });
+  },
+
   // ── Admin Workspace ────────────────────────────────────────────────────────
   getAdminStats(token: string) {
     return requestJson<AdminStatsResponse>("/v1/admin/stats", token);
+  },
+
+  listAdminTeacherApplications(token: string, status = "pending", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminTeacherApplicationListResponse>(
+      `/v1/admin/teachers/applications?${qs.toString()}`,
+      token,
+    );
+  },
+
+  reviewAdminTeacherApplication(
+    token: string,
+    id: string,
+    payload: { status: "approved" | "rejected" | "needs_information"; review_note?: string },
+  ) {
+    return requestJson<AdminTeacherApplication>(`/v1/admin/teachers/applications/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listAdminTeacherSchools(token: string, status = "pending", limit = 50, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminSchoolListResponse>(
+      `/v1/admin/teachers/schools?${qs.toString()}`,
+      token,
+    );
+  },
+
+  reviewAdminTeacherSchool(
+    token: string,
+    id: string,
+    payload: { status: "verified" | "rejected" | "suspended"; review_note?: string },
+  ) {
+    return requestJson<AdminSchool>("/v1/admin/teachers/schools/" + id, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listAdminStudentSchoolMemberships(token: string, status = "pending", limit = 100, offset = 0) {
+    const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status && status !== "all") qs.set("status", status);
+    return requestJson<AdminStudentSchoolMembershipListResponse>(
+      "/v1/admin/teachers/school-memberships?" + qs.toString(),
+      token,
+    );
+  },
+
+  reviewAdminStudentSchoolMembership(
+    token: string,
+    id: string,
+    payload: { status: "active" | "rejected"; review_note?: string },
+  ) {
+    return requestJson<AdminStudentSchoolMembership>(
+      "/v1/admin/teachers/school-memberships/" + id,
+      token,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+  },
+
+  requestAdminAccountDeletion(token: string, userId: string, reason: string) {
+    return requestJson<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/users/${userId}/request-deletion`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
   },
 
   listAdminUsers(token: string, search?: string, limit = 50, offset = 0) {
@@ -1393,10 +1922,86 @@ export const mobileApi = {
     return requestJson<AdminUserListResponse>(`/v1/admin/users?${qs.toString()}`, token);
   },
 
-  updateAdminUserRole(token: string, userId: string, role: "student" | "teacher" | "admin") {
+  updateAdminUserStatus(
+    token: string,
+    userId: string,
+    status: "active" | "suspended",
+    reason: string,
+  ) {
+    return requestJson<{
+      user_id: string;
+      previous_status: string;
+      new_status: string;
+      revoked_assignments: number;
+      revoked_memberships: number;
+      updated_at: string;
+    }>(`/v1/admin/users/${userId}/status`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason }),
+    });
+  },
+
+  getAdminActivityReport(token: string, days = 30) {
+    const params = new URLSearchParams({ days: String(days) });
+    return requestJson<AdminPlatformReportResponse>(
+      `/v1/admin/reports/activity?${params.toString()}`,
+      token,
+    );
+  },
+
+  getAdminNotificationHealth(token: string) {
+    return requestJson<AdminNotificationHealthResponse>("/v1/admin/notification-health", token);
+  },
+
+  listAdminAuditLogs(
+    token: string,
+    params?: {
+      action?: string;
+      actor_id?: string;
+      subject_id?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.actor_id) qs.set("actor_id", params.actor_id);
+    if (params?.subject_id) qs.set("subject_id", params.subject_id);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    return requestJson<AdminAuditLogListResponse>(
+      `/v1/admin/audit-logs${qs.toString() ? `?${qs.toString()}` : ""}`,
+      token,
+    );
+  },
+
+  getAdminAccountDeletionStatus(token: string, userId: string) {
+    return requestJson<AdminAccountDeletionStatus>(
+      `/v1/admin/account-lifecycle/users/${encodeURIComponent(userId)}/deletion-status`,
+      token,
+    );
+  },
+
+  retryAdminAccountDeletion(token: string, eventId: string, reason: string) {
+    return requestJson<{ status: string; message: string }>(
+      `/v1/admin/account-lifecycle/jobs/${encodeURIComponent(eventId)}/retry`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+
+  updateAdminUserRole(
+    token: string,
+    userId: string,
+    role: "student" | "teacher" | "admin",
+    reason: string,
+  ) {
     return requestJson<AdminUserItem>(`/v1/admin/users/${userId}/role`, token, {
       method: "PATCH",
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role, reason }),
     });
   },
 

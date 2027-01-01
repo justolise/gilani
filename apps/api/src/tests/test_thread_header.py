@@ -5,6 +5,7 @@ Unit tests for Thread Header Generation and Chat Stream merging.
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -120,6 +121,12 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
     mock_redis.decrby = AsyncMock(return_value=1)
     app.dependency_overrides[get_redis] = lambda: mock_redis
 
+    mock_knowledge = MagicMock()
+    mock_knowledge.has_user_notes = AsyncMock(return_value=False)
+    mock_knowledge.retrieve_context = AsyncMock(
+        return_value=SimpleNamespace(formatted="", citations=[])
+    )
+
     async def _mock_stream(*args, **kwargs):
         yield StreamChunk(text="Enzymes ")
         yield StreamChunk(text="are biological catalysts.", is_final=True, total_tokens=15)
@@ -130,7 +137,15 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
     insert_mock = "api.db.repositories.learning_repository.LearningRepository.insert_message"
 
     with (
-        patch("api.api.v1.chat.get_llm_provider", return_value=mock_provider),
+        patch(
+            "api.api.v1.chat.get_task_llm_provider",
+            new=AsyncMock(return_value=mock_provider),
+        ),
+        patch("api.api.v1.chat.KnowledgeService", return_value=mock_knowledge),
+        patch(
+            "api.services.ai_credit_billing_service.AICreditBillingService.reserve",
+            new=AsyncMock(return_value=None),
+        ),
         patch(
             "api.api.v1.chat._enqueue_thread_title",
             new=AsyncMock(return_value="Enzymes in Human Digestion"),
@@ -140,6 +155,11 @@ async def test_chat_stream_auto_generates_and_merges_thread_header():
             "api.api.v1.chat.LearningRepository.list_recent_messages",
             new=AsyncMock(return_value=[]),
         ),
+        patch(
+            "api.services.ai_usage_service.AIUsageService.record_provider_call",
+            new=AsyncMock(),
+        ),
+        patch("api.db.session.set_rls_user_context", new=AsyncMock()),
     ):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(

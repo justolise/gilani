@@ -16,7 +16,8 @@ import ipaddress
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -24,7 +25,9 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db
 from api.core.errors import ForbiddenError
-from api.db.session import set_rls_service_context
+from api.db.models.ai_billing import AIUsageEvent
+from api.db.session import set_rls_service_context, set_rls_user_context
+from api.schemas.ai_billing import AIUsageHistoryItem
 from api.schemas.commerce import (
     MpesaCallbackPayload,
     MpesaInitiateRequest,
@@ -33,7 +36,7 @@ from api.schemas.commerce import (
     PlanDetailsResponse,
     WalletBalanceResponse,
 )
-from api.services.payment_service import TOPUP_MIN_KES, TOPUP_TOKENS_PER_KES, PaymentService
+from api.services.payment_service import PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -47,7 +50,7 @@ def get_payment_service(db: AsyncSession = Depends(get_db)) -> PaymentService:
     response_model=MpesaInitiateResponse,
     status_code=status.HTTP_200_OK,
     summary="Initiate M-Pesa STK Push",
-    description="Initiates an STK push payment for Pro subscription (KES 500) or token top-up.",
+    description="Initiates an STK push payment using the active server-owned Pro or top-up price.",
 )
 async def initiate_mpesa_payment(
     req: MpesaInitiateRequest,
@@ -121,7 +124,7 @@ async def mpesa_callback(
     allowed_ips_raw = getattr(settings, "mpesa_allowed_ips", "")
     env = getattr(settings, "environment", "development").lower()
 
-    if env == "production" and not expected_secret:
+    if env not in {"development", "test"} and not expected_secret:
         raise ForbiddenError("M-Pesa callback authentication is not configured.")
     token = getattr(request.state, "mpesa_callback_token", None)
     if expected_secret and (not token or not hmac.compare_digest(token, expected_secret)):
@@ -160,13 +163,60 @@ async def get_wallet(
 
 
 @router.get(
+    "/ai-usage",
+    response_model=list[AIUsageHistoryItem],
+    status_code=status.HTTP_200_OK,
+    summary="List the authenticated learner's AI usage and credit charges",
+)
+async def get_ai_usage_history(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> list[AIUsageHistoryItem]:
+    await set_rls_user_context(db, principal.user_id)
+    result = await db.execute(
+        select(AIUsageEvent)
+        .where(
+            AIUsageEvent.user_id == principal.user_id,
+            AIUsageEvent.billing_scope == "user",
+        )
+        .order_by(AIUsageEvent.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        AIUsageHistoryItem(
+            operation_id=event.operation_id,
+            created_at=event.created_at,
+            task_type=event.task_type,
+            provider_key=event.provider_key,
+            model_key=event.model_key,
+            status=event.status,
+            usage_source=event.usage_source,
+            input_tokens=event.input_tokens,
+            output_tokens=event.output_tokens,
+            cached_input_tokens=event.cached_input_tokens,
+            reasoning_tokens=event.reasoning_tokens,
+            total_tokens=event.total_tokens,
+            quoted_customer_charge_credits=event.quoted_customer_charge_credits,
+            quoted_customer_charge_exact=event.quoted_customer_charge_exact,
+        )
+        for event in result.scalars().all()
+    ]
+
+
+@router.get(
     "/plans",
     response_model=list[PlanDetailsResponse],
     status_code=status.HTTP_200_OK,
     summary="List available plans",
     description="Returns public pricing, limits, and feature lists for all plans.",
 )
-async def list_plans() -> Any:
+async def list_plans(
+    service: PaymentService = Depends(get_payment_service),
+) -> Any:
+    pricing = await service.get_public_pricing()
     return [
         PlanDetailsResponse(
             id="free",
@@ -183,8 +233,8 @@ async def list_plans() -> Any:
                 "Standard response speed",
                 "Standard PDF & Word session exports",
             ],
-            topup_tokens_per_kes=TOPUP_TOKENS_PER_KES,
-            topup_min_kes=TOPUP_MIN_KES,
+            topup_tokens_per_kes=pricing["topup_tokens_per_kes"],
+            topup_min_kes=pricing["topup_min_kes"],
             topup_non_expiring=True,
             topup_non_refundable=True,
         ),
@@ -192,7 +242,7 @@ async def list_plans() -> Any:
             id="pro",
             label="Pro Plan",
             description="50 AI tutor messages/day, quizzes, planner, and 5 note summaries/day",
-            price_kes=500,
+            price_kes=pricing["pro_price_kes"],
             daily_messages=50,
             daily_quizzes=10,
             daily_planners=10,
@@ -205,8 +255,8 @@ async def list_plans() -> Any:
                 "Priority response speed",
                 "Interactive learning dashboard & stats",
             ],
-            topup_tokens_per_kes=TOPUP_TOKENS_PER_KES,
-            topup_min_kes=TOPUP_MIN_KES,
+            topup_tokens_per_kes=pricing["topup_tokens_per_kes"],
+            topup_min_kes=pricing["topup_min_kes"],
             topup_non_expiring=True,
             topup_non_refundable=True,
         ),

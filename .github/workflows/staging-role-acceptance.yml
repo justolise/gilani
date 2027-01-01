@@ -1,0 +1,89 @@
+name: Staging Role Acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: Confirm this run targets the isolated staging environment only.
+        required: true
+        type: choice
+        options:
+          - STAGING
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gilani-staging-role-acceptance
+  cancel-in-progress: false
+
+jobs:
+  staging-acceptance:
+    name: Student, Teacher and Admin Staging Acceptance
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Candidate
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Validate Staging Environment Configuration
+        shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_EMAIL: ${{ vars.GILANI_STAGING_STUDENT_EMAIL }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
+          GILANI_STAGING_ADMIN_TOKEN: ${{ secrets.GILANI_STAGING_ADMIN_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GILANI_STAGING_CONFIRM" == "STAGING" ]]
+          [[ -n "$GILANI_STAGING_API_ORIGIN" ]]
+          [[ -n "$GILANI_STAGING_ALLOWED_ORIGIN" ]]
+          [[ -n "$GILANI_STAGING_STUDENT_EMAIL" ]]
+          [[ -n "$GILANI_STAGING_STUDENT_TOKEN" ]]
+          [[ -n "$GILANI_STAGING_TEACHER_TOKEN" ]]
+          [[ -n "$GILANI_STAGING_ADMIN_TOKEN" ]]
+          [[ "$GILANI_STAGING_API_ORIGIN" == "$GILANI_STAGING_ALLOWED_ORIGIN" ]]
+          printf 'Staging acceptance configured for candidate %s.\n' "$GITHUB_SHA"
+
+      - name: Run Read-Only Student, Teacher and Admin Smoke Checks
+        shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
+          GILANI_STAGING_ADMIN_TOKEN: ${{ secrets.GILANI_STAGING_ADMIN_TOKEN }}
+        run: bash scripts/staging-smoke.sh
+
+      - name: Run Synthetic Student–Teacher Relationship Journey
+        shell: bash
+        env:
+          GILANI_STAGING_CONFIRM: ${{ inputs.confirm_staging }}
+          GILANI_STAGING_API_ORIGIN: ${{ vars.GILANI_STAGING_API_ORIGIN }}
+          GILANI_STAGING_ALLOWED_ORIGIN: ${{ vars.GILANI_STAGING_ALLOWED_ORIGIN }}
+          GILANI_STAGING_STUDENT_EMAIL: ${{ vars.GILANI_STAGING_STUDENT_EMAIL }}
+          GILANI_STAGING_STUDENT_TOKEN: ${{ secrets.GILANI_STAGING_STUDENT_TOKEN }}
+          GILANI_STAGING_TEACHER_TOKEN: ${{ secrets.GILANI_STAGING_TEACHER_TOKEN }}
+        run: bash scripts/staging-journey-smoke.sh
+
+      - name: Record Acceptance Evidence
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "## GilaniAI staging role acceptance"
+            echo
+            echo "- Candidate SHA: `$GITHUB_SHA`"
+            echo "- Result: passed"
+            echo "- Read-only student/teacher/admin smoke checks: passed"
+            echo "- Synthetic student–teacher request, acceptance, progress authorization and revocation: passed"
+            echo "- Production services and production data: not used"
+          } >> "$GITHUB_STEP_SUMMARY"

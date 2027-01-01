@@ -39,6 +39,8 @@ from api.main import app
 from api.services.email_service import EmailService
 from api.services.search_service import SearchService
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 USER_A_ID = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 USER_B_ID = uuid.UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
@@ -161,7 +163,11 @@ async def test_email_service_sends_and_logs():
 
 
 @pytest.mark.asyncio
-async def test_outbox_worker_processes_pending_events():
+async def test_outbox_worker_processes_pending_events(monkeypatch):
+    monkeypatch.setattr(
+        "api.jobs.tasks.outbox_worker.EmailService.send_email",
+        AsyncMock(return_value=True),
+    )
     mock_session = MagicMock(spec=AsyncSession)
     mock_session.commit = AsyncMock()
     mock_session.flush = AsyncMock()

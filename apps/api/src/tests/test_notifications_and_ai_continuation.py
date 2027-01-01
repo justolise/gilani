@@ -25,6 +25,8 @@ from api.main import app
 from api.schemas.learning import EscalationRequest
 from api.services.learning_service import LearningService
 
+pytestmark = pytest.mark.usefixtures("allow_mock_outbox_worker_role")
+
 STUDENT_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 TEACHER_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 ADMIN_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
@@ -71,6 +73,8 @@ async def test_outbox_worker_processes_escalation_created():
         event_type="learning.escalation_created",
         payload={
             "email": "teacher@example.com",
+            "teacher_id": str(TEACHER_ID),
+            "student_id": str(STUDENT_ID),
             "recipient_name": "Mr. Kamau",
             "student_name": "Amina",
             "conversation_title": "Calculus",
@@ -83,6 +87,7 @@ async def test_outbox_worker_processes_escalation_created():
 
     session = AsyncMock(spec=AsyncSession)
     session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=True)
     session.commit = AsyncMock()
 
     with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
@@ -97,7 +102,84 @@ async def test_outbox_worker_processes_escalation_created():
     assert mock_email_instance.send_email.await_args is not None
     call_kwargs = mock_email_instance.send_email.await_args.kwargs
     assert call_kwargs["to"] == "teacher@example.com"
-    assert "Amina" in call_kwargs["subject"]
+    assert "A student" in call_kwargs["subject"]
+    assert "Amina" not in call_kwargs["subject"]
+    assert "Calculus" not in call_kwargs["subject"]
+
+
+@pytest.mark.asyncio
+async def test_outbox_worker_suppresses_escalation_email_after_relationship_revocation():
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="learning.escalation_created",
+        payload={
+            "email": "former-teacher@example.com",
+            "teacher_id": str(TEACHER_ID),
+            "student_id": str(STUDENT_ID),
+            "recipient_name": "Former Teacher",
+            "student_name": "Amina",
+            "conversation_title": "Private study session",
+            "reason": "Private learner question",
+        },
+        status="pending",
+    )
+    result_mock = MagicMock()
+    result_mock.scalars.return_value.all.return_value = [event]
+
+    session = AsyncMock(spec=AsyncSession)
+    session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=False)
+    session.commit = AsyncMock()
+
+    with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
+        mock_email_instance = mock_email_cls.return_value
+        mock_email_instance.send_email = AsyncMock(return_value=True)
+
+        processed = await process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    assert event.payload == {
+        "suppressed": True,
+        "reason": "teacher_student_relationship_revoked",
+    }
+    mock_email_instance.send_email.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_outbox_worker_suppresses_account_email_after_account_deletion():
+    event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="commerce.subscription_activated",
+        payload={
+            "user_id": str(uuid.uuid4()),
+            "email": "deleted-user@example.com",
+            "user_name": "Deleted User",
+            "amount_kes": 500,
+        },
+        status="pending",
+    )
+    result_mock = MagicMock()
+    result_mock.scalars.return_value.all.return_value = [event]
+
+    session = AsyncMock(spec=AsyncSession)
+    session.execute = AsyncMock(return_value=result_mock)
+    session.scalar = AsyncMock(return_value=False)
+    session.commit = AsyncMock()
+
+    with patch("api.jobs.tasks.outbox_worker.EmailService") as mock_email_cls:
+        mock_email_instance = mock_email_cls.return_value
+        mock_email_instance.send_email = AsyncMock(return_value=True)
+
+        processed = await process_outbox_events(session)
+
+    assert processed == 1
+    assert event.status == "processed"
+    assert event.payload == {
+        "suppressed": True,
+        "reason": "account_inactive_or_deleted",
+    }
+    mock_email_instance.send_email.assert_not_awaited()
 
 
 def test_contact_and_newsletter_schedule_background_outbox_dispatch():
@@ -111,7 +193,7 @@ def test_contact_and_newsletter_schedule_background_outbox_dispatch():
 
     mock_db = AsyncMock(spec=AsyncSession)
     mock_db.add = MagicMock(side_effect=lambda obj: added_objects.append(obj))
-    mock_db.execute = AsyncMock(side_effect=[admin_result, nl_result])
+    mock_db.execute = AsyncMock(side_effect=[admin_result, MagicMock(), nl_result])
     mock_db.commit = AsyncMock()
 
     async def override_db():
@@ -173,7 +255,11 @@ async def test_learning_service_create_escalation_notifies_assigned_reviewer():
     reviewer_name_res = MagicMock()
     reviewer_name_res.scalar_one_or_none.return_value = "Mr. Kamau"
 
-    mock_db.execute = AsyncMock(side_effect=[student_name_res, reviewer_res, reviewer_name_res])
+    scope_res = MagicMock()
+    scope_res.scalar_one.return_value = True
+    mock_db.execute = AsyncMock(
+        side_effect=[scope_res, student_name_res, reviewer_res, reviewer_name_res]
+    )
 
     svc = LearningService(mock_db)
     svc._repo = MagicMock()
@@ -324,6 +410,12 @@ def test_chat_stream_auto_continues_on_max_tokens():
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_redis] = override_redis
 
+    mock_knowledge = MagicMock()
+    mock_knowledge.has_user_notes = AsyncMock(return_value=False)
+    mock_knowledge.retrieve_context = AsyncMock(
+        return_value=SimpleNamespace(formatted="", citations=[])
+    )
+
     try:
         with (
             patch("api.api.v1.chat.LearningRepository", return_value=mock_repo),
@@ -338,14 +430,14 @@ def test_chat_stream_auto_continues_on_max_tokens():
                     return_value=SimpleNamespace(formatted_context=lambda: "", sources=[])
                 ),
             ),
-            patch("api.api.v1.chat.get_llm_provider", return_value=provider),
             patch(
-                "api.api.v1.chat.KnowledgeService.has_user_notes",
-                new=AsyncMock(return_value=False),
+                "api.api.v1.chat.get_task_llm_provider",
+                new=AsyncMock(return_value=provider),
             ),
+            patch("api.api.v1.chat.KnowledgeService", return_value=mock_knowledge),
             patch(
-                "api.api.v1.chat.KnowledgeService.retrieve_context",
-                new=AsyncMock(return_value=SimpleNamespace(formatted="", citations=[])),
+                "api.services.ai_credit_billing_service.AICreditBillingService.reserve",
+                new=AsyncMock(return_value=None),
             ),
         ):
             client = TestClient(app)

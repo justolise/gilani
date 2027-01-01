@@ -161,6 +161,7 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
     monkeypatch.setattr("api.storage.factory.get_storage_adapter", lambda: storage)
     transcribe = AsyncMock(return_value="The water cycle")
     monkeypatch.setattr("api.api.v1.chat.transcribe_audio_attachment", transcribe)
+    db = AsyncMock()
 
     records = [
         {
@@ -169,11 +170,14 @@ async def test_audio_transcription_uses_authenticated_storage_namespace(
             "content_type": "audio/wav",
         }
     ]
-    transcripts = await _transcribe_chat_audio_attachments(records, USER_ID)
+    db = MagicMock()
+    transcripts = await _transcribe_chat_audio_attachments(records, USER_ID, db)
 
     assert transcripts == {str(FILE_ID): "The water cycle"}
     storage.get_object.assert_awaited_once_with(key=f"chat-attachments/{USER_ID}/{FILE_ID}")
-    transcribe.assert_awaited_once_with(_valid_wav(), "audio/wav", "voice.wav")
+    transcribe.assert_awaited_once_with(
+        _valid_wav(), "audio/wav", "voice.wav", db=db, user_id=USER_ID
+    )
 
 
 def test_hidden_audio_transcript_is_reused_for_chat_retry() -> None:
@@ -219,9 +223,11 @@ async def test_chat_retry_reuses_transcript_without_reading_audio_again(
             "content_type": "audio/wav",
         }
     ]
+    db = MagicMock()
     transcripts = await _transcribe_chat_audio_attachments(
         records,
         USER_ID,
+        db,
         {str(FILE_ID): "The water cycle"},
     )
 

@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -15,10 +14,13 @@ import {
   View,
 } from "react-native";
 import * as Updates from "expo-updates";
+import { ENV } from "../config/env";
 import * as WebBrowser from "expo-web-browser";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AIMonthlySpendStatus,
+  AIUsageHistoryItem,
   EscalationItem,
   MeProfile,
   mobileApi,
@@ -29,6 +31,9 @@ import {
   WalletBalanceResponse,
 } from "../api/client";
 import { RichMessageText } from "../components/RichMessageText";
+import { TeacherApplicationScreen } from "./TeacherApplicationScreen";
+import { TeacherStudentAssignmentsScreen } from "./TeacherStudentAssignmentsScreen";
+import { StudentSchoolMembershipScreen } from "./StudentSchoolMembershipScreen";
 import { SITE_LINKS } from "../config/siteLinks";
 import { useToast } from "../context/ToastContext";
 import { getFriendlyErrorMessage } from "../lib/errors";
@@ -41,7 +46,17 @@ import { ThemeColors } from "../theme/colors";
 import { ThemeMode, useTheme } from "../theme/ThemeContext";
 
 export type MoreSection =
-  "menu" | "billing" | "notifications" | "settings" | "studentEscalations" | "teacher" | "support";
+  | "menu"
+  | "billing"
+  | "notifications"
+  | "settings"
+  | "studentEscalations"
+  | "studentTeachers"
+  | "studentSchool"
+  | "teacher"
+  | "teacherAssignments"
+  | "teacherApplication"
+  | "support";
 
 function formatNotificationDate(value?: string | null): string {
   if (!value) return "";
@@ -112,6 +127,8 @@ export function MoreScreen({
   // Billing
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [aiUsageHistory, setAiUsageHistory] = useState<AIUsageHistoryItem[]>([]);
+  const [aiMonthlySpend, setAiMonthlySpend] = useState<AIMonthlySpendStatus | null>(null);
   const [mpesaPhone, setMpesaPhone] = useState("");
   const [mpesaPlan, setMpesaPlan] = useState<"pro" | "topup">("pro");
   const [topupAmount, setTopupAmount] = useState("100");
@@ -168,6 +185,15 @@ export function MoreScreen({
   const [deleteOtpOpen, setDeleteOtpOpen] = useState(false);
   const [deleteOtp, setDeleteOtp] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deletionStatusToken, setDeletionStatusToken] = useState<string | null>(null);
+  const [deletionStatus, setDeletionStatus] = useState<{
+    status: string;
+    stage: string | null;
+    attempts: number;
+    completed_at?: string | null;
+    last_error_category?: string | null;
+  } | null>(null);
+  const [checkingDeletionStatus, setCheckingDeletionStatus] = useState(false);
 
   // Support
   const [contactEmail, setContactEmail] = useState(profile?.email || "");
@@ -187,12 +213,16 @@ export function MoreScreen({
   }, [initialSection]);
 
   const loadBilling = useCallback(async () => {
-    const [w, p] = await Promise.allSettled([
+    const [w, p, usage, budget] = await Promise.allSettled([
       mobileApi.getWallet(accessToken),
       mobileApi.listPlans(accessToken),
+      mobileApi.getAIUsageHistory(accessToken, 50),
+      mobileApi.getAIMonthlySpendStatus(accessToken),
     ]);
     if (w.status === "fulfilled") setWallet(w.value);
     if (p.status === "fulfilled") setPlans(Array.isArray(p.value) ? p.value : []);
+    if (usage.status === "fulfilled") setAiUsageHistory(usage.value);
+    if (budget.status === "fulfilled") setAiMonthlySpend(budget.value);
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {
@@ -467,11 +497,9 @@ export function MoreScreen({
 
   const handleExportData = async () => {
     try {
-      const data = await mobileApi.exportUserData(accessToken);
-      await Share.share({
-        title: "GilaniAI Account Export",
-        message: JSON.stringify(data, null, 2),
-      });
+      const result = await mobileApi.createAccountExportArchiveLink(accessToken);
+      const apiBaseUrl = ENV.apiBaseUrl.replace(/\/+$/, "");
+      await WebBrowser.openBrowserAsync(`${apiBaseUrl}${result.download_path}`);
     } catch (err) {
       Alert.alert("Export failed", getFriendlyErrorMessage(err));
     }
@@ -501,6 +529,34 @@ export function MoreScreen({
     }
   };
 
+  if (section === "teacherApplication") {
+    return (
+      <View style={styles.root}>
+        <Pressable onPress={() => setSection("menu")} style={styles.backBar}>
+          <Ionicons name="arrow-back" size={18} color={colors.primary} />
+          <Text style={styles.backText}>Back to More</Text>
+        </Pressable>
+        <TeacherApplicationScreen accessToken={accessToken} />
+      </View>
+    );
+  }
+
+  if (section === "teacherAssignments" || section === "studentTeachers") {
+    return (
+      <TeacherStudentAssignmentsScreen
+        accessToken={accessToken}
+        mode={section === "teacherAssignments" ? "teacher" : "student"}
+        onBack={() => setSection("menu")}
+      />
+    );
+  }
+
+  if (section === "studentSchool") {
+    return (
+      <StudentSchoolMembershipScreen accessToken={accessToken} onBack={() => setSection("menu")} />
+    );
+  }
+
   if (section !== "menu") {
     const pendingCount = escalations.filter((e) => e.status === "pending").length;
     const inReviewCount = escalations.filter((e) => e.status === "in_review").length;
@@ -528,6 +584,34 @@ export function MoreScreen({
                   </Text>
                   <Text style={styles.cardSub}>
                     Token Balance: {wallet?.balance_tokens ?? 0} tokens
+                  </Text>
+                </View>
+
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Monthly AI credit spending</Text>
+                  <Text style={styles.cardSub}>
+                    {aiMonthlySpend
+                      ? `${aiMonthlySpend.spent_credits.toLocaleString()} credits used this month`
+                      : "Monthly spending information is unavailable."}
+                  </Text>
+                  {aiMonthlySpend?.monthly_credit_spend_cap != null ? (
+                    <>
+                      <Text style={styles.cardSub}>
+                        Cap: {aiMonthlySpend.monthly_credit_spend_cap.toLocaleString()} credits
+                      </Text>
+                      <Text style={styles.cardSub}>
+                        Remaining: {(aiMonthlySpend.remaining_credits ?? 0).toLocaleString()}{" "}
+                        credits
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={styles.cardSub}>
+                      No monthly spending cap is configured for this plan.
+                    </Text>
+                  )}
+                  <Text style={styles.cardSub}>
+                    Included monthly allowance:{" "}
+                    {aiMonthlySpend?.monthly_included_credits.toLocaleString() ?? "—"} credits
                   </Text>
                 </View>
 
@@ -587,6 +671,45 @@ export function MoreScreen({
                     <Text style={styles.cardSub}>{pl.description}</Text>
                   </View>
                 ))}
+                <View style={styles.card}>
+                  <View style={styles.switchRow}>
+                    <Text style={styles.cardTitle}>Recent AI usage & charges</Text>
+                    <Pressable onPress={() => loadBilling()} accessibilityRole="button">
+                      <Text style={styles.outlineBtnText}>Refresh</Text>
+                    </Pressable>
+                  </View>
+                  {aiUsageHistory.length === 0 ? (
+                    <Text style={styles.cardSub}>No billable AI usage recorded yet.</Text>
+                  ) : (
+                    aiUsageHistory.map((item, index) => (
+                      <View
+                        key={`${item.operation_id}-${index}`}
+                        style={{
+                          paddingVertical: 10,
+                          borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.border,
+                        }}
+                      >
+                        <Text style={styles.cardSub}>
+                          {item.task_type.replaceAll("_", " ")} · {item.status}
+                        </Text>
+                        <Text style={styles.cardTitle}>{item.model_key}</Text>
+                        <Text style={styles.cardSub}>
+                          {item.total_tokens.toLocaleString()} tokens
+                          {item.quoted_customer_charge_credits != null
+                            ? ` · ${item.quoted_customer_charge_credits.toLocaleString()} credits`
+                            : " · no learner charge recorded"}
+                        </Text>
+                        <Text style={styles.cardSub}>
+                          {new Date(item.created_at).toLocaleString()}
+                          {item.usage_source !== "provider"
+                            ? ` · usage: ${item.usage_source.replaceAll("_", " ")}`
+                            : ""}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
                 <Pressable
                   onPress={() => WebBrowser.openBrowserAsync(SITE_LINKS.pricing)}
                   style={styles.outlineBtn}
@@ -1077,23 +1200,29 @@ export function MoreScreen({
                   )}
                   <Pressable
                     onPress={() =>
-                      Alert.alert("Delete Account", "Request permanent account deletion?", [
-                        { text: "Cancel", style: "cancel" },
-                        {
-                          text: "Request Deletion",
-                          style: "destructive",
-                          onPress: async () => {
-                            try {
-                              await mobileApi.requestAccountDeletion(accessToken);
-                              setDeleteOtp("");
-                              setDeleteOtpOpen(true);
-                              toast.info("Enter the 6-digit code sent to your email.");
-                            } catch (err) {
-                              Alert.alert("Error", getFriendlyErrorMessage(err));
-                            }
+                      Alert.alert(
+                        "Delete Account",
+                        "Deactivate your account and delete personal learning data? Financial and security records may be retained where required.",
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Request Deletion",
+                            style: "destructive",
+                            onPress: async () => {
+                              try {
+                                await mobileApi.requestAccountDeletion(accessToken);
+                                setDeleteOtp("");
+                                setDeleteOtpOpen(true);
+                                toast.info(
+                                  "Enter the 6-digit code sent to your registered email address.",
+                                );
+                              } catch (err) {
+                                Alert.alert("Error", getFriendlyErrorMessage(err));
+                              }
+                            },
                           },
-                        },
-                      ])
+                        ],
+                      )
                     }
                     style={styles.dangerBtn}
                   >
@@ -1147,10 +1276,16 @@ export function MoreScreen({
                         <Pressable
                           onPress={async () => {
                             try {
+                              if (esc.status === "pending") {
+                                await mobileApi.reviewTeacherEscalation(accessToken, esc.id, {
+                                  status: "in_review",
+                                });
+                                await loadTeacherQueue();
+                              }
                               const msgs = await mobileApi.listTeacherEscalationMessages(
                                 accessToken,
                                 esc.id,
-                                20,
+                                100,
                                 0,
                               );
                               setThreadPreview(
@@ -1164,19 +1299,25 @@ export function MoreScreen({
                             }
                           }}
                         >
-                          <Text style={styles.linkText}>Inspect Chat</Text>
+                          <Text style={styles.linkText}>
+                            {esc.status === "pending" ? "Claim & Inspect" : "Inspect Chat"}
+                          </Text>
                         </Pressable>
                       </View>
                       {esc.reason ? <Text style={styles.cardSub}>{esc.reason}</Text> : null}
-                      <TextInput
-                        value={resolutionNotes[esc.id] || ""}
-                        onChangeText={(txt) => setResolutionNotes((p) => ({ ...p, [esc.id]: txt }))}
-                        placeholder="Write teacher guidance..."
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.input}
-                      />
+                      {esc.status === "in_review" ? (
+                        <TextInput
+                          value={resolutionNotes[esc.id] || ""}
+                          onChangeText={(txt) =>
+                            setResolutionNotes((p) => ({ ...p, [esc.id]: txt }))
+                          }
+                          placeholder="Write teacher guidance..."
+                          placeholderTextColor={colors.textMuted}
+                          style={styles.input}
+                        />
+                      ) : null}
                       <View style={styles.row}>
-                        {esc.status === "pending" && (
+                        {esc.status === "pending" ? (
                           <Pressable
                             onPress={() =>
                               mobileApi
@@ -1193,43 +1334,45 @@ export function MoreScreen({
                           >
                             <Text style={styles.outlineBtnText}>Claim</Text>
                           </Pressable>
-                        )}
-                        <Pressable
-                          onPress={() =>
-                            mobileApi
-                              .reviewTeacherEscalation(accessToken, esc.id, {
-                                status: "resolved",
-                                resolution_note: resolutionNotes[esc.id] || "Reviewed",
-                              })
-                              .then(async () => {
-                                await loadTeacherQueue();
-                                toast.success("Escalation resolved.");
-                              })
-                              .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                          }
-                          style={[styles.primaryBtn, { flex: 1 }]}
-                        >
-                          <Text style={styles.primaryBtnText}>Resolve</Text>
-                        </Pressable>
-                        {esc.status !== "closed" && (
-                          <Pressable
-                            onPress={() =>
-                              mobileApi
-                                .reviewTeacherEscalation(accessToken, esc.id, {
-                                  status: "closed",
-                                  resolution_note: resolutionNotes[esc.id] || undefined,
-                                })
-                                .then(async () => {
-                                  await loadTeacherQueue();
-                                  toast.success("Escalation closed.");
-                                })
-                                .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
-                            }
-                            style={styles.outlineBtn}
-                          >
-                            <Text style={styles.outlineBtnText}>Close</Text>
-                          </Pressable>
-                        )}
+                        ) : null}
+                        {esc.status === "in_review" ? (
+                          <>
+                            <Pressable
+                              disabled={!(resolutionNotes[esc.id] || "").trim()}
+                              onPress={() =>
+                                mobileApi
+                                  .reviewTeacherEscalation(accessToken, esc.id, {
+                                    status: "resolved",
+                                    resolution_note: (resolutionNotes[esc.id] || "").trim(),
+                                  })
+                                  .then(async () => {
+                                    await loadTeacherQueue();
+                                    toast.success("Escalation resolved.");
+                                  })
+                                  .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                              }
+                              style={[styles.primaryBtn, { flex: 1 }]}
+                            >
+                              <Text style={styles.primaryBtnText}>Resolve</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() =>
+                                mobileApi
+                                  .reviewTeacherEscalation(accessToken, esc.id, {
+                                    status: "closed",
+                                  })
+                                  .then(async () => {
+                                    await loadTeacherQueue();
+                                    toast.success("Escalation closed.");
+                                  })
+                                  .catch((e) => Alert.alert("Error", getFriendlyErrorMessage(e)))
+                              }
+                              style={styles.outlineBtn}
+                            >
+                              <Text style={styles.outlineBtnText}>Close</Text>
+                            </Pressable>
+                          </>
+                        ) : null}
                       </View>
                     </View>
                   ))
@@ -1374,8 +1517,9 @@ export function MoreScreen({
             <View style={styles.modalCard}>
               <Text style={styles.cardTitle}>Confirm Account Deletion</Text>
               <Text style={styles.cardSub}>
-                Enter the 6-digit verification code sent to your email. This action permanently
-                deletes your account.
+                Enter the 6-digit code sent to your email. Your account will be disabled
+                immediately, then secure data removal will finish in the background. You will be
+                signed out after confirmation.
               </Text>
               <TextInput
                 value={deleteOtp}
@@ -1398,10 +1542,23 @@ export function MoreScreen({
                   onPress={async () => {
                     setConfirmingDelete(true);
                     try {
-                      await mobileApi.confirmAccountDeletion(accessToken, deleteOtp.trim());
+                      const result = await mobileApi.confirmAccountDeletion(
+                        accessToken,
+                        deleteOtp.trim(),
+                      );
                       setDeleteOtpOpen(false);
-                      toast.success("Account deleted.");
-                      onSignOut();
+                      if (result.status_token) {
+                        setDeletionStatusToken(result.status_token);
+                        setDeletionStatus({
+                          status: "pending",
+                          stage: "queued",
+                          attempts: 0,
+                        });
+                        toast.success("Deletion confirmed. You can track secure removal below.");
+                      } else {
+                        toast.success("Account deletion completed.");
+                        onSignOut();
+                      }
                     } catch (err) {
                       Alert.alert("Deletion failed", getFriendlyErrorMessage(err));
                     } finally {
@@ -1411,10 +1568,79 @@ export function MoreScreen({
                   style={[styles.dangerBtn, { flex: 1 }]}
                 >
                   <Text style={styles.dangerBtnText}>
-                    {confirmingDelete ? "Deleting…" : "Delete Permanently"}
+                    {confirmingDelete ? "Confirming…" : "Confirm Deletion"}
                   </Text>
                 </Pressable>
               </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={Boolean(deletionStatusToken)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            setDeletionStatusToken(null);
+            onSignOut();
+          }}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.cardTitle}>Account deletion progress</Text>
+              <Text style={styles.cardSub}>
+                Your account is disabled. Secure removal continues in the background.
+              </Text>
+              <Text style={styles.cardSub}>You can sign out while it retries.</Text>
+              {deletionStatus ? (
+                <>
+                  <Text style={styles.cardTitle}>
+                    {deletionStatus.status === "processed" ? "Completed" : "In progress"}
+                  </Text>
+                  <Text style={styles.cardSub}>
+                    Stage: {deletionStatus.stage || "Queued"} · Attempts: {deletionStatus.attempts}
+                  </Text>
+                  {deletionStatus.last_error_category ? (
+                    <Text style={styles.cardSub}>
+                      Last retry category: {deletionStatus.last_error_category}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+              <View style={styles.row}>
+                <Pressable
+                  onPress={async () => {
+                    if (!deletionStatusToken) return;
+                    setCheckingDeletionStatus(true);
+                    try {
+                      const status = await mobileApi.getAccountDeletionStatus(deletionStatusToken);
+                      setDeletionStatus(status);
+                    } catch (err) {
+                      Alert.alert("Status unavailable", getFriendlyErrorMessage(err));
+                    } finally {
+                      setCheckingDeletionStatus(false);
+                    }
+                  }}
+                  disabled={checkingDeletionStatus}
+                  style={[styles.outlineBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.outlineBtnText}>
+                    {checkingDeletionStatus ? "Checking…" : "Refresh status"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setDeletionStatusToken(null);
+                    onSignOut();
+                  }}
+                  style={[styles.dangerBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.dangerBtnText}>Sign out</Text>
+                </Pressable>
+              </View>
+              {deletionStatus?.status === "processed" ? (
+                <Text style={styles.cardSub}>The deletion job has completed successfully.</Text>
+              ) : null}
             </View>
           </View>
         </Modal>
@@ -1467,6 +1693,21 @@ export function MoreScreen({
                 icon: "school-outline",
                 label: "Ask a Teacher",
               },
+              {
+                key: "studentTeachers",
+                icon: "people-outline",
+                label: "My Teachers",
+              },
+              {
+                key: "studentSchool",
+                icon: "school-outline",
+                label: "My School",
+              },
+              {
+                key: "teacherApplication",
+                icon: "school",
+                label: "Become a Teacher",
+              },
             ]
           : []),
         {
@@ -1481,6 +1722,20 @@ export function MoreScreen({
         },
         ...(isTeacherOrAdmin
           ? [
+              ...(profile?.roles?.includes("teacher")
+                ? [
+                    {
+                      key: "teacherApplication",
+                      icon: "school",
+                      label: "Teacher Affiliation",
+                    },
+                    {
+                      key: "teacherAssignments",
+                      icon: "people-outline",
+                      label: "My Learners",
+                    },
+                  ]
+                : []),
               {
                 key: "teacher",
                 icon: "school-outline",

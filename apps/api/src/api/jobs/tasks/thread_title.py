@@ -30,13 +30,21 @@ async def generate_thread_title_task(
     from api.ai.title_generator import generate_thread_title
 
     try:
-        title = await generate_thread_title(prompt, model=model)
-        title = title.strip()[:80]
-        if not title:
-            return
-
         async with async_session_factory() as session:
             resolved_user_id = uuid.UUID(user_id)
+            await set_rls_user_context(session, resolved_user_id)
+            # Do not hold a database transaction or connection during model generation.
+            await session.commit()
+            title = await generate_thread_title(
+                prompt,
+                model=model,
+                db=session,
+                user_id=resolved_user_id,
+            )
+            title = title.strip()[:80]
+            if not title:
+                return
+
             await set_rls_user_context(session, resolved_user_id)
             repo = LearningRepository(session)
             thread = await repo.get_thread(uuid.UUID(thread_id), resolved_user_id)
