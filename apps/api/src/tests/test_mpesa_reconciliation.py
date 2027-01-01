@@ -936,7 +936,8 @@ async def test_duplicate_callbacks_and_atomic_pro_subscription_activation(
         ("subscription.activated", {"user_id": str(user_id), "plan": "pro"})
     ]
     persisted_evidence = [
-        item for item in session.added
+        item
+        for item in session.added
         if getattr(item, "action", None) == "payment.provider_callback.verified"
     ]
     assert len(persisted_evidence) == 1
