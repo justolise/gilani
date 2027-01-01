@@ -47,6 +47,7 @@ class FakeCommerceRepo:
         self.credited_tokens: list[int] = []
         self.activated_plans: list[str] = []
         self.outbox_events: list[tuple[str, dict[str, Any]]] = []
+        self.callback_evidence: dict[str, Any] | None = None
         self.active_prices = {
             "pro": SimpleNamespace(
                 id=uuid.uuid4(),
@@ -104,6 +105,16 @@ class FakeCommerceRepo:
             updated_at=datetime.now(UTC),
         )
         return self.payment
+
+    async def get_verified_callback_evidence(
+        self, *, payment_id: uuid.UUID, checkout_request_id: str
+    ) -> dict[str, Any] | None:
+        if (
+            self.callback_evidence
+            and self.callback_evidence.get("checkout_request_id") == checkout_request_id
+        ):
+            return self.callback_evidence
+        return None
 
     async def has_fulfilment(self, payment_id: uuid.UUID) -> bool:
         return self.fulfilled
@@ -789,6 +800,59 @@ async def test_reconcile_unrecorded_checkout_requires_full_provider_evidence() -
 
 
 @pytest.mark.asyncio
+async def test_reconciliation_uses_durable_authenticated_callback_evidence_without_query() -> None:
+    session = FakeSession()
+    repo = FakeCommerceRepo()
+    admin_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+    repo.payment = SimpleNamespace(
+        id=payment_id,
+        user_id=uuid.uuid4(),
+        idempotency_key="idem-callback-evidence",
+        phone_number="254712345678",
+        amount_kes=500,
+        plan_key="pro",
+        topup_credits=0,
+        checkout_request_id="ws_CO_callback_evidence",
+        provider_receipt=None,
+        status="pending",
+        updated_at=datetime.now(UTC),
+    )
+    repo.callback_evidence = {
+        "checkout_request_id": "ws_CO_callback_evidence",
+        "result_code": 0,
+        "amount_kes": "500",
+        "provider_receipt": "CALLBACK123",
+        "phone_number": "254712345678",
+        "evidence_source": "authenticated_daraja_stk_callback",
+    }
+
+    class NoCredentialsMpesa:
+        consumer_key = ""
+        consumer_secret = ""
+
+        async def query_stk_status(self, **_: Any) -> dict[str, Any]:
+            raise AssertionError("Stored authenticated callback evidence should be sufficient.")
+
+    service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, NoCredentialsMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    result = await service.reconcile_payment(
+        admin_user_id=admin_id,
+        payment_id=payment_id,
+        action="mark_completed",
+        reason="Recover from durable authenticated Daraja callback evidence",
+        evidence={"source": "stored_authenticated_callback"},
+        provider_receipt="CALLBACK123",
+    )
+    assert result.status == "completed"
+    assert repo.fulfilled is True
+    assert repo.subscription_activated is True
+
+
+@pytest.mark.asyncio
 async def test_duplicate_callbacks_and_atomic_pro_subscription_activation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -852,6 +916,13 @@ async def test_duplicate_callbacks_and_atomic_pro_subscription_activation(
     assert repo.outbox_events == [
         ("subscription.activated", {"user_id": str(user_id), "plan": "pro"})
     ]
+    persisted_evidence = [
+        item for item in session.added
+        if getattr(item, "action", None) == "payment.provider_callback.verified"
+    ]
+    assert len(persisted_evidence) == 1
+    assert persisted_evidence[0].metadata_["checkout_request_id"] == "ws_CO_pro_1"
+    assert persisted_evidence[0].metadata_["provider_receipt"] == "QWE123RTY"
 
     # Duplicate callback must not re-activate or emit duplicate outbox events.
     second = await service.process_callback(payload)
