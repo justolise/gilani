@@ -373,7 +373,7 @@ export const AdminPaymentsPage: React.FC = () => {
           </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-left text-xs">
+          <table className="w-full min-w-155 text-left text-xs">
             <thead className="border-b border-border text-foreground-muted">
               <tr>
                 <th className="px-3 py-2">Plan</th>
@@ -477,7 +477,7 @@ export const AdminPaymentsPage: React.FC = () => {
                         openReconcileModal({
                           id: sp.id,
                           amount_kes: sp.amount_kes,
-                          plan_key: sp.plan_key,
+                          plan_key: sp.plan_key ?? null,
                           status: "pending",
                           checkout_request_id: sp.checkout_request_id,
                         })
@@ -558,7 +558,7 @@ export const AdminPaymentsPage: React.FC = () => {
                             openReconcileModal({
                               id: p.id,
                               amount_kes: p.amount_kes,
-                              plan_key: p.plan_key,
+                              plan_key: p.plan_key ?? null,
                               status: p.status,
                             })
                           }
@@ -584,7 +584,7 @@ export const AdminPaymentsPage: React.FC = () => {
 
       {reconcileTarget && (
         <Modal
-          open={Boolean(reconcileTarget)}
+          isOpen={Boolean(reconcileTarget)}
           onClose={() => {
             if (!reconciling) setReconcileTarget(null);
           }}
