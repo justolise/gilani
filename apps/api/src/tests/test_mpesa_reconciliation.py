@@ -478,6 +478,24 @@ async def test_reconcile_mark_failed_blocks_initiating_and_unverified_checkout()
         mpesa_client=cast(Any, ConfirmingMpesa()),
         commerce_repo=cast(Any, repo),
     )
+
+    repo.callback_evidence = {
+        "checkout_request_id": "ws_CO_pending_1",
+        "result_code": 0,
+        "amount_kes": "10",
+        "provider_receipt": "CALLBACKSUCCESS",
+        "phone_number": "254712345678",
+        "evidence_source": "authenticated_daraja_stk_callback",
+    }
+    with pytest.raises(ConflictError, match="authenticated successful Daraja callback"):
+        await service_with_daraja.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_failed",
+            reason="Attempting to fail after authenticated success callback",
+            evidence={"source": "manual"},
+        )
+    repo.callback_evidence = None
     with pytest.raises(ConflictError, match="terminal failure"):
         await service_with_daraja.reconcile_payment(
             admin_user_id=admin_id,
