@@ -1,12 +1,12 @@
 """Merge payment callback evidence with worker and financial hardening heads.
 
-Revision ID: 0043_merge_payment_callback_heads
+Revision ID: 0043_merge_payment_heads
 Revises: 0042_financial_roles, 0041_payment_callback_evidence
 """
 
 from collections.abc import Sequence
 
-revision: str = "0043_merge_payment_callback_heads"
+revision: str = "0043_merge_payment_heads"
 down_revision: str | Sequence[str] | None = (
     "0042_financial_roles",
     "0041_payment_callback_evidence",
