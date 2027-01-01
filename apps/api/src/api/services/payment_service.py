@@ -775,6 +775,16 @@ class PaymentService:
             )
 
         if action == "mark_failed":
+            if payment.checkout_request_id:
+                success_callback_evidence = await self._repo.get_verified_callback_evidence(
+                    payment_id=payment.id,
+                    checkout_request_id=payment.checkout_request_id,
+                )
+                if success_callback_evidence is not None:
+                    raise ConflictError(
+                        "An authenticated successful Daraja callback is recorded; "
+                        "this payment cannot be marked failed."
+                    )
             if payment.status == "failed":
                 return AdminPaymentReconcileResponse(
                     payment_id=payment.id,
