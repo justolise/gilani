@@ -46,7 +46,7 @@ It does **not**:
    database CONNECT.
 4. Confirm the target database is the intended GilaniAI database.
 5. Confirm the current Alembic revision and that the migration branch contains
-   `0040_account_deletion_lifecycle_and_rls` and
+   `0040_deletion_lifecycle_rls` and
    `0041_worker_login_isolation`.
 
 Do not run this against production until a staging restore and acceptance test
@@ -79,14 +79,25 @@ The bootstrap alone does not make `gilani_migrator` ready to run the historical
 migration chain. Existing application objects are still owned by `postgres`,
 and migrations 0040/0041 perform privileged role operations.
 
-For the one-time migration to head 0041:
+For the one-time migration sequence through head 0042:
 
-- use the already-approved administrative migration connection;
-- leave `DATABASE_MIGRATION_ROLE` empty;
-- set `OUTBOX_WORKER_LOGIN_ROLE=gilani_worker_login` in the migration
-  environment before migration 0041 runs;
-- keep the worker process stopped until migration 0041 has completed and its
-  role memberships have been verified.
+1. Apply migrations through `0040_deletion_lifecycle_rls` using the trusted
+   administrative migration connection.
+2. Run `scripts/db/bootstrap-roles.sql` exactly once. Do not run it again
+   after migration 0041, because that migration grants worker memberships.
+3. Apply migrations through `0042_financial_roles` using the same trusted
+   administrative migration connection.
+4. Set `OUTBOX_WORKER_LOGIN_ROLE=gilani_worker_login` before migration 0041
+   runs, and keep the worker process stopped until migrations 0041 and 0042
+   have completed and the role/privilege checks have passed.
+
+For this one-time historical migration sequence:
+
+- `DATABASE_MIGRATION_URL` must use the trusted administrative login able to
+  perform the role and grant operations in migrations 0040–0042;
+- leave `DATABASE_MIGRATION_ROLE` empty (do not SET ROLE to
+  `gilani_owner` or `gilani_migrator`);
+- use an isolated staging database and a verified backup/restore point.
 
 After migration 0041, configure the API connection as
 `DATABASE_URL` using login `gilani_api`. The worker connection uses login
@@ -160,9 +171,19 @@ Supabase-managed objects. The stage-2 change must explicitly cover schema,
 table, sequence, function, type, view and default-privilege ownership, then
 prove API and migration behavior on a restored database.
 
-Financial-table hardening is also separate. The current role bootstrap does not
-revoke payment or wallet-ledger privileges. In particular, do not simply revoke
-all payment UPDATE access without first mapping the payment state machine and
-identifying the exact mutable columns. Wallet-ledger history must remain
-append-only for ordinary application and worker paths; account deletion must
-not erase financial evidence.
+Migration `0042_financial_roles` applies the first financial-table privilege
+hardening after worker-login isolation:
+
+- `gilani_runtime` cannot UPDATE or DELETE wallet-ledger rows; it retains
+  SELECT and INSERT.
+- `gilani_runtime` can UPDATE only the approved payment lifecycle columns:
+  `status`, `checkout_request_id`, `provider_receipt` and `updated_at`.
+- The account-deletion worker can UPDATE only `phone_number` and
+  `updated_at` on retained payment rows, and cannot read or update wallet
+  ledger, subscriptions or wallet accounts.
+- The existing immutable wallet-ledger trigger remains an independent control.
+
+This is not a complete payment state-machine implementation or a complete
+financial privilege audit. Validate the application write paths and payment
+state transitions in staging before release. Do not treat a successful
+migration as proof that every billing workflow is correct.
