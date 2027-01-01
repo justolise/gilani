@@ -70,7 +70,14 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
             )
 
             # 4. Embed all chunks
-            embeddings = await _embed_all(chunk_texts, settings=settings)
+            embeddings = await _embed_all(
+                chunk_texts,
+                settings=settings,
+                session=session,
+                user_id=job.user_id,
+                billing_task_type="note_embedding",
+            )
+            await session.commit()
             if len(embeddings) != len(chunk_texts) or any(item is None for item in embeddings):
                 raise RuntimeError(
                     "Embedding generation did not return a vector for every document chunk."
@@ -105,6 +112,14 @@ async def ingest_document(ctx: dict[str, object], payload: dict[str, object]) ->
 
         except Exception as exc:
             logger.exception("ingest_document failed note_id=%s", job.note_id)
+            try:
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                logger.exception(
+                    "Could not commit embedding usage for failed note_id=%s",
+                    job.note_id,
+                )
             try:
                 async with session.begin():
                     await set_rls_user_context(session, job.user_id)
@@ -172,7 +187,14 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
                 size=settings.document_chunk_size,
                 overlap=settings.document_chunk_overlap,
             )
-            embeddings = await _embed_all(chunk_texts, settings=settings)
+            embeddings = await _embed_all(
+                chunk_texts,
+                settings=settings,
+                session=session,
+                billing_scope="platform",
+                billing_task_type="global_resource_embedding",
+            )
+            await session.commit()
             if len(embeddings) != len(chunk_texts) or any(item is None for item in embeddings):
                 raise RuntimeError("Embedding generation did not return every resource chunk.")
 
@@ -205,6 +227,11 @@ async def ingest_global_resource(ctx: dict[str, object], payload: dict[str, obje
             logger.info("Global resource indexed id=%s chunks=%d", resource_id, len(chunks))
         except Exception as exc:
             logger.exception("Global resource ingestion failed id=%s", resource_id)
+            try:
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                logger.exception("Could not commit platform embedding usage")
             try:
                 async with session.begin():
                     resource = await session.get(GlobalNote, resource_id)
@@ -330,7 +357,15 @@ def _chunk_text(text: str, *, size: int, overlap: int) -> list[str]:
     return chunks
 
 
-async def _embed_all(texts: list[str], *, settings: object) -> list[list[float] | None]:
+async def _embed_all(
+    texts: list[str],
+    *,
+    settings: object,
+    session: Any | None = None,
+    user_id: uuid.UUID | None = None,
+    billing_task_type: str = "note_embedding",
+    billing_scope: str = "user",
+) -> list[list[float] | None]:
     """
     Generate embeddings for all text chunks in batches.
 
@@ -338,7 +373,14 @@ async def _embed_all(texts: list[str], *, settings: object) -> list[list[float] 
     """
     from api.services.knowledge_service import KnowledgeService
 
-    return await KnowledgeService._embed_batch(texts, task_type="RETRIEVAL_DOCUMENT")
+    return await KnowledgeService._embed_batch(
+        texts,
+        task_type="RETRIEVAL_DOCUMENT",
+        db=session,
+        user_id=user_id,
+        billing_task_type=billing_task_type,
+        billing_scope=billing_scope,
+    )
 
 
 def _make_summary(text: str, max_chars: int = 400) -> str:

@@ -56,22 +56,27 @@ async def test_teacher_lookup_success():
 
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_profile)),
+        ]
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student
     app.dependency_overrides[get_db] = lambda: mock_db
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+    with patch(
+        "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+        new_callable=AsyncMock,
+    ) as check_scope:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(teacher_id)
         assert data["email"] == teacher_email
         assert data["display_name"] == "Mrs. Kamau"
+        check_scope.assert_awaited_once_with(mock_db, teacher_id, student.user_id)
 
 
 @pytest.mark.asyncio
@@ -85,25 +90,59 @@ async def test_teacher_lookup_handles_missing_display_name():
         status="active",
         email_verified_at=datetime.now(UTC),
     )
-    mock_profile = UserProfile(user_id=teacher_id, display_name=None)
-
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(side_effect=[mock_user, mock_profile]),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["teacher"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+        ]
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student
     app.dependency_overrides[get_db] = lambda: mock_db
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+    with patch(
+        "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+        new_callable=AsyncMock,
+    ):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(teacher_id)
         assert data["display_name"] == "onungae5"
+
+
+@pytest.mark.asyncio
+async def test_teacher_lookup_rejects_suspended_teacher():
+    student = _make_student()
+    teacher_id = uuid.uuid4()
+    teacher_email = "suspended.teacher@gilaniai.site"
+    mock_user = User(
+        id=teacher_id,
+        email=teacher_email,
+        status="active",
+        email_verified_at=datetime.now(UTC),
+    )
+    mock_db = AsyncMock()
+    mock_db.execute = AsyncMock(
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one=MagicMock(return_value=False)),
+        ]
+    )
+
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_principal] = lambda: student
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(f"/v1/teacher/lookup?email={teacher_email}")
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.mark.asyncio
@@ -130,10 +169,10 @@ async def test_teacher_lookup_rejects_student_account():
 
     mock_db = AsyncMock()
     mock_db.execute = AsyncMock(
-        return_value=MagicMock(
-            scalar_one_or_none=MagicMock(return_value=mock_user),
-            scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=["student"]))),
-        )
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=mock_user)),
+            MagicMock(scalar_one=MagicMock(return_value=False)),
+        ]
     )
 
     app.dependency_overrides[get_current_principal] = lambda: student
@@ -194,6 +233,10 @@ async def test_teacher_can_read_messages_through_an_authorized_escalation():
             "count_messages",
             new_callable=AsyncMock,
             return_value=1,
+        ),
+        patch(
+            "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+            new_callable=AsyncMock,
         ),
     ):
         try:

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,8 +29,11 @@ class MpesaInitiateRequest(BaseModel):
     )
     amount: int | None = Field(
         default=None,
-        ge=10,
-        description="Amount in KES (required and minimum KES 10 if plan='topup')",
+        ge=1,
+        le=2_147_483_647,
+        description=(
+            "Amount in KES; the active server-owned top-up minimum is enforced at checkout."
+        ),
     )
 
     @field_validator("phone")
@@ -97,9 +100,13 @@ class PaymentStatusResponse(BaseModel):
 
 
 class WalletBalanceResponse(BaseModel):
-    """User wallet token balance and subscription status."""
+    """User wallet credit balances and subscription status."""
 
     balance_tokens: int
+    purchased_credits: int
+    included_credits_remaining: int
+    billing_hold: bool = False
+    included_period_end: date | None = None
     active_plan: str
     plan_expires_at: datetime | None = None
 
@@ -116,8 +123,8 @@ class PlanDetailsResponse(BaseModel):
     daily_planners: int
     daily_notes: int
     features: list[str]
-    topup_tokens_per_kes: int = 1000
-    topup_min_kes: int = 10
+    topup_tokens_per_kes: int
+    topup_min_kes: int
     topup_non_expiring: bool = True
     topup_non_refundable: bool = True
 

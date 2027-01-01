@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AdminUserProfile(BaseModel):
@@ -12,6 +12,7 @@ class AdminUserProfile(BaseModel):
     curriculum: str | None = None
     grade_level: str | None = None
     role: str
+    status: str = "active"
     plan_key: str = "free"
     conversation_count: int = 0
     created_at: datetime
@@ -22,9 +23,73 @@ class AdminUserListResponse(BaseModel):
     total: int
 
 
+class UpdateUserStatusRequest(BaseModel):
+    status: Literal["active", "suspended"]
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class UpdateUserStatusResponse(BaseModel):
+    user_id: uuid.UUID
+    previous_status: str
+    new_status: str
+    revoked_assignments: int = 0
+    revoked_memberships: int = 0
+    updated_at: datetime
+
+
+class AdminAuditLogItem(BaseModel):
+    id: uuid.UUID
+    actor_id: uuid.UUID | None = None
+    action: str
+    subject_id: uuid.UUID | None = None
+    request_id: str | None = None
+    metadata: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class AdminAuditLogListResponse(BaseModel):
+    items: list[AdminAuditLogItem]
+    total: int
+
+
+class AdminNotificationHealthResponse(BaseModel):
+    pending_outbox_events: int
+    due_outbox_events: int
+    failed_outbox_events: int
+    oldest_pending_at: datetime | None = None
+    processed_outbox_events_24h: int
+    failed_email_deliveries_24h: int
+    last_email_failure_at: datetime | None = None
+
+
+class AdminDailyActivityItem(BaseModel):
+    date: str
+    new_users: int = 0
+    conversations: int = 0
+    messages: int = 0
+    quiz_attempts: int = 0
+    completed_study_items: int = 0
+
+
+class AdminPlatformReportResponse(BaseModel):
+    period_days: int
+    totals: AdminDailyActivityItem
+    daily: list[AdminDailyActivityItem]
+    pending_teacher_applications: int
+    pending_school_memberships: int
+
+
 class UpdateUserRoleRequest(BaseModel):
     role: str = Field(..., pattern="^(student|teacher|admin)$")
-    reason: str | None = Field(default=None, max_length=500)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def require_nonempty_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("A reason is required for every role change.")
+        return normalized
 
 
 class UpdateUserRoleResponse(BaseModel):

@@ -73,6 +73,21 @@ def upgrade() -> None:
         "guardian_consents",
         "revision_schedules",
         "revision_reminder_deliveries",
+        "schools",
+        "teacher_applications",
+        "teacher_profiles",
+        "school_memberships",
+        "teacher_student_assignments",
+        "ai_model_catalog",
+        "ai_model_price_versions",
+        "plan_entitlements",
+        "ai_usage_events",
+        "ai_credit_reservations",
+        "ai_provider_invoices",
+        "ai_provider_invoice_lines",
+        "ai_task_routing_policies",
+        "payment_price_versions",
+        "ai_provider_spend_limits",
     }
     baseline_tables = [
         table for table in Base.metadata.sorted_tables if table.name not in later_migration_tables

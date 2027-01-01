@@ -30,6 +30,11 @@ services:
         sync: false
       - key: DATABASE_MIGRATION_URL
         sync: false
+      # api.run_services passes these only to the Arq child and strips them from Uvicorn.
+      - key: OUTBOX_WORKER_LOGIN_ROLE
+        sync: false
+      - key: OUTBOX_WORKER_DATABASE_URL
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_KEY

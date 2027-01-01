@@ -32,3 +32,20 @@ def _reset_fastapi_dependency_overrides():
     app.dependency_overrides.clear()
     yield
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def allow_mock_outbox_worker_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip PostgreSQL role switching for mocked-session unit tests.
+
+    Real membership checks and SET LOCAL ROLE behavior are covered by the
+    PostgreSQL account-deletion/outbox integration tests.
+    """
+
+    async def allow_mocked_session(_session: object, _role_name: str) -> None:
+        return None
+
+    monkeypatch.setattr(
+        "api.jobs.tasks.outbox_worker._assume_worker_role",
+        allow_mocked_session,
+    )

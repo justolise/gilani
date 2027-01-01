@@ -308,7 +308,10 @@ class TestChatSseAttachmentsAndTools:
         mock_fetch = AsyncMock(return_value=(b"imgdata", "image/png"))
         with (
             patch("api.api.v1.chat.fetch_attachment", mock_fetch),
-            patch("api.api.v1.chat.get_llm_provider", return_value=mock_provider),
+            patch(
+                "api.api.v1.chat.get_task_llm_provider",
+                new=AsyncMock(return_value=mock_provider),
+            ),
             patch("api.api.v1.chat.LearningRepository", return_value=mock_repo),
             patch(
                 "api.api.v1.chat.IdentityRepository.get_profile",
@@ -322,6 +325,11 @@ class TestChatSseAttachmentsAndTools:
                 "api.api.v1.chat.KnowledgeService.retrieve_context",
                 AsyncMock(return_value=MagicMock(formatted="", chunks=[])),
             ),
+            patch(
+                "api.services.ai_usage_service.AIUsageService.record_provider_call",
+                new=AsyncMock(),
+            ),
+            patch("api.db.session.set_rls_user_context", new=AsyncMock()),
         ):
             resp = client.post(
                 f"/v1/chat/{THREAD_ID}/message",

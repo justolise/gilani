@@ -205,7 +205,7 @@ async def test_teacher_review_escalation_injects_message(
         user_id=student_id,
         conversation_id=convo_id,
         reviewer_id=teacher_principal.user_id,
-        status="open",
+        status="in_review",
         reason="Help needed",
     )
     mock_teacher_profile = UserProfile(
@@ -236,6 +236,10 @@ async def test_teacher_review_escalation_injects_message(
     monkeypatch.setattr(
         "api.api.v1.teacher_escalations.IdentityRepository",
         lambda _db: identity_repo,
+    )
+    monkeypatch.setattr(
+        "api.api.v1.teacher_escalations.ensure_teacher_student_scope",
+        AsyncMock(),
     )
     app.dependency_overrides[get_current_principal] = lambda: teacher_principal
     app.dependency_overrides[get_db] = lambda: mock_db

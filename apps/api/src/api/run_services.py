@@ -16,6 +16,22 @@ from pathlib import Path
 logger = logging.getLogger("api.run_services")
 
 
+_WORKER_ONLY_ENV_KEYS = ("OUTBOX_WORKER_DATABASE_URL", "OUTBOX_WORKER_LOGIN_ROLE")
+
+
+def _worker_environment() -> dict[str, str]:
+    """Return the supervisor environment for the isolated Arq worker child."""
+    return os.environ.copy()
+
+
+def _api_environment() -> dict[str, str]:
+    """Remove privileged outbox-worker credentials before starting Uvicorn."""
+    environment = os.environ.copy()
+    for key in _WORKER_ONLY_ENV_KEYS:
+        environment.pop(key, None)
+    return environment
+
+
 def _worker_executable() -> str:
     """Return the Arq CLI installed alongside the active Python interpreter."""
     executable = Path(sys.executable).with_name("arq")
@@ -45,6 +61,7 @@ async def _supervise_worker(shutdown_requested: asyncio.Event) -> None:
         worker = await asyncio.create_subprocess_exec(
             _worker_executable(),
             "api.jobs.worker.WorkerSettings",
+            env=_worker_environment(),
         )
         worker_wait = asyncio.create_task(worker.wait())
         shutdown_wait = asyncio.create_task(shutdown_requested.wait())
@@ -95,6 +112,7 @@ async def run_services() -> int:
             "0.0.0.0",
             "--port",
             port,
+            env=_api_environment(),
         )
     except BaseException:
         shutdown_requested.set()

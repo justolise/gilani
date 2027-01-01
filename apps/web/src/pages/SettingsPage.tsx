@@ -109,14 +109,13 @@ export const SettingsPage: React.FC = () => {
     setExporting(true);
     setStatusMsg(null);
     try {
-      const data = await api.exportData();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const blob = await api.exportDataArchive();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `gilani-data-${user?.id || "export"}.json`;
+      a.download = `gilaniai-account-export-${user?.id || "account"}.zip`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setStatusMsg({ text: "Data export downloaded successfully.", type: "success" });
     } catch {
       setStatusMsg({ text: "Failed to export data. Please try again.", type: "error" });
@@ -372,8 +371,8 @@ export const SettingsPage: React.FC = () => {
           <h2 className="text-sm font-semibold text-foreground">Privacy & Data</h2>
         </div>
         <p className="text-xs text-foreground-muted mb-4">
-          Download a copy of all your personal data stored on GilaniAI. This includes your
-          conversations, notes, quiz results, and account information.
+          Download a ZIP containing your account records, learning history, notes, and original
+          uploaded files, including supported chat attachments.
         </p>
         <Button
           variant="outline"
@@ -383,7 +382,7 @@ export const SettingsPage: React.FC = () => {
           className="flex items-center gap-2"
         >
           <Download className="h-4 w-4" />
-          <span>{exporting ? "Preparing export…" : "Download my data"}</span>
+          <span>{exporting ? "Preparing export…" : "Download my data (.zip)"}</span>
         </Button>
       </Card>
 
@@ -397,8 +396,9 @@ export const SettingsPage: React.FC = () => {
         {deletionStep === "idle" && (
           <>
             <p className="text-xs text-foreground-muted mb-4">
-              Permanently delete your account and all associated data. This action cannot be undone
-              and your learning history, notes, and quiz results will be irrevocably removed.
+              Permanently delete your account and erase your personal profile and learning data.
+              Some financial, audit, and guardian-consent evidence may be retained in pseudonymized
+              form where required.
             </p>
             <Button
               variant="danger"
@@ -415,8 +415,9 @@ export const SettingsPage: React.FC = () => {
         {deletionStep === "confirm" && (
           <div className="space-y-4">
             <p className="text-xs text-foreground-muted">
-              Are you sure? This will permanently erase your account, all conversations, notes, quiz
-              history and billing records. We will send a verification code to confirm.
+              We will send a one-time code to your registered email. Your profile and learning data
+              will be erased after confirmation. Required financial and audit records may be retained
+              without your direct account identifiers.
             </p>
             <div className="flex gap-2">
               <Button

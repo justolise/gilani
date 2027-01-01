@@ -382,9 +382,9 @@ class LearningRepository:
     ) -> list[Escalation]:
         stmt = select(Escalation)
         if not include_assigned_to_others:
-            stmt = stmt.where(
-                (Escalation.reviewer_id == teacher_id) | (Escalation.reviewer_id.is_(None))
-            )
+            # Teachers only see escalations explicitly assigned to them.
+            # Unassigned work is visible to admins, who can route it deliberately.
+            stmt = stmt.where(Escalation.reviewer_id == teacher_id)
         if status_filter == "pending":
             stmt = stmt.where(Escalation.status == "open")
         elif status_filter == "reviewed":
@@ -406,15 +406,13 @@ class LearningRepository:
         status: str,
         can_take_over: bool = False,
     ) -> Escalation | None:
-        """Atomically claim an unassigned escalation or update one already assigned to us."""
+        """Atomically update an escalation assigned to this reviewer (or admin takeover)."""
         predicates = [
             Escalation.id == escalation_id,
             Escalation.status.in_(["open", "in_review"]),
         ]
         if not can_take_over:
-            predicates.append(
-                (Escalation.reviewer_id.is_(None)) | (Escalation.reviewer_id == reviewer_id)
-            )
+            predicates.append(Escalation.reviewer_id == reviewer_id)
         stmt = (
             update(Escalation)
             .where(*predicates)

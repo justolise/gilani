@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, migration/monorepo-foundation]
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/**']
   workflow_dispatch:
 
 concurrency:
@@ -74,6 +74,109 @@ jobs:
           # Build-only placeholder; CI must never use a production API.
           EXPO_PUBLIC_API_BASE_URL: https://api.ci.invalid
 
+  # ─── OpenAPI / generated TypeScript contract ──────────────────────────────
+  api-contract:
+    name: OpenAPI Contract & Generated TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: openapi-types-${{ github.event.pull_request.head.ref || github.ref_name }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout Pull Request Branch
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install JavaScript Dependencies (frozen)
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv==0.13.4
+
+      - name: Install API Dependencies (locked)
+        working-directory: apps/api
+        run: uv sync --locked
+
+      - name: Export FastAPI OpenAPI schema
+        working-directory: apps/api
+        run: |
+          uv run --locked python -c \
+            "import json; from api.main import app; print(json.dumps(app.openapi(), indent=2))" \
+            > /tmp/openapi.json
+        env:
+          APP_NAME: GilaniAI Contract Test
+          APP_VERSION: 4.4.0
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://test:test@localhost:5433/test
+          DATABASE_MIGRATION_URL: postgresql+psycopg://test:test@localhost:5433/test
+          REDIS_URL: redis://localhost:6380/0
+
+      - name: Generate TypeScript declarations from OpenAPI
+        run: pnpm --filter web run generate:api
+        env:
+          OPENAPI_SCHEMA_PATH: /tmp/openapi.json
+
+      - name: Detect generated API declaration changes
+        id: schema-diff
+        run: |
+          if git diff --quiet -- apps/web/src/api/schema.d.ts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit regenerated API declarations to the pull request branch
+        if: >-
+          steps.schema-diff.outputs.changed == 'true' &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUSKY: "0"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/src/api/schema.d.ts
+          git commit -m "chore(api): regenerate OpenAPI TypeScript declarations"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
+          gh workflow run ci.yml --ref "${GITHUB_HEAD_REF}"
+
+      - name: Fail when generated declarations are stale and cannot be committed
+        if: >-
+          steps.schema-diff.outputs.changed == 'true' &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name != github.repository)
+        run: |
+          echo "Generated API declarations are stale. Regenerate apps/web/src/api/schema.d.ts."
+          exit 1
+
+      - name: Upload generated OpenAPI declarations for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-types
+          path: apps/web/src/api/schema.d.ts
+          if-no-files-found: ignore
+
   # ─── Python / FastAPI ────────────────────────────────────────────────────
   api:
     name: Python API Validation
@@ -105,10 +208,27 @@ jobs:
       - name: Compile Python Source
         run: uv run --locked python -m compileall -q src
 
-      - name: Validate staging load-test and database operations scripts
+      - name: Validate staging and database operations scripts
         run: |
-          python -m py_compile ../../tests/load/locustfile.py
-          bash -n ../../scripts/backup-postgres.sh ../../scripts/restore-postgres-drill.sh
+          python -m py_compile \
+            ../../tests/load/config.py \
+            ../../tests/load/locustfile.py \
+            ../../scripts/write-pg-service-file.py \
+            ../../tests/scripts/test_pg_service_file.py \
+            ../../tests/scripts/test_load_test_config.py
+          python ../../tests/scripts/test_pg_service_file.py
+          python ../../tests/scripts/test_load_test_config.py
+          bash -n \
+            ../../scripts/backup-postgres.sh \
+            ../../scripts/restore-postgres-drill.sh \
+            ../../scripts/capture-schema-snapshot.sh \
+            ../../scripts/staging-smoke.sh \
+            ../../scripts/test-staging-smoke-guards.sh \
+            ../../scripts/staging-journey-smoke.sh \
+            ../../scripts/test-staging-journey-guards.sh
+          bash ../../scripts/test-staging-smoke-guards.sh
+          bash ../../scripts/test-staging-journey-guards.sh
+          ruby -e 'require "yaml"; YAML.load_file("../../.github/workflows/staging-role-acceptance.yml")'
 
       - name: Lint — ruff
         run: uv run --locked ruff check src alembic
@@ -122,6 +242,45 @@ jobs:
       - name: Run unit tests
         run: uv run --locked pytest src/tests -q --tb=short
 
+
+  # ─── Runtime dependency security audit ────────────────────────────────────
+  dependency-security:
+    name: Runtime Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install JavaScript Dependencies (frozen)
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit production JavaScript dependencies
+        run: pnpm audit --prod --audit-level high
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv==0.13.4
+
+      - name: Export locked Python runtime dependencies
+        working-directory: apps/api
+        run: uv export --locked --format requirements-txt --no-dev --no-emit-project --output-file /tmp/api-runtime-requirements.txt
+
+      - name: Audit Python runtime dependencies
+        run: uvx --from pip-audit==2.9.0 pip-audit --requirement /tmp/api-runtime-requirements.txt
 
   # ─── PostgreSQL / pgvector migration integration ─────────────────────────
   database:
@@ -172,14 +331,121 @@ jobs:
       - name: Install API Dependencies (locked)
         run: uv sync --locked
 
-      - name: Apply all Alembic migrations
-        run: uv run --locked alembic upgrade head
+      - name: Apply migrations through worker-role prerequisites
+        run: uv run --locked alembic upgrade 0040_deletion_lifecycle_rls
         env:
           APP_NAME: GilaniAI
           ENVIRONMENT: test
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
           REDIS_URL: redis://localhost:6379/0
+
+      - name: Test staged database role bootstrap
+        run: psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f ../../scripts/db/bootstrap-roles.sql
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+
+      - name: Apply remaining migrations through financial hardening
+        run: uv run --locked alembic upgrade head
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          OUTBOX_WORKER_LOGIN_ROLE: gilani_worker_login
+          REDIS_URL: redis://localhost:6379/0
+
+      - name: Verify application and worker role boundaries
+        run: |
+          psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT pg_has_role('gilani_api', 'gilani_runtime', 'MEMBER') THEN
+              RAISE EXCEPTION 'API login does not inherit gilani_runtime';
+            END IF;
+            IF NOT pg_has_role('gilani_migrator', 'gilani_owner', 'MEMBER') THEN
+              RAISE EXCEPTION 'Migration login cannot assume gilani_owner';
+            END IF;
+            IF NOT pg_has_role('gilani_worker_login', 'gilani_outbox_worker', 'SET')
+               OR NOT pg_has_role(
+                 'gilani_worker_login', 'gilani_account_deletion_worker', 'SET'
+               ) THEN
+              RAISE EXCEPTION 'Worker login cannot assume both dedicated worker roles';
+            END IF;
+            IF EXISTS (
+              SELECT 1 FROM pg_roles
+              WHERE rolname IN (
+                'gilani_api', 'gilani_migrator', 'gilani_worker_login', 'gilani_runtime'
+              )
+              AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)
+            ) THEN
+              RAISE EXCEPTION 'An application role has an elevated PostgreSQL attribute';
+            END IF;
+            IF EXISTS (
+              SELECT 1 FROM pg_roles
+              WHERE rolname = 'gilani_worker_login'
+                AND (NOT rolcanlogin OR rolinherit)
+            ) THEN
+              RAISE EXCEPTION 'Worker login must be LOGIN and NOINHERIT';
+            END IF;
+            IF EXISTS (
+              SELECT 1 FROM pg_roles
+              WHERE rolname = 'gilani_runtime' AND rolcanlogin
+            ) THEN
+              RAISE EXCEPTION 'gilani_runtime must remain NOLOGIN';
+            END IF;
+            IF has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'UPDATE'
+            ) OR has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'DELETE'
+            ) OR has_table_privilege(
+              'gilani_runtime', 'commerce.payments', 'DELETE'
+            ) THEN
+              RAISE EXCEPTION 'Runtime role retains forbidden financial-table writes';
+            END IF;
+            IF NOT has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'SELECT'
+            ) OR NOT has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'INSERT'
+            ) THEN
+              RAISE EXCEPTION 'Runtime role lost required wallet-ledger access';
+            END IF;
+            IF NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'status', 'UPDATE'
+            ) OR NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'checkout_request_id', 'UPDATE'
+            ) OR NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'provider_receipt', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'amount_kes', 'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Runtime payment column privileges are not correctly scoped';
+            END IF;
+            IF NOT has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'phone_number', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'amount_kes', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'status', 'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Account-deletion payment privileges are not column-scoped';
+            END IF;
+            IF has_table_privilege(
+              'gilani_account_deletion_worker',
+              'commerce.wallet_ledger_entries',
+              'SELECT'
+            ) OR has_table_privilege(
+              'gilani_account_deletion_worker', 'commerce.subscriptions', 'SELECT'
+            ) OR has_table_privilege(
+              'gilani_account_deletion_worker', 'commerce.wallet_accounts', 'SELECT'
+            ) THEN
+              RAISE EXCEPTION 'Account-deletion worker retains unnecessary financial reads';
+            END IF;
+          END
+          $roles$;
+          SQL
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
 
       - name: Run PostgreSQL and Redis reliability integration tests
@@ -191,6 +457,21 @@ jobs:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
           REDIS_URL: redis://localhost:6380/0
           RUN_RELIABILITY_INTEGRATION: "1"
+
+      - name: Run PostgreSQL RLS and teacher progress integration tests
+        run: uv run --locked pytest src/tests/integration -q --tb=short
+        env:
+          APP_NAME: GilaniAI
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test
+          REDIS_URL: redis://localhost:6380/0
+          RUN_AI_MODEL_REGISTRY_INTEGRATION: "1"
+          RUN_AI_PROVIDER_INVOICE_INTEGRATION: "1"
+          RUN_AI_BILLING_E2E_INTEGRATION: "1"
+          RUN_PAYMENT_FULFILMENT_INTEGRATION: "1"
+          RUN_AI_MONTHLY_CAP_INTEGRATION: "1"
 
       - name: Verify pgvector extension, HNSW indexes, and escalation RLS policies
         run: |
@@ -264,18 +545,7 @@ jobs:
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
-  # ─── Pending checks (documented, not yet active) ─────────────────────────
-  # The following checks remain planned:
-  #
-  # integration-redis:
-  #   - Redis integration tests
-  #   - Requires background worker setup (Phase 5)
-  #
-  # api-contract:
-  #   - OpenAPI contract validation
-  #   - Requires full API route implementation (Phase 3+)
-  #
-  # security:
-  #   - Dependency vulnerability scan (pnpm audit / pip-audit)
-  #   - Secret scanning
-  #   - Planned for Phase 1 completion / Phase 2 start
+      - name: Verify teacher school roster RLS isolation
+        run: uv run --locked pytest src/tests/integration/test_teacher_school_roster_rls.py -q --tb=short
+        env:
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gilani_test

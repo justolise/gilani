@@ -55,6 +55,7 @@ class ResilientLLMProvider(LLMProvider):
         system_prompt: str = "",
         temperature: float = 0.2,
         max_steps: int = 10,
+        max_output_tokens: int | None = None,
         tools: dict[str, Any] | None = None,
         response_schema: type[Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
@@ -62,15 +63,17 @@ class ResilientLLMProvider(LLMProvider):
         probe_token = await self._breaker.acquire_permission()
 
         try:
-            stream_gen = self._inner.stream(
-                messages,
-                model=model,
-                system_prompt=system_prompt,
-                temperature=temperature,
-                max_steps=max_steps,
-                tools=tools,
-                response_schema=response_schema,
-            )
+            stream_kwargs: dict[str, Any] = {
+                "model": model,
+                "system_prompt": system_prompt,
+                "temperature": temperature,
+                "max_steps": max_steps,
+                "tools": tools,
+                "response_schema": response_schema,
+            }
+            if max_output_tokens is not None:
+                stream_kwargs["max_output_tokens"] = max_output_tokens
+            stream_gen = self._inner.stream(messages, **stream_kwargs)
 
             async def _next_chunk(iterator: AsyncIterator[StreamChunk]) -> StreamChunk:
                 return await anext(iterator)

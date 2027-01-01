@@ -79,11 +79,45 @@ export const API_ENDPOINTS = {
       return `/v1/teacher/escalations${str ? `?${str}` : ""}`;
     },
     reviewEscalation: (id: string) => `/v1/teacher/escalations/${id}/review`,
+    escalationMessages: (id: string) => `/v1/teacher/escalations/${id}/messages`,
+    assignments: "/v1/teacher/assignments",
+    learners: "/v1/teacher/learners",
+    learnerProgress: (studentId: string) =>
+      `/v1/teacher/learners/${encodeURIComponent(studentId)}/progress`,
+    schoolRoster: (params?: { search?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.search) qs.set("search", params.search);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/teacher/school/roster${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
+    revokeAssignment: (id: string) => `/v1/teacher/assignments/${id}/revoke`,
+    application: "/v1/teacher/application",
+    schools: (search?: string) =>
+      `/v1/teacher/schools${search ? `?search=${encodeURIComponent(search)}` : ""}`,
+    applications: "/v1/teacher/applications",
+    updateApplication: (id: string) => `/v1/teacher/applications/${id}`,
+    withdrawApplication: (id: string) => `/v1/teacher/applications/${id}/withdraw`,
+  },
+  student: {
+    teacherAssignments: "/v1/student/teacher-assignments",
+    teacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}`,
+    endTeacherAssignment: (id: string) => `/v1/student/teacher-assignments/${id}/end`,
+    schools: (params?: { search?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.search) qs.set("search", params.search);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/student/schools${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
+    schoolMemberships: "/v1/student/school-memberships",
+    withdrawSchoolMembership: (id: string) => `/v1/student/school-memberships/${id}/withdraw`,
   },
   payments: {
     mpesaInitiate: "/v1/payments/mpesa/initiate",
     mpesaCallback: "/v1/payments/mpesa/callback",
     wallet: "/v1/payments/wallet",
+    aiUsage: "/v1/payments/ai-usage",
     plans: "/v1/payments/plans",
     status: (id: string) => `/v1/payments/${id}`,
   },
@@ -95,11 +129,49 @@ export const API_ENDPOINTS = {
     download: (id: string) => `/v1/resources/${id}/download`,
   },
   admin: {
+    paymentPrices: "/v1/admin/payment-prices",
+    aiBilling: {
+      models: "/v1/admin/ai-billing/models",
+      model: (id: string) => `/v1/admin/ai-billing/models/${id}`,
+      modelPrices: (id: string) => `/v1/admin/ai-billing/models/${id}/prices`,
+      plans: "/v1/admin/ai-billing/plans",
+      plan: (key: string) => `/v1/admin/ai-billing/plans/${encodeURIComponent(key)}`,
+      usage: "/v1/admin/ai-billing/usage",
+      reservationsForReview: "/v1/admin/ai-billing/reservations/review",
+      writeOffReservation: (id: string) => `/v1/admin/ai-billing/reservations/${id}/write-off`,
+      releaseUnusedReservation: (id: string) =>
+        `/v1/admin/ai-billing/reservations/${id}/release-unused`,
+      routingPolicies: "/v1/admin/ai/routing-policies",
+      providerInvoices: "/v1/admin/ai-billing/provider-invoices",
+      providerSpendLimits: "/v1/admin/ai-billing/spend-limits",
+      providerSpendLimit: (providerKey: string) =>
+        `/v1/admin/ai-billing/spend-limits/${encodeURIComponent(providerKey)}`,
+      providerInvoiceReconciliation: (id: string) =>
+        `/v1/admin/ai-billing/provider-invoices/${id}/reconciliation`,
+    },
     resources: "/v1/admin/resources",
     resource: (id: string) => `/v1/admin/resources/${id}`,
     users: "/v1/admin/users",
     updateRole: (userId: string) => `/v1/admin/users/${userId}/role`,
+    updateStatus: (userId: string) => `/v1/admin/users/${userId}/status`,
     updatePlan: (userId: string) => `/v1/admin/users/${userId}/plan`,
+    auditLogs: "/v1/admin/audit-logs",
+    notificationHealth: "/v1/admin/notification-health",
+    activityReport: "/v1/admin/reports/activity",
+    requestAccountDeletion: (userId: string) =>
+      `/v1/admin/account-lifecycle/users/${userId}/request-deletion`,
+    teacherApplications: "/v1/admin/teachers/applications",
+    teacherApplication: (id: string) => `/v1/admin/teachers/applications/${id}`,
+    schools: "/v1/admin/teachers/schools",
+    school: (id: string) => `/v1/admin/teachers/schools/${id}`,
+    schoolMemberships: (params?: { status?: string; limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set("status", params.status);
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      return `/v1/admin/teachers/school-memberships${qs.toString() ? `?${qs.toString()}` : ""}`;
+    },
+    schoolMembership: (id: string) => `/v1/admin/teachers/school-memberships/${id}`,
     escalations: "/v1/admin/escalations",
     payments: "/v1/admin/payments",
     rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
@@ -133,6 +205,7 @@ export const API_ENDPOINTS = {
     update: "/v1/settings",
     clearChat: "/v1/settings/clear-chat",
     export: "/v1/settings/export",
+    exportArchive: "/v1/settings/export/archive",
     requestDeletion: "/v1/settings/request-deletion",
     confirmDeletion: "/v1/settings/confirm-deletion",
     events: "/v1/settings/events",

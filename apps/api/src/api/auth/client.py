@@ -153,6 +153,35 @@ class SupabaseAuthClient:
         payload = {"refresh_token": refresh_token}
         return await self._post("/token?grant_type=refresh_token", payload)
 
+    async def delete_user(self, user_id: str) -> None:
+        """Delete a Supabase Auth user using the server-side service role."""
+        self._ensure_configured()
+        url = f"{self._auth_base_url}/admin/users/{user_id}"
+        async with pooled_http_client() as client:
+            try:
+                resp = await client.delete(
+                    url,
+                    headers=self._get_headers(),
+                    timeout=10.0,
+                )
+            except httpx.RequestError as exc:
+                logger.error("Supabase auth user deletion failed: %s", exc)
+                raise AppError(
+                    code="AUTH_PROVIDER_UNREACHABLE",
+                    message="Authentication provider unreachable",
+                    status_code=503,
+                ) from exc
+
+        if resp.status_code == 404:
+            # Idempotent: the upstream identity may already have been removed.
+            return
+        if resp.status_code >= 400:
+            logger.error("Supabase admin user deletion failed [%d]", resp.status_code)
+            raise SupabaseAuthError(
+                "Authentication provider could not delete the account.",
+                status_code=503 if resp.status_code >= 500 else 502,
+            )
+
     async def sign_out(self, access_token: str) -> None:
         """Sign out and revoke access token."""
         self._ensure_configured()

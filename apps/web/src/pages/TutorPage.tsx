@@ -523,6 +523,25 @@ export const TutorPage: React.FC = () => {
           onStepStart: () => {
             setStreamPhase((prev) => (prev?.kind === "writing" ? prev : { kind: "thinking" }));
           },
+          onBillingEstimate: (estimate) => {
+            if (
+              !Number.isSafeInteger(estimate.estimatedCredits) ||
+              estimate.estimatedCredits < 0 ||
+              !Number.isSafeInteger(estimate.includedCredits) ||
+              estimate.includedCredits < 0 ||
+              !Number.isSafeInteger(estimate.purchasedCredits) ||
+              estimate.purchasedCredits < 0
+            ) {
+              return;
+            }
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === currentAssistantId
+                  ? { ...message, billingEstimate: estimate }
+                  : message,
+              ),
+            );
+          },
           onActivity: ({ activityId, label, status }) => {
             if (
               typeof activityId !== "string" ||
