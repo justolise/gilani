@@ -22,6 +22,10 @@ class FakeSession:
         self.commit = AsyncMock()
         self.rollback = AsyncMock()
         self.execute = AsyncMock()
+        self.added: list[Any] = []
+
+    def add(self, obj: Any) -> None:
+        self.added.append(obj)
 
 
 class FakeMpesa:
