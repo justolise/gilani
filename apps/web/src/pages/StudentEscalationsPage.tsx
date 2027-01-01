@@ -5,13 +5,18 @@ import { GraduationCap, CheckCircle2, AlertCircle, Send, MessageSquare } from "l
 import { Card, Button, Input, Badge, Loader, EmptyState } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
-import type { EscalationResponse, ThreadResponse } from "../api/client";
+import type {
+  EscalationResponse,
+  StudentEscalationItemResponse,
+  ThreadResponse,
+} from "../api/client";
 
 export const StudentEscalationsPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
 
   const [threads, setThreads] = useState<ThreadResponse[]>([]);
+  const [escalations, setEscalations] = useState<StudentEscalationItemResponse[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState("");
   const [teacherEmail, setTeacherEmail] = useState("");
   const [reason, setReason] = useState("");
@@ -25,12 +30,18 @@ export const StudentEscalationsPage: React.FC = () => {
     let ignore = false;
     async function load() {
       try {
-        const res = await api.listThreads();
-        if (!ignore && res?.threads) {
-          setThreads(res.threads);
-          if (res.threads.length > 0) {
-            setSelectedThreadId(res.threads[0].id);
+        const [threadsRes, escRes] = await Promise.all([
+          api.listThreads(),
+          api.listStudentEscalations({ limit: 50, offset: 0 }),
+        ]);
+        if (!ignore && threadsRes?.threads) {
+          setThreads(threadsRes.threads);
+          if (threadsRes.threads.length > 0) {
+            setSelectedThreadId(threadsRes.threads[0].id);
           }
+        }
+        if (!ignore && escRes?.items) {
+          setEscalations(escRes.items);
         }
       } catch (err: unknown) {
         if (!ignore) {
@@ -75,6 +86,8 @@ export const StudentEscalationsPage: React.FC = () => {
       );
       setReason("");
       setTeacherEmail("");
+      const escRes = await api.listStudentEscalations({ limit: 50, offset: 0 });
+      setEscalations(escRes.items || []);
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Could not submit teacher review request.");
       setError(msg);
@@ -219,6 +232,67 @@ export const StudentEscalationsPage: React.FC = () => {
           </form>
         </Card>
       )}
+
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Your Review Requests</h2>
+            <p className="text-xs text-foreground-muted">
+              Track review status, assigned teacher, and open the thread to read feedback.
+            </p>
+          </div>
+          <Badge variant="neutral">{escalations.length} total</Badge>
+        </div>
+
+        {escalations.length === 0 ? (
+          <p className="text-xs text-foreground-muted">
+            You have not submitted any teacher review requests yet.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {escalations.map((esc) => (
+              <div
+                key={esc.id}
+                className="rounded-xl border border-border bg-surface-muted/30 p-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge
+                      variant={
+                        esc.status === "resolved" || esc.status === "closed"
+                          ? "success"
+                          : esc.status === "in_review"
+                            ? "info"
+                            : "warning"
+                      }
+                    >
+                      {esc.status}
+                    </Badge>
+                    {esc.reviewer_display_name && (
+                      <span className="text-xs font-medium text-foreground">
+                        Teacher: {esc.reviewer_display_name}
+                      </span>
+                    )}
+                    {esc.created_at && (
+                      <span className="text-[11px] text-foreground-muted">
+                        {new Date(esc.created_at).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-foreground-muted line-clamp-2">
+                    {esc.reason || "Requested teacher verification"}
+                  </p>
+                </div>
+                <Link to={`/app/chat/${esc.conversation_id}`}>
+                  <Button size="sm" variant="outline">
+                    Open Conversation
+                  </Button>
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   );
 };

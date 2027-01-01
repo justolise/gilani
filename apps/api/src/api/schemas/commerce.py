@@ -99,6 +99,32 @@ class PaymentStatusResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PaymentHistoryItem(BaseModel):
+    """Single payment record in the authenticated user's payment history."""
+
+    id: uuid.UUID
+    status: str
+    amount_kes: int
+    currency: str = "KES"
+    plan_key: str | None = None
+    topup_credits: int = 0
+    checkout_request_id: str | None = None
+    provider_receipt: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PaymentHistoryResponse(BaseModel):
+    """Paginated payment history for the authenticated user."""
+
+    items: list[PaymentHistoryItem]
+    total: int
+    limit: int
+    offset: int
+
+
 class WalletBalanceResponse(BaseModel):
     """User wallet credit balances and subscription status."""
 

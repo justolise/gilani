@@ -16,11 +16,13 @@ import { getFriendlyErrorMessage } from "../lib/errors";
 import { trackAnalyticsEvent } from "../lib/analytics";
 import type {
   MpesaInitiateResponse,
+  PaymentHistoryItem,
   PaymentStatusResponse,
   PlanDetailsResponse,
   RateLimitStatusResponse,
   WalletBalanceResponse,
   AIUsageHistoryItem,
+  AIMonthlySpendStatus,
 } from "../api/client";
 
 export const BillingPage: React.FC = () => {
@@ -28,6 +30,8 @@ export const BillingPage: React.FC = () => {
   const toast = useToast();
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [aiUsage, setAiUsage] = useState<AIUsageHistoryItem[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>([]);
+  const [monthlySpend, setMonthlySpend] = useState<AIMonthlySpendStatus | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
   const [quota, setQuota] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,16 +52,21 @@ export const BillingPage: React.FC = () => {
   const loadBillingData = async () => {
     setError(null);
     try {
-      const [walletRes, plansRes, quotaRes, usageRes] = await Promise.allSettled([
-        api.getWallet(),
-        api.listPlans(),
-        api.getRateLimitStatus(),
-        api.getAIUsageHistory(20),
-      ]);
+      const [walletRes, plansRes, quotaRes, usageRes, historyRes, spendRes] =
+        await Promise.allSettled([
+          api.getWallet(),
+          api.listPlans(),
+          api.getRateLimitStatus(),
+          api.getAIUsageHistory(20),
+          api.listMyPayments({ limit: 20, offset: 0 }),
+          api.getMyAIMonthlySpend(),
+        ]);
       if (walletRes.status === "fulfilled") setWallet(walletRes.value);
       if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
       if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
       if (usageRes.status === "fulfilled") setAiUsage(usageRes.value || []);
+      if (historyRes.status === "fulfilled") setPaymentHistory(historyRes.value.items || []);
+      if (spendRes.status === "fulfilled") setMonthlySpend(spendRes.value);
     } catch (err: unknown) {
       const msg = getFriendlyErrorMessage(err, "Unable to load subscription details.");
       setError(msg);
@@ -71,17 +80,22 @@ export const BillingPage: React.FC = () => {
     let ignore = false;
     async function init() {
       try {
-        const [walletRes, plansRes, quotaRes, usageRes] = await Promise.allSettled([
-          api.getWallet(),
-          api.listPlans(),
-          api.getRateLimitStatus(),
-          api.getAIUsageHistory(20),
-        ]);
+        const [walletRes, plansRes, quotaRes, usageRes, historyRes, spendRes] =
+          await Promise.allSettled([
+            api.getWallet(),
+            api.listPlans(),
+            api.getRateLimitStatus(),
+            api.getAIUsageHistory(20),
+            api.listMyPayments({ limit: 20, offset: 0 }),
+            api.getMyAIMonthlySpend(),
+          ]);
         if (ignore) return;
         if (walletRes.status === "fulfilled") setWallet(walletRes.value);
         if (plansRes.status === "fulfilled") setPlans(plansRes.value || []);
         if (quotaRes.status === "fulfilled") setQuota(quotaRes.value);
         if (usageRes.status === "fulfilled") setAiUsage(usageRes.value || []);
+        if (historyRes.status === "fulfilled") setPaymentHistory(historyRes.value.items || []);
+        if (spendRes.status === "fulfilled") setMonthlySpend(spendRes.value);
       } catch (err: unknown) {
         if (!ignore) {
           setError(getFriendlyErrorMessage(err, "Unable to load billing information."));
@@ -151,7 +165,12 @@ export const BillingPage: React.FC = () => {
     } catch (err: unknown) {
       // A definite client error means Daraja did not accept this checkout.
       // Keep the key for ambiguous/server/network failures to prevent duplicates.
-      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500 && err.status !== 409) {
+      if (
+        err instanceof ApiClientError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 409
+      ) {
         setIdempotencyKey(crypto.randomUUID());
       }
       const msg = getFriendlyErrorMessage(err, "Could not start M-Pesa payment right now.");
@@ -290,8 +309,12 @@ export const BillingPage: React.FC = () => {
               </dl>
 
               {wallet?.billing_hold && (
-                <div role="alert" className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-                  AI usage is temporarily paused while an earlier usage charge is reviewed. Contact support if this status persists.
+                <div
+                  role="alert"
+                  className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning"
+                >
+                  AI usage is temporarily paused while an earlier usage charge is reviewed. Contact
+                  support if this status persists.
                 </div>
               )}
 
@@ -299,7 +322,10 @@ export const BillingPage: React.FC = () => {
                 {wallet?.active_plan !== "pro" && (
                   <Button size="sm" onClick={() => openPaymentModal("pro")}>
                     <Zap className="size-3.5" />
-                    <span>Upgrade to Pro (KES {plans.find((plan) => plan.id === "pro")?.price_kes ?? "—"})</span>
+                    <span>
+                      Upgrade to Pro (KES{" "}
+                      {plans.find((plan) => plan.id === "pro")?.price_kes ?? "—"})
+                    </span>
                   </Button>
                 )}
                 <Button variant="outline" size="sm" onClick={() => openPaymentModal("topup")}>
@@ -353,25 +379,136 @@ export const BillingPage: React.FC = () => {
           <Card className="space-y-3">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Recent AI usage</h2>
-              <p className="text-xs text-foreground-muted">Provider calls are grouped by operation for billing; exact quotes are shown before final credit rounding.</p>
+              <p className="text-xs text-foreground-muted">
+                Provider calls are grouped by operation for billing; exact quotes are shown before
+                final credit rounding.
+              </p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-xs">
-                <thead><tr className="border-b border-border text-foreground-muted">
-                  <th className="p-2">When</th><th className="p-2">Task</th><th className="p-2">Model</th><th className="p-2">Tokens</th><th className="p-2">Usage status</th><th className="p-2">Exact credit quote</th>
-                </tr></thead>
+              <table className="w-full min-w-170 text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border text-foreground-muted">
+                    <th className="p-2">When</th>
+                    <th className="p-2">Task</th>
+                    <th className="p-2">Model</th>
+                    <th className="p-2">Tokens</th>
+                    <th className="p-2">Usage status</th>
+                    <th className="p-2">Exact credit quote</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {aiUsage.map((item) => (
-                    <tr key={`${item.operation_id}:${item.created_at}:${item.model_key}`} className="border-b border-border/60">
-                      <td className="p-2 whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
+                    <tr
+                      key={`${item.operation_id}:${item.created_at}:${item.model_key}`}
+                      className="border-b border-border/60"
+                    >
+                      <td className="p-2 whitespace-nowrap">
+                        {new Date(item.created_at).toLocaleString()}
+                      </td>
                       <td className="p-2">{item.task_type.replaceAll("_", " ")}</td>
-                      <td className="p-2">{item.provider_key}/{item.model_key}</td>
+                      <td className="p-2">
+                        {item.provider_key}/{item.model_key}
+                      </td>
                       <td className="p-2">{item.total_tokens.toLocaleString()}</td>
-                      <td className="p-2 capitalize">{item.status} · {item.usage_source.replaceAll("_", " ")}</td>
+                      <td className="p-2 capitalize">
+                        {item.status} · {item.usage_source.replaceAll("_", " ")}
+                      </td>
                       <td className="p-2">{item.quoted_customer_charge_exact ?? "Not priced"}</td>
                     </tr>
                   ))}
-                  {aiUsage.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-foreground-muted">No AI usage events recorded yet.</td></tr>}
+                  {aiUsage.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-4 text-center text-foreground-muted">
+                        No AI usage events recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {monthlySpend && (
+            <Card className="p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">Monthly AI Credit Spend</h2>
+                <p className="text-xs text-foreground-muted">
+                  Period {monthlySpend.period_start} to {monthlySpend.period_end}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-bold text-foreground">
+                  {monthlySpend.spent_credits.toLocaleString()}
+                  {monthlySpend.monthly_credit_spend_cap !== null &&
+                  monthlySpend.monthly_credit_spend_cap !== undefined
+                    ? ` / ${monthlySpend.monthly_credit_spend_cap.toLocaleString()} credits`
+                    : " credits used (no cap)"}
+                </p>
+                {monthlySpend.remaining_credits !== null &&
+                  monthlySpend.remaining_credits !== undefined && (
+                    <p className="text-xs text-foreground-muted">
+                      {monthlySpend.remaining_credits.toLocaleString()} credits remaining this month
+                    </p>
+                  )}
+              </div>
+            </Card>
+          )}
+
+          <Card className="space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Payment History & Receipts</h2>
+              <p className="text-xs text-foreground-muted">
+                All M-Pesa checkout attempts and confirmed receipts for your account.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-160 text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border text-foreground-muted">
+                    <th className="p-2">Date</th>
+                    <th className="p-2">Purpose</th>
+                    <th className="p-2">Amount</th>
+                    <th className="p-2">Credits</th>
+                    <th className="p-2">Status</th>
+                    <th className="p-2">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paymentHistory.map((item) => (
+                    <tr key={item.id} className="border-b border-border/60">
+                      <td className="p-2 whitespace-nowrap">
+                        {new Date(item.created_at).toLocaleString()}
+                      </td>
+                      <td className="p-2 uppercase">{item.plan_key || "topup"}</td>
+                      <td className="p-2 font-semibold">
+                        {item.currency} {item.amount_kes.toLocaleString()}
+                      </td>
+                      <td className="p-2">
+                        {item.topup_credits > 0 ? `+${item.topup_credits.toLocaleString()}` : "—"}
+                      </td>
+                      <td className="p-2">
+                        <Badge
+                          variant={
+                            item.status === "completed"
+                              ? "success"
+                              : item.status === "failed"
+                                ? "danger"
+                                : "warning"
+                          }
+                        >
+                          {item.status}
+                        </Badge>
+                      </td>
+                      <td className="p-2 font-mono">{item.provider_receipt || "—"}</td>
+                    </tr>
+                  ))}
+                  {paymentHistory.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-4 text-center text-foreground-muted">
+                        No payment transactions yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -467,8 +604,11 @@ export const BillingPage: React.FC = () => {
                     onChange={(e) => setTopupAmount(e.target.value)}
                   />
                   <p className="text-[11px] text-foreground-muted">
-                    Rate: {plans.find((plan) => plan.id === "pro")?.topup_tokens_per_kes?.toLocaleString() ?? "—"} tokens per
-                    KES. Unused top-up tokens never expire and are non-refundable.
+                    Rate:{" "}
+                    {plans
+                      .find((plan) => plan.id === "pro")
+                      ?.topup_tokens_per_kes?.toLocaleString() ?? "—"}{" "}
+                    tokens per KES. Unused top-up tokens never expire and are non-refundable.
                   </p>
                 </div>
               )}

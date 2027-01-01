@@ -829,6 +829,13 @@ export interface AdminPlatformStats {
   open_escalations: number;
 }
 
+export type PaymentHistoryItem = components["schemas"]["PaymentHistoryItem"];
+export type PaymentHistoryResponse = components["schemas"]["PaymentHistoryResponse"];
+export type StudentEscalationItemResponse = components["schemas"]["StudentEscalationItemResponse"];
+export type StudentEscalationListResponse = components["schemas"]["StudentEscalationListResponse"];
+export type AIMonthlySpendStatus = components["schemas"]["AIMonthlySpendStatus"];
+export type AdminSchoolCreateRequest = components["schemas"]["AdminSchoolCreateRequest"];
+
 export interface AdminEscalationItem {
   id: string;
   conversation_id: string;
@@ -2602,6 +2609,43 @@ export class GilaniApiClient {
       API_ENDPOINTS.admin.stuckPaymentsCheck(olderThanMinutes),
       { method: "GET" },
     );
+  }
+
+  listMyPayments(params?: { limit?: number; offset?: number }): Promise<PaymentHistoryResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<PaymentHistoryResponse>(`${API_ENDPOINTS.payments.list}${suffix}`, {
+      method: "GET",
+    });
+  }
+
+  getMyAIMonthlySpend(): Promise<AIMonthlySpendStatus> {
+    return this.request<AIMonthlySpendStatus>("/v1/me/ai-spend", { method: "GET" });
+  }
+
+  listStudentEscalations(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<StudentEscalationListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<StudentEscalationListResponse>(
+      `${API_ENDPOINTS.student.escalations}${suffix}`,
+      { method: "GET" },
+    );
+  }
+
+  createAdminSchool(payload: AdminSchoolCreateRequest): Promise<AdminSchool> {
+    return this.request<AdminSchool>(API_ENDPOINTS.admin.schools, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   }
 
   reconcileAdminPayment(

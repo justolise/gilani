@@ -32,6 +32,8 @@ from api.schemas.commerce import (
     MpesaCallbackPayload,
     MpesaInitiateRequest,
     MpesaInitiateResponse,
+    PaymentHistoryItem,
+    PaymentHistoryResponse,
     PaymentStatusResponse,
     WalletBalanceResponse,
 )
@@ -658,6 +660,26 @@ class PaymentService:
         if not payment or payment.user_id != user_id:
             raise NotFoundError("Payment not found.")
         return PaymentStatusResponse.model_validate(payment)
+
+    async def list_user_payments(
+        self,
+        user_id: uuid.UUID,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> PaymentHistoryResponse:
+        """Return paginated payment history scoped to the authenticated user."""
+        rows, total = await self._repo.list_payments_for_user(
+            user_id,
+            limit=limit,
+            offset=offset,
+        )
+        return PaymentHistoryResponse(
+            items=[PaymentHistoryItem.model_validate(row) for row in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
     async def get_public_pricing(self) -> dict[str, int]:
         """Return active public prices without exposing internal price-version IDs."""

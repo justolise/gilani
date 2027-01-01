@@ -92,6 +92,27 @@ class CommerceRepository:
         stmt = select(Payment).where(Payment.id == payment_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def list_payments_for_user(
+        self,
+        user_id: uuid.UUID,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Payment], int]:
+        from sqlalchemy import func
+
+        count_stmt = select(func.count()).select_from(Payment).where(Payment.user_id == user_id)
+        total = (await self._session.execute(count_stmt)).scalar_one()
+        stmt = (
+            select(Payment)
+            .where(Payment.user_id == user_id)
+            .order_by(Payment.created_at.desc())
+            .limit(min(max(limit, 1), 100))
+            .offset(max(offset, 0))
+        )
+        rows = list((await self._session.execute(stmt)).scalars().all())
+        return rows, total
+
     async def get_payment_for_update(self, payment_id: uuid.UUID) -> Payment | None:
         stmt = select(Payment).where(Payment.id == payment_id).with_for_update()
         return (await self._session.execute(stmt)).scalar_one_or_none()

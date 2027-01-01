@@ -127,6 +127,18 @@ export function MoreScreen({
   // Billing
   const [wallet, setWallet] = useState<WalletBalanceResponse | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<
+    Array<{
+      id: string;
+      status: string;
+      amount_kes: number;
+      currency: string;
+      plan_key?: string | null;
+      topup_credits: number;
+      provider_receipt?: string | null;
+      created_at: string;
+    }>
+  >([]);
   const [aiUsageHistory, setAiUsageHistory] = useState<AIUsageHistoryItem[]>([]);
   const [aiMonthlySpend, setAiMonthlySpend] = useState<AIMonthlySpendStatus | null>(null);
   const [mpesaPhone, setMpesaPhone] = useState("");
@@ -140,6 +152,16 @@ export function MoreScreen({
 
   // Student escalations
   const [studentThreads, setStudentThreads] = useState<ThreadSummary[]>([]);
+  const [studentEscalations, setStudentEscalations] = useState<
+    Array<{
+      id: string;
+      conversation_id: string;
+      reason?: string | null;
+      status: string;
+      reviewer_display_name?: string | null;
+      created_at?: string | null;
+    }>
+  >([]);
   const [selectedStudentThreadId, setSelectedStudentThreadId] = useState<string>("");
   const [studentTeacherEmail, setStudentTeacherEmail] = useState("");
   const [studentReason, setStudentReason] = useState("");
@@ -213,16 +235,18 @@ export function MoreScreen({
   }, [initialSection]);
 
   const loadBilling = useCallback(async () => {
-    const [w, p, usage, budget] = await Promise.allSettled([
+    const [w, p, usage, budget, history] = await Promise.allSettled([
       mobileApi.getWallet(accessToken),
       mobileApi.listPlans(accessToken),
       mobileApi.getAIUsageHistory(accessToken, 50),
       mobileApi.getAIMonthlySpendStatus(accessToken),
+      mobileApi.listMyPayments(accessToken, 20, 0),
     ]);
     if (w.status === "fulfilled") setWallet(w.value);
     if (p.status === "fulfilled") setPlans(Array.isArray(p.value) ? p.value : []);
     if (usage.status === "fulfilled") setAiUsageHistory(usage.value);
     if (budget.status === "fulfilled") setAiMonthlySpend(budget.value);
+    if (history.status === "fulfilled") setPaymentHistory(history.value.items || []);
   }, [accessToken]);
 
   const loadNotifications = useCallback(async () => {
@@ -279,13 +303,20 @@ export function MoreScreen({
     } else if (section === "settings") loadSettings().catch(() => {});
     else if (section === "teacher") loadTeacherQueue().catch(() => {});
     else if (section === "studentEscalations") {
-      mobileApi
-        .listThreads(accessToken, 20, 0)
-        .then((res) => {
-          const items = res.threads || [];
-          setStudentThreads(items);
-          if (items.length > 0 && !selectedStudentThreadId) {
-            setSelectedStudentThreadId(items[0].id);
+      Promise.allSettled([
+        mobileApi.listThreads(accessToken, 20, 0),
+        mobileApi.listStudentEscalations(accessToken, 50, 0),
+      ])
+        .then(([threadsRes, escRes]) => {
+          if (threadsRes.status === "fulfilled") {
+            const items = threadsRes.value.threads || [];
+            setStudentThreads(items);
+            if (items.length > 0 && !selectedStudentThreadId) {
+              setSelectedStudentThreadId(items[0].id);
+            }
+          }
+          if (escRes.status === "fulfilled") {
+            setStudentEscalations(escRes.value.items || []);
           }
         })
         .catch(() => {});
@@ -671,6 +702,44 @@ export function MoreScreen({
                     <Text style={styles.cardSub}>{pl.description}</Text>
                   </View>
                 ))}
+                <View style={styles.card}>
+                  <View style={styles.switchRow}>
+                    <Text style={styles.cardTitle}>Payment History & Receipts</Text>
+                    <Pressable onPress={() => loadBilling()} accessibilityRole="button">
+                      <Text style={styles.outlineBtnText}>Refresh</Text>
+                    </Pressable>
+                  </View>
+                  {paymentHistory.length === 0 ? (
+                    <Text style={styles.cardSub}>No payment transactions yet.</Text>
+                  ) : (
+                    paymentHistory.map((item, index) => (
+                      <View
+                        key={item.id}
+                        style={{
+                          paddingVertical: 10,
+                          borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.border,
+                        }}
+                      >
+                        <Text style={styles.cardTitle}>
+                          {item.currency} {item.amount_kes.toLocaleString()} ·{" "}
+                          {(item.plan_key || "topup").toUpperCase()}
+                        </Text>
+                        <Text style={styles.cardSub}>
+                          Status: {item.status}
+                          {item.topup_credits > 0
+                            ? ` · +${item.topup_credits.toLocaleString()} credits`
+                            : ""}
+                          {item.provider_receipt ? ` · Receipt: ${item.provider_receipt}` : ""}
+                        </Text>
+                        <Text style={styles.cardSub}>
+                          {new Date(item.created_at).toLocaleString()}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+
                 <View style={styles.card}>
                   <View style={styles.switchRow}>
                     <Text style={styles.cardTitle}>Recent AI usage & charges</Text>
@@ -1381,82 +1450,114 @@ export function MoreScreen({
             )}
 
             {section === "studentEscalations" && !isTeacherOrAdmin && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Request Teacher Review</Text>
-                <Text style={styles.cardSub}>
-                  Select a study conversation and send it to a verified teacher for guidance.
-                </Text>
-                {submittedEscalationMsg ? (
-                  <Text style={styles.infoBanner}>{submittedEscalationMsg}</Text>
-                ) : null}
-                <Text style={styles.subLabel}>Study Conversation</Text>
-                <View style={styles.row}>
-                  {studentThreads.slice(0, 6).map((t) => (
-                    <Pressable
-                      key={t.id}
-                      onPress={() => setSelectedStudentThreadId(t.id)}
-                      style={[styles.chip, selectedStudentThreadId === t.id && styles.chipActive]}
-                    >
-                      <Text style={styles.chipText} numberOfLines={1}>
-                        {t.title || "Study Session"}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <TextInput
-                  value={studentTeacherEmail}
-                  onChangeText={setStudentTeacherEmail}
-                  placeholder="Teacher email (optional)"
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                <TextInput
-                  value={studentReason}
-                  onChangeText={setStudentReason}
-                  placeholder="Where did you get stuck?"
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  style={[styles.input, { minHeight: 80 }]}
-                />
-                <Pressable
-                  onPress={async () => {
-                    if (!selectedStudentThreadId) return;
-                    setSubmittingEscalation(true);
-                    setSubmittedEscalationMsg(null);
-                    try {
-                      let reviewerId: string | undefined;
-                      if (studentTeacherEmail.trim()) {
-                        const teacher = await mobileApi.lookupTeacher(
-                          accessToken,
-                          studentTeacherEmail.trim(),
-                        );
-                        reviewerId = teacher.id;
-                      }
-                      await mobileApi.escalateThread(accessToken, selectedStudentThreadId, {
-                        reviewer_id: reviewerId,
-                        reason: studentReason.trim() || undefined,
-                      });
-                      setStudentReason("");
-                      setStudentTeacherEmail("");
-                      setSubmittedEscalationMsg(
-                        "Your conversation has been sent to the teacher queue.",
-                      );
-                      toast.success("Sent for teacher review.");
-                    } catch (err) {
-                      Alert.alert("Error", getFriendlyErrorMessage(err));
-                    } finally {
-                      setSubmittingEscalation(false);
-                    }
-                  }}
-                  disabled={submittingEscalation || !selectedStudentThreadId}
-                  style={styles.primaryBtn}
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {submittingEscalation ? "Submitting…" : "Submit for Teacher Review"}
+              <>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Request Teacher Review</Text>
+                  <Text style={styles.cardSub}>
+                    Select a study conversation and send it to a verified teacher for guidance.
                   </Text>
-                </Pressable>
-              </View>
+                  {submittedEscalationMsg ? (
+                    <Text style={styles.infoBanner}>{submittedEscalationMsg}</Text>
+                  ) : null}
+                  <Text style={styles.subLabel}>Study Conversation</Text>
+                  <View style={styles.row}>
+                    {studentThreads.slice(0, 6).map((t) => (
+                      <Pressable
+                        key={t.id}
+                        onPress={() => setSelectedStudentThreadId(t.id)}
+                        style={[styles.chip, selectedStudentThreadId === t.id && styles.chipActive]}
+                      >
+                        <Text style={styles.chipText} numberOfLines={1}>
+                          {t.title || "Study Session"}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <TextInput
+                    value={studentTeacherEmail}
+                    onChangeText={setStudentTeacherEmail}
+                    placeholder="Teacher email (optional)"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                  <TextInput
+                    value={studentReason}
+                    onChangeText={setStudentReason}
+                    placeholder="Where did you get stuck?"
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    style={[styles.input, { minHeight: 80 }]}
+                  />
+                  <Pressable
+                    onPress={async () => {
+                      if (!selectedStudentThreadId) return;
+                      setSubmittingEscalation(true);
+                      setSubmittedEscalationMsg(null);
+                      try {
+                        let reviewerId: string | undefined;
+                        if (studentTeacherEmail.trim()) {
+                          const teacher = await mobileApi.lookupTeacher(
+                            accessToken,
+                            studentTeacherEmail.trim(),
+                          );
+                          reviewerId = teacher.id;
+                        }
+                        await mobileApi.escalateThread(accessToken, selectedStudentThreadId, {
+                          reviewer_id: reviewerId,
+                          reason: studentReason.trim() || undefined,
+                        });
+                        setStudentReason("");
+                        setStudentTeacherEmail("");
+                        setSubmittedEscalationMsg(
+                          "Your conversation has been sent to the teacher queue.",
+                        );
+                        toast.success("Sent for teacher review.");
+                      } catch (err) {
+                        Alert.alert("Error", getFriendlyErrorMessage(err));
+                      } finally {
+                        setSubmittingEscalation(false);
+                      }
+                    }}
+                    disabled={submittingEscalation || !selectedStudentThreadId}
+                    style={styles.primaryBtn}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {submittingEscalation ? "Submitting…" : "Submit for Teacher Review"}
+                    </Text>
+                  </Pressable>
+                </View>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Your Review Requests</Text>
+                  {studentEscalations.length === 0 ? (
+                    <Text style={styles.cardSub}>No review requests submitted yet.</Text>
+                  ) : (
+                    studentEscalations.map((esc, index) => (
+                      <View
+                        key={esc.id}
+                        style={{
+                          paddingVertical: 10,
+                          borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.border,
+                        }}
+                      >
+                        <Text style={styles.cardTitle}>
+                          Status: {esc.status.replaceAll("_", " ")}
+                          {esc.reviewer_display_name ? ` · ${esc.reviewer_display_name}` : ""}
+                        </Text>
+                        <Text style={styles.cardSub}>
+                          {esc.reason || "Requested teacher verification"}
+                        </Text>
+                        {esc.created_at ? (
+                          <Text style={styles.subLabel}>
+                            {new Date(esc.created_at).toLocaleDateString()}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ))
+                  )}
+                </View>
+              </>
             )}
 
             {section === "support" && (

@@ -23,6 +23,8 @@ from api.schemas.learning import (
     MessageListResponse,
     MessageResponse,
     ReviewEscalationRequest,
+    StudentEscalationItemResponse,
+    StudentEscalationListResponse,
     TeacherEscalationItemResponse,
     TeacherLookupResponse,
 )
@@ -32,6 +34,7 @@ from api.services.teacher_scope import (
 )
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
+student_router = APIRouter(prefix="/student", tags=["student-escalations"])
 
 
 def _validate_escalation_transition(current_status: str, next_status: str) -> None:
@@ -291,3 +294,45 @@ async def review_escalation(
         created_at=updated_esc.created_at,
         resolved_at=updated_esc.resolved_at,
     )
+
+
+@student_router.get(
+    "/escalations",
+    response_model=StudentEscalationListResponse,
+    summary="List teacher review escalations submitted by the current student",
+)
+async def list_student_escalations(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(require_roles("student")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentEscalationListResponse:
+    learning_repo = LearningRepository(db)
+    identity_repo = IdentityRepository(db)
+    escalations, total = await learning_repo.list_escalations_for_student(
+        principal.user_id,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+    items: list[StudentEscalationItemResponse] = []
+    for esc in escalations:
+        reviewer_name: str | None = None
+        if esc.reviewer_id is not None:
+            reviewer_profile = await identity_repo.get_profile(esc.reviewer_id)
+            if reviewer_profile and reviewer_profile.display_name:
+                reviewer_name = reviewer_profile.display_name
+        items.append(
+            StudentEscalationItemResponse(
+                id=esc.id,
+                conversation_id=esc.conversation_id,
+                reason=esc.reason,
+                status=esc.status,
+                reviewer_id=esc.reviewer_id,
+                reviewer_display_name=reviewer_name,
+                resolved_at=esc.resolved_at,
+                created_at=esc.created_at,
+            )
+        )
+    return StudentEscalationListResponse(items=items, total=total)
