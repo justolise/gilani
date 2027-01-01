@@ -467,6 +467,7 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
 
     mock_db = AsyncMock()
     mock_db.commit = AsyncMock()
+    mock_db.add = MagicMock()
     mock_repo = MagicMock()
     payment = MagicMock(
         id=PAYMENT_ID,
