@@ -1727,6 +1727,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/payments/{payment_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Safely reconcile an unresolved payment (Admin only) */
+        post: operations["reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/rate-limits/{user_id}": {
         parameters: {
             query?: never;
@@ -3681,6 +3698,59 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AdminPaymentReconcileRequest
+         * @description Admin request to safely reconcile an unresolved M-Pesa payment.
+         */
+        AdminPaymentReconcileRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "mark_failed" | "mark_completed";
+            /** Reason */
+            reason: string;
+            /**
+             * Evidence
+             * @description Structured supporting evidence (e.g. Daraja query result or audit note).
+             */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+        };
+        /**
+         * AdminPaymentReconcileResponse
+         * @description Result of an admin payment reconciliation operation.
+         */
+        AdminPaymentReconcileResponse: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Previous Status */
+            previous_status: string;
+            /** Status */
+            status: string;
+            /**
+             * Already Reconciled
+             * @default false
+             */
+            already_reconciled: boolean;
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+            /**
+             * Reconciled At
+             * Format: date-time
+             */
+            reconciled_at: string;
         };
         /** AdminPlatformReportResponse */
         AdminPlatformReportResponse: {
@@ -9439,6 +9509,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPaymentItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPaymentReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentReconcileResponse"];
                 };
             };
             /** @description Validation Error */

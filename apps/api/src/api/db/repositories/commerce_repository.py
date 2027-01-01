@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.db.models.audit import AuditLog
 from api.db.models.commerce import (
     OutboxEvent,
     Payment,
@@ -91,8 +92,72 @@ class CommerceRepository:
         stmt = select(Payment).where(Payment.id == payment_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def get_payment_for_update(self, payment_id: uuid.UUID) -> Payment | None:
+        stmt = select(Payment).where(Payment.id == payment_id).with_for_update()
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def has_fulfilment(self, payment_id: uuid.UUID) -> bool:
+        stmt = (
+            select(PaymentFulfilment.id).where(PaymentFulfilment.payment_id == payment_id).limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def has_wallet_credit(self, payment_id: uuid.UUID) -> bool:
+        stmt = (
+            select(WalletLedgerEntry.id).where(WalletLedgerEntry.payment_id == payment_id).limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def has_subscription_for_payment(self, payment_id: uuid.UUID) -> bool:
+        stmt = select(Subscription.id).where(Subscription.source_payment_id == payment_id).limit(1)
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def has_pre_dispatch_failure_audit(self, payment_id: uuid.UUID) -> bool:
+        from api.db.models.audit import AuditLog
+
+        stmt = (
+            select(AuditLog.id)
+            .where(
+                AuditLog.subject_id == payment_id,
+                AuditLog.action.in_(
+                    (
+                        "payment.initiation.config_rejected",
+                        "payment.initiation.rejected_pre_dispatch",
+                    )
+                ),
+            )
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def get_verified_callback_evidence(
+        self, *, payment_id: uuid.UUID, checkout_request_id: str
+    ) -> dict[str, Any] | None:
+        """Return the latest authenticated successful Daraja callback evidence."""
+        stmt = (
+            select(AuditLog.metadata_)
+            .where(
+                AuditLog.subject_id == payment_id,
+                AuditLog.action == "payment.provider_callback.verified",
+                AuditLog.metadata_.contains({"checkout_request_id": checkout_request_id}),
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
     async def get_payment_by_checkout_id(self, checkout_request_id: str) -> Payment | None:
         stmt = select(Payment).where(Payment.checkout_request_id == checkout_request_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_payment_by_checkout_id_for_update(
+        self, checkout_request_id: str
+    ) -> Payment | None:
+        stmt = (
+            select(Payment)
+            .where(Payment.checkout_request_id == checkout_request_id)
+            .with_for_update()
+        )
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_or_create_wallet(self, user_id: uuid.UUID) -> WalletAccount:

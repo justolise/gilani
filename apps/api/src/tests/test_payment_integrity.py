@@ -21,6 +21,11 @@ class FakeSession:
     def __init__(self) -> None:
         self.commit = AsyncMock()
         self.rollback = AsyncMock()
+        self.execute = AsyncMock()
+        self.added: list[Any] = []
+
+    def add(self, obj: Any) -> None:
+        self.added.append(obj)
 
 
 class FakeMpesa:
@@ -92,6 +97,9 @@ class FakeRepository:
         if self.payment and self.payment.checkout_request_id == checkout_id:
             return self.payment
         return None
+
+    async def get_payment_by_checkout_id_for_update(self, checkout_id: str):
+        return await self.get_payment_by_checkout_id(checkout_id)
 
     async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
         self.fulfilment_calls += 1
@@ -290,7 +298,7 @@ async def test_duplicate_success_callback_credits_wallet_only_once():
     assert second["ResultDesc"] == "Already processed"
     assert repository.fulfilment_calls == 1
     assert repository.credited_tokens == [10_000]
-    session.commit.assert_awaited_once()
+    assert session.commit.await_count == 2  # evidence commit + fulfilment commit
 
 
 @pytest.mark.asyncio
@@ -334,7 +342,9 @@ async def test_production_callback_cannot_settle_without_daraja_credentials(monk
         await service.process_callback(payload)
 
     assert repository.fulfilment_calls == 0
-    session.commit.assert_not_awaited()
+    # The authenticated callback is durably retained for later admin recovery,
+    # but no account fulfilment occurs without live production verification.
+    session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

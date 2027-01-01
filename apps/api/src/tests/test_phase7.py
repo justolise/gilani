@@ -467,6 +467,7 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
 
     mock_db = AsyncMock()
     mock_db.commit = AsyncMock()
+    mock_db.add = MagicMock()
     mock_repo = MagicMock()
     payment = MagicMock(
         id=PAYMENT_ID,
@@ -477,6 +478,7 @@ async def test_process_callback_verifies_daraja_stk_status_before_settlement():
         status="pending",
     )
     mock_repo.get_payment_by_checkout_id = AsyncMock(return_value=payment)
+    mock_repo.get_payment_by_checkout_id_for_update = AsyncMock(return_value=payment)
     mock_repo.record_fulfilment = AsyncMock(return_value=True)
     mock_repo.activate_subscription = AsyncMock()
 
