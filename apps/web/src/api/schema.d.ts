@@ -4,11895 +4,11854 @@
  */
 
 export interface paths {
-  "/health/live": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Liveness
-     * @description Process liveness check — does not call external dependencies.
-     */
-    get: operations["liveness_health_live_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/healthz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Liveness
-     * @description Process liveness check — does not call external dependencies.
-     */
-    get: operations["liveness_healthz_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health/ready": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Readiness
-     * @description Bounded readiness check for database and Redis.
-     *     Never exposes secrets, internal hostnames, or raw connection errors.
-     */
-    get: operations["readiness_health_ready_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/readyz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Readiness
-     * @description Bounded readiness check for database and Redis.
-     *     Never exposes secrets, internal hostnames, or raw connection errors.
-     */
-    get: operations["readiness_readyz_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health/dependencies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Dependency Health
-     * @description Exposes individual dependency health statuses without leaking credentials.
-     *     Optional external providers being degraded does not fail the primary ready check.
-     */
-    get: operations["dependency_health_health_dependencies_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Health Check
-     * @description Legacy liveness alias kept for Phase 1 compatibility.
-     */
-    get: operations["health_check_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health/redis": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Redis Health Check */
-    get: operations["redis_health_check_health_redis_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health/database": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Database Health Check */
-    get: operations["database_health_check_health_database_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/otp/send": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Send passwordless OTP (Email or SMS)
-     * @description Sends a 6-digit OTP code to the user's chosen channel ('email' or 'sms') and destination. Unified for both login and registration.
-     */
-    post: operations["send_otp_v1_auth_otp_send_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/otp/verify": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Verify passwordless OTP
-     * @description Verifies the 6-digit OTP code against the email or phone number. Returns a Bearer session, user profile, and `is_new_user` flag.
-     */
-    post: operations["verify_otp_v1_auth_otp_verify_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/complete-profile": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Complete onboarding profile
-     * @description Completes a learner profile. Privileged roles are assigned separately by administrators.
-     */
-    post: operations["complete_profile_v1_auth_complete_profile_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/guardian-consent/request": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Request verified parent or guardian consent */
-    post: operations["request_guardian_consent_v1_auth_guardian_consent_request_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/guardian-consent/confirm": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Record a parent or guardian consent decision */
-    post: operations["confirm_guardian_consent_v1_auth_guardian_consent_confirm_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/guardian-consent/withdraw": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Withdraw guardian consent for a learner account */
-    post: operations["withdraw_guardian_consent_v1_auth_guardian_consent_withdraw_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/refresh": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Refresh session
-     * @description Exchanges a valid refresh token for a fresh Bearer access token.
-     */
-    post: operations["refresh_session_v1_auth_refresh_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/logout": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Log out
-     * @description Revokes the current session and bearer token.
-     */
-    post: operations["logout_v1_auth_logout_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/google": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Google OAuth initiation
-     * @description Returns the Google OAuth login authorization URL.
-     */
-    get: operations["google_oauth_v1_auth_google_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/auth/google/exchange": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Exchange Google OAuth code
-     * @description Exchanges a one-time Google authorization code using its PKCE verifier.
-     */
-    post: operations["exchange_google_oauth_code_v1_auth_google_exchange_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/me": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Me
-     * @description Return the authenticated user's profile, roles, and preferences.
-     */
-    get: operations["get_me_v1_me_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Update Me
-     * @description Update the authenticated user's own profile and learning preferences.
-     */
-    patch: operations["update_me_v1_me_patch"];
-    trace?: never;
-  };
-  "/v1/me/ai-usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get My Ai Usage History
-     * @description Return the authenticated learner's own measured AI usage and credit quotes.
-     */
-    get: operations["get_my_ai_usage_history_v1_me_ai_usage_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/me/ai-spend": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get My Ai Monthly Spend
-     * @description Return the learner's current monthly AI spend cap and consumption.
-     */
-    get: operations["get_my_ai_monthly_spend_v1_me_ai_spend_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/threads": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Threads
-     * @description List the authenticated user's study session threads, newest first.
-     */
-    get: operations["list_threads_v1_threads_get"];
-    put?: never;
-    /**
-     * Create Thread
-     * @description Create a new study session thread.
-     */
-    post: operations["create_thread_v1_threads_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Thread
-     * @description Get a single thread by ID (must be owned by the authenticated user).
-     */
-    get: operations["get_thread_v1_threads__thread_id__get"];
-    put?: never;
-    post?: never;
-    /**
-     * Delete Thread
-     * @description Permanently delete a study session thread and all its messages.
-     */
-    delete: operations["delete_thread_v1_threads__thread_id__delete"];
-    options?: never;
-    head?: never;
-    /**
-     * Update Thread
-     * @description Rename a study session thread.
-     */
-    patch: operations["update_thread_v1_threads__thread_id__patch"];
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}/title": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Generate Title
-     * @description Generate and persist an AI-assisted topic title for the study session.
-     */
-    post: operations["generate_title_v1_threads__thread_id__title_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}/messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Messages
-     * @description List messages in a thread, ordered oldest-first.
-     */
-    get: operations["list_messages_v1_threads__thread_id__messages_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}/messages/{message_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Delete Message
-     * @description Delete a single message from a thread.
-     */
-    delete: operations["delete_message_v1_threads__thread_id__messages__message_id__delete"];
-    options?: never;
-    head?: never;
-    /**
-     * Edit Message
-     * @description Edit a user message and truncate subsequent conversation branch.
-     */
-    patch: operations["edit_message_v1_threads__thread_id__messages__message_id__patch"];
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}/messages/{message_id}/feedback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Submit Feedback
-     * @description Submit or update (1-5 star) feedback for an assistant message.
-     */
-    post: operations["submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/threads/{thread_id}/escalate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Escalate Thread
-     * @description Request a teacher or admin review for this study session thread.
-     */
-    post: operations["escalate_thread_v1_threads__thread_id__escalate_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/chat/{thread_id}/message": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Stream a chat message response (SSE)
-     * @description Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
-     *
-     *         The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
-     *         - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}
-     *
-     *     `
-     *         - Final frame: `data: [DONE]
-     *
-     *     `
-     *
-     *         Authentication: Bearer token required.
-     *         Ownership: thread_id must belong to the authenticated user.
-     */
-    post: operations["send_message_v1_chat__thread_id__message_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/chat/attachments/{file_id}/url": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Renew a short-lived attachment download URL
-     * @description Issue a short-lived URL for an attachment owned by the authenticated user.
-     */
-    get: operations["renew_chat_attachment_url_v1_chat_attachments__file_id__url_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/chat/attachments/upload": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Upload an attachment for a chat session
-     * @description Upload a file for chat and return its durable ID plus a short-lived preview URL.
-     */
-    post: operations["upload_chat_attachment_v1_chat_attachments_upload_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notes/upload": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Upload a document for async ingestion
-     * @description Accepts a PDF, DOCX, TXT or Markdown file. Returns immediately (HTTP 202) while the ingest pipeline processes it in the background. Poll GET /v1/notes/{id} to check status.
-     */
-    post: operations["upload_note_v1_notes_upload_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List user notes */
-    get: operations["list_notes_v1_notes_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notes/{note_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get a single note */
-    get: operations["get_note_v1_notes__note_id__get"];
-    put?: never;
-    post?: never;
-    /** Delete a note */
-    delete: operations["delete_note_v1_notes__note_id__delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notes/{note_id}/retry": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Retry a failed note ingestion */
-    post: operations["retry_note_v1_notes__note_id__retry_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List in-app notifications
-     * @description Fetch notifications for the authenticated user, ordered newest first.
-     */
-    get: operations["list_notifications_v1_notifications_get"];
-    put?: never;
-    post?: never;
-    /**
-     * Clear all notifications
-     * @description Delete all notifications in the user's inbox.
-     */
-    delete: operations["clear_all_notifications_v1_notifications_delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/mark-read": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Mark notifications as read
-     * @description Mark all or selected notification IDs as read for the authenticated user.
-     */
-    patch: operations["mark_notifications_read_v1_notifications_mark_read_patch"];
-    trace?: never;
-  };
-  "/v1/notifications/{notification_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Delete a single notification
-     * @description Permanently delete a notification belonging to the authenticated user.
-     */
-    delete: operations["delete_notification_v1_notifications__notification_id__delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/push/public-key": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get the public VAPID key
-     * @description Returns the public VAPID key required by browsers to subscribe to Web Push.
-     */
-    get: operations["get_push_public_key_v1_notifications_push_public_key_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/push/subscribe": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Subscribe to Web Push
-     * @description Save the W3C PushSubscription into the user's permanent settings.
-     */
-    post: operations["subscribe_push_notifications_v1_notifications_push_subscribe_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/push/unsubscribe": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Unsubscribe from Web Push
-     * @description Remove the W3C PushSubscription from the user's permanent settings.
-     */
-    delete: operations["unsubscribe_push_notifications_v1_notifications_push_unsubscribe_delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/digest": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Dispatch weekly study digest
-     * @description Dispatches weekly progress digest emails to subscribed learners. Requires valid Cron authentication.
-     */
-    post: operations["dispatch_weekly_digest_v1_notifications_digest_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/notifications/email": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Send targeted notification email
-     * @description Send a teacher reply or study reminder email. Restricted to Teacher and Admin roles.
-     */
-    post: operations["send_notification_email_endpoint_v1_notifications_email_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Quizzes */
-    get: operations["list_quizzes_v1_quizzes_get"];
-    put?: never;
-    /** Generate Quiz */
-    post: operations["generate_quiz_v1_quizzes_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes/progress": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Quiz Progress
-     * @description Return a private, answer-safe learning summary for the authenticated learner.
-     */
-    get: operations["get_quiz_progress_v1_quizzes_progress_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes/options": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Quiz Options
-     * @description Return options and live daily quota for the quiz generation form.
-     */
-    get: operations["get_quiz_options_v1_quizzes_options_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes/{quiz_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Quiz */
-    get: operations["get_quiz_v1_quizzes__quiz_id__get"];
-    put?: never;
-    post?: never;
-    /** Delete Quiz */
-    delete: operations["delete_quiz_v1_quizzes__quiz_id__delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes/{quiz_id}/answers/check": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Check Quiz Answer
-     * @description Check one learner response and return its correct answer and explanation.
-     */
-    post: operations["check_quiz_answer_v1_quizzes__quiz_id__answers_check_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/quizzes/{quiz_id}/attempts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Submit Quiz Attempt */
-    post: operations["submit_quiz_attempt_v1_quizzes__quiz_id__attempts_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/revision": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Revision Schedule
-     * @description Return only the authenticated learner's due and upcoming topics.
-     */
-    get: operations["get_revision_schedule_v1_revision_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/study-plans": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Study Plans */
-    get: operations["list_study_plans_v1_study_plans_get"];
-    put?: never;
-    /** Generate Study Plan */
-    post: operations["generate_study_plan_v1_study_plans_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/study-plans/{plan_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Study Plan */
-    get: operations["get_study_plan_v1_study_plans__plan_id__get"];
-    put?: never;
-    post?: never;
-    /** Delete Study Plan */
-    delete: operations["delete_study_plan_v1_study_plans__plan_id__delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/study-plans/items/{item_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Toggle Study Plan Item */
-    patch: operations["toggle_study_plan_item_v1_study_plans_items__item_id__patch"];
-    trace?: never;
-  };
-  "/v1/teacher/lookup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Lookup Teacher
-     * @description Look up a verified teacher or admin by email address.
-     *     Used by students to route an escalation directly to their specific teacher.
-     */
-    get: operations["lookup_teacher_v1_teacher_lookup_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/escalations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Teacher Escalations
-     * @description List escalations assigned to this teacher; admins can inspect the full queue.
-     */
-    get: operations["list_teacher_escalations_v1_teacher_escalations_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/escalations/{escalation_id}/messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Escalation Messages
-     * @description Read a student's conversation through an authorized teacher escalation.
-     */
-    get: operations["get_escalation_messages_v1_teacher_escalations__escalation_id__messages_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/escalations/{escalation_id}/review": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Review Escalation
-     * @description Review and resolve an escalation.
-     */
-    patch: operations["review_escalation_v1_teacher_escalations__escalation_id__review_patch"];
-    trace?: never;
-  };
-  "/v1/student/escalations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List teacher review escalations submitted by the current student */
-    get: operations["list_student_escalations_v1_student_escalations_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/assignments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List teacher relationship requests and assigned learners */
-    get: operations["list_teacher_assignments_v1_teacher_assignments_get"];
-    put?: never;
-    /** Request a learning relationship with a verified student */
-    post: operations["create_teacher_assignment_v1_teacher_assignments_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/learners": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List learners who accepted this teacher's assignment requests */
-    get: operations["list_assigned_learners_v1_teacher_learners_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/learners/{student_id}/progress": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read aggregate progress for an actively assigned learner */
-    get: operations["get_teacher_learner_progress_v1_teacher_learners__student_id__progress_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/assignments/{assignment_id}/revoke": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** End a pending or active teacher-student relationship */
-    post: operations["revoke_teacher_assignment_v1_teacher_assignments__assignment_id__revoke_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/student/teacher-assignments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List teacher relationship requests and current teachers */
-    get: operations["list_student_teacher_assignments_v1_student_teacher_assignments_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/student/teacher-assignments/{assignment_id}/end": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** End an active teacher relationship as the student */
-    post: operations["end_student_teacher_assignment_v1_student_teacher_assignments__assignment_id__end_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/student/teacher-assignments/{assignment_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Accept or decline a teacher relationship request */
-    patch: operations["respond_to_teacher_assignment_v1_student_teacher_assignments__assignment_id__patch"];
-    trace?: never;
-  };
-  "/v1/student/schools": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List verified schools a student can request to join */
-    get: operations["list_verified_schools_v1_student_schools_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/student/school-memberships": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List the current student's school memberships */
-    get: operations["list_student_school_memberships_v1_student_school_memberships_get"];
-    put?: never;
-    /** Request membership in a verified school */
-    post: operations["request_student_school_membership_v1_student_school_memberships_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/student/school-memberships/{membership_id}/withdraw": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Withdraw a pending school membership request */
-    post: operations["withdraw_student_school_membership_v1_student_school_memberships__membership_id__withdraw_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/school/roster": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List the active student roster for the verified teacher's school */
-    get: operations["list_teacher_school_roster_v1_teacher_school_roster_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/teachers/school-memberships": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List student school membership requests for admin review */
-    get: operations["list_admin_student_school_memberships_v1_admin_teachers_school_memberships_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/teachers/school-memberships/{membership_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Approve or reject a student school membership request */
-    patch: operations["review_admin_student_school_membership_v1_admin_teachers_school_memberships__membership_id__patch"];
-    trace?: never;
-  };
-  "/v1/teacher/application": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get the current teacher application and approved profile */
-    get: operations["get_teacher_application_v1_teacher_application_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/schools": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List verified schools available for teacher affiliation */
-    get: operations["list_verified_schools_v1_teacher_schools_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/applications": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Submit an independent or school-affiliated teacher application */
-    post: operations["submit_teacher_application_v1_teacher_applications_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/teacher/applications/{application_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update a pending teacher application or answer an admin information request */
-    patch: operations["update_teacher_application_v1_teacher_applications__application_id__patch"];
-    trace?: never;
-  };
-  "/v1/teacher/applications/{application_id}/withdraw": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Withdraw an open teacher application */
-    post: operations["withdraw_teacher_application_v1_teacher_applications__application_id__withdraw_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/mpesa/initiate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Initiate M-Pesa STK Push
-     * @description Initiates an STK push payment using the active server-owned Pro or top-up price.
-     */
-    post: operations["initiate_mpesa_payment_v1_payments_mpesa_initiate_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/mpesa/callback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * M-Pesa payment callback
-     * @description Webhook invoked by Safaricom Daraja upon STK push completion.
-     */
-    post: operations["mpesa_callback_v1_payments_mpesa_callback_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/wallet": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get user wallet and subscription
-     * @description Returns token balance and active plan details.
-     */
-    get: operations["get_wallet_v1_payments_wallet_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/ai-usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List the authenticated learner's AI usage and credit charges */
-    get: operations["get_ai_usage_history_v1_payments_ai_usage_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/plans": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List available plans
-     * @description Returns public pricing, limits, and feature lists for all plans.
-     */
-    get: operations["list_plans_v1_payments_plans_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List user payment history
-     * @description Returns paginated payment history scoped to the authenticated user.
-     */
-    get: operations["list_my_payments_v1_payments_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/payments/{payment_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Check payment status
-     * @description Returns current status of an initiated payment.
-     */
-    get: operations["get_payment_status_v1_payments__payment_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/rate-limits/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get user rate limit usage and quota
-     * @description Returns remaining daily quota for messages, quizzes, planners, and notes aligned to EAT midnight.
-     */
-    get: operations["get_rate_limit_status_v1_rate_limits_status_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/users": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List all users with roles and stats (Admin only) */
-    get: operations["list_admin_users_v1_admin_users_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/notification-health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Inspect transactional notification delivery health */
-    get: operations["get_admin_notification_health_v1_admin_notification_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/audit-logs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List security and administrative audit events */
-    get: operations["list_admin_audit_logs_v1_admin_audit_logs_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/users/{user_id}/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Suspend or reactivate a user account */
-    patch: operations["update_user_status_v1_admin_users__user_id__status_patch"];
-    trace?: never;
-  };
-  "/v1/admin/users/{user_id}/role": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update a user's role with audit trail (Admin only) */
-    patch: operations["update_user_role_v1_admin_users__user_id__role_patch"];
-    trace?: never;
-  };
-  "/v1/admin/users/{user_id}/plan": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Manually promote or update user subscription plan (Admin only) */
-    patch: operations["update_user_plan_v1_admin_users__user_id__plan_patch"];
-    trace?: never;
-  };
-  "/v1/admin/escalations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List all escalations across all users (Admin only) */
-    get: operations["list_admin_escalations_v1_admin_escalations_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/payments": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List all payment transactions (Admin only) */
-    get: operations["list_admin_payments_v1_admin_payments_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/payments/{payment_id}/reconcile": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Safely reconcile an unresolved payment (Admin only) */
-    post: operations["reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/rate-limits/{user_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user rate limit usage and quota (Admin only) */
-    get: operations["get_user_rate_limits_v1_admin_rate_limits__user_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/rate-limits/{user_id}/reset": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Reset a user's rate limits (Admin only) */
-    post: operations["reset_user_rate_limits_v1_admin_rate_limits__user_id__reset_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/reports/activity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get a date-bounded daily platform activity report */
-    get: operations["get_admin_activity_report_v1_admin_reports_activity_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/stats": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get overall platform summary statistics (Admin only) */
-    get: operations["get_platform_stats_v1_admin_stats_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/contact-messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List contact submissions (Admin only) */
-    get: operations["list_admin_contact_messages_v1_admin_contact_messages_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/newsletter-subscribers": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List newsletter subscribers (Admin only) */
-    get: operations["list_admin_newsletter_subscribers_v1_admin_newsletter_subscribers_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/payments/stuck-check": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Check and report stuck pending payments (Admin or Cron) */
-    get: operations["check_stuck_payments_v1_admin_payments_stuck_check_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/telemetry": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** AI usage and latency telemetry summary (Admin only) */
-    get: operations["get_admin_telemetry_v1_admin_telemetry_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/feedback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List learner message feedback (Admin only) */
-    get: operations["list_admin_feedback_v1_admin_feedback_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/notifications/broadcast": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Send newsletter email and push/in-app broadcasts (Admin only) */
-    post: operations["broadcast_admin_notification_v1_admin_notifications_broadcast_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/account-lifecycle/users/{user_id}/request-deletion": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Request Admin Assisted Deletion
-     * @description Send an account owner an OTP after an administrator requests deletion.
-     */
-    post: operations["request_admin_assisted_deletion_v1_admin_account_lifecycle_users__user_id__request_deletion_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/account-lifecycle/users/{user_id}/deletion-status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Admin Account Deletion Status
-     * @description Allow active administrators to inspect one account's deletion job state.
-     */
-    get: operations["get_admin_account_deletion_status_v1_admin_account_lifecycle_users__user_id__deletion_status_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/account-lifecycle/jobs/{event_id}/retry": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Retry Account Deletion Job
-     * @description Allow an active administrator to expedite a retryable deletion job.
-     */
-    post: operations["retry_account_deletion_job_v1_admin_account_lifecycle_jobs__event_id__retry_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/account-lifecycle/queue-health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Account Deletion Queue Health
-     * @description Return aggregate queue health without exposing account identifiers.
-     */
-    get: operations["get_account_deletion_queue_health_v1_admin_account_lifecycle_queue_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/payment-prices": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Payment Price Versions */
-    get: operations["list_payment_price_versions_v1_admin_payment_prices_get"];
-    put?: never;
-    /** Create Payment Price Version */
-    post: operations["create_payment_price_version_v1_admin_payment_prices_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai/models": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Models */
-    get: operations["list_ai_models_v1_admin_ai_models_get"];
-    put?: never;
-    /** Create Ai Model */
-    post: operations["create_ai_model_v1_admin_ai_models_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai/models/{model_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Ai Model */
-    patch: operations["update_ai_model_v1_admin_ai_models__model_id__patch"];
-    trace?: never;
-  };
-  "/v1/admin/ai/models/{model_id}/prices": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Model Prices */
-    get: operations["list_ai_model_prices_v1_admin_ai_models__model_id__prices_get"];
-    put?: never;
-    /** Create Ai Model Price Version */
-    post: operations["create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai/routing-policies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Routing Policies */
-    get: operations["list_ai_routing_policies_v1_admin_ai_routing_policies_get"];
-    /** Upsert Ai Routing Policy */
-    put: operations["upsert_ai_routing_policy_v1_admin_ai_routing_policies_put"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/models": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Models */
-    get: operations["list_ai_models_v1_admin_ai_billing_models_get"];
-    put?: never;
-    /** Create Ai Model */
-    post: operations["create_ai_model_v1_admin_ai_billing_models_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/models/{model_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Ai Model */
-    patch: operations["update_ai_model_v1_admin_ai_billing_models__model_id__patch"];
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/models/{model_id}/prices": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Model Prices */
-    get: operations["list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get"];
-    put?: never;
-    /** Create Ai Model Price */
-    post: operations["create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/plans": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Plan Entitlements */
-    get: operations["list_ai_plan_entitlements_v1_admin_ai_billing_plans_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/plans/{plan_key}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Update Ai Plan Entitlement */
-    put: operations["update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Ai Usage Report */
-    get: operations["get_ai_usage_report_v1_admin_ai_billing_usage_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/reservations/review": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Reservations For Review */
-    get: operations["list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/reservations/{reservation_id}/release-unused": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Release Unused Ai Reservation */
-    post: operations["release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/reservations/{reservation_id}/write-off": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Write Off Ai Reservation Shortfall */
-    post: operations["write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/spend-limits": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Ai Provider Spend Limits */
-    get: operations["list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/spend-limits/{provider_key}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Update Ai Provider Spend Limit */
-    put: operations["update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/provider-invoices": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Provider Invoices */
-    get: operations["list_provider_invoices_v1_admin_ai_billing_provider_invoices_get"];
-    put?: never;
-    /** Import Provider Invoice */
-    post: operations["import_provider_invoice_v1_admin_ai_billing_provider_invoices_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/ai-billing/provider-invoices/{invoice_id}/reconciliation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Reconcile Provider Invoice */
-    get: operations["reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/teachers/applications": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List teacher applications for admin review */
-    get: operations["list_teacher_applications_v1_admin_teachers_applications_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/teachers/applications/{application_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Approve, reject, or request more information for a teacher application */
-    patch: operations["review_teacher_application_v1_admin_teachers_applications__application_id__patch"];
-    trace?: never;
-  };
-  "/v1/admin/teachers/schools": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List schools awaiting verification or view school records */
-    get: operations["list_teacher_schools_v1_admin_teachers_schools_get"];
-    put?: never;
-    /** Create a new school record (Admin only) */
-    post: operations["create_teacher_school_v1_admin_teachers_schools_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/teachers/schools/{school_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Verify, reject, or suspend a school */
-    patch: operations["review_teacher_school_v1_admin_teachers_schools__school_id__patch"];
-    trace?: never;
-  };
-  "/v1/contact": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Submit a contact inquiry */
-    post: operations["submit_contact_message_v1_contact_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/newsletter/subscribe": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Subscribe to the GilaniAI newsletter */
-    post: operations["subscribe_newsletter_v1_newsletter_subscribe_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/newsletter/unsubscribe": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Unsubscribe from the GilaniAI newsletter */
-    post: operations["unsubscribe_newsletter_v1_newsletter_unsubscribe_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Search user threads, messages, notes, quizzes, and study plans */
-    get: operations["search_content_v1_search_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Settings */
-    get: operations["get_settings_v1_settings_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Settings */
-    patch: operations["update_settings_v1_settings_patch"];
-    trace?: never;
-  };
-  "/v1/settings/clear-chat": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Clear Chat History */
-    post: operations["clear_chat_history_v1_settings_clear_chat_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/export": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Export User Data */
-    get: operations["export_user_data_v1_settings_export_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/export/archive": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Export User Data Archive */
-    get: operations["export_user_data_archive_v1_settings_export_archive_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/export/archive-link": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Create Account Export Archive Link
-     * @description Create a short-lived, single-use URL for downloading the user's ZIP export.
-     */
-    post: operations["create_account_export_archive_link_v1_settings_export_archive_link_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/export/archive-download": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Download Account Export Archive
-     * @description Consume a one-time export token and stream the ZIP without browser auth headers.
-     */
-    get: operations["download_account_export_archive_v1_settings_export_archive_download_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/request-deletion": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Request Account Deletion */
-    post: operations["request_account_deletion_v1_settings_request_deletion_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/deletion-status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Account Deletion Status
-     * @description Return deletion progress using the one-time secret issued at OTP confirmation.
-     */
-    get: operations["get_account_deletion_status_v1_settings_deletion_status_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/confirm-deletion": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Confirm Account Deletion */
-    post: operations["confirm_account_deletion_v1_settings_confirm_deletion_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/settings/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Record Settings Event */
-    post: operations["record_settings_event_v1_settings_events_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/resources": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Browse public learning resources */
-    get: operations["list_public_resources_v1_resources_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/resources/restricted": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Browse published restricted resources (authenticated)
-     * @description Return published restricted resources to authenticated learners and staff.
-     */
-    get: operations["list_restricted_resources_v1_resources_restricted_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/resources/{resource_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get a learning resource */
-    get: operations["get_resource_v1_resources__resource_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/resources/{resource_id}/download": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get a short-lived learning-resource download link */
-    get: operations["download_resource_v1_resources__resource_id__download_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/resources": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List all uploaded resources */
-    get: operations["list_admin_resources_v1_admin_resources_get"];
-    put?: never;
-    /** Upload a learning resource */
-    post: operations["upload_resource_v1_admin_resources_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/admin/resources/{resource_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Archive a learning resource */
-    delete: operations["archive_resource_v1_admin_resources__resource_id__delete"];
-    options?: never;
-    head?: never;
-    /** Update or publish a resource */
-    patch: operations["update_resource_v1_admin_resources__resource_id__patch"];
-    trace?: never;
-  };
-  "/v1/admin/resources/{resource_id}/retry-ingestion": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Retry indexing a failed resource */
-    post: operations["retry_resource_ingestion_v1_admin_resources__resource_id__retry_ingestion_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liveness
+         * @description Process liveness check — does not call external dependencies.
+         */
+        get: operations["liveness_health_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liveness
+         * @description Process liveness check — does not call external dependencies.
+         */
+        get: operations["liveness_healthz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readiness
+         * @description Bounded readiness check for database and Redis.
+         *     Never exposes secrets, internal hostnames, or raw connection errors.
+         */
+        get: operations["readiness_health_ready_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readiness
+         * @description Bounded readiness check for database and Redis.
+         *     Never exposes secrets, internal hostnames, or raw connection errors.
+         */
+        get: operations["readiness_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dependency Health
+         * @description Exposes individual dependency health statuses without leaking credentials.
+         *     Optional external providers being degraded does not fail the primary ready check.
+         */
+        get: operations["dependency_health_health_dependencies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health Check
+         * @description Legacy liveness alias kept for Phase 1 compatibility.
+         */
+        get: operations["health_check_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/redis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Redis Health Check */
+        get: operations["redis_health_check_health_redis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/database": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Database Health Check */
+        get: operations["database_health_check_health_database_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/otp/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send passwordless OTP (Email or SMS)
+         * @description Sends a 6-digit OTP code to the user's chosen channel ('email' or 'sms') and destination. Unified for both login and registration.
+         */
+        post: operations["send_otp_v1_auth_otp_send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/otp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify passwordless OTP
+         * @description Verifies the 6-digit OTP code against the email or phone number. Returns a Bearer session, user profile, and `is_new_user` flag.
+         */
+        post: operations["verify_otp_v1_auth_otp_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/complete-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete onboarding profile
+         * @description Completes a learner profile. Privileged roles are assigned separately by administrators.
+         */
+        post: operations["complete_profile_v1_auth_complete_profile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/guardian-consent/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request verified parent or guardian consent */
+        post: operations["request_guardian_consent_v1_auth_guardian_consent_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/guardian-consent/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a parent or guardian consent decision */
+        post: operations["confirm_guardian_consent_v1_auth_guardian_consent_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/guardian-consent/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw guardian consent for a learner account */
+        post: operations["withdraw_guardian_consent_v1_auth_guardian_consent_withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh session
+         * @description Exchanges a valid refresh token for a fresh Bearer access token.
+         */
+        post: operations["refresh_session_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log out
+         * @description Revokes the current session and bearer token.
+         */
+        post: operations["logout_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google OAuth initiation
+         * @description Returns the Google OAuth login authorization URL.
+         */
+        get: operations["google_oauth_v1_auth_google_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange Google OAuth code
+         * @description Exchanges a one-time Google authorization code using its PKCE verifier.
+         */
+        post: operations["exchange_google_oauth_code_v1_auth_google_exchange_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Me
+         * @description Return the authenticated user's profile, roles, and preferences.
+         */
+        get: operations["get_me_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Me
+         * @description Update the authenticated user's own profile and learning preferences.
+         */
+        patch: operations["update_me_v1_me_patch"];
+        trace?: never;
+    };
+    "/v1/me/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Ai Usage History
+         * @description Return the authenticated learner's own measured AI usage and credit quotes.
+         */
+        get: operations["get_my_ai_usage_history_v1_me_ai_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/ai-spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Ai Monthly Spend
+         * @description Return the learner's current monthly AI spend cap and consumption.
+         */
+        get: operations["get_my_ai_monthly_spend_v1_me_ai_spend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Threads
+         * @description List the authenticated user's study session threads, newest first.
+         */
+        get: operations["list_threads_v1_threads_get"];
+        put?: never;
+        /**
+         * Create Thread
+         * @description Create a new study session thread.
+         */
+        post: operations["create_thread_v1_threads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread
+         * @description Get a single thread by ID (must be owned by the authenticated user).
+         */
+        get: operations["get_thread_v1_threads__thread_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Thread
+         * @description Permanently delete a study session thread and all its messages.
+         */
+        delete: operations["delete_thread_v1_threads__thread_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Thread
+         * @description Rename a study session thread.
+         */
+        patch: operations["update_thread_v1_threads__thread_id__patch"];
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Title
+         * @description Generate and persist an AI-assisted topic title for the study session.
+         */
+        post: operations["generate_title_v1_threads__thread_id__title_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Messages
+         * @description List messages in a thread, ordered oldest-first.
+         */
+        get: operations["list_messages_v1_threads__thread_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Message
+         * @description Delete a single message from a thread.
+         */
+        delete: operations["delete_message_v1_threads__thread_id__messages__message_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Message
+         * @description Edit a user message and truncate subsequent conversation branch.
+         */
+        patch: operations["edit_message_v1_threads__thread_id__messages__message_id__patch"];
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}/messages/{message_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Feedback
+         * @description Submit or update (1-5 star) feedback for an assistant message.
+         */
+        post: operations["submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/threads/{thread_id}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Escalate Thread
+         * @description Request a teacher or admin review for this study session thread.
+         */
+        post: operations["escalate_thread_v1_threads__thread_id__escalate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/{thread_id}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream a chat message response (SSE)
+         * @description Send a chat message and receive the AI tutor response as a Server-Sent Events stream.
+         *
+         *         The SSE wire format is compatible with the Vercel AI SDK `useChat()` hook:
+         *         - Each chunk: `data: {"type": "text-delta", "textDelta": "..."}
+         *
+         *     `
+         *         - Final frame: `data: [DONE]
+         *
+         *     `
+         *
+         *         Authentication: Bearer token required.
+         *         Ownership: thread_id must belong to the authenticated user.
+         */
+        post: operations["send_message_v1_chat__thread_id__message_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/attachments/{file_id}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Renew a short-lived attachment download URL
+         * @description Issue a short-lived URL for an attachment owned by the authenticated user.
+         */
+        get: operations["renew_chat_attachment_url_v1_chat_attachments__file_id__url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/attachments/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an attachment for a chat session
+         * @description Upload a file for chat and return its durable ID plus a short-lived preview URL.
+         */
+        post: operations["upload_chat_attachment_v1_chat_attachments_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a document for async ingestion
+         * @description Accepts a PDF, DOCX, TXT or Markdown file. Returns immediately (HTTP 202) while the ingest pipeline processes it in the background. Poll GET /v1/notes/{id} to check status.
+         */
+        post: operations["upload_note_v1_notes_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List user notes */
+        get: operations["list_notes_v1_notes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single note */
+        get: operations["get_note_v1_notes__note_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete a note */
+        delete: operations["delete_note_v1_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a failed note ingestion */
+        post: operations["retry_note_v1_notes__note_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List in-app notifications
+         * @description Fetch notifications for the authenticated user, ordered newest first.
+         */
+        get: operations["list_notifications_v1_notifications_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear all notifications
+         * @description Delete all notifications in the user's inbox.
+         */
+        delete: operations["clear_all_notifications_v1_notifications_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/mark-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark notifications as read
+         * @description Mark all or selected notification IDs as read for the authenticated user.
+         */
+        patch: operations["mark_notifications_read_v1_notifications_mark_read_patch"];
+        trace?: never;
+    };
+    "/v1/notifications/{notification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a single notification
+         * @description Permanently delete a notification belonging to the authenticated user.
+         */
+        delete: operations["delete_notification_v1_notifications__notification_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/push/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the public VAPID key
+         * @description Returns the public VAPID key required by browsers to subscribe to Web Push.
+         */
+        get: operations["get_push_public_key_v1_notifications_push_public_key_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/push/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscribe to Web Push
+         * @description Save the W3C PushSubscription into the user's permanent settings.
+         */
+        post: operations["subscribe_push_notifications_v1_notifications_push_subscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/push/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unsubscribe from Web Push
+         * @description Remove the W3C PushSubscription from the user's permanent settings.
+         */
+        delete: operations["unsubscribe_push_notifications_v1_notifications_push_unsubscribe_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispatch weekly study digest
+         * @description Dispatches weekly progress digest emails to subscribed learners. Requires valid Cron authentication.
+         */
+        post: operations["dispatch_weekly_digest_v1_notifications_digest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send targeted notification email
+         * @description Send a teacher reply or study reminder email. Restricted to Teacher and Admin roles.
+         */
+        post: operations["send_notification_email_endpoint_v1_notifications_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quizzes */
+        get: operations["list_quizzes_v1_quizzes_get"];
+        put?: never;
+        /** Generate Quiz */
+        post: operations["generate_quiz_v1_quizzes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quiz Progress
+         * @description Return a private, answer-safe learning summary for the authenticated learner.
+         */
+        get: operations["get_quiz_progress_v1_quizzes_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quiz Options
+         * @description Return options and live daily quota for the quiz generation form.
+         */
+        get: operations["get_quiz_options_v1_quizzes_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes/{quiz_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quiz */
+        get: operations["get_quiz_v1_quizzes__quiz_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Quiz */
+        delete: operations["delete_quiz_v1_quizzes__quiz_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes/{quiz_id}/answers/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Quiz Answer
+         * @description Check one learner response and return its correct answer and explanation.
+         */
+        post: operations["check_quiz_answer_v1_quizzes__quiz_id__answers_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/quizzes/{quiz_id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Quiz Attempt */
+        post: operations["submit_quiz_attempt_v1_quizzes__quiz_id__attempts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Revision Schedule
+         * @description Return only the authenticated learner's due and upcoming topics.
+         */
+        get: operations["get_revision_schedule_v1_revision_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/study-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Study Plans */
+        get: operations["list_study_plans_v1_study_plans_get"];
+        put?: never;
+        /** Generate Study Plan */
+        post: operations["generate_study_plan_v1_study_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/study-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Study Plan */
+        get: operations["get_study_plan_v1_study_plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Study Plan */
+        delete: operations["delete_study_plan_v1_study_plans__plan_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/study-plans/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Toggle Study Plan Item */
+        patch: operations["toggle_study_plan_item_v1_study_plans_items__item_id__patch"];
+        trace?: never;
+    };
+    "/v1/teacher/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup Teacher
+         * @description Look up a verified teacher or admin by email address.
+         *     Used by students to route an escalation directly to their specific teacher.
+         */
+        get: operations["lookup_teacher_v1_teacher_lookup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Teacher Escalations
+         * @description List escalations assigned to this teacher; admins can inspect the full queue.
+         */
+        get: operations["list_teacher_escalations_v1_teacher_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/escalations/{escalation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Escalation Messages
+         * @description Read a student's conversation through an authorized teacher escalation.
+         */
+        get: operations["get_escalation_messages_v1_teacher_escalations__escalation_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/escalations/{escalation_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Review Escalation
+         * @description Review and resolve an escalation.
+         */
+        patch: operations["review_escalation_v1_teacher_escalations__escalation_id__review_patch"];
+        trace?: never;
+    };
+    "/v1/student/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teacher review escalations submitted by the current student */
+        get: operations["list_student_escalations_v1_student_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teacher relationship requests and assigned learners */
+        get: operations["list_teacher_assignments_v1_teacher_assignments_get"];
+        put?: never;
+        /** Request a learning relationship with a verified student */
+        post: operations["create_teacher_assignment_v1_teacher_assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/learners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List learners who accepted this teacher's assignment requests */
+        get: operations["list_assigned_learners_v1_teacher_learners_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/learners/{student_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read aggregate progress for an actively assigned learner */
+        get: operations["get_teacher_learner_progress_v1_teacher_learners__student_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/assignments/{assignment_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a pending or active teacher-student relationship */
+        post: operations["revoke_teacher_assignment_v1_teacher_assignments__assignment_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/student/teacher-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teacher relationship requests and current teachers */
+        get: operations["list_student_teacher_assignments_v1_student_teacher_assignments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/student/teacher-assignments/{assignment_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an active teacher relationship as the student */
+        post: operations["end_student_teacher_assignment_v1_student_teacher_assignments__assignment_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/student/teacher-assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Accept or decline a teacher relationship request */
+        patch: operations["respond_to_teacher_assignment_v1_student_teacher_assignments__assignment_id__patch"];
+        trace?: never;
+    };
+    "/v1/student/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified schools a student can request to join */
+        get: operations["list_verified_schools_v1_student_schools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/student/school-memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current student's school memberships */
+        get: operations["list_student_school_memberships_v1_student_school_memberships_get"];
+        put?: never;
+        /** Request membership in a verified school */
+        post: operations["request_student_school_membership_v1_student_school_memberships_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/student/school-memberships/{membership_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a pending school membership request */
+        post: operations["withdraw_student_school_membership_v1_student_school_memberships__membership_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/school/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the active student roster for the verified teacher's school */
+        get: operations["list_teacher_school_roster_v1_teacher_school_roster_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/teachers/school-memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List student school membership requests for admin review */
+        get: operations["list_admin_student_school_memberships_v1_admin_teachers_school_memberships_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/teachers/school-memberships/{membership_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve or reject a student school membership request */
+        patch: operations["review_admin_student_school_membership_v1_admin_teachers_school_memberships__membership_id__patch"];
+        trace?: never;
+    };
+    "/v1/teacher/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the current teacher application and approved profile */
+        get: operations["get_teacher_application_v1_teacher_application_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified schools available for teacher affiliation */
+        get: operations["list_verified_schools_v1_teacher_schools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit an independent or school-affiliated teacher application */
+        post: operations["submit_teacher_application_v1_teacher_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teacher/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a pending teacher application or answer an admin information request */
+        patch: operations["update_teacher_application_v1_teacher_applications__application_id__patch"];
+        trace?: never;
+    };
+    "/v1/teacher/applications/{application_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw an open teacher application */
+        post: operations["withdraw_teacher_application_v1_teacher_applications__application_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/mpesa/initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Initiate M-Pesa STK Push
+         * @description Initiates an STK push payment using the active server-owned Pro or top-up price.
+         */
+        post: operations["initiate_mpesa_payment_v1_payments_mpesa_initiate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/mpesa/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * M-Pesa payment callback
+         * @description Webhook invoked by Safaricom Daraja upon STK push completion.
+         */
+        post: operations["mpesa_callback_v1_payments_mpesa_callback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get user wallet and subscription
+         * @description Returns token balance and active plan details.
+         */
+        get: operations["get_wallet_v1_payments_wallet_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the authenticated learner's AI usage and credit charges */
+        get: operations["get_ai_usage_history_v1_payments_ai_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List available plans
+         * @description Returns public pricing, limits, and feature lists for all plans.
+         */
+        get: operations["list_plans_v1_payments_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List user payment history
+         * @description Returns paginated payment history scoped to the authenticated user.
+         */
+        get: operations["list_my_payments_v1_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check payment status
+         * @description Returns current status of an initiated payment.
+         */
+        get: operations["get_payment_status_v1_payments__payment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/rate-limits/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get user rate limit usage and quota
+         * @description Returns remaining daily quota for messages, quizzes, planners, and notes aligned to EAT midnight.
+         */
+        get: operations["get_rate_limit_status_v1_rate_limits_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all users with roles and stats (Admin only) */
+        get: operations["list_admin_users_v1_admin_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/notification-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect transactional notification delivery health */
+        get: operations["get_admin_notification_health_v1_admin_notification_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List security and administrative audit events */
+        get: operations["list_admin_audit_logs_v1_admin_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Suspend or reactivate a user account */
+        patch: operations["update_user_status_v1_admin_users__user_id__status_patch"];
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a user's role with audit trail (Admin only) */
+        patch: operations["update_user_role_v1_admin_users__user_id__role_patch"];
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Manually promote or update user subscription plan (Admin only) */
+        patch: operations["update_user_plan_v1_admin_users__user_id__plan_patch"];
+        trace?: never;
+    };
+    "/v1/admin/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all escalations across all users (Admin only) */
+        get: operations["list_admin_escalations_v1_admin_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all payment transactions (Admin only) */
+        get: operations["list_admin_payments_v1_admin_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payments/{payment_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Safely reconcile an unresolved payment (Admin only) */
+        post: operations["reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/rate-limits/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get user rate limit usage and quota (Admin only) */
+        get: operations["get_user_rate_limits_v1_admin_rate_limits__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/rate-limits/{user_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset a user's rate limits (Admin only) */
+        post: operations["reset_user_rate_limits_v1_admin_rate_limits__user_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reports/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a date-bounded daily platform activity report */
+        get: operations["get_admin_activity_report_v1_admin_reports_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get overall platform summary statistics (Admin only) */
+        get: operations["get_platform_stats_v1_admin_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/contact-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List contact submissions (Admin only) */
+        get: operations["list_admin_contact_messages_v1_admin_contact_messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/newsletter-subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List newsletter subscribers (Admin only) */
+        get: operations["list_admin_newsletter_subscribers_v1_admin_newsletter_subscribers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payments/stuck-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check and report stuck pending payments (Admin or Cron) */
+        get: operations["check_stuck_payments_v1_admin_payments_stuck_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI usage and latency telemetry summary (Admin only) */
+        get: operations["get_admin_telemetry_v1_admin_telemetry_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List learner message feedback (Admin only) */
+        get: operations["list_admin_feedback_v1_admin_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/notifications/broadcast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send newsletter email and push/in-app broadcasts (Admin only) */
+        post: operations["broadcast_admin_notification_v1_admin_notifications_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/account-lifecycle/users/{user_id}/request-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Admin Assisted Deletion
+         * @description Send an account owner an OTP after an administrator requests deletion.
+         */
+        post: operations["request_admin_assisted_deletion_v1_admin_account_lifecycle_users__user_id__request_deletion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/account-lifecycle/users/{user_id}/deletion-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Account Deletion Status
+         * @description Allow active administrators to inspect one account's deletion job state.
+         */
+        get: operations["get_admin_account_deletion_status_v1_admin_account_lifecycle_users__user_id__deletion_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/account-lifecycle/jobs/{event_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Account Deletion Job
+         * @description Allow an active administrator to expedite a retryable deletion job.
+         */
+        post: operations["retry_account_deletion_job_v1_admin_account_lifecycle_jobs__event_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/account-lifecycle/queue-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion Queue Health
+         * @description Return aggregate queue health without exposing account identifiers.
+         */
+        get: operations["get_account_deletion_queue_health_v1_admin_account_lifecycle_queue_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/payment-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Payment Price Versions */
+        get: operations["list_payment_price_versions_v1_admin_payment_prices_get"];
+        put?: never;
+        /** Create Payment Price Version */
+        post: operations["create_payment_price_version_v1_admin_payment_prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_v1_admin_ai_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_v1_admin_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_v1_admin_ai_models__model_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/ai/models/{model_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Prices */
+        get: operations["list_ai_model_prices_v1_admin_ai_models__model_id__prices_get"];
+        put?: never;
+        /** Create Ai Model Price Version */
+        post: operations["create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai/routing-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Routing Policies */
+        get: operations["list_ai_routing_policies_v1_admin_ai_routing_policies_get"];
+        /** Upsert Ai Routing Policy */
+        put: operations["upsert_ai_routing_policy_v1_admin_ai_routing_policies_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_v1_admin_ai_billing_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_v1_admin_ai_billing_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_v1_admin_ai_billing_models__model_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/models/{model_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Prices */
+        get: operations["list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get"];
+        put?: never;
+        /** Create Ai Model Price */
+        post: operations["create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Plan Entitlements */
+        get: operations["list_ai_plan_entitlements_v1_admin_ai_billing_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/plans/{plan_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Ai Plan Entitlement */
+        put: operations["update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Usage Report */
+        get: operations["get_ai_usage_report_v1_admin_ai_billing_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/reservations/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Reservations For Review */
+        get: operations["list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/reservations/{reservation_id}/release-unused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release Unused Ai Reservation */
+        post: operations["release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/reservations/{reservation_id}/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write Off Ai Reservation Shortfall */
+        post: operations["write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/spend-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Provider Spend Limits */
+        get: operations["list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/spend-limits/{provider_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Ai Provider Spend Limit */
+        put: operations["update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/provider-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Provider Invoices */
+        get: operations["list_provider_invoices_v1_admin_ai_billing_provider_invoices_get"];
+        put?: never;
+        /** Import Provider Invoice */
+        post: operations["import_provider_invoice_v1_admin_ai_billing_provider_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-billing/provider-invoices/{invoice_id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile Provider Invoice */
+        get: operations["reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/teachers/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teacher applications for admin review */
+        get: operations["list_teacher_applications_v1_admin_teachers_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/teachers/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve, reject, or request more information for a teacher application */
+        patch: operations["review_teacher_application_v1_admin_teachers_applications__application_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/teachers/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List schools awaiting verification or view school records */
+        get: operations["list_teacher_schools_v1_admin_teachers_schools_get"];
+        put?: never;
+        /** Create a new school record (Admin only) */
+        post: operations["create_teacher_school_v1_admin_teachers_schools_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/teachers/schools/{school_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Verify, reject, or suspend a school */
+        patch: operations["review_teacher_school_v1_admin_teachers_schools__school_id__patch"];
+        trace?: never;
+    };
+    "/v1/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a contact inquiry */
+        post: operations["submit_contact_message_v1_contact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletter/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe to the GilaniAI newsletter */
+        post: operations["subscribe_newsletter_v1_newsletter_subscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletter/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unsubscribe from the GilaniAI newsletter */
+        post: operations["unsubscribe_newsletter_v1_newsletter_unsubscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search user threads, messages, notes, quizzes, and study plans */
+        get: operations["search_content_v1_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings */
+        patch: operations["update_settings_v1_settings_patch"];
+        trace?: never;
+    };
+    "/v1/settings/clear-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Chat History */
+        post: operations["clear_chat_history_v1_settings_clear_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export User Data */
+        get: operations["export_user_data_v1_settings_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/export/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export User Data Archive */
+        get: operations["export_user_data_archive_v1_settings_export_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/export/archive-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Account Export Archive Link
+         * @description Create a short-lived, single-use URL for downloading the user's ZIP export.
+         */
+        post: operations["create_account_export_archive_link_v1_settings_export_archive_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/export/archive-download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Account Export Archive
+         * @description Consume a one-time export token and stream the ZIP without browser auth headers.
+         */
+        get: operations["download_account_export_archive_v1_settings_export_archive_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/request-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Account Deletion */
+        post: operations["request_account_deletion_v1_settings_request_deletion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/deletion-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion Status
+         * @description Return deletion progress using the one-time secret issued at OTP confirmation.
+         */
+        get: operations["get_account_deletion_status_v1_settings_deletion_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/confirm-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Account Deletion */
+        post: operations["confirm_account_deletion_v1_settings_confirm_deletion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Settings Event */
+        post: operations["record_settings_event_v1_settings_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse public learning resources */
+        get: operations["list_public_resources_v1_resources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resources/restricted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse published restricted resources (authenticated)
+         * @description Return published restricted resources to authenticated learners and staff.
+         */
+        get: operations["list_restricted_resources_v1_resources_restricted_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resources/{resource_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a learning resource */
+        get: operations["get_resource_v1_resources__resource_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resources/{resource_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a short-lived learning-resource download link */
+        get: operations["download_resource_v1_resources__resource_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all uploaded resources */
+        get: operations["list_admin_resources_v1_admin_resources_get"];
+        put?: never;
+        /** Upload a learning resource */
+        post: operations["upload_resource_v1_admin_resources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/resources/{resource_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archive a learning resource */
+        delete: operations["archive_resource_v1_admin_resources__resource_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update or publish a resource */
+        patch: operations["update_resource_v1_admin_resources__resource_id__patch"];
+        trace?: never;
+    };
+    "/v1/admin/resources/{resource_id}/retry-ingestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry indexing a failed resource */
+        post: operations["retry_resource_ingestion_v1_admin_resources__resource_id__retry_ingestion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** AIModelCreateRequest */
-    AIModelCreateRequest: {
-      /**
-       * Provider Key
-       * @enum {string}
-       */
-      provider_key: "gemini" | "openai" | "anthropic" | "groq";
-      /** Model Key */
-      model_key: string;
-      /** Display Name */
-      display_name: string;
-      /** Supported Tasks */
-      supported_tasks: (
-        | "chat"
-        | "quiz_generation"
-        | "study_plan_generation"
-        | "thread_title"
-        | "rag_query_embedding"
-        | "quiz_rag_embedding"
-        | "note_embedding"
-        | "global_resource_embedding"
-        | "audio_transcription"
-      )[];
-      /** Capabilities */
-      capabilities?: {
-        [key: string]: unknown;
-      };
-      /** Context Window Tokens */
-      context_window_tokens?: number | null;
-      /** Max Output Tokens */
-      max_output_tokens?: number | null;
-      /**
-       * Enabled
-       * @default false
-       */
-      enabled: boolean;
-      /**
-       * Routing Priority
-       * @default 100
-       */
-      routing_priority: number;
-      /** Metadata */
-      metadata?: {
-        [key: string]: unknown;
-      };
-    };
-    /** AIModelListResponse */
-    AIModelListResponse: {
-      /** Items */
-      items: components["schemas"]["AIModelResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** AIModelPriceCreateRequest */
-    AIModelPriceCreateRequest: {
-      /**
-       * Currency
-       * @default USD
-       * @constant
-       */
-      currency: "USD";
-      /** Input Usd Per Million */
-      input_usd_per_million: number | string;
-      /** Output Usd Per Million */
-      output_usd_per_million: number | string;
-      /** Cached Input Usd Per Million */
-      cached_input_usd_per_million?: number | string | null;
-      /** Reasoning Usd Per Million */
-      reasoning_usd_per_million?: number | string | null;
-      /** Cache Write Usd Per Million */
-      cache_write_usd_per_million?: number | string | null;
-      /** Input Credits Per Million */
-      input_credits_per_million?: number | string | null;
-      /** Output Credits Per Million */
-      output_credits_per_million?: number | string | null;
-      /** Cached Input Credits Per Million */
-      cached_input_credits_per_million?: number | string | null;
-      /** Reasoning Credits Per Million */
-      reasoning_credits_per_million?: number | string | null;
-      /** Cache Write Credits Per Million */
-      cache_write_credits_per_million?: number | string | null;
-      /** Audio Input Usd Per Minute */
-      audio_input_usd_per_minute?: number | string | null;
-      /** Audio Input Usd Per Million */
-      audio_input_usd_per_million?: number | string | null;
-      /** Audio Input Credits Per Million */
-      audio_input_credits_per_million?: number | string | null;
-      /** Audio Usd Per Minute */
-      audio_usd_per_minute?: number | string | null;
-      /** Audio Credits Per Minute */
-      audio_credits_per_minute?: number | string | null;
-      /** Audio Output Usd Per Minute */
-      audio_output_usd_per_minute?: number | string | null;
-      /** Audio Input Credits Per Minute */
-      audio_input_credits_per_minute?: number | string | null;
-      /** Audio Output Credits Per Minute */
-      audio_output_credits_per_minute?: number | string | null;
-      /** Effective From */
-      effective_from?: string | null;
-      /** Source Reference */
-      source_reference: string;
-    };
-    /** AIModelPriceListResponse */
-    AIModelPriceListResponse: {
-      /** Items */
-      items: components["schemas"]["AIModelPriceResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** AIModelPriceResponse */
-    AIModelPriceResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Model Id
-       * Format: uuid
-       */
-      model_id: string;
-      /** Version */
-      version: number;
-      /** Currency */
-      currency: string;
-      /** Input Usd Per Million */
-      input_usd_per_million: string;
-      /** Output Usd Per Million */
-      output_usd_per_million: string;
-      /** Cached Input Usd Per Million */
-      cached_input_usd_per_million: string | null;
-      /** Reasoning Usd Per Million */
-      reasoning_usd_per_million: string | null;
-      /** Cache Write Usd Per Million */
-      cache_write_usd_per_million: string | null;
-      /** Input Credits Per Million */
-      input_credits_per_million: string | null;
-      /** Output Credits Per Million */
-      output_credits_per_million: string | null;
-      /** Cached Input Credits Per Million */
-      cached_input_credits_per_million: string | null;
-      /** Reasoning Credits Per Million */
-      reasoning_credits_per_million: string | null;
-      /** Cache Write Credits Per Million */
-      cache_write_credits_per_million: string | null;
-      /** Audio Input Usd Per Minute */
-      audio_input_usd_per_minute: string | null;
-      /** Audio Input Usd Per Million */
-      audio_input_usd_per_million: string | null;
-      /** Audio Input Credits Per Million */
-      audio_input_credits_per_million: string | null;
-      /** Audio Usd Per Minute */
-      audio_usd_per_minute: string | null;
-      /** Audio Credits Per Minute */
-      audio_credits_per_minute: string | null;
-      /** Audio Output Usd Per Minute */
-      audio_output_usd_per_minute: string | null;
-      /** Audio Input Credits Per Minute */
-      audio_input_credits_per_minute: string | null;
-      /** Audio Output Credits Per Minute */
-      audio_output_credits_per_minute: string | null;
-      /**
-       * Effective From
-       * Format: date-time
-       */
-      effective_from: string;
-      /** Effective To */
-      effective_to: string | null;
-      /** Source Reference */
-      source_reference: string | null;
-      /** Created By */
-      created_by: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AIModelResponse */
-    AIModelResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Provider Key */
-      provider_key: string;
-      /** Model Key */
-      model_key: string;
-      /** Display Name */
-      display_name: string;
-      /** Supported Tasks */
-      supported_tasks: string[];
-      /** Capabilities */
-      capabilities: {
-        [key: string]: unknown;
-      };
-      /** Context Window Tokens */
-      context_window_tokens: number | null;
-      /** Max Output Tokens */
-      max_output_tokens: number | null;
-      /** Enabled */
-      enabled: boolean;
-      /** Routing Priority */
-      routing_priority: number;
-      /** Metadata */
-      metadata?: {
-        [key: string]: unknown;
-      };
-      active_price_version?: components["schemas"]["AIModelPriceResponse"] | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** AIModelUpdateRequest */
-    AIModelUpdateRequest: {
-      /** Display Name */
-      display_name?: string | null;
-      /** Supported Tasks */
-      supported_tasks?:
-        | (
-            | "chat"
-            | "quiz_generation"
-            | "study_plan_generation"
-            | "thread_title"
-            | "rag_query_embedding"
-            | "quiz_rag_embedding"
-            | "note_embedding"
-            | "global_resource_embedding"
-            | "audio_transcription"
-          )[]
-        | null;
-      /** Capabilities */
-      capabilities?: {
-        [key: string]: unknown;
-      } | null;
-      /** Context Window Tokens */
-      context_window_tokens?: number | null;
-      /** Max Output Tokens */
-      max_output_tokens?: number | null;
-      /** Enabled */
-      enabled?: boolean | null;
-      /** Routing Priority */
-      routing_priority?: number | null;
-      /** Metadata */
-      metadata?: {
-        [key: string]: unknown;
-      } | null;
-    };
-    /** AIMonthlySpendStatus */
-    AIMonthlySpendStatus: {
-      /** Plan Key */
-      plan_key: string;
-      /**
-       * Period Start
-       * Format: date
-       */
-      period_start: string;
-      /**
-       * Period End
-       * Format: date
-       */
-      period_end: string;
-      /** Monthly Included Credits */
-      monthly_included_credits: number;
-      /** Monthly Credit Spend Cap */
-      monthly_credit_spend_cap: number | null;
-      /** Spent Credits */
-      spent_credits: number;
-      /** Remaining Credits */
-      remaining_credits: number | null;
-    };
-    /** AIProviderInvoiceImportRequest */
-    AIProviderInvoiceImportRequest: {
-      /**
-       * Provider Key
-       * @enum {string}
-       */
-      provider_key: "gemini" | "openai" | "anthropic" | "groq";
-      /** Invoice Reference */
-      invoice_reference: string;
-      /**
-       * Period Start
-       * Format: date
-       */
-      period_start: string;
-      /**
-       * Period End
-       * Format: date
-       */
-      period_end: string;
-      /** Source Reference */
-      source_reference?: string | null;
-      /** Lines */
-      lines: components["schemas"]["AIProviderInvoiceLineImport"][];
-    };
-    /** AIProviderInvoiceLineImport */
-    AIProviderInvoiceLineImport: {
-      /** Model Key */
-      model_key: string;
-      /** Line Reference */
-      line_reference?: string | null;
-      /** Reported Cost Usd */
-      reported_cost_usd: number | string;
-    };
-    /** AIProviderInvoiceReconciliationLine */
-    AIProviderInvoiceReconciliationLine: {
-      /** Model Key */
-      model_key: string;
-      /** Reported Cost Usd */
-      reported_cost_usd: string;
-      /** Metered Cost Usd */
-      metered_cost_usd: string;
-      /** Variance Usd */
-      variance_usd: string | null;
-      /** Usage Event Count */
-      usage_event_count: number;
-      /** Unpriced Usage Event Count */
-      unpriced_usage_event_count: number;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "matched" | "variance" | "incomplete";
-    };
-    /** AIProviderInvoiceReconciliationResponse */
-    AIProviderInvoiceReconciliationResponse: {
-      invoice: components["schemas"]["AIProviderInvoiceResponse"];
-      /** Lines */
-      lines: components["schemas"]["AIProviderInvoiceReconciliationLine"][];
-      /** Metered Total Usd */
-      metered_total_usd: string;
-      /** Unpriced Usage Event Count */
-      unpriced_usage_event_count: number;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "matched" | "variance" | "incomplete";
-    };
-    /** AIProviderInvoiceResponse */
-    AIProviderInvoiceResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Provider Key */
-      provider_key: string;
-      /** Invoice Reference */
-      invoice_reference: string;
-      /**
-       * Period Start
-       * Format: date
-       */
-      period_start: string;
-      /**
-       * Period End
-       * Format: date
-       */
-      period_end: string;
-      /** Currency */
-      currency: string;
-      /** Total Reported Cost Usd */
-      total_reported_cost_usd: string;
-      /** Line Count */
-      line_count: number;
-      /** Source Reference */
-      source_reference: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AIProviderSpendLimitResponse */
-    AIProviderSpendLimitResponse: {
-      /** Provider Key */
-      provider_key: string;
-      /** Monthly Limit Usd */
-      monthly_limit_usd: string;
-      /** Enabled */
-      enabled: boolean;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** AIProviderSpendLimitUpdateRequest */
-    AIProviderSpendLimitUpdateRequest: {
-      /** Monthly Limit Usd */
-      monthly_limit_usd: number | string;
-      /**
-       * Enabled
-       * @default false
-       */
-      enabled: boolean;
-    };
-    /** AIReservationReleaseRequest */
-    AIReservationReleaseRequest: {
-      /** Reason */
-      reason: string;
-    };
-    /** AIReservationReviewItem */
-    AIReservationReviewItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Operation Id
-       * Format: uuid
-       */
-      operation_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Plan Key */
-      plan_key: string;
-      /** Reserved Credits */
-      reserved_credits: number;
-      /** Settled Credits */
-      settled_credits: number;
-      /** Unpaid Credits */
-      unpaid_credits: number;
-      /**
-       * Usage Event Count
-       * @default 0
-       */
-      usage_event_count: number;
-      /** Status */
-      status: string;
-      /**
-       * Expires At
-       * Format: date-time
-       */
-      expires_at: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AIReservationWriteOffRequest */
-    AIReservationWriteOffRequest: {
-      /** Reason */
-      reason: string;
-    };
-    /** AITaskRoutingPolicyListResponse */
-    AITaskRoutingPolicyListResponse: {
-      /** Items */
-      items: components["schemas"]["AITaskRoutingPolicyResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** AITaskRoutingPolicyResponse */
-    AITaskRoutingPolicyResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Task Type */
-      task_type: string;
-      /** Plan Key */
-      plan_key: string;
-      /**
-       * Primary Model Id
-       * Format: uuid
-       */
-      primary_model_id: string;
-      /** Fallback Model Ids */
-      fallback_model_ids: string[];
-      /** Allow Fallback */
-      allow_fallback: boolean;
-      /** Max Input Tokens */
-      max_input_tokens: number | null;
-      /** Max Output Tokens */
-      max_output_tokens: number | null;
-      /** Max Operation Cost Usd */
-      max_operation_cost_usd: string | null;
-      /** Max Operation Credits */
-      max_operation_credits: number | null;
-      /** Version */
-      version: number;
-      /** Enabled */
-      enabled: boolean;
-      /** Created By */
-      created_by: string | null;
-      /** Updated By */
-      updated_by: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** AITaskRoutingPolicyUpsertRequest */
-    AITaskRoutingPolicyUpsertRequest: {
-      /**
-       * Task Type
-       * @enum {string}
-       */
-      task_type:
-        | "chat"
-        | "quiz_generation"
-        | "study_plan_generation"
-        | "thread_title"
-        | "rag_query_embedding"
-        | "quiz_rag_embedding"
-        | "note_embedding"
-        | "audio_transcription";
-      /**
-       * Plan Key
-       * @default *
-       */
-      plan_key: string;
-      /**
-       * Primary Model Id
-       * Format: uuid
-       */
-      primary_model_id: string;
-      /** Fallback Model Ids */
-      fallback_model_ids?: string[];
-      /**
-       * Allow Fallback
-       * @default true
-       */
-      allow_fallback: boolean;
-      /** Max Input Tokens */
-      max_input_tokens?: number | null;
-      /** Max Output Tokens */
-      max_output_tokens?: number | null;
-      /** Max Operation Cost Usd */
-      max_operation_cost_usd?: number | string | null;
-      /** Max Operation Credits */
-      max_operation_credits?: number | null;
-      /**
-       * Enabled
-       * @default false
-       */
-      enabled: boolean;
-    };
-    /** AIUsageHistoryItem */
-    AIUsageHistoryItem: {
-      /**
-       * Operation Id
-       * Format: uuid
-       */
-      operation_id: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Task Type */
-      task_type: string;
-      /** Provider Key */
-      provider_key: string;
-      /** Model Key */
-      model_key: string;
-      /** Status */
-      status: string;
-      /** Usage Source */
-      usage_source: string;
-      /** Input Tokens */
-      input_tokens: number;
-      /** Output Tokens */
-      output_tokens: number;
-      /** Cached Input Tokens */
-      cached_input_tokens: number;
-      /** Reasoning Tokens */
-      reasoning_tokens: number;
-      /** Total Tokens */
-      total_tokens: number;
-      /** Quoted Customer Charge Credits */
-      quoted_customer_charge_credits: number | null;
-      /** Quoted Customer Charge Exact */
-      quoted_customer_charge_exact: string | null;
-    };
-    /** AIUsageReportRow */
-    AIUsageReportRow: {
-      /** Provider Key */
-      provider_key: string;
-      /** Model Key */
-      model_key: string;
-      /** Task Type */
-      task_type: string;
-      /** Call Count */
-      call_count: number;
-      /** Input Tokens */
-      input_tokens: number;
-      /** Output Tokens */
-      output_tokens: number;
-      /** Total Tokens */
-      total_tokens: number;
-      /** Provider Cost Usd */
-      provider_cost_usd: string | null;
-      /** Customer Charge Credits */
-      customer_charge_credits: number | null;
-    };
-    /**
-     * AccountDeletionResponse
-     * @description Confirmation response after account deactivation and personal-data erasure.
-     */
-    AccountDeletionResponse: {
-      /** Deleted */
-      deleted: boolean;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Message */
-      message: string;
-      /** Status Token */
-      status_token?: string | null;
-    };
-    /**
-     * AccountExportResponse
-     * @description User data export containing owned records and account metadata.
-     */
-    AccountExportResponse: {
-      /**
-       * Exported At
-       * Format: date-time
-       */
-      exported_at: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Email */
-      email: string | null;
-      /** Roles */
-      roles: string[];
-      /** Profile */
-      profile: {
-        [key: string]: unknown;
-      };
-      /** Threads Count */
-      threads_count: number;
-      /** Notes Count */
-      notes_count: number;
-      /** Quizzes Count */
-      quizzes_count: number;
-      /** Plans Count */
-      plans_count: number;
-      /** Data */
-      data?: {
-        [key: string]: {
-          [key: string]: unknown;
-        }[];
-      };
-      /** Records */
-      records?: {
-        [key: string]: {
-          [key: string]: unknown;
-        }[];
-      };
-    };
-    /** AdminAssistedDeletionRequest */
-    AdminAssistedDeletionRequest: {
-      /** Reason */
-      reason: string;
-    };
-    /** AdminAuditLogItem */
-    AdminAuditLogItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Actor Id */
-      actor_id?: string | null;
-      /** Action */
-      action: string;
-      /** Subject Id */
-      subject_id?: string | null;
-      /** Request Id */
-      request_id?: string | null;
-      /** Metadata */
-      metadata?: {
-        [key: string]: string | number | boolean | null;
-      };
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminAuditLogListResponse */
-    AdminAuditLogListResponse: {
-      /** Items */
-      items: components["schemas"]["AdminAuditLogItem"][];
-      /** Total */
-      total: number;
-    };
-    /** AdminBroadcastRequest */
-    AdminBroadcastRequest: {
-      /**
-       * Audience
-       * @default all_subscribed
-       * @enum {string}
-       */
-      audience: "notifications" | "weekly_digest" | "all_subscribed";
-      /** Title */
-      title: string;
-      /** Body */
-      body: string;
-      /** Link */
-      link?: string | null;
-      /**
-       * Send Email
-       * @default false
-       */
-      send_email: boolean;
-      /**
-       * Send Newsletter Email
-       * @default false
-       */
-      send_newsletter_email: boolean;
-      /**
-       * Send Push
-       * @default false
-       */
-      send_push: boolean;
-      /**
-       * Send In App
-       * @default true
-       */
-      send_in_app: boolean;
-    };
-    /** AdminBroadcastResponse */
-    AdminBroadcastResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-      /** Audience */
-      audience: string;
-      /** Recipients Count */
-      recipients_count: number;
-      /**
-       * Emails Sent
-       * @default 0
-       */
-      emails_sent: number;
-      /**
-       * Newsletter Emails Sent
-       * @default 0
-       */
-      newsletter_emails_sent: number;
-      /**
-       * Newsletter Emails Failed
-       * @default 0
-       */
-      newsletter_emails_failed: number;
-      /** Newsletter Failure Reasons */
-      newsletter_failure_reasons?: {
-        [key: string]: number;
-      };
-      /**
-       * Push Sent
-       * @default 0
-       */
-      push_sent: number;
-      /**
-       * Push Failed
-       * @default 0
-       */
-      push_failed: number;
-      /** Push Failure Reasons */
-      push_failure_reasons?: {
-        [key: string]: number;
-      };
-      /**
-       * In App Created
-       * @default 0
-       */
-      in_app_created: number;
-    };
-    /** AdminContactMessageItem */
-    AdminContactMessageItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Email */
-      email: string;
-      /** Message */
-      message: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminDailyActivityItem */
-    AdminDailyActivityItem: {
-      /** Date */
-      date: string;
-      /**
-       * New Users
-       * @default 0
-       */
-      new_users: number;
-      /**
-       * Conversations
-       * @default 0
-       */
-      conversations: number;
-      /**
-       * Messages
-       * @default 0
-       */
-      messages: number;
-      /**
-       * Quiz Attempts
-       * @default 0
-       */
-      quiz_attempts: number;
-      /**
-       * Completed Study Items
-       * @default 0
-       */
-      completed_study_items: number;
-    };
-    /** AdminDeletionRetryRequest */
-    AdminDeletionRetryRequest: {
-      /** Reason */
-      reason: string;
-    };
-    /** AdminEscalationItem */
-    AdminEscalationItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** User Display Name */
-      user_display_name?: string | null;
-      /** Reason */
-      reason?: string | null;
-      /** Status */
-      status: string;
-      /** Reviewer Id */
-      reviewer_id?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminFeedbackItem */
-    AdminFeedbackItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Message Id
-       * Format: uuid
-       */
-      message_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** User Display Name */
-      user_display_name?: string | null;
-      /** User Email */
-      user_email?: string | null;
-      /** Rating */
-      rating: number;
-      /** Comment */
-      comment?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminNewsletterSubscriberItem */
-    AdminNewsletterSubscriberItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Email */
-      email: string;
-      /** Subscribed */
-      subscribed: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminNotificationHealthResponse */
-    AdminNotificationHealthResponse: {
-      /** Pending Outbox Events */
-      pending_outbox_events: number;
-      /** Due Outbox Events */
-      due_outbox_events: number;
-      /** Failed Outbox Events */
-      failed_outbox_events: number;
-      /** Oldest Pending At */
-      oldest_pending_at?: string | null;
-      /** Processed Outbox Events 24H */
-      processed_outbox_events_24h: number;
-      /** Failed Email Deliveries 24H */
-      failed_email_deliveries_24h: number;
-      /** Last Email Failure At */
-      last_email_failure_at?: string | null;
-    };
-    /** AdminPaymentItem */
-    AdminPaymentItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** User Display Name */
-      user_display_name?: string | null;
-      /** Amount Kes */
-      amount_kes: number;
-      /** Plan Key */
-      plan_key?: string | null;
-      /** Status */
-      status: string;
-      /** Provider Receipt */
-      provider_receipt?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * AdminPaymentReconcileRequest
-     * @description Admin request to safely reconcile an unresolved M-Pesa payment.
-     */
-    AdminPaymentReconcileRequest: {
-      /**
-       * Action
-       * @enum {string}
-       */
-      action: "mark_failed" | "mark_completed";
-      /** Reason */
-      reason: string;
-      /**
-       * Evidence
-       * @description Structured supporting evidence (e.g. Daraja query result or audit note).
-       */
-      evidence: {
-        [key: string]: unknown;
-      };
-      /** Checkout Request Id */
-      checkout_request_id?: string | null;
-      /** Provider Receipt */
-      provider_receipt?: string | null;
-    };
-    /**
-     * AdminPaymentReconcileResponse
-     * @description Result of an admin payment reconciliation operation.
-     */
-    AdminPaymentReconcileResponse: {
-      /**
-       * Payment Id
-       * Format: uuid
-       */
-      payment_id: string;
-      /** Previous Status */
-      previous_status: string;
-      /** Status */
-      status: string;
-      /**
-       * Already Reconciled
-       * @default false
-       */
-      already_reconciled: boolean;
-      /** Checkout Request Id */
-      checkout_request_id?: string | null;
-      /** Provider Receipt */
-      provider_receipt?: string | null;
-      /**
-       * Reconciled At
-       * Format: date-time
-       */
-      reconciled_at: string;
-    };
-    /** AdminPlatformReportResponse */
-    AdminPlatformReportResponse: {
-      /** Period Days */
-      period_days: number;
-      totals: components["schemas"]["AdminDailyActivityItem"];
-      /** Daily */
-      daily: components["schemas"]["AdminDailyActivityItem"][];
-      /** Pending Teacher Applications */
-      pending_teacher_applications: number;
-      /** Pending School Memberships */
-      pending_school_memberships: number;
-    };
-    /** AdminPlatformStats */
-    AdminPlatformStats: {
-      /** Total Conversations */
-      total_conversations: number;
-      /** Total Messages */
-      total_messages: number;
-      /** Total Notes */
-      total_notes: number;
-      /** Total Escalations */
-      total_escalations: number;
-      /** Open Escalations */
-      open_escalations: number;
-    };
-    /** AdminRateLimitItem */
-    AdminRateLimitItem: {
-      /** Action */
-      action: string;
-      /** Limit */
-      limit: number;
-      /** Used */
-      used: number;
-      /** Remaining */
-      remaining: number;
-      /** Resets In Seconds */
-      resets_in_seconds: number;
-    };
-    /**
-     * AdminRoleSettings
-     * @description System-wide administration toggles visible strictly to admins.
-     */
-    AdminRoleSettings: {
-      /**
-       * Maintenance Mode
-       * @default false
-       */
-      maintenance_mode: boolean;
-      /**
-       * Default Ai Model
-       * @default gemini-2.5-flash
-       */
-      default_ai_model: string;
-      /**
-       * Ai Circuit Breaker Active
-       * @default false
-       */
-      ai_circuit_breaker_active: boolean;
-      /**
-       * Signups Enabled
-       * @default true
-       */
-      signups_enabled: boolean;
-    };
-    /** AdminSchoolCreateRequest */
-    AdminSchoolCreateRequest: {
-      /** Name */
-      name: string;
-      /** Contact Email */
-      contact_email?: string | null;
-      /** Website */
-      website?: string | null;
-      /** Address */
-      address?: string | null;
-      /**
-       * Country
-       * @default KE
-       */
-      country: string;
-      /**
-       * Status
-       * @default verified
-       * @enum {string}
-       */
-      status: "verified" | "pending";
-    };
-    /** AdminSchoolItem */
-    AdminSchoolItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Slug */
-      slug: string;
-      /** Contact Email */
-      contact_email?: string | null;
-      /** Website */
-      website?: string | null;
-      /** Address */
-      address?: string | null;
-      /** Country */
-      country: string;
-      /** Status */
-      status: string;
-      /** Created By */
-      created_by?: string | null;
-      /** Reviewed At */
-      reviewed_at?: string | null;
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminSchoolListResponse */
-    AdminSchoolListResponse: {
-      /** Items */
-      items: components["schemas"]["AdminSchoolItem"][];
-      /** Total */
-      total: number;
-    };
-    /** AdminSchoolMembershipItem */
-    AdminSchoolMembershipItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * School Id
-       * Format: uuid
-       */
-      school_id: string;
-      /** School Name */
-      school_name: string;
-      /**
-       * Student Id
-       * Format: uuid
-       */
-      student_id: string;
-      /** Student Email */
-      student_email: string | null;
-      /** Student Display Name */
-      student_display_name: string;
-      /** Grade Level */
-      grade_level?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "pending" | "active" | "rejected" | "revoked";
-      /**
-       * Requested At
-       * Format: date-time
-       */
-      requested_at: string;
-      /** Reviewed At */
-      reviewed_at?: string | null;
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminSchoolMembershipListResponse */
-    AdminSchoolMembershipListResponse: {
-      /** Items */
-      items: components["schemas"]["AdminSchoolMembershipItem"][];
-      /** Total */
-      total: number;
-    };
-    /** AdminSchoolMembershipReviewRequest */
-    AdminSchoolMembershipReviewRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "active" | "rejected";
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminSchoolReviewRequest */
-    AdminSchoolReviewRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "verified" | "rejected" | "suspended";
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminTeacherApplicationItem */
-    AdminTeacherApplicationItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** User Email */
-      user_email?: string | null;
-      /** User Display Name */
-      user_display_name?: string | null;
-      /** Application Type */
-      application_type: string;
-      /** School Id */
-      school_id?: string | null;
-      /** School Name */
-      school_name?: string | null;
-      /** School Status */
-      school_status?: string | null;
-      /** Subjects */
-      subjects: string[];
-      /** Qualifications */
-      qualifications: string[];
-      /** Years Experience */
-      years_experience: number;
-      /** Professional Bio */
-      professional_bio: string;
-      /** Status */
-      status: string;
-      /**
-       * Submitted At
-       * Format: date-time
-       */
-      submitted_at: string;
-      /** Reviewed At */
-      reviewed_at?: string | null;
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminTeacherApplicationListResponse */
-    AdminTeacherApplicationListResponse: {
-      /** Items */
-      items: components["schemas"]["AdminTeacherApplicationItem"][];
-      /** Total */
-      total: number;
-    };
-    /** AdminTeacherApplicationReviewRequest */
-    AdminTeacherApplicationReviewRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "approved" | "rejected" | "needs_information";
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** AdminUserListResponse */
-    AdminUserListResponse: {
-      /** Users */
-      users: components["schemas"]["AdminUserProfile"][];
-      /** Total */
-      total: number;
-    };
-    /** AdminUserProfile */
-    AdminUserProfile: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Display Name */
-      display_name?: string | null;
-      /** Email */
-      email?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Grade Level */
-      grade_level?: string | null;
-      /** Role */
-      role: string;
-      /**
-       * Status
-       * @default active
-       */
-      status: string;
-      /**
-       * Plan Key
-       * @default free
-       */
-      plan_key: string;
-      /**
-       * Conversation Count
-       * @default 0
-       */
-      conversation_count: number;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** AdminUserRateLimitsResponse */
-    AdminUserRateLimitsResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Plan */
-      plan: string;
-      /** Quotas */
-      quotas: components["schemas"]["AdminRateLimitItem"][];
-    };
-    /**
-     * AuthMessageResponse
-     * @description Simple confirmation response.
-     */
-    AuthMessageResponse: {
-      /** Message */
-      message: string;
-      /**
-       * Success
-       * @default true
-       */
-      success: boolean;
-      /** Data */
-      data?: {
-        [key: string]: unknown;
-      } | null;
-    };
-    /**
-     * AuthSessionResponse
-     * @description Standard Bearer token session response.
-     */
-    AuthSessionResponse: {
-      /** Access Token */
-      access_token: string;
-      /** Refresh Token */
-      refresh_token: string;
-      /**
-       * Token Type
-       * @default bearer
-       */
-      token_type: string;
-      /**
-       * Expires In
-       * @default 3600
-       */
-      expires_in: number;
-      user: components["schemas"]["UserSessionProfile"];
-      /**
-       * Is New User
-       * @default false
-       */
-      is_new_user: boolean;
-    };
-    /** Body_upload_chat_attachment_v1_chat_attachments_upload_post */
-    Body_upload_chat_attachment_v1_chat_attachments_upload_post: {
-      /** File */
-      file: string;
-    };
-    /** Body_upload_note_v1_notes_upload_post */
-    Body_upload_note_v1_notes_upload_post: {
-      /**
-       * File
-       * @description Document to upload (PDF / DOCX / TXT / MD)
-       */
-      file: string;
-    };
-    /** Body_upload_resource_v1_admin_resources_post */
-    Body_upload_resource_v1_admin_resources_post: {
-      /** File */
-      file: string;
-      /** Title */
-      title: string;
-      /** Curriculum */
-      curriculum: string;
-      /** Subject */
-      subject: string;
-      /**
-       * Level
-       * @default Grade 1
-       */
-      level: string;
-      /**
-       * Resource Type
-       * @default notes
-       */
-      resource_type: string;
-      /** Description */
-      description?: string | null;
-      /** Topic */
-      topic?: string | null;
-      /** Module */
-      module?: string | null;
-      /** Academic Year */
-      academic_year?: number | null;
-      /**
-       * Language
-       * @default en
-       */
-      language: string;
-      /**
-       * Access Type
-       * @default public
-       */
-      access_type: string;
-      /** License Name */
-      license_name?: string | null;
-      /** License Url */
-      license_url?: string | null;
-      /** Source Attribution */
-      source_attribution?: string | null;
-      /** Source Metadata */
-      source_metadata?: string | null;
-      /**
-       * Redistribution Allowed
-       * @default false
-       */
-      redistribution_allowed: boolean;
-    };
-    /** ChatAttachmentDownloadUrlResponse */
-    ChatAttachmentDownloadUrlResponse: {
-      /** Url */
-      url: string;
-      /**
-       * Expires In Seconds
-       * @default 300
-       */
-      expires_in_seconds: number;
-    };
-    /** ChatAttachmentUploadResponse */
-    ChatAttachmentUploadResponse: {
-      /**
-       * File Id
-       * Format: uuid
-       */
-      file_id: string;
-      /** Storage Key */
-      storage_key: string;
-      /** Filename */
-      filename: string;
-      /** Content Type */
-      content_type: string;
-      /** Size Bytes */
-      size_bytes: number;
-      /** Url */
-      url: string;
-      /**
-       * Expires In Seconds
-       * @default 604800
-       */
-      expires_in_seconds: number;
-    };
-    /** ChatMessageInput */
-    ChatMessageInput: {
-      /** Role */
-      role: string;
-      /** Content */
-      content: string;
-    };
-    /**
-     * CompleteProfileRequest
-     * @description First-time onboarding profile setup.
-     *     Specifies the learner's display name, curriculum, and explicit age declaration.
-     */
-    CompleteProfileRequest: {
-      /**
-       * Display Name
-       * @description Display name / username for the profile
-       */
-      display_name: string;
-      /**
-       * Curriculum
-       * @description Curriculum, exam board, or degree program (e.g. KCSE, TVET, BSc CS)
-       * @default General
-       */
-      curriculum: string | null;
-      /**
-       * Grade Level
-       * @description Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)
-       */
-      grade_level?: string | null;
-      /**
-       * Age Confirmed 18 Plus
-       * @description Explicit declaration that the user is at least 18 years old
-       */
-      age_confirmed_18_plus: boolean;
-    };
-    /**
-     * ConsentSettings
-     * @description Privacy, cookie storage, and compliance consents.
-     */
-    ConsentSettings: {
-      /**
-       * Disclaimer Accepted
-       * @default false
-       */
-      disclaimer_accepted: boolean;
-      /**
-       * Cookie Consent
-       * @description Consent to store cookies/session preferences locally in the browser.
-       * @default false
-       */
-      cookie_consent: boolean;
-      /**
-       * Cookie Categories
-       * @description Allowed cookie categories (e.g., 'necessary', 'functional', 'analytics').
-       */
-      cookie_categories?: string[];
-      /**
-       * Analytics Consent
-       * @default false
-       */
-      analytics_consent: boolean;
-    };
-    /** ContactSubmitRequest */
-    ContactSubmitRequest: {
-      /** Name */
-      name: string;
-      /** Email */
-      email: string;
-      /** Subject */
-      subject?: string | null;
-      /**
-       * Category
-       * @default general
-       */
-      category: string;
-      /** Message */
-      message: string;
-    };
-    /** ContactSubmitResponse */
-    ContactSubmitResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Message
-       * @default Thank you for reaching out. We will get back to you shortly.
-       */
-      message: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** CreateThreadRequest */
-    CreateThreadRequest: {
-      /** Title */
-      title?: string | null;
-      /** Subject */
-      subject?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-    };
-    /**
-     * DeleteAccountRequest
-     * @description Payload to confirm account deletion with an email OTP code.
-     */
-    DeleteAccountRequest: {
-      /**
-       * Otp
-       * @description 6-digit verification code dispatched to the user's email address.
-       */
-      otp: string;
-    };
-    /** EditMessageRequest */
-    EditMessageRequest: {
-      /** Content */
-      content: string;
-    };
-    /** EditMessageResponse */
-    EditMessageResponse: {
-      edited_message: components["schemas"]["MessageResponse"];
-      /** Deleted Subsequent Count */
-      deleted_subsequent_count: number;
-    };
-    /** EscalationRequest */
-    EscalationRequest: {
-      /** Reason */
-      reason?: string | null;
-      /** Reviewer Id */
-      reviewer_id?: string | null;
-    };
-    /** EscalationResponse */
-    EscalationResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /** Status */
-      status: string;
-      /** Reason */
-      reason?: string | null;
-      /** Reviewer Id */
-      reviewer_id?: string | null;
-      /** Created At */
-      created_at?: string | null;
-      /**
-       * Already Open
-       * @default false
-       */
-      already_open: boolean;
-    };
-    /** FeedbackRequest */
-    FeedbackRequest: {
-      /** Rating */
-      rating: number;
-      /** Comment */
-      comment?: string | null;
-    };
-    /** FeedbackResponse */
-    FeedbackResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Message Id
-       * Format: uuid
-       */
-      message_id: string;
-      /** Rating */
-      rating: number;
-      /** Comment */
-      comment?: string | null;
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** GenerateQuizRequest */
-    GenerateQuizRequest: {
-      /** Topic */
-      topic: string;
-      /**
-       * Difficulty
-       * @default mixed
-       */
-      difficulty: string;
-      /**
-       * Question Count
-       * @default 5
-       */
-      question_count: number;
-    };
-    /** GenerateStudyPlanRequest */
-    GenerateStudyPlanRequest: {
-      /** Goal */
-      goal: string;
-      /** Exam Date */
-      exam_date?: string | null;
-      /** Subjects */
-      subjects?: string[];
-      /**
-       * Daily Hours
-       * @default 2
-       */
-      daily_hours: number;
-    };
-    /** GenerateTitleRequest */
-    GenerateTitleRequest: {
-      /** Text */
-      text?: string | null;
-    };
-    /** GenerateTitleResponse */
-    GenerateTitleResponse: {
-      /**
-       * Thread Id
-       * Format: uuid
-       */
-      thread_id: string;
-      /** Title */
-      title: string;
-    };
-    /** GuardianConsentConfirmRequest */
-    GuardianConsentConfirmRequest: {
-      /** Token */
-      token: string;
-      /** Guardian Name */
-      guardian_name: string;
-      /**
-       * Relationship
-       * @enum {string}
-       */
-      relationship: "parent" | "legal_guardian";
-      /** Accepted */
-      accepted: boolean;
-    };
-    /** GuardianConsentRequest */
-    GuardianConsentRequest: {
-      /** Guardian Email */
-      guardian_email: string;
-    };
-    /** GuardianConsentResponse */
-    GuardianConsentResponse: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "pending" | "approved" | "declined" | "withdrawn" | "expired";
-      /** Message */
-      message: string;
-    };
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
-    };
-    /**
-     * LocaleSettings
-     * @description Language and regional formatting preferences.
-     */
-    LocaleSettings: {
-      /**
-       * Language
-       * @description UI and tutor language (e.g., 'en', 'sw' for Swahili, 'fr').
-       * @default en
-       */
-      language: string;
-      /**
-       * Date Format
-       * @description Display date formatting pattern.
-       * @default YYYY-MM-DD
-       */
-      date_format: string;
-      /**
-       * Time Zone
-       * @description IANA time zone (defaults to EAT / Africa/Nairobi).
-       * @default Africa/Nairobi
-       */
-      time_zone: string;
-    };
-    /** MarkReadRequest */
-    MarkReadRequest: {
-      /** Notification Ids */
-      notification_ids?: string[] | null;
-    };
-    /** MarkReadResponse */
-    MarkReadResponse: {
-      /** Marked Count */
-      marked_count: number;
-    };
-    /** MeResponse */
-    MeResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Email */
-      email: string | null;
-      /** Status */
-      status: string;
-      /** Roles */
-      roles: string[];
-      /** Display Name */
-      display_name?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Grade Level */
-      grade_level?: string | null;
-      /**
-       * Onboarding Completed
-       * @default false
-       */
-      onboarding_completed: boolean;
-      /** Preferences */
-      preferences?: {
-        [key: string]: unknown;
-      };
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** MeUpdateRequest */
-    MeUpdateRequest: {
-      /** Display Name */
-      display_name?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Grade Level */
-      grade_level?: string | null;
-      /** Onboarding Completed */
-      onboarding_completed?: boolean | null;
-      /** Preferences */
-      preferences?: {
-        [key: string]: unknown;
-      } | null;
-    };
-    /** MessageAttachmentInput */
-    MessageAttachmentInput: {
-      /** File Id */
-      file_id?: string | null;
-      /** Url */
-      url?: string | null;
-      /** Filename */
-      filename?: string | null;
-      /** Content Type */
-      content_type?: string | null;
-    };
-    /** MessageListResponse */
-    MessageListResponse: {
-      /** Messages */
-      messages: components["schemas"]["MessageResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** MessageResponse */
-    MessageResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /** Role */
-      role: string;
-      /** Content */
-      content: string;
-      /** Parts */
-      parts?: unknown[];
-      /**
-       * Status
-       * @default complete
-       */
-      status: string | null;
-      /** Feedback Rating */
-      feedback_rating?: number | null;
-      /** Citations */
-      citations?: {
-        [key: string]: unknown;
-      }[];
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** MpesaCallbackPayload */
-    MpesaCallbackPayload: {
-      /** Body */
-      Body: {
-        [key: string]: unknown;
-      };
-    };
-    /**
-     * MpesaInitiateRequest
-     * @description M-Pesa STK push payment initiation request.
-     */
-    MpesaInitiateRequest: {
-      /**
-       * Phone
-       * @description Kenyan phone number (07xx, 01xx, +2547xx, 2547xx)
-       */
-      phone: string;
-      /**
-       * Idempotency Key
-       * Format: uuid
-       * @description Client-generated UUID reused for retries of this exact checkout attempt.
-       */
-      idempotency_key: string;
-      /**
-       * Plan
-       * @description Plan key or 'topup' for pay-as-you-go tokens
-       * @enum {string}
-       */
-      plan: "pro" | "topup";
-      /**
-       * Amount
-       * @description Amount in KES; the active server-owned top-up minimum is enforced at checkout.
-       */
-      amount?: number | null;
-    };
-    /**
-     * MpesaInitiateResponse
-     * @description Response returned upon successful STK push initiation.
-     */
-    MpesaInitiateResponse: {
-      /**
-       * Payment Id
-       * Format: uuid
-       */
-      payment_id: string;
-      /** Checkout Request Id */
-      checkout_request_id: string | null;
-      /** Customer Message */
-      customer_message: string;
-      /** Amount Kes */
-      amount_kes: number;
-      /** Plan */
-      plan: string;
-    };
-    /** NewsletterSubscribeRequest */
-    NewsletterSubscribeRequest: {
-      /** Email */
-      email: string;
-    };
-    /** NewsletterSubscribeResponse */
-    NewsletterSubscribeResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Email */
-      email: string;
-      /** Subscribed */
-      subscribed: boolean;
-      /**
-       * Message
-       * @default Successfully subscribed to the newsletter.
-       */
-      message: string;
-    };
-    /** NewsletterUnsubscribeRequest */
-    NewsletterUnsubscribeRequest: {
-      /** Token */
-      token: string;
-    };
-    /** NewsletterUnsubscribeResponse */
-    NewsletterUnsubscribeResponse: {
-      /**
-       * Subscribed
-       * @default false
-       */
-      subscribed: boolean;
-      /**
-       * Message
-       * @default You have been unsubscribed from the GilaniAI newsletter.
-       */
-      message: string;
-    };
-    /**
-     * NoteListResponse
-     * @description Paginated list of notes.
-     */
-    NoteListResponse: {
-      /** Items */
-      items: components["schemas"]["NoteResponse"][];
-      /** Total */
-      total: number;
-      /** Limit */
-      limit: number;
-      /** Offset */
-      offset: number;
-    };
-    /**
-     * NoteResponse
-     * @description Public representation of a user note (returned from GET /v1/notes).
-     */
-    NoteResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title: string;
-      /** Status */
-      status: string;
-      /** Summary */
-      summary: string | null;
-      /** Content */
-      content?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * NoteUploadResponse
-     * @description Returned immediately after a file upload is accepted (async processing).
-     */
-    NoteUploadResponse: {
-      /**
-       * Note Id
-       * Format: uuid
-       */
-      note_id: string;
-      /** Title */
-      title: string;
-      /** Status */
-      status: string;
-      /**
-       * Message
-       * @default Document accepted for processing. Poll GET /v1/notes/{id} for status.
-       */
-      message: string;
-    };
-    /** NotificationItemResponse */
-    NotificationItemResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title: string;
-      /**
-       * Message
-       * @default
-       */
-      message: string;
-      /**
-       * Type
-       * @default info
-       */
-      type: string;
-      /**
-       * Read
-       * @default false
-       */
-      read: boolean;
-      /** Link */
-      link?: string | null;
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** NotificationListResponse */
-    NotificationListResponse: {
-      /** Items */
-      items: components["schemas"]["NotificationItemResponse"][];
-      /** Unread Count */
-      unread_count: number;
-    };
-    /**
-     * OAuthCodeExchangeRequest
-     * @description Authorization code and PKCE verifier returned by the OAuth callback.
-     */
-    OAuthCodeExchangeRequest: {
-      /** Code */
-      code: string;
-      /** Code Verifier */
-      code_verifier: string;
-    };
-    /**
-     * OAuthUrlResponse
-     * @description OAuth URL and one-time PKCE verifier for the web or mobile client.
-     */
-    OAuthUrlResponse: {
-      /** Url */
-      url: string;
-      /** Provider */
-      provider: string;
-      /** Code Verifier */
-      code_verifier: string;
-    };
-    /**
-     * PaymentHistoryItem
-     * @description Single payment record in the authenticated user's payment history.
-     */
-    PaymentHistoryItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Status */
-      status: string;
-      /** Amount Kes */
-      amount_kes: number;
-      /**
-       * Currency
-       * @default KES
-       */
-      currency: string;
-      /** Plan Key */
-      plan_key?: string | null;
-      /**
-       * Topup Credits
-       * @default 0
-       */
-      topup_credits: number;
-      /** Checkout Request Id */
-      checkout_request_id?: string | null;
-      /** Provider Receipt */
-      provider_receipt?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * PaymentHistoryResponse
-     * @description Paginated payment history for the authenticated user.
-     */
-    PaymentHistoryResponse: {
-      /** Items */
-      items: components["schemas"]["PaymentHistoryItem"][];
-      /** Total */
-      total: number;
-      /** Limit */
-      limit: number;
-      /** Offset */
-      offset: number;
-    };
-    /** PaymentPriceVersionCreateRequest */
-    PaymentPriceVersionCreateRequest: {
-      /**
-       * Plan Key
-       * @enum {string}
-       */
-      plan_key: "pro" | "topup";
-      /** Amount Kes */
-      amount_kes?: number | null;
-      /** Tokens Per Kes */
-      tokens_per_kes?: number | null;
-      /** Minimum Amount Kes */
-      minimum_amount_kes?: number | null;
-      /** Effective From */
-      effective_from?: string | null;
-      /** Source Reference */
-      source_reference?: string | null;
-      /** Change Reason */
-      change_reason: string;
-    };
-    /** PaymentPriceVersionListResponse */
-    PaymentPriceVersionListResponse: {
-      /** Items */
-      items: components["schemas"]["PaymentPriceVersionResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** PaymentPriceVersionResponse */
-    PaymentPriceVersionResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Plan Key */
-      plan_key: string;
-      /** Version */
-      version: number;
-      /** Currency */
-      currency: string;
-      /** Amount Kes */
-      amount_kes: number | null;
-      /** Tokens Per Kes */
-      tokens_per_kes: number | null;
-      /** Minimum Amount Kes */
-      minimum_amount_kes: number | null;
-      /**
-       * Effective From
-       * Format: date-time
-       */
-      effective_from: string;
-      /** Effective To */
-      effective_to: string | null;
-      /** Source Reference */
-      source_reference: string | null;
-      /** Created By */
-      created_by: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * PaymentStatusResponse
-     * @description Detailed status of a payment intent.
-     */
-    PaymentStatusResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Status */
-      status: string;
-      /** Amount Kes */
-      amount_kes: number;
-      /** Plan Key */
-      plan_key: string | null;
-      /** Checkout Request Id */
-      checkout_request_id: string | null;
-      /** Provider Receipt */
-      provider_receipt: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * PedagogicalSettings
-     * @description Pedagogical and AI tutor preferences.
-     */
-    PedagogicalSettings: {
-      /**
-       * Tutor Tone
-       * @description Tone of the AI tutor (e.g., 'encouraging', 'rigorous', 'socratic', 'direct').
-       * @default encouraging
-       */
-      tutor_tone: string;
-      /**
-       * Tutor Style
-       * @description Teaching style (e.g., 'socratic', 'explanatory', 'inquiry-based').
-       * @default socratic
-       */
-      tutor_style: string;
-      /**
-       * Tutor Depth
-       * @description Depth of explanations ('foundational', 'standard', 'advanced', 'exam_prep').
-       * @default standard
-       */
-      tutor_depth: string;
-      /**
-       * Latex Auto Render
-       * @description Render math and chemistry in client-side KaTeX automatically.
-       * @default true
-       */
-      latex_auto_render: boolean;
-      /**
-       * Code Execution Enabled
-       * @description Allow AI to generate and evaluate executable code blocks.
-       * @default true
-       */
-      code_execution_enabled: boolean;
-    };
-    /**
-     * PlanDetailsResponse
-     * @description Public pricing and feature metadata for plans.
-     */
-    PlanDetailsResponse: {
-      /** Id */
-      id: string;
-      /** Label */
-      label: string;
-      /** Description */
-      description: string;
-      /** Price Kes */
-      price_kes: number;
-      /** Daily Messages */
-      daily_messages: number;
-      /** Daily Quizzes */
-      daily_quizzes: number;
-      /** Daily Planners */
-      daily_planners: number;
-      /** Daily Notes */
-      daily_notes: number;
-      /** Features */
-      features: string[];
-      /** Topup Tokens Per Kes */
-      topup_tokens_per_kes: number;
-      /** Topup Min Kes */
-      topup_min_kes: number;
-      /**
-       * Topup Non Expiring
-       * @default true
-       */
-      topup_non_expiring: boolean;
-      /**
-       * Topup Non Refundable
-       * @default true
-       */
-      topup_non_refundable: boolean;
-    };
-    /** PlanEntitlementResponse */
-    PlanEntitlementResponse: {
-      /** Plan Key */
-      plan_key: string;
-      /** Monthly Included Credits */
-      monthly_included_credits: number;
-      /** Max Operation Credits */
-      max_operation_credits: number;
-      /** Monthly Credit Spend Cap */
-      monthly_credit_spend_cap: number | null;
-      /** Enabled */
-      enabled: boolean;
-      /** Billing Enabled */
-      billing_enabled: boolean;
-    };
-    /** PlanEntitlementUpdateRequest */
-    PlanEntitlementUpdateRequest: {
-      /** Monthly Included Credits */
-      monthly_included_credits: number;
-      /** Max Operation Credits */
-      max_operation_credits: number;
-      /** Monthly Credit Spend Cap */
-      monthly_credit_spend_cap?: number | null;
-      /**
-       * Enabled
-       * @default true
-       */
-      enabled: boolean;
-      /**
-       * Billing Enabled
-       * @default false
-       */
-      billing_enabled: boolean;
-    };
-    /** PushSubscribeRequest */
-    PushSubscribeRequest: {
-      /**
-       * Subscription
-       * @description W3C PushSubscription JSON object containing endpoint and keys (p256dh, auth)
-       */
-      subscription: {
-        [key: string]: unknown;
-      };
-    };
-    /** PushSubscribeResponse */
-    PushSubscribeResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-    };
-    /** QuizAnswerCheckRequest */
-    QuizAnswerCheckRequest: {
-      /** Attempt Id */
-      attempt_id?: string | null;
-      /** Question Id */
-      question_id: string;
-      /** Selected Index */
-      selected_index: number;
-    };
-    /** QuizAnswerCheckResponse */
-    QuizAnswerCheckResponse: {
-      /** Question Id */
-      question_id: string;
-      /** Selected Index */
-      selected_index: number;
-      /** Correct Index */
-      correct_index: number;
-      /** Correct */
-      correct: boolean;
-      /** Correct Answer */
-      correct_answer: string;
-      /** Explanation */
-      explanation: string;
-      /** Topic */
-      topic: string;
-    };
-    /** QuizAnswerItem */
-    QuizAnswerItem: {
-      /** Question Id */
-      question_id: string;
-      /** Selected Index */
-      selected_index: number;
-      /** Topic */
-      topic?: string | null;
-    };
-    /** QuizAttemptResponse */
-    QuizAttemptResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Quiz Id
-       * Format: uuid
-       */
-      quiz_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Score */
-      score: number;
-      /** Total */
-      total: number;
-      /** Answers */
-      answers: {
-        [key: string]: unknown;
-      };
-      /**
-       * Attempt Number
-       * @default 1
-       */
-      attempt_number: number;
-      /**
-       * Max Attempts
-       * @default 5
-       */
-      max_attempts: number;
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** QuizFormOptionsResponse */
-    QuizFormOptionsResponse: {
-      /** Plan */
-      plan: string;
-      /**
-       * Usage Available
-       * @default true
-       */
-      usage_available: boolean;
-      /** Max Questions */
-      max_questions: number;
-      /** Difficulties */
-      difficulties: string[];
-      /** Quizzes Used Today */
-      quizzes_used_today: number;
-      /** Quizzes Max Today */
-      quizzes_max_today: number;
-    };
-    /** QuizListResponse */
-    QuizListResponse: {
-      /** Quizzes */
-      quizzes: components["schemas"]["QuizResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** QuizProgressResponse */
-    QuizProgressResponse: {
-      /** Attempts Count */
-      attempts_count: number;
-      /** Average Score */
-      average_score?: number | null;
-      /** Latest Score */
-      latest_score?: number | null;
-      /** Questions Answered */
-      questions_answered: number;
-      /** Correct Answers */
-      correct_answers: number;
-      /** Topic Performance */
-      topic_performance: components["schemas"]["QuizTopicProgressResponse"][];
-      /** Recent Attempts */
-      recent_attempts: components["schemas"]["QuizRecentAttemptResponse"][];
-    };
-    /** QuizRecentAttemptResponse */
-    QuizRecentAttemptResponse: {
-      /**
-       * Quiz Id
-       * Format: uuid
-       */
-      quiz_id: string;
-      /** Topic */
-      topic: string;
-      /** Score */
-      score: number;
-      /** Total */
-      total: number;
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** QuizResponse */
-    QuizResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Topic */
-      topic: string;
-      /** Difficulty */
-      difficulty: string;
-      /** Questions */
-      questions: {
-        [key: string]: unknown;
-      }[];
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** QuizTopicProgressResponse */
-    QuizTopicProgressResponse: {
-      /** Topic */
-      topic: string;
-      /** Questions Answered */
-      questions_answered: number;
-      /** Correct Answers */
-      correct_answers: number;
-      /** Accuracy */
-      accuracy: number;
-      /** Needs Review */
-      needs_review: boolean;
-    };
-    /**
-     * RateLimitStatusResponse
-     * @description Live rate limit quota and remaining usage for the current UTC+3 day.
-     */
-    RateLimitStatusResponse: {
-      /** Plan */
-      plan: string;
-      /**
-       * Available
-       * @default true
-       */
-      available: boolean;
-      /** Daily Messages Limit */
-      daily_messages_limit: number;
-      /** Daily Messages Remaining */
-      daily_messages_remaining: number;
-      /** Daily Quizzes Limit */
-      daily_quizzes_limit: number;
-      /** Daily Quizzes Remaining */
-      daily_quizzes_remaining: number;
-      /** Daily Planners Limit */
-      daily_planners_limit: number;
-      /** Daily Planners Remaining */
-      daily_planners_remaining: number;
-      /** Daily Notes Limit */
-      daily_notes_limit: number;
-      /** Daily Notes Remaining */
-      daily_notes_remaining: number;
-      /** Resets In Seconds */
-      resets_in_seconds: number;
-    };
-    /**
-     * RefreshSessionRequest
-     * @description Session refresh request.
-     */
-    RefreshSessionRequest: {
-      /**
-       * Refresh Token
-       * @description Valid refresh token
-       */
-      refresh_token: string;
-    };
-    /** ResourceListResponse */
-    ResourceListResponse: {
-      /** Items */
-      items: components["schemas"]["ResourceResponse"][];
-      /** Total */
-      total: number;
-      /** Limit */
-      limit: number;
-      /** Offset */
-      offset: number;
-    };
-    /** ResourceResponse */
-    ResourceResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title: string;
-      /** Description */
-      description: string | null;
-      /** Topic */
-      topic: string | null;
-      /** Module */
-      module: string | null;
-      /** Curriculum */
-      curriculum: string;
-      /** Subject */
-      subject: string;
-      /** Level */
-      level: string | null;
-      /** Resource Type */
-      resource_type: string;
-      /** Academic Year */
-      academic_year: number | null;
-      /** Language */
-      language: string;
-      /** Publication Status */
-      publication_status: string;
-      /** Access Type */
-      access_type: string;
-      /** Redistribution Allowed */
-      redistribution_allowed: boolean;
-      /** License Name */
-      license_name: string | null;
-      /** License Url */
-      license_url: string | null;
-      /** Source Attribution */
-      source_attribution: string | null;
-      source_metadata?: components["schemas"]["ResourceSourceMetadata"];
-      /** File Name */
-      file_name: string;
-      /** Content Type */
-      content_type: string;
-      /** File Size Bytes */
-      file_size_bytes: number;
-      /**
-       * Ingestion Status
-       * @default not_indexed
-       */
-      ingestion_status: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * ResourceSourceMetadata
-     * @description Qualification and provenance details used for curriculum-aware retrieval.
-     */
-    ResourceSourceMetadata: {
-      /** Jurisdiction */
-      jurisdiction?: string | null;
-      /** Awarding Body */
-      awarding_body?: string | null;
-      /** Qualification */
-      qualification?: string | null;
-      /** Pathway */
-      pathway?: string | null;
-      /** Assessment Type */
-      assessment_type?: string | null;
-      /** Learning Outcome */
-      learning_outcome?: string | null;
-      /** Syllabus Edition */
-      syllabus_edition?: string | null;
-      /** Effective Date */
-      effective_date?: string | null;
-      /** Source Class */
-      source_class?:
-        ("official_curriculum" | "approved_learning_resource" | "academic_source") | null;
-      /** Source Url */
-      source_url?: string | null;
-    };
-    /** ResourceUpdateRequest */
-    ResourceUpdateRequest: {
-      /** Title */
-      title?: string | null;
-      /** Description */
-      description?: string | null;
-      /** Topic */
-      topic?: string | null;
-      /** Module */
-      module?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Subject */
-      subject?: string | null;
-      /** Level */
-      level?: string | null;
-      /** Resource Type */
-      resource_type?:
-        | (
-            | "notes"
-            | "past_paper"
-            | "marking_scheme"
-            | "revision"
-            | "textbook"
-            | "worksheet"
-            | "other"
-          )
-        | null;
-      /** Academic Year */
-      academic_year?: number | null;
-      /** Language */
-      language?: string | null;
-      /** Access Type */
-      access_type?: ("public" | "restricted") | null;
-      /** Publication Status */
-      publication_status?: ("draft" | "published" | "archived") | null;
-      /** License Name */
-      license_name?: string | null;
-      /** License Url */
-      license_url?: string | null;
-      /** Source Attribution */
-      source_attribution?: string | null;
-      source_metadata?: components["schemas"]["ResourceSourceMetadata"] | null;
-      /** Redistribution Allowed */
-      redistribution_allowed?: boolean | null;
-    };
-    /** ResourceUploadResponse */
-    ResourceUploadResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title: string;
-      /** Publication Status */
-      publication_status: string;
-      /**
-       * Ingestion Status
-       * @default queued
-       */
-      ingestion_status: string;
-      /**
-       * Message
-       * @default Resource uploaded as a draft and queued for indexing.
-       */
-      message: string;
-    };
-    /** ReviewEscalationRequest */
-    ReviewEscalationRequest: {
-      /** Resolution Note */
-      resolution_note?: string | null;
-      /**
-       * Status
-       * @default resolved
-       */
-      status: string;
-    };
-    /** RevisionScheduleItemResponse */
-    RevisionScheduleItemResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Topic */
-      topic: string;
-      /** Interval Days */
-      interval_days: number;
-      /** Repetitions */
-      repetitions: number;
-      /** Last Accuracy */
-      last_accuracy: number;
-      /**
-       * Last Reviewed At
-       * Format: date-time
-       */
-      last_reviewed_at: string;
-      /**
-       * Next Review At
-       * Format: date-time
-       */
-      next_review_at: string;
-      /** Is Due */
-      is_due: boolean;
-    };
-    /** RevisionScheduleResponse */
-    RevisionScheduleResponse: {
-      /** Due Count */
-      due_count: number;
-      /** Items */
-      items: components["schemas"]["RevisionScheduleItemResponse"][];
-    };
-    /** SearchResponse */
-    SearchResponse: {
-      /** Query */
-      query?: string | null;
-      /** Subject */
-      subject?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Threads */
-      threads?: components["schemas"]["SearchResultThread"][];
-      /** Messages */
-      messages?: components["schemas"]["SearchResultMessage"][];
-      /** Notes */
-      notes?: components["schemas"]["SearchResultNote"][];
-      /** Quizzes */
-      quizzes?: components["schemas"]["SearchResultQuiz"][];
-      /** Plans */
-      plans?: components["schemas"]["SearchResultPlan"][];
-      /** Total Results */
-      total_results: number;
-    };
-    /** SearchResultMessage */
-    SearchResultMessage: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /** Conversation Title */
-      conversation_title?: string | null;
-      /** Role */
-      role: string;
-      /** Content */
-      content: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** SearchResultNote */
-    SearchResultNote: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title: string;
-      /** Summary */
-      summary?: string | null;
-      /** Status */
-      status: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** SearchResultPlan */
-    SearchResultPlan: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Goal */
-      goal: string;
-      /** Exam Date */
-      exam_date?: string | null;
-      /** Matching Items */
-      matching_items?: components["schemas"]["SearchResultPlanItem"][];
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** SearchResultPlanItem */
-    SearchResultPlanItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Subject */
-      subject: string;
-      /** Topic */
-      topic: string;
-      /** Duration Minutes */
-      duration_minutes: number;
-      /** Completed */
-      completed: boolean;
-      /**
-       * Scheduled Date
-       * Format: date
-       */
-      scheduled_date: string;
-    };
-    /** SearchResultQuiz */
-    SearchResultQuiz: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Topic */
-      topic: string;
-      /** Difficulty */
-      difficulty: string;
-      /** Question Count */
-      question_count: number;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** SearchResultThread */
-    SearchResultThread: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Title */
-      title?: string | null;
-      /** Subject */
-      subject?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** SendMessageRequest */
-    SendMessageRequest: {
-      /** Messages */
-      messages: components["schemas"]["ChatMessageInput"][];
-      /** Model */
-      model?: string | null;
-      /**
-       * Is Retry
-       * @default false
-       */
-      is_retry: boolean;
-      /** Attachment Url */
-      attachment_url?: string | null;
-      /** Attachment Filename */
-      attachment_filename?: string | null;
-      /** Attachment Content Type */
-      attachment_content_type?: string | null;
-      /** Attachments */
-      attachments?: components["schemas"]["MessageAttachmentInput"][];
-    };
-    /** SendNotificationEmailRequest */
-    SendNotificationEmailRequest: {
-      /**
-       * Target User Id
-       * Format: uuid
-       */
-      target_user_id: string;
-      /**
-       * Type
-       * @enum {string}
-       */
-      type: "teacher_reply" | "study_reminder";
-      /** Escalation Id */
-      escalation_id?: string | null;
-      /** Payload */
-      payload?: {
-        [key: string]: unknown;
-      };
-    };
-    /** SendNotificationEmailResponse */
-    SendNotificationEmailResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-      /**
-       * Message
-       * @default Email dispatched successfully.
-       */
-      message: string;
-    };
-    /**
-     * SendOtpRequest
-     * @description Unified signin/signup request: Sends a 6-digit OTP code to email or phone number.
-     *     User chooses the delivery destination (email or phone).
-     */
-    SendOtpRequest: {
-      /**
-       * Channel
-       * @description Delivery channel: 'email' or 'sms'
-       * @default email
-       * @enum {string}
-       */
-      channel: "email" | "sms";
-      /**
-       * Destination
-       * @description Recipient email address (e.g. user@example.com) or phone in E.164 (e.g. +254712345678)
-       */
-      destination: string;
-    };
-    /** SettingsEventRequest */
-    SettingsEventRequest: {
-      /**
-       * Action
-       * @description Event action, e.g. settings.consent_updated
-       */
-      action: string;
-      /** Payload */
-      payload?: {
-        [key: string]: unknown;
-      };
-    };
-    /** SettingsEventResponse */
-    SettingsEventResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-      /** Ignored */
-      ignored?: string | null;
-    };
-    /**
-     * SettingsResponse
-     * @description Complete Role-Aware Settings response.
-     *     Returns tailored configurations according to user's assigned roles.
-     */
-    SettingsResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Email */
-      email: string | null;
-      /** Roles */
-      roles: string[];
-      /** Display Name */
-      display_name?: string | null;
-      /** Avatar Url */
-      avatar_url?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Grade Level */
-      grade_level?: string | null;
-      /**
-       * Onboarding Completed
-       * @default false
-       */
-      onboarding_completed: boolean;
-      locale?: components["schemas"]["LocaleSettings"];
-      pedagogy?: components["schemas"]["PedagogicalSettings"];
-      consent?: components["schemas"]["ConsentSettings"];
-      /** Custom Preferences */
-      custom_preferences?: {
-        [key: string]: unknown;
-      };
-      teacher_settings?: components["schemas"]["TeacherRoleSettings"] | null;
-      admin_settings?: components["schemas"]["AdminRoleSettings"] | null;
-      /** Updated At */
-      updated_at?: string | null;
-    };
-    /**
-     * SettingsUpdateRequest
-     * @description Partial update payload for Settings.
-     *     Protected fields are strictly filtered and role-guarded by the backend.
-     */
-    SettingsUpdateRequest: {
-      /** Display Name */
-      display_name?: string | null;
-      /** Avatar Url */
-      avatar_url?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Grade Level */
-      grade_level?: string | null;
-      /** Onboarding Completed */
-      onboarding_completed?: boolean | null;
-      locale?: components["schemas"]["LocaleSettings"] | null;
-      pedagogy?: components["schemas"]["PedagogicalSettings"] | null;
-      consent?: components["schemas"]["ConsentSettings"] | null;
-      /** Custom Preferences */
-      custom_preferences?: {
-        [key: string]: unknown;
-      } | null;
-      teacher_settings?: components["schemas"]["TeacherRoleSettings"] | null;
-      admin_settings?: components["schemas"]["AdminRoleSettings"] | null;
-    };
-    /** StuckPaymentItem */
-    StuckPaymentItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** User Display Name */
-      user_display_name?: string | null;
-      /** User Email */
-      user_email?: string | null;
-      /** Amount Kes */
-      amount_kes: number;
-      /** Plan Key */
-      plan_key?: string | null;
-      /** Checkout Request Id */
-      checkout_request_id?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** StuckPaymentsResponse */
-    StuckPaymentsResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-      /** Stuck Count */
-      stuck_count: number;
-      /** Payments */
-      payments: components["schemas"]["StuckPaymentItem"][];
-    };
-    /**
-     * StudentEscalationItemResponse
-     * @description Single escalation item visible to the owning student.
-     */
-    StudentEscalationItemResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /** Reason */
-      reason?: string | null;
-      /** Status */
-      status: string;
-      /** Reviewer Id */
-      reviewer_id?: string | null;
-      /** Reviewer Display Name */
-      reviewer_display_name?: string | null;
-      /** Resolved At */
-      resolved_at?: string | null;
-      /** Created At */
-      created_at?: string | null;
-    };
-    /**
-     * StudentEscalationListResponse
-     * @description Paginated escalation list for the authenticated student.
-     */
-    StudentEscalationListResponse: {
-      /** Items */
-      items: components["schemas"]["StudentEscalationItemResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** StudentSchoolMembershipItem */
-    StudentSchoolMembershipItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * School Id
-       * Format: uuid
-       */
-      school_id: string;
-      /** School Name */
-      school_name: string;
-      /** Country */
-      country: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "pending" | "active" | "rejected" | "revoked";
-      /**
-       * Requested At
-       * Format: date-time
-       */
-      requested_at: string;
-      /** Reviewed At */
-      reviewed_at?: string | null;
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** StudentSchoolMembershipListResponse */
-    StudentSchoolMembershipListResponse: {
-      /** Items */
-      items: components["schemas"]["StudentSchoolMembershipItem"][];
-    };
-    /** StudentSchoolMembershipRequest */
-    StudentSchoolMembershipRequest: {
-      /**
-       * School Id
-       * Format: uuid
-       */
-      school_id: string;
-    };
-    /** StudyPlanItemSchema */
-    StudyPlanItemSchema: {
-      /** Id */
-      id?: string;
-      /**
-       * Scheduled Date
-       * @description YYYY-MM-DD
-       */
-      scheduled_date: string;
-      /** Subject */
-      subject: string;
-      /** Topic */
-      topic: string;
-      /** Duration Minutes */
-      duration_minutes: number;
-      /**
-       * Completed
-       * @default false
-       */
-      completed: boolean;
-    };
-    /** StudyPlanListResponse */
-    StudyPlanListResponse: {
-      /** Plans */
-      plans: components["schemas"]["StudyPlanResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** StudyPlanResponse */
-    StudyPlanResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Goal */
-      goal: string;
-      /** Exam Date */
-      exam_date?: string | null;
-      /** Items */
-      items?: {
-        [key: string]: unknown;
-      }[];
-      /** Created At */
-      created_at?: string | null;
-    };
-    /** SubmitQuizAttemptRequest */
-    SubmitQuizAttemptRequest: {
-      /** Attempt Id */
-      attempt_id?: string | null;
-      /** Answers */
-      answers: components["schemas"]["QuizAnswerItem"][];
-    };
-    /** TeacherApplicationCreateRequest */
-    TeacherApplicationCreateRequest: {
-      /**
-       * Application Type
-       * @enum {string}
-       */
-      application_type: "independent" | "school";
-      /** School Id */
-      school_id?: string | null;
-      /** School Name */
-      school_name?: string | null;
-      /** School Contact Email */
-      school_contact_email?: string | null;
-      /** School Website */
-      school_website?: string | null;
-      /** Subjects */
-      subjects: string[];
-      /** Qualifications */
-      qualifications: string[];
-      /**
-       * Years Experience
-       * @default 0
-       */
-      years_experience: number;
-      /** Professional Bio */
-      professional_bio: string;
-    };
-    /** TeacherApplicationResponse */
-    TeacherApplicationResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Application Type */
-      application_type: string;
-      /** School Id */
-      school_id?: string | null;
-      /** School Name */
-      school_name?: string | null;
-      /** School Status */
-      school_status?: string | null;
-      /** Subjects */
-      subjects: string[];
-      /** Qualifications */
-      qualifications: string[];
-      /** Years Experience */
-      years_experience: number;
-      /** Professional Bio */
-      professional_bio: string;
-      /** Status */
-      status: string;
-      /**
-       * Submitted At
-       * Format: date-time
-       */
-      submitted_at: string;
-      /** Reviewed At */
-      reviewed_at?: string | null;
-      /** Review Note */
-      review_note?: string | null;
-    };
-    /** TeacherApplicationStatusResponse */
-    TeacherApplicationStatusResponse: {
-      application?: components["schemas"]["TeacherApplicationResponse"] | null;
-      teacher_profile?: components["schemas"]["TeacherProfileResponse"] | null;
-    };
-    /** TeacherApplicationUpdateRequest */
-    TeacherApplicationUpdateRequest: {
-      /** Subjects */
-      subjects: string[];
-      /** Qualifications */
-      qualifications: string[];
-      /** Years Experience */
-      years_experience: number;
-      /** Professional Bio */
-      professional_bio: string;
-    };
-    /** TeacherAssignmentCreateRequest */
-    TeacherAssignmentCreateRequest: {
-      /** Student Id */
-      student_id?: string | null;
-      /** Student Email */
-      student_email?: string | null;
-    };
-    /** TeacherAssignmentItemResponse */
-    TeacherAssignmentItemResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Teacher Id
-       * Format: uuid
-       */
-      teacher_id: string;
-      /**
-       * Student Id
-       * Format: uuid
-       */
-      student_id: string;
-      /** School Id */
-      school_id?: string | null;
-      /**
-       * Requested By
-       * Format: uuid
-       */
-      requested_by: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "pending" | "active" | "declined" | "revoked";
-      /** Accepted At */
-      accepted_at?: string | null;
-      /** Ended At */
-      ended_at?: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-      /** Student Display Name */
-      student_display_name?: string | null;
-      /** Student Grade Level */
-      student_grade_level?: string | null;
-      /** Student Curriculum */
-      student_curriculum?: string | null;
-      /** Teacher Display Name */
-      teacher_display_name?: string | null;
-      /** Teacher Subjects */
-      teacher_subjects?: string[];
-      /** Teacher Professional Bio */
-      teacher_professional_bio?: string | null;
-      /** School Name */
-      school_name?: string | null;
-    };
-    /** TeacherAssignmentListResponse */
-    TeacherAssignmentListResponse: {
-      /** Items */
-      items: components["schemas"]["TeacherAssignmentItemResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** TeacherAssignmentRespondRequest */
-    TeacherAssignmentRespondRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "active" | "declined";
-    };
-    /** TeacherEscalationItemResponse */
-    TeacherEscalationItemResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Conversation Id
-       * Format: uuid
-       */
-      conversation_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Student Display Name */
-      student_display_name?: string | null;
-      /** Reviewer Id */
-      reviewer_id?: string | null;
-      /** Status */
-      status: string;
-      /** Reason */
-      reason?: string | null;
-      /** Created At */
-      created_at?: string | null;
-      /** Resolved At */
-      resolved_at?: string | null;
-    };
-    /** TeacherLearnerProgressResponse */
-    TeacherLearnerProgressResponse: {
-      /**
-       * Student Id
-       * Format: uuid
-       */
-      student_id: string;
-      /** Quiz Attempts */
-      quiz_attempts: number;
-      /** Quiz Average Accuracy Percent */
-      quiz_average_accuracy_percent: number;
-      /** Study Tasks Completed */
-      study_tasks_completed: number;
-      /** Study Tasks Total */
-      study_tasks_total: number;
-      /** Study Tasks Completion Percent */
-      study_tasks_completion_percent: number;
-      /** Upcoming Study Tasks */
-      upcoming_study_tasks: number;
-      /** Last Activity At */
-      last_activity_at?: string | null;
-    };
-    /** TeacherLookupResponse */
-    TeacherLookupResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Email */
-      email: string;
-      /** Display Name */
-      display_name: string;
-    };
-    /** TeacherProfileResponse */
-    TeacherProfileResponse: {
-      /** Application Type */
-      application_type: string;
-      /** School Id */
-      school_id?: string | null;
-      /** Subjects */
-      subjects: string[];
-      /** Qualifications */
-      qualifications: string[];
-      /** Years Experience */
-      years_experience: number;
-      /** Professional Bio */
-      professional_bio: string;
-      /** Verification Status */
-      verification_status: string;
-      /** Approved At */
-      approved_at?: string | null;
-    };
-    /**
-     * TeacherRoleSettings
-     * @description Specific settings applicable to teachers.
-     */
-    TeacherRoleSettings: {
-      /**
-       * Notification Email On Escalation
-       * @default true
-       */
-      notification_email_on_escalation: boolean;
-      /**
-       * Auto Claim Subject Escalations
-       * @default false
-       */
-      auto_claim_subject_escalations: boolean;
-      /** Assigned Curricula */
-      assigned_curricula?: string[];
-      /** Specializations */
-      specializations?: string[];
-    };
-    /** TeacherSchoolListResponse */
-    TeacherSchoolListResponse: {
-      /** Items */
-      items: components["schemas"]["TeacherSchoolOption"][];
-      /** Total */
-      total: number;
-    };
-    /** TeacherSchoolOption */
-    TeacherSchoolOption: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Slug */
-      slug: string;
-      /** Website */
-      website?: string | null;
-    };
-    /** TeacherSchoolRosterItem */
-    TeacherSchoolRosterItem: {
-      /**
-       * Student Id
-       * Format: uuid
-       */
-      student_id: string;
-      /** Display Name */
-      display_name: string;
-      /** Grade Level */
-      grade_level?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-    };
-    /** TeacherSchoolRosterResponse */
-    TeacherSchoolRosterResponse: {
-      /**
-       * School Id
-       * Format: uuid
-       */
-      school_id: string;
-      /** School Name */
-      school_name: string;
-      /** Students */
-      students: components["schemas"]["TeacherSchoolRosterItem"][];
-      /** Total */
-      total: number;
-    };
-    /** ThreadListResponse */
-    ThreadListResponse: {
-      /** Threads */
-      threads: components["schemas"]["ThreadResponse"][];
-      /** Total */
-      total: number;
-    };
-    /** ThreadResponse */
-    ThreadResponse: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Title */
-      title?: string | null;
-      /** Subject */
-      subject?: string | null;
-      /** Curriculum */
-      curriculum?: string | null;
-      /** Created At */
-      created_at?: string | null;
-      /** Updated At */
-      updated_at?: string | null;
-    };
-    /** ToggleStudyPlanItemRequest */
-    ToggleStudyPlanItemRequest: {
-      /** Completed */
-      completed?: boolean | null;
-    };
-    /** UpdateThreadRequest */
-    UpdateThreadRequest: {
-      /** Title */
-      title: string;
-    };
-    /** UpdateUserPlanRequest */
-    UpdateUserPlanRequest: {
-      /**
-       * Plan Key
-       * @enum {string}
-       */
-      plan_key: "free" | "pro";
-      /**
-       * Duration Days
-       * @default 30
-       */
-      duration_days: number;
-    };
-    /** UpdateUserPlanResponse */
-    UpdateUserPlanResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Plan Key */
-      plan_key: string;
-      /** Expires At */
-      expires_at?: string | null;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** UpdateUserRoleRequest */
-    UpdateUserRoleRequest: {
-      /** Role */
-      role: string;
-      /** Reason */
-      reason: string;
-    };
-    /** UpdateUserRoleResponse */
-    UpdateUserRoleResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Previous Role */
-      previous_role: string;
-      /** New Role */
-      new_role: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** UpdateUserStatusRequest */
-    UpdateUserStatusRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "active" | "suspended";
-      /** Reason */
-      reason: string;
-    };
-    /** UpdateUserStatusResponse */
-    UpdateUserStatusResponse: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Previous Status */
-      previous_status: string;
-      /** New Status */
-      new_status: string;
-      /**
-       * Revoked Assignments
-       * @default 0
-       */
-      revoked_assignments: number;
-      /**
-       * Revoked Memberships
-       * @default 0
-       */
-      revoked_memberships: number;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * UserSessionProfile
-     * @description Authoritative user profile data returned with an authenticated session.
-     */
-    UserSessionProfile: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Email */
-      email?: string | null;
-      /** Phone */
-      phone?: string | null;
-      /** Display Name */
-      display_name?: string | null;
-      /** Roles */
-      roles?: string[];
-      /** Curriculum */
-      curriculum?: string | null;
-      /**
-       * Onboarding Completed
-       * @default false
-       */
-      onboarding_completed: boolean;
-    };
-    /** ValidationError */
-    ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
-    };
-    /** VerifiedSchoolItem */
-    VerifiedSchoolItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name: string;
-      /** Country */
-      country: string;
-      /** Address */
-      address?: string | null;
-    };
-    /** VerifiedSchoolListResponse */
-    VerifiedSchoolListResponse: {
-      /** Items */
-      items: components["schemas"]["VerifiedSchoolItem"][];
-      /** Total */
-      total: number;
-    };
-    /**
-     * VerifyOtpRequest
-     * @description Verifies a 6-digit OTP code against the chosen destination (email or phone).
-     */
-    VerifyOtpRequest: {
-      /**
-       * Channel
-       * @description Delivery channel: 'email' or 'sms'
-       * @default email
-       * @enum {string}
-       */
-      channel: "email" | "sms";
-      /**
-       * Destination
-       * @description The email or phone number where the code was sent
-       */
-      destination: string;
-      /**
-       * Token
-       * @description 6-digit OTP verification code
-       */
-      token: string;
-    };
-    /**
-     * WalletBalanceResponse
-     * @description User wallet credit balances and subscription status.
-     */
-    WalletBalanceResponse: {
-      /** Balance Tokens */
-      balance_tokens: number;
-      /** Purchased Credits */
-      purchased_credits: number;
-      /** Included Credits Remaining */
-      included_credits_remaining: number;
-      /**
-       * Billing Hold
-       * @default false
-       */
-      billing_hold: boolean;
-      /** Included Period End */
-      included_period_end?: string | null;
-      /** Active Plan */
-      active_plan: string;
-      /** Plan Expires At */
-      plan_expires_at?: string | null;
-    };
-    /** WeeklyDigestDispatchResponse */
-    WeeklyDigestDispatchResponse: {
-      /**
-       * Ok
-       * @default true
-       */
-      ok: boolean;
-      /** Sent */
-      sent: number;
-      /** Failed */
-      failed: number;
-      /** Total Eligible */
-      total_eligible: number;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    schemas: {
+        /** AIModelCreateRequest */
+        AIModelCreateRequest: {
+            /**
+             * Provider Key
+             * @enum {string}
+             */
+            provider_key: "gemini" | "openai" | "anthropic" | "groq";
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: ("chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "quiz_rag_embedding" | "note_embedding" | "global_resource_embedding" | "audio_transcription")[];
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            };
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Routing Priority
+             * @default 100
+             */
+            routing_priority: number;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AIModelListResponse */
+        AIModelListResponse: {
+            /** Items */
+            items: components["schemas"]["AIModelResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** AIModelPriceCreateRequest */
+        AIModelPriceCreateRequest: {
+            /**
+             * Currency
+             * @default USD
+             * @constant
+             */
+            currency: "USD";
+            /** Input Usd Per Million */
+            input_usd_per_million: number | string;
+            /** Output Usd Per Million */
+            output_usd_per_million: number | string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million?: number | string | null;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million?: number | string | null;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million?: number | string | null;
+            /** Input Credits Per Million */
+            input_credits_per_million?: number | string | null;
+            /** Output Credits Per Million */
+            output_credits_per_million?: number | string | null;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million?: number | string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million?: number | string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million?: number | string | null;
+            /** Audio Input Usd Per Minute */
+            audio_input_usd_per_minute?: number | string | null;
+            /** Audio Input Usd Per Million */
+            audio_input_usd_per_million?: number | string | null;
+            /** Audio Input Credits Per Million */
+            audio_input_credits_per_million?: number | string | null;
+            /** Audio Usd Per Minute */
+            audio_usd_per_minute?: number | string | null;
+            /** Audio Credits Per Minute */
+            audio_credits_per_minute?: number | string | null;
+            /** Audio Output Usd Per Minute */
+            audio_output_usd_per_minute?: number | string | null;
+            /** Audio Input Credits Per Minute */
+            audio_input_credits_per_minute?: number | string | null;
+            /** Audio Output Credits Per Minute */
+            audio_output_credits_per_minute?: number | string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Source Reference */
+            source_reference: string;
+        };
+        /** AIModelPriceListResponse */
+        AIModelPriceListResponse: {
+            /** Items */
+            items: components["schemas"]["AIModelPriceResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** AIModelPriceResponse */
+        AIModelPriceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Version */
+            version: number;
+            /** Currency */
+            currency: string;
+            /** Input Usd Per Million */
+            input_usd_per_million: string;
+            /** Output Usd Per Million */
+            output_usd_per_million: string;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million: string | null;
+            /** Reasoning Usd Per Million */
+            reasoning_usd_per_million: string | null;
+            /** Cache Write Usd Per Million */
+            cache_write_usd_per_million: string | null;
+            /** Input Credits Per Million */
+            input_credits_per_million: string | null;
+            /** Output Credits Per Million */
+            output_credits_per_million: string | null;
+            /** Cached Input Credits Per Million */
+            cached_input_credits_per_million: string | null;
+            /** Reasoning Credits Per Million */
+            reasoning_credits_per_million: string | null;
+            /** Cache Write Credits Per Million */
+            cache_write_credits_per_million: string | null;
+            /** Audio Input Usd Per Minute */
+            audio_input_usd_per_minute: string | null;
+            /** Audio Input Usd Per Million */
+            audio_input_usd_per_million: string | null;
+            /** Audio Input Credits Per Million */
+            audio_input_credits_per_million: string | null;
+            /** Audio Usd Per Minute */
+            audio_usd_per_minute: string | null;
+            /** Audio Credits Per Minute */
+            audio_credits_per_minute: string | null;
+            /** Audio Output Usd Per Minute */
+            audio_output_usd_per_minute: string | null;
+            /** Audio Input Credits Per Minute */
+            audio_input_credits_per_minute: string | null;
+            /** Audio Output Credits Per Minute */
+            audio_output_credits_per_minute: string | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string | null;
+            /** Source Reference */
+            source_reference: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AIModelResponse */
+        AIModelResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Supported Tasks */
+            supported_tasks: string[];
+            /** Capabilities */
+            capabilities: {
+                [key: string]: unknown;
+            };
+            /** Context Window Tokens */
+            context_window_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Routing Priority */
+            routing_priority: number;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            active_price_version?: components["schemas"]["AIModelPriceResponse"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AIModelUpdateRequest */
+        AIModelUpdateRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Supported Tasks */
+            supported_tasks?: ("chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "quiz_rag_embedding" | "note_embedding" | "global_resource_embedding" | "audio_transcription")[] | null;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            } | null;
+            /** Context Window Tokens */
+            context_window_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Routing Priority */
+            routing_priority?: number | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AIMonthlySpendStatus */
+        AIMonthlySpendStatus: {
+            /** Plan Key */
+            plan_key: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Monthly Credit Spend Cap */
+            monthly_credit_spend_cap: number | null;
+            /** Spent Credits */
+            spent_credits: number;
+            /** Remaining Credits */
+            remaining_credits: number | null;
+        };
+        /** AIProviderInvoiceImportRequest */
+        AIProviderInvoiceImportRequest: {
+            /**
+             * Provider Key
+             * @enum {string}
+             */
+            provider_key: "gemini" | "openai" | "anthropic" | "groq";
+            /** Invoice Reference */
+            invoice_reference: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Lines */
+            lines: components["schemas"]["AIProviderInvoiceLineImport"][];
+        };
+        /** AIProviderInvoiceLineImport */
+        AIProviderInvoiceLineImport: {
+            /** Model Key */
+            model_key: string;
+            /** Line Reference */
+            line_reference?: string | null;
+            /** Reported Cost Usd */
+            reported_cost_usd: number | string;
+        };
+        /** AIProviderInvoiceReconciliationLine */
+        AIProviderInvoiceReconciliationLine: {
+            /** Model Key */
+            model_key: string;
+            /** Reported Cost Usd */
+            reported_cost_usd: string;
+            /** Metered Cost Usd */
+            metered_cost_usd: string;
+            /** Variance Usd */
+            variance_usd: string | null;
+            /** Usage Event Count */
+            usage_event_count: number;
+            /** Unpriced Usage Event Count */
+            unpriced_usage_event_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "variance" | "incomplete";
+        };
+        /** AIProviderInvoiceReconciliationResponse */
+        AIProviderInvoiceReconciliationResponse: {
+            invoice: components["schemas"]["AIProviderInvoiceResponse"];
+            /** Lines */
+            lines: components["schemas"]["AIProviderInvoiceReconciliationLine"][];
+            /** Metered Total Usd */
+            metered_total_usd: string;
+            /** Unpriced Usage Event Count */
+            unpriced_usage_event_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "variance" | "incomplete";
+        };
+        /** AIProviderInvoiceResponse */
+        AIProviderInvoiceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Invoice Reference */
+            invoice_reference: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Currency */
+            currency: string;
+            /** Total Reported Cost Usd */
+            total_reported_cost_usd: string;
+            /** Line Count */
+            line_count: number;
+            /** Source Reference */
+            source_reference: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AIProviderSpendLimitResponse */
+        AIProviderSpendLimitResponse: {
+            /** Provider Key */
+            provider_key: string;
+            /** Monthly Limit Usd */
+            monthly_limit_usd: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AIProviderSpendLimitUpdateRequest */
+        AIProviderSpendLimitUpdateRequest: {
+            /** Monthly Limit Usd */
+            monthly_limit_usd: number | string;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+        };
+        /** AIReservationReleaseRequest */
+        AIReservationReleaseRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** AIReservationReviewItem */
+        AIReservationReviewItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Plan Key */
+            plan_key: string;
+            /** Reserved Credits */
+            reserved_credits: number;
+            /** Settled Credits */
+            settled_credits: number;
+            /** Unpaid Credits */
+            unpaid_credits: number;
+            /**
+             * Usage Event Count
+             * @default 0
+             */
+            usage_event_count: number;
+            /** Status */
+            status: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AIReservationWriteOffRequest */
+        AIReservationWriteOffRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** AITaskRoutingPolicyListResponse */
+        AITaskRoutingPolicyListResponse: {
+            /** Items */
+            items: components["schemas"]["AITaskRoutingPolicyResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** AITaskRoutingPolicyResponse */
+        AITaskRoutingPolicyResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Task Type */
+            task_type: string;
+            /** Plan Key */
+            plan_key: string;
+            /**
+             * Primary Model Id
+             * Format: uuid
+             */
+            primary_model_id: string;
+            /** Fallback Model Ids */
+            fallback_model_ids: string[];
+            /** Allow Fallback */
+            allow_fallback: boolean;
+            /** Max Input Tokens */
+            max_input_tokens: number | null;
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Max Operation Cost Usd */
+            max_operation_cost_usd: string | null;
+            /** Max Operation Credits */
+            max_operation_credits: number | null;
+            /** Version */
+            version: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Created By */
+            created_by: string | null;
+            /** Updated By */
+            updated_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AITaskRoutingPolicyUpsertRequest */
+        AITaskRoutingPolicyUpsertRequest: {
+            /**
+             * Task Type
+             * @enum {string}
+             */
+            task_type: "chat" | "quiz_generation" | "study_plan_generation" | "thread_title" | "rag_query_embedding" | "quiz_rag_embedding" | "note_embedding" | "audio_transcription";
+            /**
+             * Plan Key
+             * @default *
+             */
+            plan_key: string;
+            /**
+             * Primary Model Id
+             * Format: uuid
+             */
+            primary_model_id: string;
+            /** Fallback Model Ids */
+            fallback_model_ids?: string[];
+            /**
+             * Allow Fallback
+             * @default true
+             */
+            allow_fallback: boolean;
+            /** Max Input Tokens */
+            max_input_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Max Operation Cost Usd */
+            max_operation_cost_usd?: number | string | null;
+            /** Max Operation Credits */
+            max_operation_credits?: number | null;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+        };
+        /** AIUsageHistoryItem */
+        AIUsageHistoryItem: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Task Type */
+            task_type: string;
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Status */
+            status: string;
+            /** Usage Source */
+            usage_source: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Quoted Customer Charge Credits */
+            quoted_customer_charge_credits: number | null;
+            /** Quoted Customer Charge Exact */
+            quoted_customer_charge_exact: string | null;
+        };
+        /** AIUsageReportRow */
+        AIUsageReportRow: {
+            /** Provider Key */
+            provider_key: string;
+            /** Model Key */
+            model_key: string;
+            /** Task Type */
+            task_type: string;
+            /** Call Count */
+            call_count: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Provider Cost Usd */
+            provider_cost_usd: string | null;
+            /** Customer Charge Credits */
+            customer_charge_credits: number | null;
+        };
+        /**
+         * AccountDeletionResponse
+         * @description Confirmation response after account deactivation and personal-data erasure.
+         */
+        AccountDeletionResponse: {
+            /** Deleted */
+            deleted: boolean;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Message */
+            message: string;
+            /** Status Token */
+            status_token?: string | null;
+        };
+        /**
+         * AccountExportResponse
+         * @description User data export containing owned records and account metadata.
+         */
+        AccountExportResponse: {
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string | null;
+            /** Roles */
+            roles: string[];
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Threads Count */
+            threads_count: number;
+            /** Notes Count */
+            notes_count: number;
+            /** Quizzes Count */
+            quizzes_count: number;
+            /** Plans Count */
+            plans_count: number;
+            /** Data */
+            data?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** Records */
+            records?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+        };
+        /** AdminAssistedDeletionRequest */
+        AdminAssistedDeletionRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** AdminAuditLogItem */
+        AdminAuditLogItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Actor Id */
+            actor_id?: string | null;
+            /** Action */
+            action: string;
+            /** Subject Id */
+            subject_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: string | number | boolean | null;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminAuditLogListResponse */
+        AdminAuditLogListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminAuditLogItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminBroadcastRequest */
+        AdminBroadcastRequest: {
+            /**
+             * Audience
+             * @default all_subscribed
+             * @enum {string}
+             */
+            audience: "notifications" | "weekly_digest" | "all_subscribed";
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+            /** Link */
+            link?: string | null;
+            /**
+             * Send Email
+             * @default false
+             */
+            send_email: boolean;
+            /**
+             * Send Newsletter Email
+             * @default false
+             */
+            send_newsletter_email: boolean;
+            /**
+             * Send Push
+             * @default false
+             */
+            send_push: boolean;
+            /**
+             * Send In App
+             * @default true
+             */
+            send_in_app: boolean;
+        };
+        /** AdminBroadcastResponse */
+        AdminBroadcastResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Audience */
+            audience: string;
+            /** Recipients Count */
+            recipients_count: number;
+            /**
+             * Emails Sent
+             * @default 0
+             */
+            emails_sent: number;
+            /**
+             * Newsletter Emails Sent
+             * @default 0
+             */
+            newsletter_emails_sent: number;
+            /**
+             * Newsletter Emails Failed
+             * @default 0
+             */
+            newsletter_emails_failed: number;
+            /** Newsletter Failure Reasons */
+            newsletter_failure_reasons?: {
+                [key: string]: number;
+            };
+            /**
+             * Push Sent
+             * @default 0
+             */
+            push_sent: number;
+            /**
+             * Push Failed
+             * @default 0
+             */
+            push_failed: number;
+            /** Push Failure Reasons */
+            push_failure_reasons?: {
+                [key: string]: number;
+            };
+            /**
+             * In App Created
+             * @default 0
+             */
+            in_app_created: number;
+        };
+        /** AdminContactMessageItem */
+        AdminContactMessageItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Message */
+            message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminDailyActivityItem */
+        AdminDailyActivityItem: {
+            /** Date */
+            date: string;
+            /**
+             * New Users
+             * @default 0
+             */
+            new_users: number;
+            /**
+             * Conversations
+             * @default 0
+             */
+            conversations: number;
+            /**
+             * Messages
+             * @default 0
+             */
+            messages: number;
+            /**
+             * Quiz Attempts
+             * @default 0
+             */
+            quiz_attempts: number;
+            /**
+             * Completed Study Items
+             * @default 0
+             */
+            completed_study_items: number;
+        };
+        /** AdminDeletionRetryRequest */
+        AdminDeletionRetryRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** AdminEscalationItem */
+        AdminEscalationItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminFeedbackItem */
+        AdminFeedbackItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** User Email */
+            user_email?: string | null;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminNewsletterSubscriberItem */
+        AdminNewsletterSubscriberItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Subscribed */
+            subscribed: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminNotificationHealthResponse */
+        AdminNotificationHealthResponse: {
+            /** Pending Outbox Events */
+            pending_outbox_events: number;
+            /** Due Outbox Events */
+            due_outbox_events: number;
+            /** Failed Outbox Events */
+            failed_outbox_events: number;
+            /** Oldest Pending At */
+            oldest_pending_at?: string | null;
+            /** Processed Outbox Events 24H */
+            processed_outbox_events_24h: number;
+            /** Failed Email Deliveries 24H */
+            failed_email_deliveries_24h: number;
+            /** Last Email Failure At */
+            last_email_failure_at?: string | null;
+        };
+        /** AdminPaymentItem */
+        AdminPaymentItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** Amount Kes */
+            amount_kes: number;
+            /** Plan Key */
+            plan_key?: string | null;
+            /** Status */
+            status: string;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * AdminPaymentReconcileRequest
+         * @description Admin request to safely reconcile an unresolved M-Pesa payment.
+         */
+        AdminPaymentReconcileRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "mark_failed" | "mark_completed";
+            /** Reason */
+            reason: string;
+            /**
+             * Evidence
+             * @description Structured supporting evidence (e.g. Daraja query result or audit note).
+             */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+        };
+        /**
+         * AdminPaymentReconcileResponse
+         * @description Result of an admin payment reconciliation operation.
+         */
+        AdminPaymentReconcileResponse: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Previous Status */
+            previous_status: string;
+            /** Status */
+            status: string;
+            /**
+             * Already Reconciled
+             * @default false
+             */
+            already_reconciled: boolean;
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+            /**
+             * Reconciled At
+             * Format: date-time
+             */
+            reconciled_at: string;
+        };
+        /** AdminPlatformReportResponse */
+        AdminPlatformReportResponse: {
+            /** Period Days */
+            period_days: number;
+            totals: components["schemas"]["AdminDailyActivityItem"];
+            /** Daily */
+            daily: components["schemas"]["AdminDailyActivityItem"][];
+            /** Pending Teacher Applications */
+            pending_teacher_applications: number;
+            /** Pending School Memberships */
+            pending_school_memberships: number;
+        };
+        /** AdminPlatformStats */
+        AdminPlatformStats: {
+            /** Total Conversations */
+            total_conversations: number;
+            /** Total Messages */
+            total_messages: number;
+            /** Total Notes */
+            total_notes: number;
+            /** Total Escalations */
+            total_escalations: number;
+            /** Open Escalations */
+            open_escalations: number;
+        };
+        /** AdminRateLimitItem */
+        AdminRateLimitItem: {
+            /** Action */
+            action: string;
+            /** Limit */
+            limit: number;
+            /** Used */
+            used: number;
+            /** Remaining */
+            remaining: number;
+            /** Resets In Seconds */
+            resets_in_seconds: number;
+        };
+        /**
+         * AdminRoleSettings
+         * @description System-wide administration toggles visible strictly to admins.
+         */
+        AdminRoleSettings: {
+            /**
+             * Maintenance Mode
+             * @default false
+             */
+            maintenance_mode: boolean;
+            /**
+             * Default Ai Model
+             * @default gemini-2.5-flash
+             */
+            default_ai_model: string;
+            /**
+             * Ai Circuit Breaker Active
+             * @default false
+             */
+            ai_circuit_breaker_active: boolean;
+            /**
+             * Signups Enabled
+             * @default true
+             */
+            signups_enabled: boolean;
+        };
+        /** AdminSchoolCreateRequest */
+        AdminSchoolCreateRequest: {
+            /** Name */
+            name: string;
+            /** Contact Email */
+            contact_email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Address */
+            address?: string | null;
+            /**
+             * Country
+             * @default KE
+             */
+            country: string;
+            /**
+             * Status
+             * @default verified
+             * @enum {string}
+             */
+            status: "verified" | "pending";
+        };
+        /** AdminSchoolItem */
+        AdminSchoolItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Contact Email */
+            contact_email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Country */
+            country: string;
+            /** Status */
+            status: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminSchoolListResponse */
+        AdminSchoolListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminSchoolItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminSchoolMembershipItem */
+        AdminSchoolMembershipItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * School Id
+             * Format: uuid
+             */
+            school_id: string;
+            /** School Name */
+            school_name: string;
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Student Email */
+            student_email: string | null;
+            /** Student Display Name */
+            student_display_name: string;
+            /** Grade Level */
+            grade_level?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "rejected" | "revoked";
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminSchoolMembershipListResponse */
+        AdminSchoolMembershipListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminSchoolMembershipItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminSchoolMembershipReviewRequest */
+        AdminSchoolMembershipReviewRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "rejected";
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminSchoolReviewRequest */
+        AdminSchoolReviewRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "rejected" | "suspended";
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminTeacherApplicationItem */
+        AdminTeacherApplicationItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Email */
+            user_email?: string | null;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** Application Type */
+            application_type: string;
+            /** School Id */
+            school_id?: string | null;
+            /** School Name */
+            school_name?: string | null;
+            /** School Status */
+            school_status?: string | null;
+            /** Subjects */
+            subjects: string[];
+            /** Qualifications */
+            qualifications: string[];
+            /** Years Experience */
+            years_experience: number;
+            /** Professional Bio */
+            professional_bio: string;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminTeacherApplicationListResponse */
+        AdminTeacherApplicationListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminTeacherApplicationItem"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminTeacherApplicationReviewRequest */
+        AdminTeacherApplicationReviewRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "approved" | "rejected" | "needs_information";
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** AdminUserListResponse */
+        AdminUserListResponse: {
+            /** Users */
+            users: components["schemas"]["AdminUserProfile"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminUserProfile */
+        AdminUserProfile: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Grade Level */
+            grade_level?: string | null;
+            /** Role */
+            role: string;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /**
+             * Plan Key
+             * @default free
+             */
+            plan_key: string;
+            /**
+             * Conversation Count
+             * @default 0
+             */
+            conversation_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AdminUserRateLimitsResponse */
+        AdminUserRateLimitsResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Plan */
+            plan: string;
+            /** Quotas */
+            quotas: components["schemas"]["AdminRateLimitItem"][];
+        };
+        /**
+         * AuthMessageResponse
+         * @description Simple confirmation response.
+         */
+        AuthMessageResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * AuthSessionResponse
+         * @description Standard Bearer token session response.
+         */
+        AuthSessionResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /**
+             * Expires In
+             * @default 3600
+             */
+            expires_in: number;
+            user: components["schemas"]["UserSessionProfile"];
+            /**
+             * Is New User
+             * @default false
+             */
+            is_new_user: boolean;
+        };
+        /** Body_upload_chat_attachment_v1_chat_attachments_upload_post */
+        Body_upload_chat_attachment_v1_chat_attachments_upload_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_note_v1_notes_upload_post */
+        Body_upload_note_v1_notes_upload_post: {
+            /**
+             * File
+             * @description Document to upload (PDF / DOCX / TXT / MD)
+             */
+            file: string;
+        };
+        /** Body_upload_resource_v1_admin_resources_post */
+        Body_upload_resource_v1_admin_resources_post: {
+            /** File */
+            file: string;
+            /** Title */
+            title: string;
+            /** Curriculum */
+            curriculum: string;
+            /** Subject */
+            subject: string;
+            /**
+             * Level
+             * @default Grade 1
+             */
+            level: string;
+            /**
+             * Resource Type
+             * @default notes
+             */
+            resource_type: string;
+            /** Description */
+            description?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Module */
+            module?: string | null;
+            /** Academic Year */
+            academic_year?: number | null;
+            /**
+             * Language
+             * @default en
+             */
+            language: string;
+            /**
+             * Access Type
+             * @default public
+             */
+            access_type: string;
+            /** License Name */
+            license_name?: string | null;
+            /** License Url */
+            license_url?: string | null;
+            /** Source Attribution */
+            source_attribution?: string | null;
+            /** Source Metadata */
+            source_metadata?: string | null;
+            /**
+             * Redistribution Allowed
+             * @default false
+             */
+            redistribution_allowed: boolean;
+        };
+        /** ChatAttachmentDownloadUrlResponse */
+        ChatAttachmentDownloadUrlResponse: {
+            /** Url */
+            url: string;
+            /**
+             * Expires In Seconds
+             * @default 300
+             */
+            expires_in_seconds: number;
+        };
+        /** ChatAttachmentUploadResponse */
+        ChatAttachmentUploadResponse: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Storage Key */
+            storage_key: string;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Url */
+            url: string;
+            /**
+             * Expires In Seconds
+             * @default 604800
+             */
+            expires_in_seconds: number;
+        };
+        /** ChatMessageInput */
+        ChatMessageInput: {
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+        };
+        /**
+         * CompleteProfileRequest
+         * @description First-time onboarding profile setup.
+         *     Specifies the learner's display name, curriculum, and explicit age declaration.
+         */
+        CompleteProfileRequest: {
+            /**
+             * Display Name
+             * @description Display name / username for the profile
+             */
+            display_name: string;
+            /**
+             * Curriculum
+             * @description Curriculum, exam board, or degree program (e.g. KCSE, TVET, BSc CS)
+             * @default General
+             */
+            curriculum: string | null;
+            /**
+             * Grade Level
+             * @description Class, grade, year, or academic level (e.g. Form 3, Grade 8, Year 2, Masters)
+             */
+            grade_level?: string | null;
+            /**
+             * Age Confirmed 18 Plus
+             * @description Explicit declaration that the user is at least 18 years old
+             */
+            age_confirmed_18_plus: boolean;
+        };
+        /**
+         * ConsentSettings
+         * @description Privacy, cookie storage, and compliance consents.
+         */
+        ConsentSettings: {
+            /**
+             * Disclaimer Accepted
+             * @default false
+             */
+            disclaimer_accepted: boolean;
+            /**
+             * Cookie Consent
+             * @description Consent to store cookies/session preferences locally in the browser.
+             * @default false
+             */
+            cookie_consent: boolean;
+            /**
+             * Cookie Categories
+             * @description Allowed cookie categories (e.g., 'necessary', 'functional', 'analytics').
+             */
+            cookie_categories?: string[];
+            /**
+             * Analytics Consent
+             * @default false
+             */
+            analytics_consent: boolean;
+        };
+        /** ContactSubmitRequest */
+        ContactSubmitRequest: {
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Subject */
+            subject?: string | null;
+            /**
+             * Category
+             * @default general
+             */
+            category: string;
+            /** Message */
+            message: string;
+        };
+        /** ContactSubmitResponse */
+        ContactSubmitResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Message
+             * @default Thank you for reaching out. We will get back to you shortly.
+             */
+            message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CreateThreadRequest */
+        CreateThreadRequest: {
+            /** Title */
+            title?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+        };
+        /**
+         * DeleteAccountRequest
+         * @description Payload to confirm account deletion with an email OTP code.
+         */
+        DeleteAccountRequest: {
+            /**
+             * Otp
+             * @description 6-digit verification code dispatched to the user's email address.
+             */
+            otp: string;
+        };
+        /** EditMessageRequest */
+        EditMessageRequest: {
+            /** Content */
+            content: string;
+        };
+        /** EditMessageResponse */
+        EditMessageResponse: {
+            edited_message: components["schemas"]["MessageResponse"];
+            /** Deleted Subsequent Count */
+            deleted_subsequent_count: number;
+        };
+        /** EscalationRequest */
+        EscalationRequest: {
+            /** Reason */
+            reason?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+        };
+        /** EscalationResponse */
+        EscalationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Already Open
+             * @default false
+             */
+            already_open: boolean;
+        };
+        /** FeedbackRequest */
+        FeedbackRequest: {
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** FeedbackResponse */
+        FeedbackResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** GenerateQuizRequest */
+        GenerateQuizRequest: {
+            /** Topic */
+            topic: string;
+            /**
+             * Difficulty
+             * @default mixed
+             */
+            difficulty: string;
+            /**
+             * Question Count
+             * @default 5
+             */
+            question_count: number;
+        };
+        /** GenerateStudyPlanRequest */
+        GenerateStudyPlanRequest: {
+            /** Goal */
+            goal: string;
+            /** Exam Date */
+            exam_date?: string | null;
+            /** Subjects */
+            subjects?: string[];
+            /**
+             * Daily Hours
+             * @default 2
+             */
+            daily_hours: number;
+        };
+        /** GenerateTitleRequest */
+        GenerateTitleRequest: {
+            /** Text */
+            text?: string | null;
+        };
+        /** GenerateTitleResponse */
+        GenerateTitleResponse: {
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Title */
+            title: string;
+        };
+        /** GuardianConsentConfirmRequest */
+        GuardianConsentConfirmRequest: {
+            /** Token */
+            token: string;
+            /** Guardian Name */
+            guardian_name: string;
+            /**
+             * Relationship
+             * @enum {string}
+             */
+            relationship: "parent" | "legal_guardian";
+            /** Accepted */
+            accepted: boolean;
+        };
+        /** GuardianConsentRequest */
+        GuardianConsentRequest: {
+            /** Guardian Email */
+            guardian_email: string;
+        };
+        /** GuardianConsentResponse */
+        GuardianConsentResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "declined" | "withdrawn" | "expired";
+            /** Message */
+            message: string;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * LocaleSettings
+         * @description Language and regional formatting preferences.
+         */
+        LocaleSettings: {
+            /**
+             * Language
+             * @description UI and tutor language (e.g., 'en', 'sw' for Swahili, 'fr').
+             * @default en
+             */
+            language: string;
+            /**
+             * Date Format
+             * @description Display date formatting pattern.
+             * @default YYYY-MM-DD
+             */
+            date_format: string;
+            /**
+             * Time Zone
+             * @description IANA time zone (defaults to EAT / Africa/Nairobi).
+             * @default Africa/Nairobi
+             */
+            time_zone: string;
+        };
+        /** MarkReadRequest */
+        MarkReadRequest: {
+            /** Notification Ids */
+            notification_ids?: string[] | null;
+        };
+        /** MarkReadResponse */
+        MarkReadResponse: {
+            /** Marked Count */
+            marked_count: number;
+        };
+        /** MeResponse */
+        MeResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string | null;
+            /** Status */
+            status: string;
+            /** Roles */
+            roles: string[];
+            /** Display Name */
+            display_name?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Grade Level */
+            grade_level?: string | null;
+            /**
+             * Onboarding Completed
+             * @default false
+             */
+            onboarding_completed: boolean;
+            /** Preferences */
+            preferences?: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** MeUpdateRequest */
+        MeUpdateRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Grade Level */
+            grade_level?: string | null;
+            /** Onboarding Completed */
+            onboarding_completed?: boolean | null;
+            /** Preferences */
+            preferences?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** MessageAttachmentInput */
+        MessageAttachmentInput: {
+            /** File Id */
+            file_id?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Filename */
+            filename?: string | null;
+            /** Content Type */
+            content_type?: string | null;
+        };
+        /** MessageListResponse */
+        MessageListResponse: {
+            /** Messages */
+            messages: components["schemas"]["MessageResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** MessageResponse */
+        MessageResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+            /** Parts */
+            parts?: unknown[];
+            /**
+             * Status
+             * @default complete
+             */
+            status: string | null;
+            /** Feedback Rating */
+            feedback_rating?: number | null;
+            /** Citations */
+            citations?: {
+                [key: string]: unknown;
+            }[];
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** MpesaCallbackPayload */
+        MpesaCallbackPayload: {
+            /** Body */
+            Body: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * MpesaInitiateRequest
+         * @description M-Pesa STK push payment initiation request.
+         */
+        MpesaInitiateRequest: {
+            /**
+             * Phone
+             * @description Kenyan phone number (07xx, 01xx, +2547xx, 2547xx)
+             */
+            phone: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             * @description Client-generated UUID reused for retries of this exact checkout attempt.
+             */
+            idempotency_key: string;
+            /**
+             * Plan
+             * @description Plan key or 'topup' for pay-as-you-go tokens
+             * @enum {string}
+             */
+            plan: "pro" | "topup";
+            /**
+             * Amount
+             * @description Amount in KES; the active server-owned top-up minimum is enforced at checkout.
+             */
+            amount?: number | null;
+        };
+        /**
+         * MpesaInitiateResponse
+         * @description Response returned upon successful STK push initiation.
+         */
+        MpesaInitiateResponse: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Checkout Request Id */
+            checkout_request_id: string | null;
+            /** Customer Message */
+            customer_message: string;
+            /** Amount Kes */
+            amount_kes: number;
+            /** Plan */
+            plan: string;
+        };
+        /** NewsletterSubscribeRequest */
+        NewsletterSubscribeRequest: {
+            /** Email */
+            email: string;
+        };
+        /** NewsletterSubscribeResponse */
+        NewsletterSubscribeResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Subscribed */
+            subscribed: boolean;
+            /**
+             * Message
+             * @default Successfully subscribed to the newsletter.
+             */
+            message: string;
+        };
+        /** NewsletterUnsubscribeRequest */
+        NewsletterUnsubscribeRequest: {
+            /** Token */
+            token: string;
+        };
+        /** NewsletterUnsubscribeResponse */
+        NewsletterUnsubscribeResponse: {
+            /**
+             * Subscribed
+             * @default false
+             */
+            subscribed: boolean;
+            /**
+             * Message
+             * @default You have been unsubscribed from the GilaniAI newsletter.
+             */
+            message: string;
+        };
+        /**
+         * NoteListResponse
+         * @description Paginated list of notes.
+         */
+        NoteListResponse: {
+            /** Items */
+            items: components["schemas"]["NoteResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * NoteResponse
+         * @description Public representation of a user note (returned from GET /v1/notes).
+         */
+        NoteResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string | null;
+            /** Content */
+            content?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * NoteUploadResponse
+         * @description Returned immediately after a file upload is accepted (async processing).
+         */
+        NoteUploadResponse: {
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+            /**
+             * Message
+             * @default Document accepted for processing. Poll GET /v1/notes/{id} for status.
+             */
+            message: string;
+        };
+        /** NotificationItemResponse */
+        NotificationItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Type
+             * @default info
+             */
+            type: string;
+            /**
+             * Read
+             * @default false
+             */
+            read: boolean;
+            /** Link */
+            link?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** NotificationListResponse */
+        NotificationListResponse: {
+            /** Items */
+            items: components["schemas"]["NotificationItemResponse"][];
+            /** Unread Count */
+            unread_count: number;
+        };
+        /**
+         * OAuthCodeExchangeRequest
+         * @description Authorization code and PKCE verifier returned by the OAuth callback.
+         */
+        OAuthCodeExchangeRequest: {
+            /** Code */
+            code: string;
+            /** Code Verifier */
+            code_verifier: string;
+        };
+        /**
+         * OAuthUrlResponse
+         * @description OAuth URL and one-time PKCE verifier for the web or mobile client.
+         */
+        OAuthUrlResponse: {
+            /** Url */
+            url: string;
+            /** Provider */
+            provider: string;
+            /** Code Verifier */
+            code_verifier: string;
+        };
+        /**
+         * PaymentHistoryItem
+         * @description Single payment record in the authenticated user's payment history.
+         */
+        PaymentHistoryItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Amount Kes */
+            amount_kes: number;
+            /**
+             * Currency
+             * @default KES
+             */
+            currency: string;
+            /** Plan Key */
+            plan_key?: string | null;
+            /**
+             * Topup Credits
+             * @default 0
+             */
+            topup_credits: number;
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PaymentHistoryResponse
+         * @description Paginated payment history for the authenticated user.
+         */
+        PaymentHistoryResponse: {
+            /** Items */
+            items: components["schemas"]["PaymentHistoryItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** PaymentPriceVersionCreateRequest */
+        PaymentPriceVersionCreateRequest: {
+            /**
+             * Plan Key
+             * @enum {string}
+             */
+            plan_key: "pro" | "topup";
+            /** Amount Kes */
+            amount_kes?: number | null;
+            /** Tokens Per Kes */
+            tokens_per_kes?: number | null;
+            /** Minimum Amount Kes */
+            minimum_amount_kes?: number | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Change Reason */
+            change_reason: string;
+        };
+        /** PaymentPriceVersionListResponse */
+        PaymentPriceVersionListResponse: {
+            /** Items */
+            items: components["schemas"]["PaymentPriceVersionResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** PaymentPriceVersionResponse */
+        PaymentPriceVersionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plan Key */
+            plan_key: string;
+            /** Version */
+            version: number;
+            /** Currency */
+            currency: string;
+            /** Amount Kes */
+            amount_kes: number | null;
+            /** Tokens Per Kes */
+            tokens_per_kes: number | null;
+            /** Minimum Amount Kes */
+            minimum_amount_kes: number | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to: string | null;
+            /** Source Reference */
+            source_reference: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * PaymentStatusResponse
+         * @description Detailed status of a payment intent.
+         */
+        PaymentStatusResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Amount Kes */
+            amount_kes: number;
+            /** Plan Key */
+            plan_key: string | null;
+            /** Checkout Request Id */
+            checkout_request_id: string | null;
+            /** Provider Receipt */
+            provider_receipt: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PedagogicalSettings
+         * @description Pedagogical and AI tutor preferences.
+         */
+        PedagogicalSettings: {
+            /**
+             * Tutor Tone
+             * @description Tone of the AI tutor (e.g., 'encouraging', 'rigorous', 'socratic', 'direct').
+             * @default encouraging
+             */
+            tutor_tone: string;
+            /**
+             * Tutor Style
+             * @description Teaching style (e.g., 'socratic', 'explanatory', 'inquiry-based').
+             * @default socratic
+             */
+            tutor_style: string;
+            /**
+             * Tutor Depth
+             * @description Depth of explanations ('foundational', 'standard', 'advanced', 'exam_prep').
+             * @default standard
+             */
+            tutor_depth: string;
+            /**
+             * Latex Auto Render
+             * @description Render math and chemistry in client-side KaTeX automatically.
+             * @default true
+             */
+            latex_auto_render: boolean;
+            /**
+             * Code Execution Enabled
+             * @description Allow AI to generate and evaluate executable code blocks.
+             * @default true
+             */
+            code_execution_enabled: boolean;
+        };
+        /**
+         * PlanDetailsResponse
+         * @description Public pricing and feature metadata for plans.
+         */
+        PlanDetailsResponse: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Price Kes */
+            price_kes: number;
+            /** Daily Messages */
+            daily_messages: number;
+            /** Daily Quizzes */
+            daily_quizzes: number;
+            /** Daily Planners */
+            daily_planners: number;
+            /** Daily Notes */
+            daily_notes: number;
+            /** Features */
+            features: string[];
+            /** Topup Tokens Per Kes */
+            topup_tokens_per_kes: number;
+            /** Topup Min Kes */
+            topup_min_kes: number;
+            /**
+             * Topup Non Expiring
+             * @default true
+             */
+            topup_non_expiring: boolean;
+            /**
+             * Topup Non Refundable
+             * @default true
+             */
+            topup_non_refundable: boolean;
+        };
+        /** PlanEntitlementResponse */
+        PlanEntitlementResponse: {
+            /** Plan Key */
+            plan_key: string;
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /** Monthly Credit Spend Cap */
+            monthly_credit_spend_cap: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Billing Enabled */
+            billing_enabled: boolean;
+        };
+        /** PlanEntitlementUpdateRequest */
+        PlanEntitlementUpdateRequest: {
+            /** Monthly Included Credits */
+            monthly_included_credits: number;
+            /** Max Operation Credits */
+            max_operation_credits: number;
+            /** Monthly Credit Spend Cap */
+            monthly_credit_spend_cap?: number | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Billing Enabled
+             * @default false
+             */
+            billing_enabled: boolean;
+        };
+        /** PushSubscribeRequest */
+        PushSubscribeRequest: {
+            /**
+             * Subscription
+             * @description W3C PushSubscription JSON object containing endpoint and keys (p256dh, auth)
+             */
+            subscription: {
+                [key: string]: unknown;
+            };
+        };
+        /** PushSubscribeResponse */
+        PushSubscribeResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+        };
+        /** QuizAnswerCheckRequest */
+        QuizAnswerCheckRequest: {
+            /** Attempt Id */
+            attempt_id?: string | null;
+            /** Question Id */
+            question_id: string;
+            /** Selected Index */
+            selected_index: number;
+        };
+        /** QuizAnswerCheckResponse */
+        QuizAnswerCheckResponse: {
+            /** Question Id */
+            question_id: string;
+            /** Selected Index */
+            selected_index: number;
+            /** Correct Index */
+            correct_index: number;
+            /** Correct */
+            correct: boolean;
+            /** Correct Answer */
+            correct_answer: string;
+            /** Explanation */
+            explanation: string;
+            /** Topic */
+            topic: string;
+        };
+        /** QuizAnswerItem */
+        QuizAnswerItem: {
+            /** Question Id */
+            question_id: string;
+            /** Selected Index */
+            selected_index: number;
+            /** Topic */
+            topic?: string | null;
+        };
+        /** QuizAttemptResponse */
+        QuizAttemptResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Quiz Id
+             * Format: uuid
+             */
+            quiz_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Score */
+            score: number;
+            /** Total */
+            total: number;
+            /** Answers */
+            answers: {
+                [key: string]: unknown;
+            };
+            /**
+             * Attempt Number
+             * @default 1
+             */
+            attempt_number: number;
+            /**
+             * Max Attempts
+             * @default 5
+             */
+            max_attempts: number;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** QuizFormOptionsResponse */
+        QuizFormOptionsResponse: {
+            /** Plan */
+            plan: string;
+            /**
+             * Usage Available
+             * @default true
+             */
+            usage_available: boolean;
+            /** Max Questions */
+            max_questions: number;
+            /** Difficulties */
+            difficulties: string[];
+            /** Quizzes Used Today */
+            quizzes_used_today: number;
+            /** Quizzes Max Today */
+            quizzes_max_today: number;
+        };
+        /** QuizListResponse */
+        QuizListResponse: {
+            /** Quizzes */
+            quizzes: components["schemas"]["QuizResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** QuizProgressResponse */
+        QuizProgressResponse: {
+            /** Attempts Count */
+            attempts_count: number;
+            /** Average Score */
+            average_score?: number | null;
+            /** Latest Score */
+            latest_score?: number | null;
+            /** Questions Answered */
+            questions_answered: number;
+            /** Correct Answers */
+            correct_answers: number;
+            /** Topic Performance */
+            topic_performance: components["schemas"]["QuizTopicProgressResponse"][];
+            /** Recent Attempts */
+            recent_attempts: components["schemas"]["QuizRecentAttemptResponse"][];
+        };
+        /** QuizRecentAttemptResponse */
+        QuizRecentAttemptResponse: {
+            /**
+             * Quiz Id
+             * Format: uuid
+             */
+            quiz_id: string;
+            /** Topic */
+            topic: string;
+            /** Score */
+            score: number;
+            /** Total */
+            total: number;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** QuizResponse */
+        QuizResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Topic */
+            topic: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Questions */
+            questions: {
+                [key: string]: unknown;
+            }[];
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** QuizTopicProgressResponse */
+        QuizTopicProgressResponse: {
+            /** Topic */
+            topic: string;
+            /** Questions Answered */
+            questions_answered: number;
+            /** Correct Answers */
+            correct_answers: number;
+            /** Accuracy */
+            accuracy: number;
+            /** Needs Review */
+            needs_review: boolean;
+        };
+        /**
+         * RateLimitStatusResponse
+         * @description Live rate limit quota and remaining usage for the current UTC+3 day.
+         */
+        RateLimitStatusResponse: {
+            /** Plan */
+            plan: string;
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /** Daily Messages Limit */
+            daily_messages_limit: number;
+            /** Daily Messages Remaining */
+            daily_messages_remaining: number;
+            /** Daily Quizzes Limit */
+            daily_quizzes_limit: number;
+            /** Daily Quizzes Remaining */
+            daily_quizzes_remaining: number;
+            /** Daily Planners Limit */
+            daily_planners_limit: number;
+            /** Daily Planners Remaining */
+            daily_planners_remaining: number;
+            /** Daily Notes Limit */
+            daily_notes_limit: number;
+            /** Daily Notes Remaining */
+            daily_notes_remaining: number;
+            /** Resets In Seconds */
+            resets_in_seconds: number;
+        };
+        /**
+         * RefreshSessionRequest
+         * @description Session refresh request.
+         */
+        RefreshSessionRequest: {
+            /**
+             * Refresh Token
+             * @description Valid refresh token
+             */
+            refresh_token: string;
+        };
+        /** ResourceListResponse */
+        ResourceListResponse: {
+            /** Items */
+            items: components["schemas"]["ResourceResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ResourceResponse */
+        ResourceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Topic */
+            topic: string | null;
+            /** Module */
+            module: string | null;
+            /** Curriculum */
+            curriculum: string;
+            /** Subject */
+            subject: string;
+            /** Level */
+            level: string | null;
+            /** Resource Type */
+            resource_type: string;
+            /** Academic Year */
+            academic_year: number | null;
+            /** Language */
+            language: string;
+            /** Publication Status */
+            publication_status: string;
+            /** Access Type */
+            access_type: string;
+            /** Redistribution Allowed */
+            redistribution_allowed: boolean;
+            /** License Name */
+            license_name: string | null;
+            /** License Url */
+            license_url: string | null;
+            /** Source Attribution */
+            source_attribution: string | null;
+            source_metadata?: components["schemas"]["ResourceSourceMetadata"];
+            /** File Name */
+            file_name: string;
+            /** Content Type */
+            content_type: string;
+            /** File Size Bytes */
+            file_size_bytes: number;
+            /**
+             * Ingestion Status
+             * @default not_indexed
+             */
+            ingestion_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ResourceSourceMetadata
+         * @description Qualification and provenance details used for curriculum-aware retrieval.
+         */
+        ResourceSourceMetadata: {
+            /** Jurisdiction */
+            jurisdiction?: string | null;
+            /** Awarding Body */
+            awarding_body?: string | null;
+            /** Qualification */
+            qualification?: string | null;
+            /** Pathway */
+            pathway?: string | null;
+            /** Assessment Type */
+            assessment_type?: string | null;
+            /** Learning Outcome */
+            learning_outcome?: string | null;
+            /** Syllabus Edition */
+            syllabus_edition?: string | null;
+            /** Effective Date */
+            effective_date?: string | null;
+            /** Source Class */
+            source_class?: ("official_curriculum" | "approved_learning_resource" | "academic_source") | null;
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /** ResourceUpdateRequest */
+        ResourceUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Module */
+            module?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Level */
+            level?: string | null;
+            /** Resource Type */
+            resource_type?: ("notes" | "past_paper" | "marking_scheme" | "revision" | "textbook" | "worksheet" | "other") | null;
+            /** Academic Year */
+            academic_year?: number | null;
+            /** Language */
+            language?: string | null;
+            /** Access Type */
+            access_type?: ("public" | "restricted") | null;
+            /** Publication Status */
+            publication_status?: ("draft" | "published" | "archived") | null;
+            /** License Name */
+            license_name?: string | null;
+            /** License Url */
+            license_url?: string | null;
+            /** Source Attribution */
+            source_attribution?: string | null;
+            source_metadata?: components["schemas"]["ResourceSourceMetadata"] | null;
+            /** Redistribution Allowed */
+            redistribution_allowed?: boolean | null;
+        };
+        /** ResourceUploadResponse */
+        ResourceUploadResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Publication Status */
+            publication_status: string;
+            /**
+             * Ingestion Status
+             * @default queued
+             */
+            ingestion_status: string;
+            /**
+             * Message
+             * @default Resource uploaded as a draft and queued for indexing.
+             */
+            message: string;
+        };
+        /** ReviewEscalationRequest */
+        ReviewEscalationRequest: {
+            /** Resolution Note */
+            resolution_note?: string | null;
+            /**
+             * Status
+             * @default resolved
+             */
+            status: string;
+        };
+        /** RevisionScheduleItemResponse */
+        RevisionScheduleItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Topic */
+            topic: string;
+            /** Interval Days */
+            interval_days: number;
+            /** Repetitions */
+            repetitions: number;
+            /** Last Accuracy */
+            last_accuracy: number;
+            /**
+             * Last Reviewed At
+             * Format: date-time
+             */
+            last_reviewed_at: string;
+            /**
+             * Next Review At
+             * Format: date-time
+             */
+            next_review_at: string;
+            /** Is Due */
+            is_due: boolean;
+        };
+        /** RevisionScheduleResponse */
+        RevisionScheduleResponse: {
+            /** Due Count */
+            due_count: number;
+            /** Items */
+            items: components["schemas"]["RevisionScheduleItemResponse"][];
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /** Query */
+            query?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Threads */
+            threads?: components["schemas"]["SearchResultThread"][];
+            /** Messages */
+            messages?: components["schemas"]["SearchResultMessage"][];
+            /** Notes */
+            notes?: components["schemas"]["SearchResultNote"][];
+            /** Quizzes */
+            quizzes?: components["schemas"]["SearchResultQuiz"][];
+            /** Plans */
+            plans?: components["schemas"]["SearchResultPlan"][];
+            /** Total Results */
+            total_results: number;
+        };
+        /** SearchResultMessage */
+        SearchResultMessage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Conversation Title */
+            conversation_title?: string | null;
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SearchResultNote */
+        SearchResultNote: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary?: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SearchResultPlan */
+        SearchResultPlan: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Goal */
+            goal: string;
+            /** Exam Date */
+            exam_date?: string | null;
+            /** Matching Items */
+            matching_items?: components["schemas"]["SearchResultPlanItem"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SearchResultPlanItem */
+        SearchResultPlanItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Subject */
+            subject: string;
+            /** Topic */
+            topic: string;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Completed */
+            completed: boolean;
+            /**
+             * Scheduled Date
+             * Format: date
+             */
+            scheduled_date: string;
+        };
+        /** SearchResultQuiz */
+        SearchResultQuiz: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Topic */
+            topic: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Question Count */
+            question_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SearchResultThread */
+        SearchResultThread: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SendMessageRequest */
+        SendMessageRequest: {
+            /** Messages */
+            messages: components["schemas"]["ChatMessageInput"][];
+            /** Model */
+            model?: string | null;
+            /**
+             * Is Retry
+             * @default false
+             */
+            is_retry: boolean;
+            /** Attachment Url */
+            attachment_url?: string | null;
+            /** Attachment Filename */
+            attachment_filename?: string | null;
+            /** Attachment Content Type */
+            attachment_content_type?: string | null;
+            /** Attachments */
+            attachments?: components["schemas"]["MessageAttachmentInput"][];
+        };
+        /** SendNotificationEmailRequest */
+        SendNotificationEmailRequest: {
+            /**
+             * Target User Id
+             * Format: uuid
+             */
+            target_user_id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "teacher_reply" | "study_reminder";
+            /** Escalation Id */
+            escalation_id?: string | null;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /** SendNotificationEmailResponse */
+        SendNotificationEmailResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /**
+             * Message
+             * @default Email dispatched successfully.
+             */
+            message: string;
+        };
+        /**
+         * SendOtpRequest
+         * @description Unified signin/signup request: Sends a 6-digit OTP code to email or phone number.
+         *     User chooses the delivery destination (email or phone).
+         */
+        SendOtpRequest: {
+            /**
+             * Channel
+             * @description Delivery channel: 'email' or 'sms'
+             * @default email
+             * @enum {string}
+             */
+            channel: "email" | "sms";
+            /**
+             * Destination
+             * @description Recipient email address (e.g. user@example.com) or phone in E.164 (e.g. +254712345678)
+             */
+            destination: string;
+        };
+        /** SettingsEventRequest */
+        SettingsEventRequest: {
+            /**
+             * Action
+             * @description Event action, e.g. settings.consent_updated
+             */
+            action: string;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /** SettingsEventResponse */
+        SettingsEventResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Ignored */
+            ignored?: string | null;
+        };
+        /**
+         * SettingsResponse
+         * @description Complete Role-Aware Settings response.
+         *     Returns tailored configurations according to user's assigned roles.
+         */
+        SettingsResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string | null;
+            /** Roles */
+            roles: string[];
+            /** Display Name */
+            display_name?: string | null;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Grade Level */
+            grade_level?: string | null;
+            /**
+             * Onboarding Completed
+             * @default false
+             */
+            onboarding_completed: boolean;
+            locale?: components["schemas"]["LocaleSettings"];
+            pedagogy?: components["schemas"]["PedagogicalSettings"];
+            consent?: components["schemas"]["ConsentSettings"];
+            /** Custom Preferences */
+            custom_preferences?: {
+                [key: string]: unknown;
+            };
+            teacher_settings?: components["schemas"]["TeacherRoleSettings"] | null;
+            admin_settings?: components["schemas"]["AdminRoleSettings"] | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * SettingsUpdateRequest
+         * @description Partial update payload for Settings.
+         *     Protected fields are strictly filtered and role-guarded by the backend.
+         */
+        SettingsUpdateRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Grade Level */
+            grade_level?: string | null;
+            /** Onboarding Completed */
+            onboarding_completed?: boolean | null;
+            locale?: components["schemas"]["LocaleSettings"] | null;
+            pedagogy?: components["schemas"]["PedagogicalSettings"] | null;
+            consent?: components["schemas"]["ConsentSettings"] | null;
+            /** Custom Preferences */
+            custom_preferences?: {
+                [key: string]: unknown;
+            } | null;
+            teacher_settings?: components["schemas"]["TeacherRoleSettings"] | null;
+            admin_settings?: components["schemas"]["AdminRoleSettings"] | null;
+        };
+        /** StuckPaymentItem */
+        StuckPaymentItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Display Name */
+            user_display_name?: string | null;
+            /** User Email */
+            user_email?: string | null;
+            /** Amount Kes */
+            amount_kes: number;
+            /** Plan Key */
+            plan_key?: string | null;
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** StuckPaymentsResponse */
+        StuckPaymentsResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Stuck Count */
+            stuck_count: number;
+            /** Payments */
+            payments: components["schemas"]["StuckPaymentItem"][];
+        };
+        /**
+         * StudentEscalationItemResponse
+         * @description Single escalation item visible to the owning student.
+         */
+        StudentEscalationItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /** Reviewer Display Name */
+            reviewer_display_name?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /**
+         * StudentEscalationListResponse
+         * @description Paginated escalation list for the authenticated student.
+         */
+        StudentEscalationListResponse: {
+            /** Items */
+            items: components["schemas"]["StudentEscalationItemResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** StudentSchoolMembershipItem */
+        StudentSchoolMembershipItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * School Id
+             * Format: uuid
+             */
+            school_id: string;
+            /** School Name */
+            school_name: string;
+            /** Country */
+            country: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "rejected" | "revoked";
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** StudentSchoolMembershipListResponse */
+        StudentSchoolMembershipListResponse: {
+            /** Items */
+            items: components["schemas"]["StudentSchoolMembershipItem"][];
+        };
+        /** StudentSchoolMembershipRequest */
+        StudentSchoolMembershipRequest: {
+            /**
+             * School Id
+             * Format: uuid
+             */
+            school_id: string;
+        };
+        /** StudyPlanItemSchema */
+        StudyPlanItemSchema: {
+            /** Id */
+            id?: string;
+            /**
+             * Scheduled Date
+             * @description YYYY-MM-DD
+             */
+            scheduled_date: string;
+            /** Subject */
+            subject: string;
+            /** Topic */
+            topic: string;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /**
+             * Completed
+             * @default false
+             */
+            completed: boolean;
+        };
+        /** StudyPlanListResponse */
+        StudyPlanListResponse: {
+            /** Plans */
+            plans: components["schemas"]["StudyPlanResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** StudyPlanResponse */
+        StudyPlanResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Goal */
+            goal: string;
+            /** Exam Date */
+            exam_date?: string | null;
+            /** Items */
+            items?: {
+                [key: string]: unknown;
+            }[];
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** SubmitQuizAttemptRequest */
+        SubmitQuizAttemptRequest: {
+            /** Attempt Id */
+            attempt_id?: string | null;
+            /** Answers */
+            answers: components["schemas"]["QuizAnswerItem"][];
+        };
+        /** TeacherApplicationCreateRequest */
+        TeacherApplicationCreateRequest: {
+            /**
+             * Application Type
+             * @enum {string}
+             */
+            application_type: "independent" | "school";
+            /** School Id */
+            school_id?: string | null;
+            /** School Name */
+            school_name?: string | null;
+            /** School Contact Email */
+            school_contact_email?: string | null;
+            /** School Website */
+            school_website?: string | null;
+            /** Subjects */
+            subjects: string[];
+            /** Qualifications */
+            qualifications: string[];
+            /**
+             * Years Experience
+             * @default 0
+             */
+            years_experience: number;
+            /** Professional Bio */
+            professional_bio: string;
+        };
+        /** TeacherApplicationResponse */
+        TeacherApplicationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Application Type */
+            application_type: string;
+            /** School Id */
+            school_id?: string | null;
+            /** School Name */
+            school_name?: string | null;
+            /** School Status */
+            school_status?: string | null;
+            /** Subjects */
+            subjects: string[];
+            /** Qualifications */
+            qualifications: string[];
+            /** Years Experience */
+            years_experience: number;
+            /** Professional Bio */
+            professional_bio: string;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Review Note */
+            review_note?: string | null;
+        };
+        /** TeacherApplicationStatusResponse */
+        TeacherApplicationStatusResponse: {
+            application?: components["schemas"]["TeacherApplicationResponse"] | null;
+            teacher_profile?: components["schemas"]["TeacherProfileResponse"] | null;
+        };
+        /** TeacherApplicationUpdateRequest */
+        TeacherApplicationUpdateRequest: {
+            /** Subjects */
+            subjects: string[];
+            /** Qualifications */
+            qualifications: string[];
+            /** Years Experience */
+            years_experience: number;
+            /** Professional Bio */
+            professional_bio: string;
+        };
+        /** TeacherAssignmentCreateRequest */
+        TeacherAssignmentCreateRequest: {
+            /** Student Id */
+            student_id?: string | null;
+            /** Student Email */
+            student_email?: string | null;
+        };
+        /** TeacherAssignmentItemResponse */
+        TeacherAssignmentItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Teacher Id
+             * Format: uuid
+             */
+            teacher_id: string;
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** School Id */
+            school_id?: string | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "declined" | "revoked";
+            /** Accepted At */
+            accepted_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Student Display Name */
+            student_display_name?: string | null;
+            /** Student Grade Level */
+            student_grade_level?: string | null;
+            /** Student Curriculum */
+            student_curriculum?: string | null;
+            /** Teacher Display Name */
+            teacher_display_name?: string | null;
+            /** Teacher Subjects */
+            teacher_subjects?: string[];
+            /** Teacher Professional Bio */
+            teacher_professional_bio?: string | null;
+            /** School Name */
+            school_name?: string | null;
+        };
+        /** TeacherAssignmentListResponse */
+        TeacherAssignmentListResponse: {
+            /** Items */
+            items: components["schemas"]["TeacherAssignmentItemResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** TeacherAssignmentRespondRequest */
+        TeacherAssignmentRespondRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "declined";
+        };
+        /** TeacherEscalationItemResponse */
+        TeacherEscalationItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Student Display Name */
+            student_display_name?: string | null;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+        };
+        /** TeacherLearnerProgressResponse */
+        TeacherLearnerProgressResponse: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Quiz Attempts */
+            quiz_attempts: number;
+            /** Quiz Average Accuracy Percent */
+            quiz_average_accuracy_percent: number;
+            /** Study Tasks Completed */
+            study_tasks_completed: number;
+            /** Study Tasks Total */
+            study_tasks_total: number;
+            /** Study Tasks Completion Percent */
+            study_tasks_completion_percent: number;
+            /** Upcoming Study Tasks */
+            upcoming_study_tasks: number;
+            /** Last Activity At */
+            last_activity_at?: string | null;
+        };
+        /** TeacherLookupResponse */
+        TeacherLookupResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** TeacherProfileResponse */
+        TeacherProfileResponse: {
+            /** Application Type */
+            application_type: string;
+            /** School Id */
+            school_id?: string | null;
+            /** Subjects */
+            subjects: string[];
+            /** Qualifications */
+            qualifications: string[];
+            /** Years Experience */
+            years_experience: number;
+            /** Professional Bio */
+            professional_bio: string;
+            /** Verification Status */
+            verification_status: string;
+            /** Approved At */
+            approved_at?: string | null;
+        };
+        /**
+         * TeacherRoleSettings
+         * @description Specific settings applicable to teachers.
+         */
+        TeacherRoleSettings: {
+            /**
+             * Notification Email On Escalation
+             * @default true
+             */
+            notification_email_on_escalation: boolean;
+            /**
+             * Auto Claim Subject Escalations
+             * @default false
+             */
+            auto_claim_subject_escalations: boolean;
+            /** Assigned Curricula */
+            assigned_curricula?: string[];
+            /** Specializations */
+            specializations?: string[];
+        };
+        /** TeacherSchoolListResponse */
+        TeacherSchoolListResponse: {
+            /** Items */
+            items: components["schemas"]["TeacherSchoolOption"][];
+            /** Total */
+            total: number;
+        };
+        /** TeacherSchoolOption */
+        TeacherSchoolOption: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Website */
+            website?: string | null;
+        };
+        /** TeacherSchoolRosterItem */
+        TeacherSchoolRosterItem: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Grade Level */
+            grade_level?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+        };
+        /** TeacherSchoolRosterResponse */
+        TeacherSchoolRosterResponse: {
+            /**
+             * School Id
+             * Format: uuid
+             */
+            school_id: string;
+            /** School Name */
+            school_name: string;
+            /** Students */
+            students: components["schemas"]["TeacherSchoolRosterItem"][];
+            /** Total */
+            total: number;
+        };
+        /** ThreadListResponse */
+        ThreadListResponse: {
+            /** Threads */
+            threads: components["schemas"]["ThreadResponse"][];
+            /** Total */
+            total: number;
+        };
+        /** ThreadResponse */
+        ThreadResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Title */
+            title?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Curriculum */
+            curriculum?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** ToggleStudyPlanItemRequest */
+        ToggleStudyPlanItemRequest: {
+            /** Completed */
+            completed?: boolean | null;
+        };
+        /** UpdateThreadRequest */
+        UpdateThreadRequest: {
+            /** Title */
+            title: string;
+        };
+        /** UpdateUserPlanRequest */
+        UpdateUserPlanRequest: {
+            /**
+             * Plan Key
+             * @enum {string}
+             */
+            plan_key: "free" | "pro";
+            /**
+             * Duration Days
+             * @default 30
+             */
+            duration_days: number;
+        };
+        /** UpdateUserPlanResponse */
+        UpdateUserPlanResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Plan Key */
+            plan_key: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** UpdateUserRoleRequest */
+        UpdateUserRoleRequest: {
+            /** Role */
+            role: string;
+            /** Reason */
+            reason: string;
+        };
+        /** UpdateUserRoleResponse */
+        UpdateUserRoleResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Previous Role */
+            previous_role: string;
+            /** New Role */
+            new_role: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** UpdateUserStatusRequest */
+        UpdateUserStatusRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "suspended";
+            /** Reason */
+            reason: string;
+        };
+        /** UpdateUserStatusResponse */
+        UpdateUserStatusResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Previous Status */
+            previous_status: string;
+            /** New Status */
+            new_status: string;
+            /**
+             * Revoked Assignments
+             * @default 0
+             */
+            revoked_assignments: number;
+            /**
+             * Revoked Memberships
+             * @default 0
+             */
+            revoked_memberships: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * UserSessionProfile
+         * @description Authoritative user profile data returned with an authenticated session.
+         */
+        UserSessionProfile: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Roles */
+            roles?: string[];
+            /** Curriculum */
+            curriculum?: string | null;
+            /**
+             * Onboarding Completed
+             * @default false
+             */
+            onboarding_completed: boolean;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /** VerifiedSchoolItem */
+        VerifiedSchoolItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Country */
+            country: string;
+            /** Address */
+            address?: string | null;
+        };
+        /** VerifiedSchoolListResponse */
+        VerifiedSchoolListResponse: {
+            /** Items */
+            items: components["schemas"]["VerifiedSchoolItem"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * VerifyOtpRequest
+         * @description Verifies a 6-digit OTP code against the chosen destination (email or phone).
+         */
+        VerifyOtpRequest: {
+            /**
+             * Channel
+             * @description Delivery channel: 'email' or 'sms'
+             * @default email
+             * @enum {string}
+             */
+            channel: "email" | "sms";
+            /**
+             * Destination
+             * @description The email or phone number where the code was sent
+             */
+            destination: string;
+            /**
+             * Token
+             * @description 6-digit OTP verification code
+             */
+            token: string;
+        };
+        /**
+         * WalletBalanceResponse
+         * @description User wallet credit balances and subscription status.
+         */
+        WalletBalanceResponse: {
+            /** Balance Tokens */
+            balance_tokens: number;
+            /** Purchased Credits */
+            purchased_credits: number;
+            /** Included Credits Remaining */
+            included_credits_remaining: number;
+            /**
+             * Billing Hold
+             * @default false
+             */
+            billing_hold: boolean;
+            /** Included Period End */
+            included_period_end?: string | null;
+            /** Active Plan */
+            active_plan: string;
+            /** Plan Expires At */
+            plan_expires_at?: string | null;
+        };
+        /** WeeklyDigestDispatchResponse */
+        WeeklyDigestDispatchResponse: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Total Eligible */
+            total_eligible: number;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  liveness_health_live_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  liveness_healthz_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  readiness_health_ready_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  readiness_readyz_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  dependency_health_health_dependencies_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  health_check_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  redis_health_check_health_redis_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  database_health_check_health_database_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  send_otp_v1_auth_otp_send_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SendOtpRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthMessageResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  verify_otp_v1_auth_otp_verify_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["VerifyOtpRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  complete_profile_v1_auth_complete_profile_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CompleteProfileRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UserSessionProfile"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  request_guardian_consent_v1_auth_guardian_consent_request_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["GuardianConsentRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["GuardianConsentResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  confirm_guardian_consent_v1_auth_guardian_consent_confirm_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["GuardianConsentConfirmRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["GuardianConsentResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  withdraw_guardian_consent_v1_auth_guardian_consent_withdraw_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["GuardianConsentResponse"];
-        };
-      };
-    };
-  };
-  refresh_session_v1_auth_refresh_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RefreshSessionRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  logout_v1_auth_logout_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthMessageResponse"];
-        };
-      };
-    };
-  };
-  google_oauth_v1_auth_google_get: {
-    parameters: {
-      query?: {
-        /** @description Client redirect URI */
-        redirect_to?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["OAuthUrlResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  exchange_google_oauth_code_v1_auth_google_exchange_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["OAuthCodeExchangeRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthSessionResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_me_v1_me_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MeResponse"];
-        };
-      };
-    };
-  };
-  update_me_v1_me_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MeUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MeResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_my_ai_usage_history_v1_me_ai_usage_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIUsageHistoryItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_my_ai_monthly_spend_v1_me_ai_spend_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIMonthlySpendStatus"];
-        };
-      };
-    };
-  };
-  list_threads_v1_threads_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ThreadListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_thread_v1_threads_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateThreadRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ThreadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_thread_v1_threads__thread_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ThreadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_thread_v1_threads__thread_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_thread_v1_threads__thread_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateThreadRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ThreadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  generate_title_v1_threads__thread_id__title_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["GenerateTitleRequest"] | null;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["GenerateTitleResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_messages_v1_threads__thread_id__messages_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-        before_id?: string | null;
-      };
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MessageListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_message_v1_threads__thread_id__messages__message_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-        message_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  edit_message_v1_threads__thread_id__messages__message_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-        message_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["EditMessageRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EditMessageResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-        message_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["FeedbackRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["FeedbackResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  escalate_thread_v1_threads__thread_id__escalate_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["EscalationRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EscalationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  send_message_v1_chat__thread_id__message_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        thread_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SendMessageRequest"];
-      };
-    };
-    responses: {
-      /** @description text/event-stream — Vercel AI SDK compatible */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  renew_chat_attachment_url_v1_chat_attachments__file_id__url_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        file_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ChatAttachmentDownloadUrlResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  upload_chat_attachment_v1_chat_attachments_upload_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "multipart/form-data": components["schemas"]["Body_upload_chat_attachment_v1_chat_attachments_upload_post"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ChatAttachmentUploadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  upload_note_v1_notes_upload_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "multipart/form-data": components["schemas"]["Body_upload_note_v1_notes_upload_post"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NoteUploadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_notes_v1_notes_get: {
-    parameters: {
-      query?: {
-        /** @description Page size */
-        limit?: number;
-        /** @description Page offset */
-        offset?: number;
-        /** @description Search title and summary */
-        search?: string | null;
-        /** @description Filter by status (processing/ready/failed) */
-        status?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NoteListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_note_v1_notes__note_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        note_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NoteResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_note_v1_notes__note_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        note_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  retry_note_v1_notes__note_id__retry_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        note_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NoteResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_notifications_v1_notifications_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotificationListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  clear_all_notifications_v1_notifications_delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  mark_notifications_read_v1_notifications_mark_read_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["MarkReadRequest"] | null;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MarkReadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_notification_v1_notifications__notification_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        notification_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_push_public_key_v1_notifications_push_public_key_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  subscribe_push_notifications_v1_notifications_push_subscribe_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PushSubscribeRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PushSubscribeResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  unsubscribe_push_notifications_v1_notifications_push_unsubscribe_delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PushSubscribeResponse"];
-        };
-      };
-    };
-  };
-  dispatch_weekly_digest_v1_notifications_digest_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WeeklyDigestDispatchResponse"];
-        };
-      };
-    };
-  };
-  send_notification_email_endpoint_v1_notifications_email_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SendNotificationEmailRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SendNotificationEmailResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_quizzes_v1_quizzes_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  generate_quiz_v1_quizzes_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["GenerateQuizRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_quiz_progress_v1_quizzes_progress_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizProgressResponse"];
-        };
-      };
-    };
-  };
-  get_quiz_options_v1_quizzes_options_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizFormOptionsResponse"];
-        };
-      };
-    };
-  };
-  get_quiz_v1_quizzes__quiz_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        quiz_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_quiz_v1_quizzes__quiz_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        quiz_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  check_quiz_answer_v1_quizzes__quiz_id__answers_check_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        quiz_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["QuizAnswerCheckRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizAnswerCheckResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  submit_quiz_attempt_v1_quizzes__quiz_id__attempts_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        quiz_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SubmitQuizAttemptRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["QuizAttemptResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_revision_schedule_v1_revision_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RevisionScheduleResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_study_plans_v1_study_plans_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudyPlanListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  generate_study_plan_v1_study_plans_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["GenerateStudyPlanRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudyPlanResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_study_plan_v1_study_plans__plan_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        plan_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudyPlanResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  delete_study_plan_v1_study_plans__plan_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        plan_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  toggle_study_plan_item_v1_study_plans_items__item_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        item_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["ToggleStudyPlanItemRequest"] | null;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudyPlanItemSchema"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  lookup_teacher_v1_teacher_lookup_get: {
-    parameters: {
-      query: {
-        email: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherLookupResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_teacher_escalations_v1_teacher_escalations_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherEscalationItemResponse"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_escalation_messages_v1_teacher_escalations__escalation_id__messages_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path: {
-        escalation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MessageListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  review_escalation_v1_teacher_escalations__escalation_id__review_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        escalation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ReviewEscalationRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherEscalationItemResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_student_escalations_v1_student_escalations_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudentEscalationListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_teacher_assignments_v1_teacher_assignments_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_teacher_assignment_v1_teacher_assignments_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TeacherAssignmentCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_assigned_learners_v1_teacher_learners_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_teacher_learner_progress_v1_teacher_learners__student_id__progress_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        student_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherLearnerProgressResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  revoke_teacher_assignment_v1_teacher_assignments__assignment_id__revoke_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        assignment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_student_teacher_assignments_v1_student_teacher_assignments_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  end_student_teacher_assignment_v1_student_teacher_assignments__assignment_id__end_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        assignment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  respond_to_teacher_assignment_v1_student_teacher_assignments__assignment_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        assignment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TeacherAssignmentRespondRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_verified_schools_v1_student_schools_get: {
-    parameters: {
-      query?: {
-        search?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["VerifiedSchoolListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_student_school_memberships_v1_student_school_memberships_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudentSchoolMembershipListResponse"];
-        };
-      };
-    };
-  };
-  request_student_school_membership_v1_student_school_memberships_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["StudentSchoolMembershipRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudentSchoolMembershipItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  withdraw_student_school_membership_v1_student_school_memberships__membership_id__withdraw_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        membership_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StudentSchoolMembershipItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_teacher_school_roster_v1_teacher_school_roster_get: {
-    parameters: {
-      query?: {
-        search?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherSchoolRosterResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_student_school_memberships_v1_admin_teachers_school_memberships_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminSchoolMembershipListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  review_admin_student_school_membership_v1_admin_teachers_school_memberships__membership_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        membership_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminSchoolMembershipReviewRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminSchoolMembershipItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_teacher_application_v1_teacher_application_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherApplicationStatusResponse"];
-        };
-      };
-    };
-  };
-  list_verified_schools_v1_teacher_schools_get: {
-    parameters: {
-      query?: {
-        search?: string | null;
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherSchoolListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  submit_teacher_application_v1_teacher_applications_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TeacherApplicationCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherApplicationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_teacher_application_v1_teacher_applications__application_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        application_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TeacherApplicationUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherApplicationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  withdraw_teacher_application_v1_teacher_applications__application_id__withdraw_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        application_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TeacherApplicationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  initiate_mpesa_payment_v1_payments_mpesa_initiate_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MpesaInitiateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MpesaInitiateResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  mpesa_callback_v1_payments_mpesa_callback_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MpesaCallbackPayload"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_wallet_v1_payments_wallet_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WalletBalanceResponse"];
-        };
-      };
-    };
-  };
-  get_ai_usage_history_v1_payments_ai_usage_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIUsageHistoryItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_plans_v1_payments_plans_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlanDetailsResponse"][];
-        };
-      };
-    };
-  };
-  list_my_payments_v1_payments_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PaymentHistoryResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_payment_status_v1_payments__payment_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        payment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PaymentStatusResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_rate_limit_status_v1_rate_limits_status_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitStatusResponse"];
-        };
-      };
-    };
-  };
-  list_admin_users_v1_admin_users_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-        search?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminUserListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_admin_notification_health_v1_admin_notification_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminNotificationHealthResponse"];
-        };
-      };
-    };
-  };
-  list_admin_audit_logs_v1_admin_audit_logs_get: {
-    parameters: {
-      query?: {
-        action?: string | null;
-        actor_id?: string | null;
-        subject_id?: string | null;
-        start_at?: string | null;
-        end_at?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminAuditLogListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_user_status_v1_admin_users__user_id__status_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateUserStatusRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UpdateUserStatusResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_user_role_v1_admin_users__user_id__role_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateUserRoleRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UpdateUserRoleResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_user_plan_v1_admin_users__user_id__plan_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateUserPlanRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UpdateUserPlanResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_escalations_v1_admin_escalations_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminEscalationItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_payments_v1_admin_payments_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminPaymentItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        payment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminPaymentReconcileRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminPaymentReconcileResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_user_rate_limits_v1_admin_rate_limits__user_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminUserRateLimitsResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  reset_user_rate_limits_v1_admin_rate_limits__user_id__reset_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_admin_activity_report_v1_admin_reports_activity_get: {
-    parameters: {
-      query?: {
-        days?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminPlatformReportResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_platform_stats_v1_admin_stats_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminPlatformStats"];
-        };
-      };
-    };
-  };
-  list_admin_contact_messages_v1_admin_contact_messages_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminContactMessageItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_newsletter_subscribers_v1_admin_newsletter_subscribers_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminNewsletterSubscriberItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  check_stuck_payments_v1_admin_payments_stuck_check_get: {
-    parameters: {
-      query?: {
-        older_than_minutes?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StuckPaymentsResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_admin_telemetry_v1_admin_telemetry_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_feedback_v1_admin_feedback_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminFeedbackItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  broadcast_admin_notification_v1_admin_notifications_broadcast_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminBroadcastRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminBroadcastResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  request_admin_assisted_deletion_v1_admin_account_lifecycle_users__user_id__request_deletion_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminAssistedDeletionRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_admin_account_deletion_status_v1_admin_account_lifecycle_users__user_id__deletion_status_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  retry_account_deletion_job_v1_admin_account_lifecycle_jobs__event_id__retry_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        event_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminDeletionRetryRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_account_deletion_queue_health_v1_admin_account_lifecycle_queue_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  list_payment_price_versions_v1_admin_payment_prices_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PaymentPriceVersionListResponse"];
-        };
-      };
-    };
-  };
-  create_payment_price_version_v1_admin_payment_prices_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PaymentPriceVersionCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PaymentPriceVersionResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_models_v1_admin_ai_models_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelListResponse"];
-        };
-      };
-    };
-  };
-  create_ai_model_v1_admin_ai_models_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_ai_model_v1_admin_ai_models__model_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_model_prices_v1_admin_ai_models__model_id__prices_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelPriceListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelPriceCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelPriceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_routing_policies_v1_admin_ai_routing_policies_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AITaskRoutingPolicyListResponse"];
-        };
-      };
-    };
-  };
-  upsert_ai_routing_policy_v1_admin_ai_routing_policies_put: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AITaskRoutingPolicyUpsertRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AITaskRoutingPolicyResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_models_v1_admin_ai_billing_models_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelResponse"][];
-        };
-      };
-    };
-  };
-  create_ai_model_v1_admin_ai_billing_models_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_ai_model_v1_admin_ai_billing_models__model_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelPriceResponse"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        model_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIModelPriceCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIModelPriceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_plan_entitlements_v1_admin_ai_billing_plans_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlanEntitlementResponse"][];
-        };
-      };
-    };
-  };
-  update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        plan_key: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PlanEntitlementUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PlanEntitlementResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_ai_usage_report_v1_admin_ai_billing_usage_get: {
-    parameters: {
-      query?: {
-        start_at?: string | null;
-        end_at?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIUsageReportRow"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIReservationReviewItem"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        reservation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIReservationReleaseRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIReservationReviewItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        reservation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIReservationWriteOffRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIReservationReviewItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIProviderSpendLimitResponse"][];
-        };
-      };
-    };
-  };
-  update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider_key: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIProviderSpendLimitUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIProviderSpendLimitResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_provider_invoices_v1_admin_ai_billing_provider_invoices_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIProviderInvoiceResponse"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  import_provider_invoice_v1_admin_ai_billing_provider_invoices_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AIProviderInvoiceImportRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIProviderInvoiceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        invoice_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AIProviderInvoiceReconciliationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_teacher_applications_v1_admin_teachers_applications_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTeacherApplicationListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  review_teacher_application_v1_admin_teachers_applications__application_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        application_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminTeacherApplicationReviewRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTeacherApplicationItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_teacher_schools_v1_admin_teachers_schools_get: {
-    parameters: {
-      query?: {
-        status?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminSchoolListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_teacher_school_v1_admin_teachers_schools_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminSchoolCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminSchoolItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  review_teacher_school_v1_admin_teachers_schools__school_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        school_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminSchoolReviewRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminSchoolItem"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  submit_contact_message_v1_contact_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ContactSubmitRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ContactSubmitResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  subscribe_newsletter_v1_newsletter_subscribe_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["NewsletterSubscribeRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NewsletterSubscribeResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  unsubscribe_newsletter_v1_newsletter_unsubscribe_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["NewsletterUnsubscribeRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NewsletterUnsubscribeResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  search_content_v1_search_get: {
-    parameters: {
-      query?: {
-        /** @description Keyword search query */
-        q?: string | null;
-        /** @description Filter by subject */
-        subject?: string | null;
-        /** @description Filter by curriculum */
-        curriculum?: string | null;
-        /** @description Search domain scope */
-        scope?: string;
-        /** @description Max results per domain */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SearchResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_settings_v1_settings_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SettingsResponse"];
-        };
-      };
-    };
-  };
-  update_settings_v1_settings_patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SettingsUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SettingsResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  clear_chat_history_v1_settings_clear_chat_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  export_user_data_v1_settings_export_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AccountExportResponse"];
-        };
-      };
-    };
-  };
-  export_user_data_archive_v1_settings_export_archive_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-    };
-  };
-  create_account_export_archive_link_v1_settings_export_archive_link_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-  };
-  download_account_export_archive_v1_settings_export_archive_download_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-    };
-  };
-  request_account_deletion_v1_settings_request_deletion_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-  };
-  get_account_deletion_status_v1_settings_deletion_status_get: {
-    parameters: {
-      query?: never;
-      header: {
-        "X-Deletion-Status-Token": string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  confirm_account_deletion_v1_settings_confirm_deletion_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DeleteAccountRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AccountDeletionResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  record_settings_event_v1_settings_events_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SettingsEventRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SettingsEventResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_public_resources_v1_resources_get: {
-    parameters: {
-      query?: {
-        curriculum?: string | null;
-        subject?: string | null;
-        topic?: string | null;
-        module?: string | null;
-        level?: string | null;
-        resource_type?: string | null;
-        academic_year?: number | null;
-        search?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_restricted_resources_v1_resources_restricted_get: {
-    parameters: {
-      query?: {
-        curriculum?: string | null;
-        subject?: string | null;
-        topic?: string | null;
-        module?: string | null;
-        level?: string | null;
-        resource_type?: string | null;
-        academic_year?: number | null;
-        search?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_resource_v1_resources__resource_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        resource_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  download_resource_v1_resources__resource_id__download_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        resource_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            [key: string]: string | number;
-          };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_admin_resources_v1_admin_resources_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceListResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  upload_resource_v1_admin_resources_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "multipart/form-data": components["schemas"]["Body_upload_resource_v1_admin_resources_post"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceUploadResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  archive_resource_v1_admin_resources__resource_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        resource_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_resource_v1_admin_resources__resource_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        resource_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ResourceUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  retry_resource_ingestion_v1_admin_resources__resource_id__retry_ingestion_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        resource_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ResourceResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
+    liveness_health_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    liveness_healthz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    readiness_health_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readiness_readyz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    dependency_health_health_dependencies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    health_check_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    redis_health_check_health_redis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    database_health_check_health_database_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    send_otp_v1_auth_otp_send_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_otp_v1_auth_otp_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_profile_v1_auth_complete_profile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSessionProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_guardian_consent_v1_auth_guardian_consent_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardianConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianConsentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_guardian_consent_v1_auth_guardian_consent_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardianConsentConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianConsentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_guardian_consent_v1_auth_guardian_consent_withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianConsentResponse"];
+                };
+            };
+        };
+    };
+    refresh_session_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+        };
+    };
+    google_oauth_v1_auth_google_get: {
+        parameters: {
+            query?: {
+                /** @description Client redirect URI */
+                redirect_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthUrlResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exchange_google_oauth_code_v1_auth_google_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthCodeExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_me_v1_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    update_me_v1_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_ai_usage_history_v1_me_ai_usage_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageHistoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_ai_monthly_spend_v1_me_ai_spend_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIMonthlySpendStatus"];
+                };
+            };
+        };
+    };
+    list_threads_v1_threads_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_thread_v1_threads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_thread_v1_threads__thread_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_thread_v1_threads__thread_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_thread_v1_threads__thread_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_title_v1_threads__thread_id__title_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GenerateTitleRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateTitleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_messages_v1_threads__thread_id__messages_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                before_id?: string | null;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_message_v1_threads__thread_id__messages__message_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_message_v1_threads__thread_id__messages__message_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_feedback_v1_threads__thread_id__messages__message_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    escalate_thread_v1_threads__thread_id__escalate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_message_v1_chat__thread_id__message_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description text/event-stream — Vercel AI SDK compatible */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_chat_attachment_url_v1_chat_attachments__file_id__url_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAttachmentDownloadUrlResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_chat_attachment_v1_chat_attachments_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_chat_attachment_v1_chat_attachments_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAttachmentUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_note_v1_notes_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_note_v1_notes_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notes_v1_notes_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Page offset */
+                offset?: number;
+                /** @description Search title and summary */
+                search?: string | null;
+                /** @description Filter by status (processing/ready/failed) */
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_v1_notes__note_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_v1_notes__note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_note_v1_notes__note_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_v1_notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_all_notifications_v1_notifications_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    mark_notifications_read_v1_notifications_mark_read_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkReadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_notification_v1_notifications__notification_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_push_public_key_v1_notifications_push_public_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    subscribe_push_notifications_v1_notifications_push_subscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_push_notifications_v1_notifications_push_unsubscribe_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscribeResponse"];
+                };
+            };
+        };
+    };
+    dispatch_weekly_digest_v1_notifications_digest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyDigestDispatchResponse"];
+                };
+            };
+        };
+    };
+    send_notification_email_endpoint_v1_notifications_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendNotificationEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendNotificationEmailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_quizzes_v1_quizzes_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_quiz_v1_quizzes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateQuizRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quiz_progress_v1_quizzes_progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizProgressResponse"];
+                };
+            };
+        };
+    };
+    get_quiz_options_v1_quizzes_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizFormOptionsResponse"];
+                };
+            };
+        };
+    };
+    get_quiz_v1_quizzes__quiz_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_quiz_v1_quizzes__quiz_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_quiz_answer_v1_quizzes__quiz_id__answers_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizAnswerCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAnswerCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_quiz_attempt_v1_quizzes__quiz_id__attempts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitQuizAttemptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttemptResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_revision_schedule_v1_revision_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_study_plans_v1_study_plans_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlanListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_study_plan_v1_study_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateStudyPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_study_plan_v1_study_plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_study_plan_v1_study_plans__plan_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_study_plan_item_v1_study_plans_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ToggleStudyPlanItemRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlanItemSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_teacher_v1_teacher_lookup_get: {
+        parameters: {
+            query: {
+                email: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teacher_escalations_v1_teacher_escalations_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherEscalationItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_escalation_messages_v1_teacher_escalations__escalation_id__messages_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_escalation_v1_teacher_escalations__escalation_id__review_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                escalation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEscalationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherEscalationItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_student_escalations_v1_student_escalations_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentEscalationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teacher_assignments_v1_teacher_assignments_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_teacher_assignment_v1_teacher_assignments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherAssignmentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assigned_learners_v1_teacher_learners_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_teacher_learner_progress_v1_teacher_learners__student_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherLearnerProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_teacher_assignment_v1_teacher_assignments__assignment_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_student_teacher_assignments_v1_student_teacher_assignments_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_student_teacher_assignment_v1_student_teacher_assignments__assignment_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    respond_to_teacher_assignment_v1_student_teacher_assignments__assignment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherAssignmentRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAssignmentItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_verified_schools_v1_student_schools_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifiedSchoolListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_student_school_memberships_v1_student_school_memberships_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentSchoolMembershipListResponse"];
+                };
+            };
+        };
+    };
+    request_student_school_membership_v1_student_school_memberships_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentSchoolMembershipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentSchoolMembershipItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_student_school_membership_v1_student_school_memberships__membership_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentSchoolMembershipItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teacher_school_roster_v1_teacher_school_roster_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherSchoolRosterResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_student_school_memberships_v1_admin_teachers_school_memberships_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolMembershipListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_admin_student_school_membership_v1_admin_teachers_school_memberships__membership_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSchoolMembershipReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolMembershipItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_teacher_application_v1_teacher_application_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherApplicationStatusResponse"];
+                };
+            };
+        };
+    };
+    list_verified_schools_v1_teacher_schools_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherSchoolListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_teacher_application_v1_teacher_applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherApplicationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherApplicationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_teacher_application_v1_teacher_applications__application_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherApplicationUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherApplicationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_teacher_application_v1_teacher_applications__application_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherApplicationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    initiate_mpesa_payment_v1_payments_mpesa_initiate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MpesaInitiateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MpesaInitiateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mpesa_callback_v1_payments_mpesa_callback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MpesaCallbackPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_wallet_v1_payments_wallet_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletBalanceResponse"];
+                };
+            };
+        };
+    };
+    get_ai_usage_history_v1_payments_ai_usage_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageHistoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_v1_payments_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDetailsResponse"][];
+                };
+            };
+        };
+    };
+    list_my_payments_v1_payments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_status_v1_payments__payment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rate_limit_status_v1_rate_limits_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitStatusResponse"];
+                };
+            };
+        };
+    };
+    list_admin_users_v1_admin_users_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_notification_health_v1_admin_notification_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationHealthResponse"];
+                };
+            };
+        };
+    };
+    list_admin_audit_logs_v1_admin_audit_logs_get: {
+        parameters: {
+            query?: {
+                action?: string | null;
+                actor_id?: string | null;
+                subject_id?: string | null;
+                start_at?: string | null;
+                end_at?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuditLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_status_v1_admin_users__user_id__status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateUserStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_role_v1_admin_users__user_id__role_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateUserRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_plan_v1_admin_users__user_id__plan_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateUserPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_escalations_v1_admin_escalations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminEscalationItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_payments_v1_admin_payments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_admin_payment_v1_admin_payments__payment_id__reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPaymentReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentReconcileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_rate_limits_v1_admin_rate_limits__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRateLimitsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_user_rate_limits_v1_admin_rate_limits__user_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_activity_report_v1_admin_reports_activity_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_platform_stats_v1_admin_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformStats"];
+                };
+            };
+        };
+    };
+    list_admin_contact_messages_v1_admin_contact_messages_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminContactMessageItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_newsletter_subscribers_v1_admin_newsletter_subscribers_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNewsletterSubscriberItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_stuck_payments_v1_admin_payments_stuck_check_get: {
+        parameters: {
+            query?: {
+                older_than_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StuckPaymentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_telemetry_v1_admin_telemetry_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_feedback_v1_admin_feedback_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeedbackItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    broadcast_admin_notification_v1_admin_notifications_broadcast_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminBroadcastRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_admin_assisted_deletion_v1_admin_account_lifecycle_users__user_id__request_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAssistedDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_account_deletion_status_v1_admin_account_lifecycle_users__user_id__deletion_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_account_deletion_job_v1_admin_account_lifecycle_jobs__event_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminDeletionRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_account_deletion_queue_health_v1_admin_account_lifecycle_queue_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    list_payment_price_versions_v1_admin_payment_prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPriceVersionListResponse"];
+                };
+            };
+        };
+    };
+    create_payment_price_version_v1_admin_payment_prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentPriceVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPriceVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_models_v1_admin_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelListResponse"];
+                };
+            };
+        };
+    };
+    create_ai_model_v1_admin_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_v1_admin_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_model_prices_v1_admin_ai_models__model_id__prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_price_version_v1_admin_ai_models__model_id__prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelPriceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_routing_policies_v1_admin_ai_routing_policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITaskRoutingPolicyListResponse"];
+                };
+            };
+        };
+    };
+    upsert_ai_routing_policy_v1_admin_ai_routing_policies_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AITaskRoutingPolicyUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITaskRoutingPolicyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_models_v1_admin_ai_billing_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"][];
+                };
+            };
+        };
+    };
+    create_ai_model_v1_admin_ai_billing_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_v1_admin_ai_billing_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_model_prices_v1_admin_ai_billing_models__model_id__prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_price_v1_admin_ai_billing_models__model_id__prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelPriceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelPriceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_plan_entitlements_v1_admin_ai_billing_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEntitlementResponse"][];
+                };
+            };
+        };
+    };
+    update_ai_plan_entitlement_v1_admin_ai_billing_plans__plan_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanEntitlementUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEntitlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_usage_report_v1_admin_ai_billing_usage_get: {
+        parameters: {
+            query?: {
+                start_at?: string | null;
+                end_at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIUsageReportRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_reservations_for_review_v1_admin_ai_billing_reservations_review_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIReservationReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_off_ai_reservation_shortfall_v1_admin_ai_billing_reservations__reservation_id__write_off_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIReservationWriteOffRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_provider_spend_limits_v1_admin_ai_billing_spend_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderSpendLimitResponse"][];
+                };
+            };
+        };
+    };
+    update_ai_provider_spend_limit_v1_admin_ai_billing_spend_limits__provider_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderSpendLimitUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderSpendLimitResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_provider_invoices_v1_admin_ai_billing_provider_invoices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_provider_invoice_v1_admin_ai_billing_provider_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderInvoiceImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_provider_invoice_v1_admin_ai_billing_provider_invoices__invoice_id__reconciliation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderInvoiceReconciliationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teacher_applications_v1_admin_teachers_applications_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTeacherApplicationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_teacher_application_v1_admin_teachers_applications__application_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTeacherApplicationReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTeacherApplicationItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_teacher_schools_v1_admin_teachers_schools_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_teacher_school_v1_admin_teachers_schools_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSchoolCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_teacher_school_v1_admin_teachers_schools__school_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                school_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSchoolReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_contact_message_v1_contact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSubmitResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subscribe_newsletter_v1_newsletter_subscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterSubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterSubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_newsletter_v1_newsletter_unsubscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterUnsubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterUnsubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_content_v1_search_get: {
+        parameters: {
+            query?: {
+                /** @description Keyword search query */
+                q?: string | null;
+                /** @description Filter by subject */
+                subject?: string | null;
+                /** @description Filter by curriculum */
+                curriculum?: string | null;
+                /** @description Search domain scope */
+                scope?: string;
+                /** @description Max results per domain */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+        };
+    };
+    update_settings_v1_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_chat_history_v1_settings_clear_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    export_user_data_v1_settings_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExportResponse"];
+                };
+            };
+        };
+    };
+    export_user_data_archive_v1_settings_export_archive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_account_export_archive_link_v1_settings_export_archive_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    download_account_export_archive_v1_settings_export_archive_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    request_account_deletion_v1_settings_request_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    get_account_deletion_status_v1_settings_deletion_status_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Deletion-Status-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_account_deletion_v1_settings_confirm_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_settings_event_v1_settings_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsEventResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_public_resources_v1_resources_get: {
+        parameters: {
+            query?: {
+                curriculum?: string | null;
+                subject?: string | null;
+                topic?: string | null;
+                module?: string | null;
+                level?: string | null;
+                resource_type?: string | null;
+                academic_year?: number | null;
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_restricted_resources_v1_resources_restricted_get: {
+        parameters: {
+            query?: {
+                curriculum?: string | null;
+                subject?: string | null;
+                topic?: string | null;
+                module?: string | null;
+                level?: string | null;
+                resource_type?: string | null;
+                academic_year?: number | null;
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_resource_v1_resources__resource_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_resource_v1_resources__resource_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_resources_v1_admin_resources_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_resource_v1_admin_resources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_resource_v1_admin_resources_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_resource_v1_admin_resources__resource_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_resource_v1_admin_resources__resource_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_resource_ingestion_v1_admin_resources__resource_id__retry_ingestion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
 }
