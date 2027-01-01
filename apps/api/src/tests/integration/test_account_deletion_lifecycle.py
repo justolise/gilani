@@ -563,13 +563,15 @@ async def test_account_deletion_migration_preserves_runtime_user_context() -> No
                     """
                 )
             )
-            assert users_rls_enabled is False
+            assert users_rls_enabled is True
 
         async with AsyncSession(engine, expire_on_commit=False) as runtime_session:
             await runtime_session.execute(text("SET LOCAL ROLE gilani_runtime"))
             await set_rls_user_context(runtime_session, user_id)
             current_user_id = await runtime_session.scalar(text("SELECT app.current_user_id()"))
             assert current_user_id == user_id
+            visible_user = await runtime_session.scalar(select(User.id).where(User.id == user_id))
+            assert visible_user == user_id
     finally:
         async with AsyncSession(engine, expire_on_commit=False) as cleanup:
             await cleanup.execute(delete(User).where(User.id == user_id))
