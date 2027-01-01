@@ -112,8 +112,10 @@ export const API_ENDPOINTS = {
     },
     schoolMemberships: "/v1/student/school-memberships",
     withdrawSchoolMembership: (id: string) => `/v1/student/school-memberships/${id}/withdraw`,
+    escalations: "/v1/student/escalations",
   },
   payments: {
+    list: "/v1/payments",
     mpesaInitiate: "/v1/payments/mpesa/initiate",
     mpesaCallback: "/v1/payments/mpesa/callback",
     wallet: "/v1/payments/wallet",

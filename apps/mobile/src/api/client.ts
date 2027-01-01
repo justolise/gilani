@@ -242,6 +242,30 @@ export interface AIUsageHistoryItem {
   quoted_customer_charge_exact: string | number | null;
 }
 
+export interface PaymentHistoryItem {
+  id: string;
+  status: string;
+  amount_kes: number;
+  currency: string;
+  plan_key?: string | null;
+  topup_credits: number;
+  checkout_request_id?: string | null;
+  provider_receipt?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudentEscalationItem {
+  id: string;
+  conversation_id: string;
+  reason?: string | null;
+  status: string;
+  reviewer_id?: string | null;
+  reviewer_display_name?: string | null;
+  resolved_at?: string | null;
+  created_at?: string | null;
+}
+
 export interface WalletBalanceResponse {
   balance_tokens: number;
   active_plan: string;
@@ -1581,6 +1605,22 @@ export const mobileApi = {
     return requestJson<PaymentStatusResponse>(`/v1/payments/${paymentId}`, token);
   },
 
+  listMyPayments(token: string, limit = 20, offset = 0) {
+    return requestJson<{
+      items: PaymentHistoryItem[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>(`/v1/payments?limit=${limit}&offset=${offset}`, token);
+  },
+
+  listStudentEscalations(token: string, limit = 50, offset = 0) {
+    return requestJson<{ items: StudentEscalationItem[]; total: number }>(
+      `/v1/student/escalations?limit=${limit}&offset=${offset}`,
+      token,
+    );
+  },
+
   // ── Notifications, Settings, Teacher & Support ─────────────────────────────
   listNotifications(token: string) {
     return requestJson<{ items: NotificationItem[]; unread_count: number }>(
@@ -1871,6 +1911,21 @@ export const mobileApi = {
       `/v1/admin/teachers/schools?${qs.toString()}`,
       token,
     );
+  },
+
+  createAdminSchool(
+    token: string,
+    payload: {
+      name: string;
+      contact_email?: string | null;
+      country?: string;
+      status?: "verified" | "pending";
+    },
+  ) {
+    return requestJson<AdminSchool>("/v1/admin/teachers/schools", token, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 
   reviewAdminTeacherSchool(

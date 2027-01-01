@@ -32,6 +32,7 @@ from api.schemas.commerce import (
     MpesaCallbackPayload,
     MpesaInitiateRequest,
     MpesaInitiateResponse,
+    PaymentHistoryResponse,
     PaymentStatusResponse,
     PlanDetailsResponse,
     WalletBalanceResponse,
@@ -261,6 +262,26 @@ async def list_plans(
             topup_non_refundable=True,
         ),
     ]
+
+
+@router.get(
+    "",
+    response_model=PaymentHistoryResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List user payment history",
+    description="Returns paginated payment history scoped to the authenticated user.",
+)
+async def list_my_payments(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100_000),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: PaymentService = Depends(get_payment_service),
+) -> PaymentHistoryResponse:
+    return await service.list_user_payments(
+        user_id=principal.user_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get(

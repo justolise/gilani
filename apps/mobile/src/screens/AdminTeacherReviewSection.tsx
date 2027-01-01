@@ -36,6 +36,9 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
   const [membershipStatus, setMembershipStatus] = useState("pending");
   const [applicationNotes, setApplicationNotes] = useState<Record<string, string>>({});
   const [schoolNotes, setSchoolNotes] = useState<Record<string, string>>({});
+  const [newSchoolName, setNewSchoolName] = useState("");
+  const [newSchoolEmail, setNewSchoolEmail] = useState("");
+  const [creatingSchool, setCreatingSchool] = useState(false);
   const [membershipNotes, setMembershipNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -168,6 +171,31 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
       Alert.alert("Membership review failed", getFriendlyErrorMessage(err));
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleCreateSchool = async () => {
+    if (!newSchoolName.trim()) {
+      Alert.alert("School name required", "Enter a school name.");
+      return;
+    }
+    setCreatingSchool(true);
+    try {
+      await mobileApi.createAdminSchool(accessToken, {
+        name: newSchoolName.trim(),
+        contact_email: newSchoolEmail.trim() || null,
+        country: "KE",
+        status: "verified",
+      });
+      toast.success(`Created verified school "${newSchoolName.trim()}".`);
+      setNewSchoolName("");
+      setNewSchoolEmail("");
+      setSchoolStatus("verified");
+      await load();
+    } catch (err) {
+      Alert.alert("Create school failed", getFriendlyErrorMessage(err));
+    } finally {
+      setCreatingSchool(false);
     }
   };
 
@@ -330,65 +358,94 @@ export function AdminTeacherReviewSection({ accessToken }: { accessToken: string
               ))
             )
           ) : tab === "schools" ? (
-            schools.length === 0 ? (
-              <Text style={styles.empty}>No schools match this filter.</Text>
-            ) : (
-              schools.map((school) => (
-                <View key={school.id} style={styles.card}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>{school.name}</Text>
-                    <Text style={[styles.status, statusStyle(school.status, colors)]}>
-                      {school.status}
-                    </Text>
+            <>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Create Verified School</Text>
+                <TextInput
+                  value={newSchoolName}
+                  onChangeText={setNewSchoolName}
+                  placeholder="School name (e.g. Alliance High School)"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                />
+                <TextInput
+                  value={newSchoolEmail}
+                  onChangeText={setNewSchoolEmail}
+                  placeholder="Contact email (optional)"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  style={styles.input}
+                />
+                <Pressable
+                  disabled={creatingSchool}
+                  onPress={() => void handleCreateSchool()}
+                  style={[styles.action, styles.approve]}
+                >
+                  <Text style={styles.actionText}>
+                    {creatingSchool ? "Creating…" : "Create Verified School"}
+                  </Text>
+                </Pressable>
+              </View>
+              {schools.length === 0 ? (
+                <Text style={styles.empty}>No schools match this filter.</Text>
+              ) : (
+                schools.map((school) => (
+                  <View key={school.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.cardTitle}>{school.name}</Text>
+                      <Text style={[styles.status, statusStyle(school.status, colors)]}>
+                        {school.status}
+                      </Text>
+                    </View>
+                    <Text style={styles.muted}>{school.contact_email || "No contact email"}</Text>
+                    {school.website ? <Text style={styles.muted}>{school.website}</Text> : null}
+                    {school.address ? <Text style={styles.body}>{school.address}</Text> : null}
+                    {school.review_note ? (
+                      <Text style={styles.note}>{school.review_note}</Text>
+                    ) : null}
+                    <TextInput
+                      value={schoolNotes[school.id] ?? ""}
+                      onChangeText={(value) =>
+                        setSchoolNotes((current) => ({ ...current, [school.id]: value }))
+                      }
+                      placeholder="Administrator note (required for rejection or suspension)"
+                      placeholderTextColor={colors.textMuted}
+                      multiline
+                      style={styles.input}
+                    />
+                    <View style={styles.actions}>
+                      {school.status !== "verified" ? (
+                        <Pressable
+                          disabled={busyId === school.id}
+                          onPress={() => void reviewSchool(school, "verified")}
+                          style={[styles.action, styles.approve]}
+                        >
+                          <Text style={styles.actionText}>Verify</Text>
+                        </Pressable>
+                      ) : null}
+                      {school.status !== "rejected" ? (
+                        <Pressable
+                          disabled={busyId === school.id}
+                          onPress={() => void reviewSchool(school, "rejected")}
+                          style={[styles.action, styles.neutral]}
+                        >
+                          <Text style={styles.actionText}>Reject</Text>
+                        </Pressable>
+                      ) : null}
+                      {school.status !== "suspended" ? (
+                        <Pressable
+                          disabled={busyId === school.id}
+                          onPress={() => void reviewSchool(school, "suspended")}
+                          style={[styles.action, styles.reject]}
+                        >
+                          <Text style={styles.actionText}>Suspend</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
-                  <Text style={styles.muted}>{school.contact_email || "No contact email"}</Text>
-                  {school.website ? <Text style={styles.muted}>{school.website}</Text> : null}
-                  {school.address ? <Text style={styles.body}>{school.address}</Text> : null}
-                  {school.review_note ? (
-                    <Text style={styles.note}>{school.review_note}</Text>
-                  ) : null}
-                  <TextInput
-                    value={schoolNotes[school.id] ?? ""}
-                    onChangeText={(value) =>
-                      setSchoolNotes((current) => ({ ...current, [school.id]: value }))
-                    }
-                    placeholder="Administrator note (required for rejection or suspension)"
-                    placeholderTextColor={colors.textMuted}
-                    multiline
-                    style={styles.input}
-                  />
-                  <View style={styles.actions}>
-                    {school.status !== "verified" ? (
-                      <Pressable
-                        disabled={busyId === school.id}
-                        onPress={() => void reviewSchool(school, "verified")}
-                        style={[styles.action, styles.approve]}
-                      >
-                        <Text style={styles.actionText}>Verify</Text>
-                      </Pressable>
-                    ) : null}
-                    {school.status !== "rejected" ? (
-                      <Pressable
-                        disabled={busyId === school.id}
-                        onPress={() => void reviewSchool(school, "rejected")}
-                        style={[styles.action, styles.neutral]}
-                      >
-                        <Text style={styles.actionText}>Reject</Text>
-                      </Pressable>
-                    ) : null}
-                    {school.status !== "suspended" ? (
-                      <Pressable
-                        disabled={busyId === school.id}
-                        onPress={() => void reviewSchool(school, "suspended")}
-                        style={[styles.action, styles.reject]}
-                      >
-                        <Text style={styles.actionText}>Suspend</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              ))
-            )
+                ))
+              )}
+            </>
           ) : memberships.length === 0 ? (
             <Text style={styles.empty}>No student membership requests match this filter.</Text>
           ) : (

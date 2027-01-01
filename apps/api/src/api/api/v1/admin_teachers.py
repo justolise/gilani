@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.guards import AuthenticatedPrincipal, get_current_principal, require_admin
 from api.core.dependencies import get_db
 from api.schemas.admin_teachers import (
+    AdminSchoolCreateRequest,
     AdminSchoolItem,
     AdminSchoolListResponse,
     AdminSchoolReviewRequest,
@@ -64,6 +65,20 @@ async def list_teacher_schools(
     db: AsyncSession = Depends(get_db),
 ) -> AdminSchoolListResponse:
     return await TeacherAdminService(db).list_schools(status_filter, limit, offset)
+
+
+@router.post(
+    "/schools",
+    response_model=AdminSchoolItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new school record (Admin only)",
+)
+async def create_teacher_school(
+    payload: AdminSchoolCreateRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AdminSchoolItem:
+    return await TeacherAdminService(db).create_school(principal, payload)
 
 
 @router.patch(

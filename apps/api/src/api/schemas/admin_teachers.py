@@ -63,6 +63,26 @@ class AdminSchoolListResponse(BaseModel):
     total: int
 
 
+class AdminSchoolCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=160)
+    contact_email: str | None = Field(default=None, max_length=255)
+    website: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=255)
+    country: str = Field(default="KE", min_length=2, max_length=80)
+    status: Literal["verified", "pending"] = "verified"
+
+    @model_validator(mode="after")
+    def strip_fields(self) -> AdminSchoolCreateRequest:
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("School name is required.")
+        self.contact_email = self.contact_email.strip() if self.contact_email else None
+        self.website = self.website.strip() if self.website else None
+        self.address = self.address.strip() if self.address else None
+        self.country = self.country.strip() or "KE"
+        return self
+
+
 class AdminSchoolReviewRequest(BaseModel):
     status: Literal["verified", "rejected", "suspended"]
     review_note: str | None = Field(default=None, max_length=2000)

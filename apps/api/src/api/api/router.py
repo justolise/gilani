@@ -31,6 +31,7 @@ from api.api.v1.study_plans import router as study_plans_router
 from api.api.v1.teacher_assignments import student_router as student_assignments_router
 from api.api.v1.teacher_assignments import teacher_router as teacher_assignments_router
 from api.api.v1.teacher_escalations import router as teacher_escalations_router
+from api.api.v1.teacher_escalations import student_router as student_escalations_router
 from api.api.v1.teacher_onboarding import router as teacher_onboarding_router
 from api.api.v1.threads import router as threads_router
 
@@ -45,6 +46,7 @@ api_v1_router.include_router(quizzes_router)
 api_v1_router.include_router(revision_router)
 api_v1_router.include_router(study_plans_router)
 api_v1_router.include_router(teacher_escalations_router)
+api_v1_router.include_router(student_escalations_router)
 api_v1_router.include_router(teacher_assignments_router)
 api_v1_router.include_router(student_assignments_router)
 api_v1_router.include_router(student_school_memberships_router)

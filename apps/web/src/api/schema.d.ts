@@ -1146,6 +1146,23 @@ export interface paths {
         patch: operations["review_escalation_v1_teacher_escalations__escalation_id__review_patch"];
         trace?: never;
     };
+    "/v1/student/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teacher review escalations submitted by the current student */
+        get: operations["list_student_escalations_v1_student_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teacher/assignments": {
         parameters: {
             query?: never;
@@ -1543,6 +1560,26 @@ export interface paths {
          * @description Returns public pricing, limits, and feature lists for all plans.
          */
         get: operations["list_plans_v1_payments_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List user payment history
+         * @description Returns paginated payment history scoped to the authenticated user.
+         */
+        get: operations["list_my_payments_v1_payments_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2351,7 +2388,8 @@ export interface paths {
         /** List schools awaiting verification or view school records */
         get: operations["list_teacher_schools_v1_admin_teachers_schools_get"];
         put?: never;
-        post?: never;
+        /** Create a new school record (Admin only) */
+        post: operations["create_teacher_school_v1_admin_teachers_schools_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3816,6 +3854,28 @@ export interface components {
              */
             signups_enabled: boolean;
         };
+        /** AdminSchoolCreateRequest */
+        AdminSchoolCreateRequest: {
+            /** Name */
+            name: string;
+            /** Contact Email */
+            contact_email?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Address */
+            address?: string | null;
+            /**
+             * Country
+             * @default KE
+             */
+            country: string;
+            /**
+             * Status
+             * @default verified
+             * @enum {string}
+             */
+            status: "verified" | "pending";
+        };
         /** AdminSchoolItem */
         AdminSchoolItem: {
             /**
@@ -4788,6 +4848,61 @@ export interface components {
             /** Code Verifier */
             code_verifier: string;
         };
+        /**
+         * PaymentHistoryItem
+         * @description Single payment record in the authenticated user's payment history.
+         */
+        PaymentHistoryItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Amount Kes */
+            amount_kes: number;
+            /**
+             * Currency
+             * @default KES
+             */
+            currency: string;
+            /** Plan Key */
+            plan_key?: string | null;
+            /**
+             * Topup Credits
+             * @default 0
+             */
+            topup_credits: number;
+            /** Checkout Request Id */
+            checkout_request_id?: string | null;
+            /** Provider Receipt */
+            provider_receipt?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PaymentHistoryResponse
+         * @description Paginated payment history for the authenticated user.
+         */
+        PaymentHistoryResponse: {
+            /** Items */
+            items: components["schemas"]["PaymentHistoryItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** PaymentPriceVersionCreateRequest */
         PaymentPriceVersionCreateRequest: {
             /**
@@ -5759,6 +5874,44 @@ export interface components {
             stuck_count: number;
             /** Payments */
             payments: components["schemas"]["StuckPaymentItem"][];
+        };
+        /**
+         * StudentEscalationItemResponse
+         * @description Single escalation item visible to the owning student.
+         */
+        StudentEscalationItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Status */
+            status: string;
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /** Reviewer Display Name */
+            reviewer_display_name?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /**
+         * StudentEscalationListResponse
+         * @description Paginated escalation list for the authenticated student.
+         */
+        StudentEscalationListResponse: {
+            /** Items */
+            items: components["schemas"]["StudentEscalationItemResponse"][];
+            /** Total */
+            total: number;
         };
         /** StudentSchoolMembershipItem */
         StudentSchoolMembershipItem: {
@@ -8446,6 +8599,39 @@ export interface operations {
             };
         };
     };
+    list_student_escalations_v1_student_escalations_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentEscalationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_teacher_assignments_v1_teacher_assignments_get: {
         parameters: {
             query?: {
@@ -9208,6 +9394,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanDetailsResponse"][];
+                };
+            };
+        };
+    };
+    list_my_payments_v1_payments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10834,6 +11052,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSchoolListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_teacher_school_v1_admin_teachers_schools_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSchoolCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSchoolItem"];
                 };
             };
             /** @description Validation Error */

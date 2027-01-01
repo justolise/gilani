@@ -394,6 +394,35 @@ class LearningRepository:
         stmt = stmt.order_by(Escalation.created_at.desc()).limit(limit).offset(offset)
         return list((await self._s.execute(stmt)).scalars().all())
 
+    async def list_escalations_for_student(
+        self,
+        student_id: uuid.UUID,
+        *,
+        status_filter: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[Escalation], int]:
+        from sqlalchemy import func
+
+        filters = [Escalation.user_id == student_id]
+        if status_filter == "pending":
+            filters.append(Escalation.status.in_(["open", "in_review"]))
+        elif status_filter == "reviewed":
+            filters.append(Escalation.status.in_(["resolved", "closed"]))
+        elif status_filter:
+            filters.append(Escalation.status == status_filter)
+
+        count_stmt = select(func.count()).select_from(Escalation).where(*filters)
+        total = (await self._s.execute(count_stmt)).scalar_one()
+        stmt = (
+            select(Escalation)
+            .where(*filters)
+            .order_by(Escalation.created_at.desc())
+            .limit(min(max(limit, 1), 100))
+            .offset(max(offset, 0))
+        )
+        return list((await self._s.execute(stmt)).scalars().all()), total
+
     async def get_escalation_by_id(self, escalation_id: uuid.UUID) -> Escalation | None:
         stmt = select(Escalation).where(Escalation.id == escalation_id)
         return (await self._s.execute(stmt)).scalar_one_or_none()

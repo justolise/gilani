@@ -183,6 +183,26 @@ class EscalationResponse(BaseModel):
     already_open: bool = False
 
 
+class StudentEscalationItemResponse(BaseModel):
+    """Single escalation item visible to the owning student."""
+
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    reason: str | None = None
+    status: str
+    reviewer_id: uuid.UUID | None = None
+    reviewer_display_name: str | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class StudentEscalationListResponse(BaseModel):
+    """Paginated escalation list for the authenticated student."""
+
+    items: list[StudentEscalationItemResponse]
+    total: int
+
+
 class QuizQuestionItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     question: str = Field(min_length=5, max_length=1000)

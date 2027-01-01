@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -24,6 +25,7 @@ from api.db.models.identity import (
     UserRoleHistory,
 )
 from api.schemas.admin_teachers import (
+    AdminSchoolCreateRequest,
     AdminSchoolItem,
     AdminSchoolListResponse,
     AdminSchoolReviewRequest,
@@ -81,7 +83,7 @@ class TeacherAdminService:
             query = query.where(*filters)
             count_query = count_query.where(*filters)
 
-        total = int((await self._db.execute(count_query)).scalar_one())
+        total = (await self._db.execute(count_query)).scalar_one()
         rows = (await self._db.execute(query)).all()
         return AdminTeacherApplicationListResponse(
             items=[
@@ -117,7 +119,7 @@ class TeacherAdminService:
             query = query.where(School.status == status_filter)
             count_query = count_query.where(School.status == status_filter)
 
-        total = int((await self._db.execute(count_query)).scalar_one())
+        total = (await self._db.execute(count_query)).scalar_one()
         schools = (
             (await self._db.execute(query.limit(min(max(limit, 1), 100)).offset(max(offset, 0))))
             .scalars()
@@ -141,6 +143,57 @@ class TeacherAdminService:
                 for school in schools
             ],
             total=total,
+        )
+
+    async def create_school(
+        self,
+        principal: AuthenticatedPrincipal,
+        payload: AdminSchoolCreateRequest,
+    ) -> AdminSchoolItem:
+        await self._lock_and_verify_admin(principal)
+        base_slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "school"
+        slug = f"{base_slug[:60]}-{uuid.uuid4().hex[:6]}"
+        now = datetime.now(UTC)
+        school = School(
+            id=uuid.uuid4(),
+            name=payload.name,
+            slug=slug,
+            contact_email=payload.contact_email,
+            website=payload.website,
+            address=payload.address,
+            country=payload.country,
+            status=payload.status,
+            created_by=principal.user_id,
+            reviewed_by=principal.user_id if payload.status == "verified" else None,
+            reviewed_at=now if payload.status == "verified" else None,
+            review_note="Created by administrator" if payload.status == "verified" else None,
+        )
+        self._db.add(school)
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=principal.user_id,
+                action="admin.school.created",
+                subject_id=school.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={"name": school.name, "slug": school.slug, "status": school.status},
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        await self._db.refresh(school)
+        return AdminSchoolItem(
+            id=school.id,
+            name=school.name,
+            slug=school.slug,
+            contact_email=school.contact_email,
+            website=school.website,
+            address=school.address,
+            country=school.country,
+            status=school.status,
+            created_by=school.created_by,
+            reviewed_at=school.reviewed_at,
+            review_note=school.review_note,
         )
 
     async def review_application(
