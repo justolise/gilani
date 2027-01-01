@@ -575,7 +575,7 @@ async def test_reconcile_mark_completed_requires_daraja_and_matching_details() -
         mpesa_client=cast(Any, SimpleNamespace(consumer_key="", consumer_secret="")),
         commerce_repo=cast(Any, repo),
     )
-    with pytest.raises(ServiceUnavailableError, match="authoritative provider verification"):
+    with pytest.raises(ServiceUnavailableError, match="credentials or authenticated callback evidence"):
         await no_creds_service.reconcile_payment(
             admin_user_id=admin_id,
             payment_id=payment_id,
