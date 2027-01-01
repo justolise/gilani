@@ -916,9 +916,7 @@ class PaymentService:
                     "Daraja status query returned a provider error; cannot mark payment completed."
                 )
             if str(verify_resp.get("ResultCode")) != "0":
-                raise BadRequestError(
-                    "Daraja STK status query has not confirmed this transaction."
-                )
+                raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
         # A successful STK status code alone is not sufficient settlement
         # evidence. Require the provider response itself to bind the checkout,
         # amount, receipt and payer phone to this payment, even when the checkout
@@ -952,9 +950,7 @@ class PaymentService:
 
         resp_phone = verify_resp.get("PhoneNumber")
         if not resp_phone or not payment.phone_number:
-            raise ConflictError(
-                "Authoritative provider verification must return PhoneNumber."
-            )
+            raise ConflictError("Authoritative provider verification must return PhoneNumber.")
         normalized_resp_phone = re.sub(r"\D", "", str(resp_phone))
         if normalized_resp_phone.startswith("0"):
             normalized_resp_phone = f"254{normalized_resp_phone[1:]}"
