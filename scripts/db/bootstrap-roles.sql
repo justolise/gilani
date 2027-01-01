@@ -1,7 +1,9 @@
 -- GilaniAI database role bootstrap (stage 1 only).
 --
--- Run manually with a trusted database administrator after taking a verified
--- backup. This script creates login/group roles and membership only.
+-- Run exactly once, before Alembic migration 0041, with a trusted database
+-- administrator after taking a verified backup. Do not rerun after 0041: the
+-- worker login intentionally gains memberships during that migration.
+-- This script creates login/group roles and membership only.
 -- It deliberately does NOT transfer schema/table ownership or grant table DML.
 --
 -- Login passwords must be configured separately with psql's interactive
