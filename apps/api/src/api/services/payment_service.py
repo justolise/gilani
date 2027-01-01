@@ -451,11 +451,12 @@ class PaymentService:
 
     async def process_callback(self, payload: MpesaCallbackPayload) -> dict[str, Any]:
         """
-        Process a Daraja callback in one database transaction.
+        Persist authenticated settlement evidence, then fulfil atomically.
 
-        Validate the amount and independently query Daraja before claiming the
-        unique fulfilment marker. The marker, payment state, wallet/subscription
-        update and outbox event are committed atomically.
+        The normalized callback evidence is committed first so it survives
+        provider-query outages and failed fulfilment transactions. The payment
+        row is then re-locked; the fulfilment marker, payment state,
+        wallet/subscription update and outbox event commit atomically.
         """
         stk_callback = payload.Body.get("stkCallback") or {}
         checkout_id = stk_callback.get("CheckoutRequestID")
