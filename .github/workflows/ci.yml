@@ -345,7 +345,7 @@ jobs:
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
-      - name: Apply worker-login isolation migration
+      - name: Apply remaining migrations through financial hardening
         run: uv run --locked alembic upgrade head
         env:
           APP_NAME: GilaniAI
@@ -393,6 +393,53 @@ jobs:
               WHERE rolname = 'gilani_runtime' AND rolcanlogin
             ) THEN
               RAISE EXCEPTION 'gilani_runtime must remain NOLOGIN';
+            END IF;
+            IF has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'UPDATE'
+            ) OR has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'DELETE'
+            ) OR has_table_privilege(
+              'gilani_runtime', 'commerce.payments', 'DELETE'
+            ) THEN
+              RAISE EXCEPTION 'Runtime role retains forbidden financial-table writes';
+            END IF;
+            IF NOT has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'SELECT'
+            ) OR NOT has_table_privilege(
+              'gilani_runtime', 'commerce.wallet_ledger_entries', 'INSERT'
+            ) THEN
+              RAISE EXCEPTION 'Runtime role lost required wallet-ledger access';
+            END IF;
+            IF NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'status', 'UPDATE'
+            ) OR NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'checkout_request_id', 'UPDATE'
+            ) OR NOT has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'provider_receipt', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_runtime', 'commerce.payments', 'amount_kes', 'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Runtime payment column privileges are not correctly scoped';
+            END IF;
+            IF NOT has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'phone_number', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'amount_kes', 'UPDATE'
+            ) OR has_column_privilege(
+              'gilani_account_deletion_worker', 'commerce.payments', 'status', 'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Account-deletion payment privileges are not column-scoped';
+            END IF;
+            IF has_table_privilege(
+              'gilani_account_deletion_worker',
+              'commerce.wallet_ledger_entries',
+              'SELECT'
+            ) OR has_table_privilege(
+              'gilani_account_deletion_worker', 'commerce.subscriptions', 'SELECT'
+            ) OR has_table_privilege(
+              'gilani_account_deletion_worker', 'commerce.wallet_accounts', 'SELECT'
+            ) THEN
+              RAISE EXCEPTION 'Account-deletion worker retains unnecessary financial reads';
             END IF;
           END
           $roles$;
