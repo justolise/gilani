@@ -845,10 +845,22 @@ class PaymentService:
             )
         if str(verify_resp.get("ResultCode")) != "0":
             raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
+        unrecorded_checkout = payment.checkout_request_id is None
         resp_checkout = verify_resp.get("CheckoutRequestID")
+        if unrecorded_checkout and not resp_checkout:
+            raise ConflictError(
+                "Authoritative provider verification must return CheckoutRequestID "
+                "to link an unrecorded checkout reference."
+            )
         if resp_checkout and str(resp_checkout) != effective_checkout_id:
             raise ConflictError("Daraja checkout reference does not match this payment.")
+
         resp_amount = verify_resp.get("Amount")
+        if unrecorded_checkout and resp_amount is None:
+            raise ConflictError(
+                "Authoritative provider verification must return Amount "
+                "to link an unrecorded checkout reference."
+            )
         if resp_amount is not None:
             try:
                 verified_amount = Decimal(str(resp_amount))
@@ -856,10 +868,22 @@ class PaymentService:
                 raise ConflictError("Daraja returned an invalid amount.") from exc
             if verified_amount != Decimal(payment.amount_kes):
                 raise ConflictError("Daraja verified amount does not match this payment.")
+
         resp_receipt = verify_resp.get("MpesaReceiptNumber") or verify_resp.get("ReceiptNumber")
+        if unrecorded_checkout and not resp_receipt:
+            raise ConflictError(
+                "Authoritative provider verification must return MpesaReceiptNumber "
+                "to link an unrecorded checkout reference."
+            )
         if resp_receipt and str(resp_receipt).strip() != normalized_receipt:
             raise ConflictError("Daraja receipt number does not match the supplied receipt.")
+
         resp_phone = verify_resp.get("PhoneNumber")
+        if unrecorded_checkout and payment.phone_number and resp_phone is None:
+            raise ConflictError(
+                "Authoritative provider verification must return PhoneNumber "
+                "to link an unrecorded checkout reference."
+            )
         if resp_phone is not None and payment.phone_number:
             normalized_resp_phone = re.sub(r"\D", "", str(resp_phone))
             if normalized_resp_phone.startswith("0"):

@@ -587,6 +587,84 @@ async def test_reconcile_mark_completed_requires_daraja_and_matching_details() -
 
 
 @pytest.mark.asyncio
+async def test_reconcile_unrecorded_checkout_requires_full_provider_evidence() -> None:
+    session = FakeSession()
+    repo = FakeCommerceRepo()
+    admin_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+    repo.payment = SimpleNamespace(
+        id=payment_id,
+        user_id=uuid.uuid4(),
+        idempotency_key="idem",
+        phone_number="254712345678",
+        amount_kes=500,
+        plan_key="pro",
+        topup_credits=0,
+        checkout_request_id=None,
+        provider_receipt=None,
+        status="initiation_unknown",
+        updated_at=datetime.now(UTC),
+    )
+
+    # 1. Status query returning only ResultCode=0 without amount/receipt/phone must be rejected.
+    class PartialQueryMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {"ResultCode": "0", "CheckoutRequestID": checkout_request_id}
+
+    partial_service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, PartialQueryMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="must return Amount"):
+        await partial_service.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_completed",
+            reason="Linking unrecorded checkout with partial query",
+            evidence={"source": "daraja_stk_query"},
+            checkout_request_id="ws_CO_unrecorded_1",
+            provider_receipt="RCPT999",
+        )
+    assert repo.fulfilled is False
+
+    # 2. Full authoritative match (checkout, amount, receipt, phone) succeeds.
+    class FullEvidenceMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {
+                "ResultCode": "0",
+                "CheckoutRequestID": checkout_request_id,
+                "Amount": 500,
+                "MpesaReceiptNumber": "RCPT999",
+                "PhoneNumber": "254712345678",
+            }
+
+    full_service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, FullEvidenceMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    ok_resp = await full_service.reconcile_payment(
+        admin_user_id=admin_id,
+        payment_id=payment_id,
+        action="mark_completed",
+        reason="Linking unrecorded checkout with full verified evidence",
+        evidence={"source": "daraja_transaction_status"},
+        checkout_request_id="ws_CO_unrecorded_1",
+        provider_receipt="RCPT999",
+    )
+    assert ok_resp.status == "completed"
+    assert repo.fulfilled is True
+    assert repo.subscription_activated is True
+
+
+@pytest.mark.asyncio
 async def test_duplicate_callbacks_and_atomic_pro_subscription_activation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
