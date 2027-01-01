@@ -158,6 +158,8 @@ def upgrade() -> None:
 
     # 3. Replace permissive USING (true) policies from 0044 with strict scoped policies
     #    on identity.users, identity.user_identities, and identity.user_roles.
+    #    IMPORTANT: Never call app.current_user_id() inside policies on identity.users
+    #    because app.current_user_id() itself queries identity.users (infinite recursion).
     op.execute(
         """
         DROP POLICY IF EXISTS users_runtime_select ON identity.users;
@@ -167,14 +169,22 @@ def upgrade() -> None:
         CREATE POLICY users_scoped_select ON identity.users
         FOR SELECT
         USING (
-            id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
             OR pg_has_role(current_user, 'gilani_outbox_worker', 'MEMBER')
             OR pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
-            OR identity.has_teacher_assignment_relationship(app.current_user_id(), id)
-            OR identity.has_teacher_assignment_relationship(id, app.current_user_id())
+            OR identity.has_teacher_assignment_relationship(
+                NULLIF(current_setting('app.user_id', true), '')::uuid, id
+            )
+            OR identity.has_teacher_assignment_relationship(
+                id, NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
             OR (
-                identity.is_verified_teacher(app.current_user_id())
+                identity.is_verified_teacher(
+                    NULLIF(current_setting('app.user_id', true), '')::uuid
+                )
                 AND status = 'active'
                 AND email_verified_at IS NOT NULL
             )
@@ -182,18 +192,22 @@ def upgrade() -> None:
 
         CREATE POLICY users_scoped_insert ON identity.users
         FOR INSERT
-        WITH CHECK (id = app.current_user_id());
+        WITH CHECK (id = NULLIF(current_setting('app.user_id', true), '')::uuid);
 
         CREATE POLICY users_scoped_update ON identity.users
         FOR UPDATE
         USING (
-            id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
             OR pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
         )
         WITH CHECK (
-            id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
             OR pg_has_role(current_user, 'gilani_account_deletion_worker', 'MEMBER')
         );
 
@@ -204,26 +218,34 @@ def upgrade() -> None:
         CREATE POLICY user_identities_scoped_select ON identity.user_identities
         FOR SELECT
         USING (
-            user_id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
         );
 
         CREATE POLICY user_identities_scoped_insert ON identity.user_identities
         FOR INSERT
         WITH CHECK (
-            user_id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
         );
 
         CREATE POLICY user_identities_scoped_update ON identity.user_identities
         FOR UPDATE
         USING (
-            user_id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
         )
         WITH CHECK (
-            user_id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
         );
 
         DROP POLICY IF EXISTS user_roles_runtime_select ON identity.user_roles;
@@ -233,13 +255,17 @@ def upgrade() -> None:
         CREATE POLICY user_roles_scoped_select ON identity.user_roles
         FOR SELECT
         USING (
-            user_id = app.current_user_id()
-            OR identity.is_active_administrator(app.current_user_id())
+            user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+            OR identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
             OR (
                 revoked_at IS NULL
                 AND (
                     role_key = 'teacher'
-                    OR identity.is_verified_teacher(app.current_user_id())
+                    OR identity.is_verified_teacher(
+                        NULLIF(current_setting('app.user_id', true), '')::uuid
+                    )
                 )
             )
         );
@@ -247,14 +273,27 @@ def upgrade() -> None:
         CREATE POLICY user_roles_scoped_insert ON identity.user_roles
         FOR INSERT
         WITH CHECK (
-            identity.is_active_administrator(app.current_user_id())
-            OR (user_id = app.current_user_id() AND role_key = 'student')
+            identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
+            OR (
+                user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+                AND role_key = 'student'
+            )
         );
 
         CREATE POLICY user_roles_scoped_update ON identity.user_roles
         FOR UPDATE
-        USING (identity.is_active_administrator(app.current_user_id()))
-        WITH CHECK (identity.is_active_administrator(app.current_user_id()));
+        USING (
+            identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
+        )
+        WITH CHECK (
+            identity.is_active_administrator(
+                NULLIF(current_setting('app.user_id', true), '')::uuid
+            )
+        );
         """
     )
 
