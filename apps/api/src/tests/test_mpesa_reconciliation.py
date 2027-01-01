@@ -617,7 +617,7 @@ async def test_reconcile_mark_completed_requires_daraja_and_matching_details() -
 
 
 @pytest.mark.asyncio
-async def test_reconcile_recorded_checkout_rejects_status_only_and_admin_substituted_receipt() -> None:
+async def test_reconcile_recorded_checkout_rejects_status_only_and_admin_receipt() -> None:
     session = FakeSession()
     repo = FakeCommerceRepo()
     admin_id = uuid.uuid4()
