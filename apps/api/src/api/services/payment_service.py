@@ -26,6 +26,7 @@ from api.core.http_client import get_http_client
 from api.core.logging import request_id_ctx
 from api.db.models.audit import AuditLog
 from api.db.repositories.commerce_repository import CommerceRepository
+from api.db.session import set_rls_service_context
 from api.schemas.commerce import (
     AdminPaymentReconcileResponse,
     MpesaCallbackPayload,
@@ -560,6 +561,10 @@ class PaymentService:
             )
         )
         await self._db.commit()
+
+        # Transaction-local service context is cleared by commit. Restore the
+        # narrowly-scoped callback context before re-locking and fulfilling.
+        await set_rls_service_context(self._db, "payments_callback")
 
         # The commit above releases the original row lock. Re-acquire it and
         # re-check state before any fulfilment side effects.
