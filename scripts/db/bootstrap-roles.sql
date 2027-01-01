@@ -44,25 +44,48 @@ END
 $$;
 
 -- Normalize attributes even if one of these roles already existed.
+-- Omit NOSUPERUSER / NOREPLICATION from ALTER ROLE so non-superuser
+-- CREATEROLE administrators (e.g. Supabase postgres) can run this script;
+-- the invariant check below still enforces rolsuper = false and
+-- rolreplication = false.
 ALTER ROLE gilani_owner
-    NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE NOREPLICATION;
+    NOLOGIN NOINHERIT NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE;
 
 ALTER ROLE gilani_migrator
-    LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE NOREPLICATION;
+    LOGIN NOINHERIT NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE;
 
 ALTER ROLE gilani_api
-    LOGIN INHERIT NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE NOREPLICATION;
+    LOGIN INHERIT NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE;
 
 ALTER ROLE gilani_worker_login
-    LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE NOREPLICATION;
+    LOGIN NOINHERIT NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE;
 
 ALTER ROLE gilani_runtime
-    NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE NOREPLICATION;
+    NOLOGIN NOINHERIT NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_roles
+        WHERE rolname IN (
+            'gilani_owner',
+            'gilani_migrator',
+            'gilani_api',
+            'gilani_worker_login',
+            'gilani_runtime'
+        )
+          AND (rolsuper OR rolreplication)
+    ) THEN
+        RAISE EXCEPTION 'Application roles must not have SUPERUSER or REPLICATION';
+    END IF;
+END
+$$;
 
 -- API inherits only the privileges explicitly granted to gilani_runtime.
 GRANT gilani_runtime TO gilani_api;
@@ -76,15 +99,21 @@ GRANT gilani_owner TO gilani_migrator;
 DO $$
 DECLARE
     worker_login_oid oid;
+    current_user_oid oid;
 BEGIN
     SELECT oid INTO worker_login_oid
     FROM pg_roles
     WHERE rolname = 'gilani_worker_login';
 
+    SELECT oid INTO current_user_oid
+    FROM pg_roles
+    WHERE rolname = current_user;
+
     IF EXISTS (
         SELECT 1
         FROM pg_auth_members
-        WHERE member = worker_login_oid OR roleid = worker_login_oid
+        WHERE member = worker_login_oid
+           OR (roleid = worker_login_oid AND member <> current_user_oid)
     ) THEN
         RAISE EXCEPTION
             'gilani_worker_login must have no role memberships before migration 0041';
