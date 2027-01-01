@@ -97,7 +97,7 @@ async def provision_or_resolve_user(
                     "issuer": claims.issuer,
                     "subject": claims.subject,
                     "email": claims.email,
-                    "email_verified": bool(claims.email_verified),
+                    "email_verified": claims.email_verified,
                     "candidate_user_id": candidate_user_id,
                 },
             )
