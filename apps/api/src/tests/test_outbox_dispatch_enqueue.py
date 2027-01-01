@@ -98,3 +98,23 @@ def test_worker_database_factory_rejects_different_database(
     monkeypatch.setattr(settings, "outbox_worker_login_role", "gilani_outbox_login")
     with pytest.raises(RuntimeError, match="same database"):
         create_outbox_worker_session_factory()
+
+
+def test_worker_database_factory_accepts_supavisor_pooler_username(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        "postgresql+asyncpg://gilani_api.projref:runtime-secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+    )
+    monkeypatch.setattr(settings, "database_migration_role", "")
+    monkeypatch.setattr(
+        settings,
+        "outbox_worker_database_url",
+        "postgresql+asyncpg://gilani_worker_login.projref:worker-secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+    )
+    monkeypatch.setattr(settings, "outbox_worker_login_role", "gilani_worker_login")
+    worker_engine, worker_factory = create_outbox_worker_session_factory()
+    assert worker_engine is not None
+    assert worker_factory is not None

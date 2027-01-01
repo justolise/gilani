@@ -89,15 +89,25 @@ def create_outbox_worker_session_factory() -> tuple[AsyncEngine, async_sessionma
         )
 
     parsed_url = make_url(worker_url)
-    if parsed_url.username != worker_role:
+    worker_username = parsed_url.username or ""
+    worker_username_matches = worker_username == worker_role or (
+        "." not in worker_role and worker_username.startswith(f"{worker_role}.")
+    )
+    if not worker_username_matches:
         raise RuntimeError(
             "OUTBOX_WORKER_DATABASE_URL username must match OUTBOX_WORKER_LOGIN_ROLE."
         )
     runtime_url = make_url(settings.database_url)
     runtime_role = runtime_url.username
+    runtime_role_base = (runtime_role or "").split(".", 1)[0]
     if parsed_url.database != runtime_url.database:
         raise RuntimeError("The outbox worker URL must target the same database as DATABASE_URL.")
-    if worker_role in {"gilani_runtime", runtime_role, settings.database_migration_role.strip()}:
+    if worker_role in {
+        "gilani_runtime",
+        runtime_role,
+        runtime_role_base,
+        settings.database_migration_role.strip(),
+    }:
         raise RuntimeError(
             "The outbox worker must use a dedicated login, separate from API and migration logins."
         )
