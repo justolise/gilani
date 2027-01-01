@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { CreditCard, RefreshCw, AlertTriangle, CheckCircle2, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { Card, Badge, Button, EmptyState, Loader, PaginationBar } from "../components/ui";
+import { Card, Badge, Button, EmptyState, Loader, Modal, PaginationBar } from "../components/ui";
 import { useToast } from "../context/toast-context-def";
 import { getFriendlyErrorMessage } from "../lib/errors";
 import type {
@@ -40,6 +40,20 @@ export const AdminPaymentsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [checkingStuck, setCheckingStuck] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconcileTarget, setReconcileTarget] = useState<{
+    id: string;
+    amount_kes: number;
+    plan_key: string | null;
+    status: string;
+    checkout_request_id?: string | null;
+  } | null>(null);
+  const [reconcileAction, setReconcileAction] = useState<"mark_failed" | "mark_completed">(
+    "mark_failed",
+  );
+  const [reconcileReason, setReconcileReason] = useState("");
+  const [reconcileCheckoutId, setReconcileCheckoutId] = useState("");
+  const [reconcileReceipt, setReconcileReceipt] = useState("");
+  const [reconciling, setReconciling] = useState(false);
 
   const loadPayments = async (targetPage = page) => {
     setLoading(true);
@@ -75,15 +89,22 @@ export const AdminPaymentsPage: React.FC = () => {
           setPaymentPrices(priceData.items);
           const activePro = findCurrentPrice(priceData.items, "pro");
           const activeTopup = findCurrentPrice(priceData.items, "topup");
-          setProPriceKes(activePro?.amount_kes === null || activePro?.amount_kes === undefined
-            ? ""
-            : String(activePro.amount_kes));
-          setTopupTokensPerKes(activeTopup?.tokens_per_kes === null || activeTopup?.tokens_per_kes === undefined
-            ? ""
-            : String(activeTopup.tokens_per_kes));
-          setTopupMinimumKes(activeTopup?.minimum_amount_kes === null || activeTopup?.minimum_amount_kes === undefined
-            ? ""
-            : String(activeTopup.minimum_amount_kes));
+          setProPriceKes(
+            activePro?.amount_kes === null || activePro?.amount_kes === undefined
+              ? ""
+              : String(activePro.amount_kes),
+          );
+          setTopupTokensPerKes(
+            activeTopup?.tokens_per_kes === null || activeTopup?.tokens_per_kes === undefined
+              ? ""
+              : String(activeTopup.tokens_per_kes),
+          );
+          setTopupMinimumKes(
+            activeTopup?.minimum_amount_kes === null ||
+              activeTopup?.minimum_amount_kes === undefined
+              ? ""
+              : String(activeTopup.minimum_amount_kes),
+          );
         }
       } catch (err: unknown) {
         if (!ignore) {
@@ -117,14 +138,74 @@ export const AdminPaymentsPage: React.FC = () => {
     }
   };
 
+  const openReconcileModal = (target: {
+    id: string;
+    amount_kes: number;
+    plan_key: string | null;
+    status: string;
+    checkout_request_id?: string | null;
+  }) => {
+    setReconcileTarget(target);
+    setReconcileAction("mark_failed");
+    setReconcileReason("Daraja STK Push timed out or did not complete");
+    setReconcileCheckoutId(target.checkout_request_id ?? "");
+    setReconcileReceipt("");
+  };
+
+  const handleReconcileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reconcileTarget) return;
+    if (reconcileReason.trim().length < 10) {
+      toast.error("Please enter a reason of at least 10 characters.");
+      return;
+    }
+    if (reconcileAction === "mark_completed" && !reconcileReceipt.trim()) {
+      toast.error("Provider receipt number is required to mark a payment completed.");
+      return;
+    }
+    setReconciling(true);
+    try {
+      const res = await api.reconcileAdminPayment(reconcileTarget.id, {
+        action: reconcileAction,
+        reason: reconcileReason.trim(),
+        evidence: {
+          source: "admin_payments_dashboard",
+          ui_initiated: true,
+        },
+        checkout_request_id: reconcileCheckoutId.trim() || null,
+        provider_receipt:
+          reconcileAction === "mark_completed" ? reconcileReceipt.trim() || null : null,
+      });
+      toast.success(
+        res.already_reconciled
+          ? `Payment already reconciled (${res.status}).`
+          : `Payment reconciled: ${res.previous_status} → ${res.status}.`,
+      );
+      setReconcileTarget(null);
+      await loadPayments(page);
+      if (stuckReport) {
+        const refreshedStuck = await api.checkStuckPayments(30);
+        setStuckReport(refreshedStuck);
+      }
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to reconcile payment."));
+    } finally {
+      setReconciling(false);
+    }
+  };
+
   const refreshPaymentPrices = async () => {
     const result = await api.listAdminPaymentPriceVersions();
     setPaymentPrices(result.items);
     const activePro = findCurrentPrice(result.items, "pro");
     const activeTopup = findCurrentPrice(result.items, "topup");
     setProPriceKes(activePro?.amount_kes == null ? "" : String(activePro.amount_kes));
-    setTopupTokensPerKes(activeTopup?.tokens_per_kes == null ? "" : String(activeTopup.tokens_per_kes));
-    setTopupMinimumKes(activeTopup?.minimum_amount_kes == null ? "" : String(activeTopup.minimum_amount_kes));
+    setTopupTokensPerKes(
+      activeTopup?.tokens_per_kes == null ? "" : String(activeTopup.tokens_per_kes),
+    );
+    setTopupMinimumKes(
+      activeTopup?.minimum_amount_kes == null ? "" : String(activeTopup.minimum_amount_kes),
+    );
   };
 
   const handleSaveProPrice = async (event: React.FormEvent) => {
@@ -236,9 +317,14 @@ export const AdminPaymentsPage: React.FC = () => {
           <div>
             <h2 className="font-semibold text-foreground">Wallet top-up conversion</h2>
             <p className="text-xs text-foreground-muted">
-              Active version: {findCurrentPrice(paymentPrices, "topup")?.version ?? "Not configured"}
-              {" · "}{findCurrentPrice(paymentPrices, "topup")?.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES
-              {" · "}minimum KES {findCurrentPrice(paymentPrices, "topup")?.minimum_amount_kes ?? "—"}
+              Active version:{" "}
+              {findCurrentPrice(paymentPrices, "topup")?.version ?? "Not configured"}
+              {" · "}
+              {findCurrentPrice(paymentPrices, "topup")?.tokens_per_kes?.toLocaleString() ??
+                "—"}{" "}
+              credits/KES
+              {" · "}minimum KES{" "}
+              {findCurrentPrice(paymentPrices, "topup")?.minimum_amount_kes ?? "—"}
             </p>
           </div>
           <form onSubmit={handleSaveTopupPrice} className="space-y-3">
@@ -268,7 +354,11 @@ export const AdminPaymentsPage: React.FC = () => {
                 />
               </label>
             </div>
-            <Button type="submit" size="sm" disabled={savingPrice || !topupTokensPerKes.trim() || !topupMinimumKes.trim()}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={savingPrice || !topupTokensPerKes.trim() || !topupMinimumKes.trim()}
+            >
               Publish top-up pricing
             </Button>
           </form>
@@ -278,7 +368,8 @@ export const AdminPaymentsPage: React.FC = () => {
         <div>
           <h2 className="font-semibold text-foreground">Payment price history</h2>
           <p className="text-xs text-foreground-muted">
-            Published price versions are immutable. Only the previous version's effective end is closed.
+            Published price versions are immutable. Only the previous version's effective end is
+            closed.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -302,12 +393,16 @@ export const AdminPaymentsPage: React.FC = () => {
                       ? `KES ${price.amount_kes ?? "—"}`
                       : `${price.tokens_per_kes?.toLocaleString() ?? "—"} credits/KES · min KES ${price.minimum_amount_kes ?? "—"}`}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{new Date(price.effective_from).toLocaleString()}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{price.effective_to
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {new Date(price.effective_from).toLocaleString()}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {price.effective_to
                       ? new Date(price.effective_to).toLocaleString()
                       : findCurrentPrice(paymentPrices, price.plan_key) === price
                         ? "Current"
-                        : "Scheduled"}</td>
+                        : "Scheduled"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -328,7 +423,8 @@ export const AdminPaymentsPage: React.FC = () => {
           />
         </label>
         <p className="text-xs text-foreground-muted">
-          New prices are effective immediately. Existing payment intents retain the price version and credit amount captured when checkout was created.
+          New prices are effective immediately. Existing payment intents retain the price version
+          and credit amount captured when checkout was created.
         </p>
       </Card>
 
@@ -372,7 +468,24 @@ export const AdminPaymentsPage: React.FC = () => {
                     {sp.user_display_name || sp.user_email || sp.user_id} — KES {sp.amount_kes} (
                     {sp.plan_key || "topup"})
                   </span>
-                  <span className="font-mono">{sp.checkout_request_id || sp.id}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono">{sp.checkout_request_id || sp.id}</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        openReconcileModal({
+                          id: sp.id,
+                          amount_kes: sp.amount_kes,
+                          plan_key: sp.plan_key,
+                          status: "pending",
+                          checkout_request_id: sp.checkout_request_id,
+                        })
+                      }
+                    >
+                      Reconcile
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -402,6 +515,7 @@ export const AdminPaymentsPage: React.FC = () => {
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Receipt</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Date</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -435,6 +549,24 @@ export const AdminPaymentsPage: React.FC = () => {
                     <td className="px-4 py-3 text-foreground-muted whitespace-nowrap">
                       {new Date(p.created_at).toLocaleDateString()}
                     </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {(p.status === "pending" || p.status === "initiation_unknown") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            openReconcileModal({
+                              id: p.id,
+                              amount_kes: p.amount_kes,
+                              plan_key: p.plan_key,
+                              status: p.status,
+                            })
+                          }
+                        >
+                          Reconcile
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -448,6 +580,106 @@ export const AdminPaymentsPage: React.FC = () => {
             onPageChange={(next) => setPage(next)}
           />
         </>
+      )}
+
+      {reconcileTarget && (
+        <Modal
+          open={Boolean(reconcileTarget)}
+          onClose={() => {
+            if (!reconciling) setReconcileTarget(null);
+          }}
+          title="Reconcile Payment"
+        >
+          <form onSubmit={(e) => void handleReconcileSubmit(e)} className="space-y-4">
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs space-y-1">
+              <div className="font-semibold text-foreground">
+                Payment {reconcileTarget.id.slice(0, 8)} — KES {reconcileTarget.amount_kes} (
+                {reconcileTarget.plan_key || "topup"})
+              </div>
+              <div className="text-foreground-muted">
+                Current status: <span className="font-mono">{reconcileTarget.status}</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-foreground-muted mb-1">
+                Reconciliation Action
+              </label>
+              <select
+                value={reconcileAction}
+                onChange={(e) =>
+                  setReconcileAction(e.target.value as "mark_failed" | "mark_completed")
+                }
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                <option value="mark_failed">
+                  Mark Failed (verifies Daraja failure or pre-dispatch audit)
+                </option>
+                <option value="mark_completed">
+                  Mark Completed (verifies Daraja success & credits user)
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-foreground-muted mb-1">
+                Reason (min 10 characters)
+              </label>
+              <input
+                type="text"
+                required
+                minLength={10}
+                value={reconcileReason}
+                onChange={(e) => setReconcileReason(e.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              />
+            </div>
+
+            {reconcileAction === "mark_completed" && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-foreground-muted mb-1">
+                    Checkout Request ID (optional if already recorded)
+                  </label>
+                  <input
+                    type="text"
+                    value={reconcileCheckoutId}
+                    onChange={(e) => setReconcileCheckoutId(e.target.value)}
+                    placeholder="ws_CO_..."
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs font-mono text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-foreground-muted mb-1">
+                    M-Pesa Receipt Number
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={reconcileReceipt}
+                    onChange={(e) => setReconcileReceipt(e.target.value)}
+                    placeholder="e.g. QWE123RTY"
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs font-mono text-foreground"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={reconciling}
+                onClick={() => setReconcileTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={reconciling}>
+                {reconciling ? "Verifying with Daraja..." : "Submit Reconciliation"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

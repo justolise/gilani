@@ -2604,6 +2604,19 @@ export class GilaniApiClient {
     );
   }
 
+  reconcileAdminPayment(
+    paymentId: string,
+    payload: components["schemas"]["AdminPaymentReconcileRequest"],
+  ): Promise<components["schemas"]["AdminPaymentReconcileResponse"]> {
+    return this.request<components["schemas"]["AdminPaymentReconcileResponse"]>(
+      API_ENDPOINTS.admin.reconcilePayment(paymentId),
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
   getAdminUserRateLimits(userId: string): Promise<AdminUserRateLimitsResponse> {
     return this.request<AdminUserRateLimitsResponse>(API_ENDPOINTS.admin.rateLimits(userId), {
       method: "GET",

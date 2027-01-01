@@ -174,6 +174,7 @@ export const API_ENDPOINTS = {
     schoolMembership: (id: string) => `/v1/admin/teachers/school-memberships/${id}`,
     escalations: "/v1/admin/escalations",
     payments: "/v1/admin/payments",
+    reconcilePayment: (paymentId: string) => `/v1/admin/payments/${paymentId}/reconcile`,
     rateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}`,
     resetRateLimits: (userId: string) => `/v1/admin/rate-limits/${userId}/reset`,
     stats: "/v1/admin/stats",
