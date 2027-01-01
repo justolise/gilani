@@ -376,6 +376,8 @@ async def test_failed_fulfilment_transaction_rolls_back_cleanly() -> None:
             await session.rollback()
 
         async with AsyncSession(engine, expire_on_commit=False) as verify_session:
+            await verify_session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_service_context(verify_session, "payments_callback")
             payment = (
                 await verify_session.execute(select(Payment).where(Payment.id == payment_id))
             ).scalar_one()
