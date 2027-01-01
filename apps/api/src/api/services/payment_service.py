@@ -533,6 +533,44 @@ class PaymentService:
             if normalized_callback_phone != payment.phone_number:
                 raise BadRequestError("M-Pesa callback phone number does not match the payment.")
 
+        # Persist only the normalized settlement fields from this callback.
+        # The route has already authenticated the callback token (and optional
+        # source-IP allow-list). Commit this evidence before fulfilment so it
+        # survives a later Daraja query outage or a failed fulfilment transaction.
+        normalized_callback_phone = re.sub(r"\\D", "", str(callback_phone or ""))
+        if normalized_callback_phone.startswith("0"):
+            normalized_callback_phone = f"254{normalized_callback_phone[1:]}"
+        callback_evidence = {
+            "checkout_request_id": str(checkout_id),
+            "result_code": 0,
+            "amount_kes": str(received_amount),
+            "provider_receipt": str(receipt_no).strip(),
+            "phone_number": normalized_callback_phone,
+            "evidence_source": "authenticated_daraja_stk_callback",
+        }
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=None,
+                action="payment.provider_callback.verified",
+                subject_id=payment.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_=callback_evidence,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await self._db.commit()
+
+        # The commit above releases the original row lock. Re-acquire it and
+        # re-check state before any fulfilment side effects.
+        payment = await self._repo.get_payment_by_checkout_id_for_update(str(checkout_id))
+        if payment is None:
+            return {"ResultCode": 0, "ResultDesc": "Accepted"}
+        if payment.status == "completed":
+            return {"ResultCode": 0, "ResultDesc": "Already processed"}
+        if payment.status not in {"pending", "initiation_unknown"}:
+            return {"ResultCode": 0, "ResultDesc": f"Payment already {payment.status}"}
+
         # Production callbacks must never fulfil a payment without live
         # Daraja credentials and an independent status query.
         has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
@@ -832,19 +870,39 @@ class PaymentService:
             )
         normalized_receipt = provider_receipt.strip()
 
-        has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
-        if not has_daraja_credentials:
-            raise ServiceUnavailableError(
-                "M-Pesa Daraja credentials are required for authoritative provider verification."
+        # An authenticated success callback is durable provider evidence and
+        # is preferred because STK Push Query commonly omits receipt/amount/phone.
+        # If no callback evidence exists, require complete matching fields from
+        # the live provider query; admin-entered values never fill missing fields.
+        callback_evidence = await self._repo.get_verified_callback_evidence(
+            payment_id=payment.id,
+            checkout_request_id=effective_checkout_id,
+        )
+        if callback_evidence is not None:
+            verify_resp: dict[str, Any] = {
+                "ResultCode": str(callback_evidence.get("result_code")),
+                "CheckoutRequestID": callback_evidence.get("checkout_request_id"),
+                "Amount": callback_evidence.get("amount_kes"),
+                "MpesaReceiptNumber": callback_evidence.get("provider_receipt"),
+                "PhoneNumber": callback_evidence.get("phone_number"),
+            }
+        else:
+            has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
+            if not has_daraja_credentials:
+                raise ServiceUnavailableError(
+                    "M-Pesa Daraja credentials or authenticated callback evidence are required."
+                )
+            verify_resp = await self._mpesa.query_stk_status(
+                checkout_request_id=effective_checkout_id
             )
-
-        verify_resp = await self._mpesa.query_stk_status(checkout_request_id=effective_checkout_id)
-        if verify_resp.get("errorCode"):
-            raise ConflictError(
-                "Daraja status query returned a provider error; cannot mark payment completed."
-            )
-        if str(verify_resp.get("ResultCode")) != "0":
-            raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
+            if verify_resp.get("errorCode"):
+                raise ConflictError(
+                    "Daraja status query returned a provider error; cannot mark payment completed."
+                )
+            if str(verify_resp.get("ResultCode")) != "0":
+                raise BadRequestError(
+                    "Daraja STK status query has not confirmed this transaction."
+                )
         # A successful STK status code alone is not sufficient settlement
         # evidence. Require the provider response itself to bind the checkout,
         # amount, receipt and payer phone to this payment, even when the checkout
