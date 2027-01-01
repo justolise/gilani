@@ -587,6 +587,130 @@ async def test_reconcile_mark_completed_requires_daraja_and_matching_details() -
 
 
 @pytest.mark.asyncio
+async def test_reconcile_recorded_checkout_rejects_status_only_and_admin_substituted_receipt() -> None:
+    session = FakeSession()
+    repo = FakeCommerceRepo()
+    admin_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+    repo.payment = SimpleNamespace(
+        id=payment_id,
+        user_id=uuid.uuid4(),
+        idempotency_key="idem-recorded",
+        phone_number="254712345678",
+        amount_kes=500,
+        plan_key="pro",
+        topup_credits=0,
+        checkout_request_id="ws_CO_recorded_1",
+        provider_receipt=None,
+        status="pending",
+        updated_at=datetime.now(UTC),
+    )
+
+    class StatusOnlyMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {"ResultCode": "0"}
+
+    status_only = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, StatusOnlyMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="must return CheckoutRequestID"):
+        await status_only.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_completed",
+            reason="Status-only response cannot settle payment",
+            evidence={"source": "daraja_stk_query"},
+            provider_receipt="ADMIN_TYPED_RECEIPT",
+        )
+    assert repo.fulfilled is False
+
+    class ProviderReceiptMismatchMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {
+                "ResultCode": "0",
+                "CheckoutRequestID": checkout_request_id,
+                "Amount": 500,
+                "MpesaReceiptNumber": "PROVIDER_RECEIPT",
+                "PhoneNumber": "254712345678",
+            }
+
+    mismatch = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, ProviderReceiptMismatchMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="receipt number does not match"):
+        await mismatch.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_completed",
+            reason="Admin receipt cannot override provider receipt",
+            evidence={"source": "daraja_stk_query"},
+            provider_receipt="ADMIN_TYPED_RECEIPT",
+        )
+    assert repo.fulfilled is False
+
+
+@pytest.mark.asyncio
+async def test_reconcile_recorded_checkout_requires_all_provider_fields() -> None:
+    session = FakeSession()
+    repo = FakeCommerceRepo()
+    admin_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+    repo.payment = SimpleNamespace(
+        id=payment_id,
+        user_id=uuid.uuid4(),
+        idempotency_key="idem-recorded-full",
+        phone_number="254712345678",
+        amount_kes=500,
+        plan_key="pro",
+        topup_credits=0,
+        checkout_request_id="ws_CO_recorded_full",
+        provider_receipt=None,
+        status="pending",
+        updated_at=datetime.now(UTC),
+    )
+
+    class FullEvidenceMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {
+                "ResultCode": "0",
+                "CheckoutRequestID": checkout_request_id,
+                "Amount": 500,
+                "MpesaReceiptNumber": "RCPTFULL123",
+                "PhoneNumber": "254712345678",
+            }
+
+    service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, FullEvidenceMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    result = await service.reconcile_payment(
+        admin_user_id=admin_id,
+        payment_id=payment_id,
+        action="mark_completed",
+        reason="All settlement details match provider evidence",
+        evidence={"source": "authoritative_provider_transaction_status"},
+        provider_receipt="RCPTFULL123",
+    )
+    assert result.status == "completed"
+    assert repo.fulfilled is True
+    assert repo.subscription_activated is True
+
+
+@pytest.mark.asyncio
 async def test_reconcile_unrecorded_checkout_requires_full_provider_evidence() -> None:
     session = FakeSession()
     repo = FakeCommerceRepo()
