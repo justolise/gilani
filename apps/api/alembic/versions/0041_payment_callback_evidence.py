@@ -15,6 +15,14 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.execute(
+        """
+        CREATE INDEX IF NOT EXISTS ix_audit_logs_payment_callback_lookup
+        ON audit.audit_logs (subject_id, action, created_at DESC)
+        WHERE action = 'payment.provider_callback.verified'
+        """
+    )
+
     # AuditLog already provides durable append-only storage. Do not enable or
     # disable RLS here: preserve the live table's existing RLS state and add
     # narrowly scoped policies that apply if RLS is enabled.
@@ -63,5 +71,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP INDEX IF EXISTS audit.ix_audit_logs_payment_callback_lookup")
     op.execute("DROP POLICY IF EXISTS audit_logs_admin_payment_access ON audit.audit_logs")
     op.execute("DROP POLICY IF EXISTS audit_logs_payment_callback_access ON audit.audit_logs")
