@@ -18,19 +18,19 @@ def upgrade() -> None:
     # AuditLog already provides durable append-only storage. Do not enable or
     # disable RLS here: preserve the live table's existing RLS state and add
     # narrowly scoped policies that apply if RLS is enabled.
+    op.execute("DROP POLICY IF EXISTS audit_logs_payment_callback_access ON audit.audit_logs")
     op.execute(
         """
-        DROP POLICY IF EXISTS audit_logs_payment_callback_access ON audit.audit_logs;
         CREATE POLICY audit_logs_payment_callback_access
         ON audit.audit_logs
         FOR ALL
         USING (current_setting('app.service_context', true) = 'payments_callback')
-        WITH CHECK (current_setting('app.service_context', true) = 'payments_callback');
+        WITH CHECK (current_setting('app.service_context', true) = 'payments_callback')
         """
     )
+    op.execute("DROP POLICY IF EXISTS audit_logs_admin_payment_access ON audit.audit_logs")
     op.execute(
         """
-        DROP POLICY IF EXISTS audit_logs_admin_payment_access ON audit.audit_logs;
         CREATE POLICY audit_logs_admin_payment_access
         ON audit.audit_logs
         FOR ALL
@@ -43,7 +43,7 @@ def upgrade() -> None:
             identity.is_active_administrator(
                 NULLIF(current_setting('app.user_id', true), '')::uuid
             )
-        );
+        )
         """
     )
     op.execute(
