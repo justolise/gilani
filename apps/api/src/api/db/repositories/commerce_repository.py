@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.db.models.audit import AuditLog
 from api.db.models.commerce import (
     OutboxEvent,
     Payment,
@@ -128,6 +129,22 @@ class CommerceRepository:
             .limit(1)
         )
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def get_verified_callback_evidence(
+        self, *, payment_id: uuid.UUID, checkout_request_id: str
+    ) -> dict[str, Any] | None:
+        """Return the latest authenticated successful Daraja callback evidence."""
+        stmt = (
+            select(AuditLog.metadata_)
+            .where(
+                AuditLog.subject_id == payment_id,
+                AuditLog.action == "payment.provider_callback.verified",
+                AuditLog.metadata_.contains({"checkout_request_id": checkout_request_id}),
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_payment_by_checkout_id(self, checkout_request_id: str) -> Payment | None:
         stmt = select(Payment).where(Payment.checkout_request_id == checkout_request_id)
