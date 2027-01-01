@@ -76,6 +76,8 @@ from api.schemas.admin import (
     UpdateUserStatusRequest,
     UpdateUserStatusResponse,
 )
+from api.schemas.commerce import AdminPaymentReconcileRequest, AdminPaymentReconcileResponse
+from api.services.payment_service import PaymentService
 from api.services.rate_limiter_service import RateLimiterService
 
 logger = logging.getLogger(__name__)
@@ -241,13 +243,13 @@ async def get_admin_notification_health(
     now = datetime.now(UTC)
     cutoff = now - timedelta(hours=24)
 
-    pending = int(
+    pending = (
         await db.scalar(
             select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "pending")
         )
         or 0
     )
-    due = int(
+    due = (
         await db.scalar(
             select(func.count())
             .select_from(OutboxEvent)
@@ -261,7 +263,7 @@ async def get_admin_notification_health(
         )
         or 0
     )
-    failed = int(
+    failed = (
         await db.scalar(
             select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "failed")
         )
@@ -270,7 +272,7 @@ async def get_admin_notification_health(
     oldest_pending = await db.scalar(
         select(func.min(OutboxEvent.created_at)).where(OutboxEvent.status == "pending")
     )
-    processed_24h = int(
+    processed_24h = (
         await db.scalar(
             select(func.count())
             .select_from(OutboxEvent)
@@ -281,7 +283,7 @@ async def get_admin_notification_health(
         )
         or 0
     )
-    failed_email_24h = int(
+    failed_email_24h = (
         await db.scalar(
             select(func.count())
             .select_from(NotificationLog)
@@ -342,9 +344,9 @@ async def list_admin_audit_logs(
     if end_at:
         filters.append(AuditLog.created_at <= end_at)
 
-    total = int(
-        (await db.execute(select(func.count()).select_from(AuditLog).where(*filters))).scalar_one()
-    )
+    total = (
+        await db.execute(select(func.count()).select_from(AuditLog).where(*filters))
+    ).scalar_one()
     rows = (
         (
             await db.execute(
@@ -428,20 +430,18 @@ async def update_user_status(
         .all()
     )
     if payload.status == "suspended" and "admin" in active_roles:
-        active_admin_count = int(
-            (
-                await db.execute(
-                    select(func.count())
-                    .select_from(UserRole)
-                    .join(User, User.id == UserRole.user_id)
-                    .where(
-                        UserRole.role_key == "admin",
-                        UserRole.revoked_at.is_(None),
-                        User.status == "active",
-                    )
+        active_admin_count = (
+            await db.execute(
+                select(func.count())
+                .select_from(UserRole)
+                .join(User, User.id == UserRole.user_id)
+                .where(
+                    UserRole.role_key == "admin",
+                    UserRole.revoked_at.is_(None),
+                    User.status == "active",
                 )
-            ).scalar_one()
-        )
+            )
+        ).scalar_one()
         if active_admin_count <= 1:
             raise BadRequestError("Cannot suspend the final active administrator.")
 
@@ -1019,6 +1019,30 @@ async def list_admin_payments(
     ]
 
 
+@router.post(
+    "/payments/{payment_id}/reconcile",
+    response_model=AdminPaymentReconcileResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Safely reconcile an unresolved payment (Admin only)",
+)
+async def reconcile_admin_payment(
+    payment_id: uuid.UUID,
+    payload: AdminPaymentReconcileRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPaymentReconcileResponse:
+    service = PaymentService(db)
+    return await service.reconcile_payment(
+        admin_user_id=principal.user_id,
+        payment_id=payment_id,
+        action=payload.action,
+        reason=payload.reason,
+        evidence=payload.evidence,
+        checkout_request_id=payload.checkout_request_id,
+        provider_receipt=payload.provider_receipt,
+    )
+
+
 @router.get(
     "/rate-limits/{user_id}",
     response_model=AdminUserRateLimitsResponse,
@@ -1133,7 +1157,7 @@ async def get_admin_activity_report(
         for day, count in rows:
             key = day.isoformat() if hasattr(day, "isoformat") else str(day)
             if key in daily:
-                setattr(daily[key], metric, int(count))
+                setattr(daily[key], metric, count)
 
     completed_rows = (
         await db.execute(
@@ -1148,9 +1172,9 @@ async def get_admin_activity_report(
     for day, count in completed_rows:
         key = day.isoformat() if hasattr(day, "isoformat") else str(day)
         if key in daily:
-            daily[key].completed_study_items = int(count)
+            daily[key].completed_study_items = count
 
-    pending_applications = int(
+    pending_applications = (
         await db.scalar(
             select(func.count())
             .select_from(TeacherApplication)
@@ -1158,7 +1182,7 @@ async def get_admin_activity_report(
         )
         or 0
     )
-    pending_memberships = int(
+    pending_memberships = (
         await db.scalar(
             select(func.count())
             .select_from(SchoolMembership)

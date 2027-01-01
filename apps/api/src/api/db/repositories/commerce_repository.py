@@ -91,6 +91,26 @@ class CommerceRepository:
         stmt = select(Payment).where(Payment.id == payment_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def get_payment_for_update(self, payment_id: uuid.UUID) -> Payment | None:
+        stmt = select(Payment).where(Payment.id == payment_id).with_for_update()
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def has_fulfilment(self, payment_id: uuid.UUID) -> bool:
+        stmt = (
+            select(PaymentFulfilment.id).where(PaymentFulfilment.payment_id == payment_id).limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def has_wallet_credit(self, payment_id: uuid.UUID) -> bool:
+        stmt = (
+            select(WalletLedgerEntry.id).where(WalletLedgerEntry.payment_id == payment_id).limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def has_subscription_for_payment(self, payment_id: uuid.UUID) -> bool:
+        stmt = select(Subscription.id).where(Subscription.source_payment_id == payment_id).limit(1)
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
     async def get_payment_by_checkout_id(self, checkout_request_id: str) -> Payment | None:
         stmt = select(Payment).where(Payment.checkout_request_id == checkout_request_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
