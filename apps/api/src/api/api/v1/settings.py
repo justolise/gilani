@@ -54,10 +54,14 @@ async def _record_export_audit(
     await db.commit()
 
 
-def _get_settings_service(
+async def _get_settings_service(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis),
 ) -> SettingsService:
+    # Every authenticated settings operation must establish its transaction-local
+    # owner context before repositories read or create RLS-protected rows.
+    await set_rls_user_context(db, principal.user_id)
     cache = CacheService(redis_client) if redis_client is not None else None
     return SettingsService(db, cache=cache)
 
@@ -273,6 +277,7 @@ async def record_settings_event(
 ) -> SettingsEventResponse:
     if not payload.action.startswith("settings."):
         raise BadRequestError("Invalid action namespace. Expected 'settings.*'")
+    await set_rls_user_context(db, principal.user_id)
     repo = IdentityRepository(db)
     user_settings = await repo.get_or_create_settings(principal.user_id)
     if not user_settings.analytics_consent:
