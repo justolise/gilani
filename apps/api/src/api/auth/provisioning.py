@@ -76,90 +76,128 @@ async def provision_or_resolve_user(
 
     mutated = False
     created_user = False
-    user_stmt = (
-        select(User)
-        .join(UserIdentity, UserIdentity.user_id == User.id)
-        .where(
-            UserIdentity.issuer == claims.issuer,
-            UserIdentity.subject == claims.subject,
-        )
-    )
-    user = (await session.execute(user_stmt)).scalar_one_or_none()
-
-    if user is None:
-        # Serialize first-login provisioning for this external identity. This
-        # prevents concurrent requests from creating orphan user rows.
-        identity_lock_key = f"{claims.issuer}:{claims.subject}"
-        await session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:identity_key, 0))"),
-            {"identity_key": identity_lock_key},
+    dialect_name = getattr(getattr(session.bind, "dialect", None), "name", None)
+    if dialect_name == "postgresql":
+        candidate_user_id = _parse_uuid_or_new(claims.subject, claims.issuer)
+        provisioned = (
+            await session.execute(
+                text(
+                    """
+                    SELECT out_user_id, out_created
+                    FROM identity.resolve_or_provision_identity(
+                        :issuer,
+                        :subject,
+                        :email,
+                        :email_verified,
+                        :candidate_user_id
+                    )
+                    """
+                ),
+                {
+                    "issuer": claims.issuer,
+                    "subject": claims.subject,
+                    "email": claims.email,
+                    "email_verified": bool(claims.email_verified),
+                    "candidate_user_id": candidate_user_id,
+                },
+            )
+        ).one()
+        resolved_user_id = provisioned[0]
+        created_user = bool(provisioned[1])
+        await set_rls_user_context(session, resolved_user_id)
+        user = (await session.execute(select(User).where(User.id == resolved_user_id))).scalar_one()
+        if created_user:
+            mutated = True
+            await session.execute(
+                pg_insert(UserProfile)
+                .values(user_id=user.id)
+                .on_conflict_do_nothing(index_elements=[UserProfile.user_id])
+            )
+    else:
+        user_stmt = (
+            select(User)
+            .join(UserIdentity, UserIdentity.user_id == User.id)
+            .where(
+                UserIdentity.issuer == claims.issuer,
+                UserIdentity.subject == claims.subject,
+            )
         )
         user = (await session.execute(user_stmt)).scalar_one_or_none()
 
-    if user is None:
-        candidate_user_id = _parse_uuid_or_new(claims.subject, claims.issuer)
-        candidate_owner = (
-            await session.execute(select(User.id).where(User.id == candidate_user_id))
-        ).scalar_one_or_none()
+        if user is None:
+            # Serialize first-login provisioning for this external identity. This
+            # prevents concurrent requests from creating orphan user rows.
+            identity_lock_key = f"{claims.issuer}:{claims.subject}"
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:identity_key, 0))"),
+                {"identity_key": identity_lock_key},
+            )
+            user = (await session.execute(user_stmt)).scalar_one_or_none()
 
-        if candidate_owner is not None:
-            # A provider subject that happens to look like another account's
-            # UUID must never attach a new external identity to that account.
-            attempt = 0
-            while True:
-                fallback_id = uuid.uuid5(
-                    uuid.NAMESPACE_URL,
-                    f"gilaniai:{claims.issuer}:{claims.subject}:collision:{attempt}",
+        if user is None:
+            candidate_user_id = _parse_uuid_or_new(claims.subject, claims.issuer)
+            candidate_owner = (
+                await session.execute(select(User.id).where(User.id == candidate_user_id))
+            ).scalar_one_or_none()
+
+            if candidate_owner is not None:
+                # A provider subject that happens to look like another account's
+                # UUID must never attach a new external identity to that account.
+                attempt = 0
+                while True:
+                    fallback_id = uuid.uuid5(
+                        uuid.NAMESPACE_URL,
+                        f"gilaniai:{claims.issuer}:{claims.subject}:collision:{attempt}",
+                    )
+                    fallback_owner = (
+                        await session.execute(select(User.id).where(User.id == fallback_id))
+                    ).scalar_one_or_none()
+                    if fallback_owner is None:
+                        candidate_user_id = fallback_id
+                        break
+                    attempt += 1
+
+            mutated = True
+            created_user = True
+            now = datetime.now(UTC)
+
+            user_insert = (
+                pg_insert(User)
+                .values(
+                    id=candidate_user_id,
+                    email=claims.email,
+                    email_verified_at=now if claims.email_verified else None,
+                    status="active",
                 )
-                fallback_owner = (
-                    await session.execute(select(User.id).where(User.id == fallback_id))
-                ).scalar_one_or_none()
-                if fallback_owner is None:
-                    candidate_user_id = fallback_id
-                    break
-                attempt += 1
-
-        mutated = True
-        created_user = True
-        now = datetime.now(UTC)
-
-        user_insert = (
-            pg_insert(User)
-            .values(
-                id=candidate_user_id,
-                email=claims.email,
-                email_verified_at=now if claims.email_verified else None,
-                status="active",
+                .on_conflict_do_nothing(index_elements=[User.id])
             )
-            .on_conflict_do_nothing(index_elements=[User.id])
-        )
-        await session.execute(user_insert)
+            await session.execute(user_insert)
 
-        ident_insert = (
-            pg_insert(UserIdentity)
-            .values(
-                id=uuid.uuid4(),
-                user_id=candidate_user_id,
-                issuer=claims.issuer,
-                subject=claims.subject,
-                email=claims.email,
+            ident_insert = (
+                pg_insert(UserIdentity)
+                .values(
+                    id=uuid.uuid4(),
+                    user_id=candidate_user_id,
+                    issuer=claims.issuer,
+                    subject=claims.subject,
+                    email=claims.email,
+                )
+                .on_conflict_do_nothing(constraint="uq_user_identities_issuer_subject")
             )
-            .on_conflict_do_nothing(constraint="uq_user_identities_issuer_subject")
-        )
-        await session.execute(ident_insert)
+            await session.execute(ident_insert)
 
-        user = (await session.execute(user_stmt)).scalar_one()
+            user = (await session.execute(user_stmt)).scalar_one()
 
-        # The profile table is RLS-protected; bind the new user's identity
-        # before inserting the first profile row.
-        await set_rls_user_context(session, user.id)
+            # The profile table is RLS-protected; bind the new user's identity
+            # before inserting the first profile row.
+            await set_rls_user_context(session, user.id)
 
-        profile_insert = (
-            pg_insert(UserProfile)
-            .values(user_id=user.id)
-            .on_conflict_do_nothing(index_elements=[UserProfile.user_id])
-        )
-        await session.execute(profile_insert)
+            profile_insert = (
+                pg_insert(UserProfile)
+                .values(user_id=user.id)
+                .on_conflict_do_nothing(index_elements=[UserProfile.user_id])
+            )
+            await session.execute(profile_insert)
 
     if user.status != "active":
         raise ForbiddenError("Account is not active.")
