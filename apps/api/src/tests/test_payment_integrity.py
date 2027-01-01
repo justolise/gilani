@@ -21,6 +21,7 @@ class FakeSession:
     def __init__(self) -> None:
         self.commit = AsyncMock()
         self.rollback = AsyncMock()
+        self.execute = AsyncMock()
 
 
 class FakeMpesa:
@@ -293,7 +294,7 @@ async def test_duplicate_success_callback_credits_wallet_only_once():
     assert second["ResultDesc"] == "Already processed"
     assert repository.fulfilment_calls == 1
     assert repository.credited_tokens == [10_000]
-    session.commit.assert_awaited_once()
+    assert session.commit.await_count == 2  # evidence commit + fulfilment commit
 
 
 @pytest.mark.asyncio
@@ -337,7 +338,9 @@ async def test_production_callback_cannot_settle_without_daraja_credentials(monk
         await service.process_callback(payload)
 
     assert repository.fulfilment_calls == 0
-    session.commit.assert_not_awaited()
+    # The authenticated callback is durably retained for later admin recovery,
+    # but no account fulfilment occurs without live production verification.
+    session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
