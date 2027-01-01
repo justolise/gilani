@@ -54,6 +54,8 @@ def upgrade() -> None:
                 JOIN pg_namespace AS ns ON ns.oid = tbl.relnamespace
                 JOIN pg_roles AS table_owner ON table_owner.oid = tbl.relowner
                 WHERE NOT table_owner.rolsuper
+                  AND NOT table_owner.rolcreaterole
+                  AND NOT table_owner.rolbypassrls
                   AND pg_has_role(table_owner.oid, 'gilani_runtime', 'MEMBER')
                   AND tbl.relkind IN ('r', 'p')
                   AND ns.nspname IN (
@@ -70,6 +72,8 @@ def upgrade() -> None:
                 FROM pg_namespace AS ns
                 JOIN pg_roles AS schema_owner ON schema_owner.oid = ns.nspowner
                 WHERE NOT schema_owner.rolsuper
+                  AND NOT schema_owner.rolcreaterole
+                  AND NOT schema_owner.rolbypassrls
                   AND pg_has_role(schema_owner.oid, 'gilani_runtime', 'MEMBER')
                   AND ns.nspname IN (
                       'identity', 'learning', 'knowledge', 'commerce',
@@ -118,10 +122,20 @@ def upgrade() -> None:
                 END LOOP;
 
                 EXECUTE format(
-                    'ALTER ROLE %I NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS ' ||
-                    'NOCREATEROLE NOCREATEDB NOREPLICATION',
+                    'ALTER ROLE %I NOLOGIN NOINHERIT NOBYPASSRLS ' ||
+                    'NOCREATEROLE NOCREATEDB',
                     worker_role
                 );
+                IF EXISTS (
+                    SELECT 1
+                    FROM pg_roles
+                    WHERE rolname = worker_role
+                      AND (rolsuper OR rolreplication)
+                ) THEN
+                    RAISE EXCEPTION
+                        'Worker role % must not have SUPERUSER or REPLICATION',
+                        worker_role;
+                END IF;
             END LOOP;
 
             IF EXISTS (
@@ -195,7 +209,13 @@ def upgrade() -> None:
                    OR can_create_roles OR can_create_db OR can_replicate
                    OR EXISTS (
                        SELECT 1 FROM pg_auth_members
-                       WHERE member = worker_login_oid OR roleid = worker_login_oid
+                       WHERE member = worker_login_oid
+                          OR (
+                              roleid = worker_login_oid
+                              AND member <> (
+                                  SELECT oid FROM pg_roles WHERE rolname = current_user
+                              )
+                          )
                    )
                    OR '{worker_login.replace("'", "''")}' = current_user
                    OR '{worker_login.replace("'", "''")}' = session_user
