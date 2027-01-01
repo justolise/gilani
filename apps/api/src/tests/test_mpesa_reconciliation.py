@@ -30,6 +30,7 @@ class FakeSession:
     def __init__(self) -> None:
         self.commit = AsyncMock()
         self.rollback = AsyncMock()
+        self.execute = AsyncMock()
         self.added: list[Any] = []
 
     def add(self, obj: Any) -> None:
