@@ -345,7 +345,7 @@ jobs:
         env:
           DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/gilani_test
 
-      - name: Apply worker-login isolation migration
+      - name: Apply remaining migrations through financial hardening
         run: uv run --locked alembic upgrade head
         env:
           APP_NAME: GilaniAI
