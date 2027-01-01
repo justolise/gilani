@@ -363,6 +363,8 @@ async def test_failed_fulfilment_transaction_rolls_back_cleanly() -> None:
         )
 
         async with AsyncSession(engine, expire_on_commit=False) as session:
+            await session.execute(text("SET ROLE gilani_runtime"))
+            await set_rls_service_context(session, "payments_callback")
             svc = PaymentService(
                 session,
                 mpesa_client=cast(
