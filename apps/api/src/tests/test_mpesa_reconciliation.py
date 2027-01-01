@@ -83,6 +83,9 @@ class FakeCommerceRepo:
             return self.payment
         return None
 
+    async def get_payment_by_checkout_id_for_update(self, checkout_id: str):
+        return await self.get_payment_by_checkout_id(checkout_id)
+
     async def create_payment_intent(self, **kwargs: Any):
         self.created.append(kwargs)
         self.payment = SimpleNamespace(
@@ -371,6 +374,7 @@ async def test_reconcile_initiation_unknown_to_failed_writes_audit_log() -> None
         updated_at=datetime.now(UTC),
     )
 
+    repo.pre_dispatch_audit = True
     service = PaymentService(
         cast(Any, session),
         mpesa_client=cast(Any, SimpleNamespace(consumer_key="", consumer_secret="")),
@@ -382,7 +386,6 @@ async def test_reconcile_initiation_unknown_to_failed_writes_audit_log() -> None
         action="mark_failed",
         reason="Confirmed no STK request dispatched due to missing Daraja credentials",
         evidence={
-            "no_stk_dispatched": True,
             "checkout_request_id": None,
             "fulfilments": 0,
             "ledger_entries": 0,
@@ -435,15 +438,11 @@ async def test_reconcile_mark_failed_blocks_initiating_and_unverified_checkout()
         )
 
     # 2. Uncertain initiation without server-recorded pre-dispatch audit stays blocked
-    # when Daraja credentials are configured (cannot trust request JSON alone).
+    # even when Daraja credentials are absent (never trust request JSON alone).
     repo.payment.status = "initiation_unknown"
-    service_with_creds = PaymentService(
-        cast(Any, session),
-        mpesa_client=cast(Any, SimpleNamespace(consumer_key="k", consumer_secret="s")),
-        commerce_repo=cast(Any, repo),
-    )
+    repo.pre_dispatch_audit = False
     with pytest.raises(ConflictError, match="server-recorded pre-dispatch"):
-        await service_with_creds.reconcile_payment(
+        await service.reconcile_payment(
             admin_user_id=admin_id,
             payment_id=payment_id,
             action="mark_failed",
@@ -518,6 +517,73 @@ async def test_reconcile_mark_failed_blocks_initiating_and_unverified_checkout()
         evidence={"source": "daraja_stk_query"},
     )
     assert ok_resp.status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_reconcile_mark_completed_requires_daraja_and_matching_details() -> None:
+    session = FakeSession()
+    repo = FakeCommerceRepo()
+    admin_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+    repo.payment = SimpleNamespace(
+        id=payment_id,
+        user_id=uuid.uuid4(),
+        idempotency_key="idem",
+        phone_number="254712345678",
+        amount_kes=500,
+        plan_key="pro",
+        topup_credits=0,
+        checkout_request_id="ws_CO_verify_1",
+        provider_receipt=None,
+        status="pending",
+        updated_at=datetime.now(UTC),
+    )
+
+    # 1. Missing Daraja credentials must block completion even outside production.
+    no_creds_service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, SimpleNamespace(consumer_key="", consumer_secret="")),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ServiceUnavailableError, match="authoritative provider verification"):
+        await no_creds_service.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_completed",
+            reason="Admin trying to complete without Daraja credentials",
+            evidence={"source": "manual"},
+            provider_receipt="RCPT123",
+        )
+
+    # 2. Mismatched provider amount must be rejected before fulfilment.
+    class MismatchedAmountMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, Any]:
+            return {
+                "ResultCode": "0",
+                "CheckoutRequestID": checkout_request_id,
+                "Amount": 100,
+                "MpesaReceiptNumber": "RCPT123",
+            }
+
+    mismatch_service = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, MismatchedAmountMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="amount does not match"):
+        await mismatch_service.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_completed",
+            reason="Completing with verified Daraja status",
+            evidence={"source": "daraja_stk_query"},
+            provider_receipt="RCPT123",
+        )
+    assert repo.fulfilled is False
+    assert repo.subscription_activated is False
 
 
 @pytest.mark.asyncio

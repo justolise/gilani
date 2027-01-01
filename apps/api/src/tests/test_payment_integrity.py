@@ -93,6 +93,9 @@ class FakeRepository:
             return self.payment
         return None
 
+    async def get_payment_by_checkout_id_for_update(self, checkout_id: str):
+        return await self.get_payment_by_checkout_id(checkout_id)
+
     async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
         self.fulfilment_calls += 1
         return True

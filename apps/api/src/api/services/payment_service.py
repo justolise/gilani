@@ -464,7 +464,7 @@ class PaymentService:
         if not checkout_id:
             raise BadRequestError("Missing CheckoutRequestID in callback payload.")
 
-        payment = await self._repo.get_payment_by_checkout_id(checkout_id)
+        payment = await self._repo.get_payment_by_checkout_id_for_update(checkout_id)
         if not payment:
             logger.warning("Payment with checkout_id %s not found in DB.", checkout_id)
             # The intent is committed before the STK request is sent, so an
@@ -473,6 +473,13 @@ class PaymentService:
 
         if payment.status == "completed":
             return {"ResultCode": 0, "ResultDesc": "Already processed"}
+        if payment.status not in {"pending", "initiation_unknown"}:
+            logger.warning(
+                "Callback ignored for payment %s in terminal status %s",
+                payment.id,
+                payment.status,
+            )
+            return {"ResultCode": 0, "ResultDesc": f"Payment already {payment.status}"}
 
         try:
             result_code_value = int(result_code)
@@ -765,7 +772,7 @@ class PaymentService:
                 verified_provider_response = verify_resp
             else:
                 has_pre_dispatch_audit = await self._repo.has_pre_dispatch_failure_audit(payment.id)
-                if not has_pre_dispatch_audit and has_daraja_credentials:
+                if not has_pre_dispatch_audit:
                     raise ConflictError(
                         "Cannot mark an uncertain initiation without a checkout reference "
                         "as failed without server-recorded pre-dispatch failure evidence."
@@ -806,6 +813,16 @@ class PaymentService:
             )
 
         # action == "mark_completed"
+        if payment.status not in {"pending", "initiation_unknown"}:
+            raise ConflictError(f"Payment in status '{payment.status}' cannot be marked completed.")
+        if (
+            checkout_request_id
+            and payment.checkout_request_id
+            and checkout_request_id != payment.checkout_request_id
+        ):
+            raise ConflictError(
+                "Supplied checkout_request_id does not match the recorded checkout reference."
+            )
         effective_checkout_id = checkout_request_id or payment.checkout_request_id
         if not effective_checkout_id:
             raise BadRequestError("A checkout_request_id is required to mark a payment completed.")
@@ -813,22 +830,42 @@ class PaymentService:
             raise BadRequestError(
                 "A verified provider_receipt is required to mark a payment completed."
             )
+        normalized_receipt = provider_receipt.strip()
 
         has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
-        is_production = (
-            getattr(settings, "environment", "").lower() == "production"
-            or getattr(self._mpesa, "env", "") == "production"
-        )
-        if is_production and not has_daraja_credentials:
+        if not has_daraja_credentials:
             raise ServiceUnavailableError(
-                "M-Pesa Daraja credentials are required to verify completion in production."
+                "M-Pesa Daraja credentials are required for authoritative provider verification."
             )
-        if has_daraja_credentials:
-            verify_resp = await self._mpesa.query_stk_status(
-                checkout_request_id=effective_checkout_id
+
+        verify_resp = await self._mpesa.query_stk_status(checkout_request_id=effective_checkout_id)
+        if verify_resp.get("errorCode"):
+            raise ConflictError(
+                "Daraja status query returned a provider error; cannot mark payment completed."
             )
-            if str(verify_resp.get("ResultCode")) != "0":
-                raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
+        if str(verify_resp.get("ResultCode")) != "0":
+            raise BadRequestError("Daraja STK status query has not confirmed this transaction.")
+        resp_checkout = verify_resp.get("CheckoutRequestID")
+        if resp_checkout and str(resp_checkout) != effective_checkout_id:
+            raise ConflictError("Daraja checkout reference does not match this payment.")
+        resp_amount = verify_resp.get("Amount")
+        if resp_amount is not None:
+            try:
+                verified_amount = Decimal(str(resp_amount))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise ConflictError("Daraja returned an invalid amount.") from exc
+            if verified_amount != Decimal(payment.amount_kes):
+                raise ConflictError("Daraja verified amount does not match this payment.")
+        resp_receipt = verify_resp.get("MpesaReceiptNumber") or verify_resp.get("ReceiptNumber")
+        if resp_receipt and str(resp_receipt).strip() != normalized_receipt:
+            raise ConflictError("Daraja receipt number does not match the supplied receipt.")
+        resp_phone = verify_resp.get("PhoneNumber")
+        if resp_phone is not None and payment.phone_number:
+            normalized_resp_phone = re.sub(r"\D", "", str(resp_phone))
+            if normalized_resp_phone.startswith("0"):
+                normalized_resp_phone = f"254{normalized_resp_phone[1:]}"
+            if normalized_resp_phone != payment.phone_number:
+                raise ConflictError("Daraja phone number does not match this payment.")
 
         can_fulfill = await self._repo.record_fulfilment(payment.id)
         if not can_fulfill:
@@ -843,7 +880,7 @@ class PaymentService:
             )
 
         payment.checkout_request_id = effective_checkout_id
-        payment.provider_receipt = provider_receipt.strip()
+        payment.provider_receipt = normalized_receipt
         payment.status = "completed"
         payment.updated_at = now
 
@@ -889,6 +926,7 @@ class PaymentService:
                     "provider_receipt": payment.provider_receipt,
                     "reason": cleaned_reason,
                     "evidence": evidence,
+                    "provider_verification": verify_resp,
                 },
                 created_at=now,
             )
