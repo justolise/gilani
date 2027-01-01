@@ -111,6 +111,24 @@ class CommerceRepository:
         stmt = select(Subscription.id).where(Subscription.source_payment_id == payment_id).limit(1)
         return (await self._session.execute(stmt)).scalar_one_or_none() is not None
 
+    async def has_pre_dispatch_failure_audit(self, payment_id: uuid.UUID) -> bool:
+        from api.db.models.audit import AuditLog
+
+        stmt = (
+            select(AuditLog.id)
+            .where(
+                AuditLog.subject_id == payment_id,
+                AuditLog.action.in_(
+                    (
+                        "payment.initiation.config_rejected",
+                        "payment.initiation.rejected_pre_dispatch",
+                    )
+                ),
+            )
+            .limit(1)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+
     async def get_payment_by_checkout_id(self, checkout_request_id: str) -> Payment | None:
         stmt = select(Payment).where(Payment.checkout_request_id == checkout_request_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()

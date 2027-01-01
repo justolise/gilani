@@ -37,6 +37,10 @@ from api.schemas.commerce import (
 
 logger = logging.getLogger(__name__)
 
+# Safaricom Daraja STK Push Query terminal customer/transaction failure codes.
+# Query errors (errorCode) or unknown codes are treated as inconclusive.
+_DARAJA_TERMINAL_FAILURE_CODES = frozenset({"1", "1019", "1025", "1032", "1036", "1037", "2001"})
+
 
 class MpesaConfigurationError(ServiceUnavailableError):
     """Raised when local M-Pesa Daraja configuration is missing or invalid."""
@@ -368,13 +372,35 @@ class PaymentService:
                 account_reference=f"Gilani-{str(payment_id)[:8]}",
                 transaction_desc=f"Gilani {req.plan.upper()}",
             )
-        except MpesaConfigurationError:
+        except MpesaConfigurationError as exc:
             payment.status = "failed"
+            self._db.add(
+                AuditLog(
+                    id=uuid.uuid4(),
+                    actor_id=user_id,
+                    action="payment.initiation.config_rejected",
+                    subject_id=payment.id,
+                    request_id=request_id_ctx.get() or None,
+                    metadata_={"payment_id": str(payment.id), "error": str(exc)},
+                    created_at=datetime.now(UTC),
+                )
+            )
             await self._db.commit()
             logger.error("M-Pesa local configuration invalid for payment %s", payment_id)
             raise
-        except MpesaRejectedError:
+        except MpesaRejectedError as exc:
             payment.status = "failed"
+            self._db.add(
+                AuditLog(
+                    id=uuid.uuid4(),
+                    actor_id=user_id,
+                    action="payment.initiation.rejected_pre_dispatch",
+                    subject_id=payment.id,
+                    request_id=request_id_ctx.get() or None,
+                    metadata_={"payment_id": str(payment.id), "error": str(exc)},
+                    created_at=datetime.now(UTC),
+                )
+            )
             await self._db.commit()
             logger.warning("Daraja explicitly rejected payment initiation %s", payment_id)
             raise
@@ -717,10 +743,8 @@ class PaymentService:
                 )
 
             verified_provider_response: dict[str, Any] | None = None
+            has_daraja_credentials = bool(self._mpesa.consumer_key and self._mpesa.consumer_secret)
             if payment.checkout_request_id:
-                has_daraja_credentials = bool(
-                    self._mpesa.consumer_key and self._mpesa.consumer_secret
-                )
                 if not has_daraja_credentials:
                     raise ServiceUnavailableError(
                         "M-Pesa Daraja credentials are required to verify failure "
@@ -729,17 +753,23 @@ class PaymentService:
                 verify_resp = await self._mpesa.query_stk_status(
                     checkout_request_id=payment.checkout_request_id
                 )
-                result_code = verify_resp.get("ResultCode")
-                if result_code is None or str(result_code) == "0":
+                if verify_resp.get("errorCode"):
                     raise ConflictError(
-                        "Daraja has not confirmed failure for this checkout request."
+                        "Daraja status query returned a provider error; cannot mark failed."
+                    )
+                result_code = verify_resp.get("ResultCode")
+                if result_code is None or str(result_code) not in _DARAJA_TERMINAL_FAILURE_CODES:
+                    raise ConflictError(
+                        "Daraja has not confirmed a terminal failure for this checkout request."
                     )
                 verified_provider_response = verify_resp
-            elif evidence.get("no_stk_dispatched") is not True:
-                raise ConflictError(
-                    "Cannot mark an uncertain initiation without a checkout reference "
-                    "as failed unless no_stk_dispatched is verified."
-                )
+            else:
+                has_pre_dispatch_audit = await self._repo.has_pre_dispatch_failure_audit(payment.id)
+                if not has_pre_dispatch_audit and has_daraja_credentials:
+                    raise ConflictError(
+                        "Cannot mark an uncertain initiation without a checkout reference "
+                        "as failed without server-recorded pre-dispatch failure evidence."
+                    )
 
             payment.status = "failed"
             payment.updated_at = now

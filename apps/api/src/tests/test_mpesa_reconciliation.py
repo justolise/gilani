@@ -43,6 +43,7 @@ class FakeCommerceRepo:
         self.fulfilled = False
         self.wallet_credited = False
         self.subscription_activated = False
+        self.pre_dispatch_audit = False
         self.credited_tokens: list[int] = []
         self.activated_plans: list[str] = []
         self.outbox_events: list[tuple[str, dict[str, Any]]] = []
@@ -109,6 +110,9 @@ class FakeCommerceRepo:
 
     async def has_subscription_for_payment(self, payment_id: uuid.UUID) -> bool:
         return self.subscription_activated
+
+    async def has_pre_dispatch_failure_audit(self, payment_id: uuid.UUID) -> bool:
+        return self.pre_dispatch_audit
 
     async def record_fulfilment(self, payment_id: uuid.UUID) -> bool:
         if self.fulfilled:
@@ -283,15 +287,15 @@ def test_unauthorized_reconciliation_attempt_returns_403() -> None:
     app.dependency_overrides[get_current_principal] = lambda: student_principal
     app.dependency_overrides[get_db] = _fake_db
     try:
-        with TestClient(app) as client:
-            resp = client.post(
-                f"/v1/admin/payments/{uuid.uuid4()}/reconcile",
-                json={
-                    "action": "mark_failed",
-                    "reason": "No STK request was ever dispatched",
-                    "evidence": {"no_stk_dispatched": True},
-                },
-            )
+        client = TestClient(app)
+        resp = client.post(
+            f"/v1/admin/payments/{uuid.uuid4()}/reconcile",
+            json={
+                "action": "mark_failed",
+                "reason": "No STK request was ever dispatched",
+                "evidence": {"source": "test"},
+            },
+        )
         assert resp.status_code == 403
     finally:
         app.dependency_overrides.clear()
@@ -430,18 +434,24 @@ async def test_reconcile_mark_failed_blocks_initiating_and_unverified_checkout()
             evidence={"no_stk_dispatched": True},
         )
 
-    # 2. Uncertain initiation without no_stk_dispatched=True stays blocked.
+    # 2. Uncertain initiation without server-recorded pre-dispatch audit stays blocked
+    # when Daraja credentials are configured (cannot trust request JSON alone).
     repo.payment.status = "initiation_unknown"
-    with pytest.raises(ConflictError, match="no_stk_dispatched"):
-        await service.reconcile_payment(
+    service_with_creds = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, SimpleNamespace(consumer_key="k", consumer_secret="s")),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="server-recorded pre-dispatch"):
+        await service_with_creds.reconcile_payment(
             admin_user_id=admin_id,
             payment_id=payment_id,
             action="mark_failed",
             reason="Uncertain initiation without dispatch proof",
-            evidence={"note": "network timeout"},
+            evidence={"no_stk_dispatched": True},
         )
 
-    # 3. Pending payment with checkout_request_id cannot fail if Daraja reports ResultCode 0.
+    # 3. Pending payment with checkout_request_id cannot fail on ResultCode 0 or query errorCode.
     repo.payment.status = "pending"
     repo.payment.checkout_request_id = "ws_CO_pending_1"
 
@@ -457,12 +467,33 @@ async def test_reconcile_mark_failed_blocks_initiating_and_unverified_checkout()
         mpesa_client=cast(Any, ConfirmingMpesa()),
         commerce_repo=cast(Any, repo),
     )
-    with pytest.raises(ConflictError, match="not confirmed failure"):
+    with pytest.raises(ConflictError, match="terminal failure"):
         await service_with_daraja.reconcile_payment(
             admin_user_id=admin_id,
             payment_id=payment_id,
             action="mark_failed",
             reason="Admin wants to fail pending checkout",
+            evidence={"source": "manual"},
+        )
+
+    class QueryErrorMpesa:
+        consumer_key = "k"
+        consumer_secret = "s"
+
+        async def query_stk_status(self, *, checkout_request_id: str) -> dict[str, str]:
+            return {"errorCode": "500.001.1001", "errorMessage": "Invalid CheckoutRequestID"}
+
+    service_query_err = PaymentService(
+        cast(Any, session),
+        mpesa_client=cast(Any, QueryErrorMpesa()),
+        commerce_repo=cast(Any, repo),
+    )
+    with pytest.raises(ConflictError, match="provider error"):
+        await service_query_err.reconcile_payment(
+            admin_user_id=admin_id,
+            payment_id=payment_id,
+            action="mark_failed",
+            reason="Admin wants to fail on query error",
             evidence={"source": "manual"},
         )
 
