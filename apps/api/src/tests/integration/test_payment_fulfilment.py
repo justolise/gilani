@@ -384,5 +384,17 @@ async def test_failed_fulfilment_transaction_rolls_back_cleanly() -> None:
             )
             assert payment.status == "pending"
             assert fulfilment_count == 0
+            # Callback evidence is committed independently and survives a
+            # failed fulfilment transaction for safe admin recovery.
+            evidence_count = await verify_session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(
+                    AuditLog.subject_id == payment_id,
+                    AuditLog.action == "payment.provider_callback.verified",
+                    AuditLog.metadata_.contains({"checkout_request_id": checkout_id}),
+                )
+            )
+            assert evidence_count == 1
     finally:
         await engine.dispose()
