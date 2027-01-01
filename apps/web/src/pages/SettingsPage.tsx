@@ -164,9 +164,9 @@ export const SettingsPage: React.FC = () => {
         <div>
           <p className="app-page-eyebrow">Personalise GilaniAI</p>
           <h1 className="app-page-title text-2xl font-bold font-serif text-foreground tracking-tight">
-          Settings & Preferences
-        </h1>
-        <p className="app-page-description text-xs text-foreground-muted mt-1">
+            Settings & Preferences
+          </h1>
+          <p className="app-page-description text-xs text-foreground-muted mt-1">
             Manage your account, appearance, and security settings.
           </p>
         </div>
@@ -226,8 +226,8 @@ export const SettingsPage: React.FC = () => {
           <h2 className="text-sm font-semibold text-foreground">Privacy & Cookies</h2>
         </div>
         <p className="mb-4 text-xs leading-relaxed text-foreground-muted">
-          Essential storage keeps GilaniAI secure and working. Optional analytics are only
-          enabled when you give permission. You can review, change, or withdraw that choice.
+          Essential storage keeps GilaniAI secure and working. Optional analytics are only enabled
+          when you give permission. You can review, change, or withdraw that choice.
         </p>
         <Button
           type="button"
@@ -240,71 +240,80 @@ export const SettingsPage: React.FC = () => {
 
       {isStudent && (
         <>
-      {/* AI Tutor Preferences */}
-      <Card>
-        <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
-          <Sparkles className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">AI Tutor Preferences</h2>
-        </div>
-        <form onSubmit={handleSaveTutorSettings} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="tutor-tone" className="block text-xs font-semibold text-foreground">
-                Tutor Tone
-              </label>
-              <select
-                id="tutor-tone"
-                value={tutorTone}
-                onChange={(e) => setTutorTone(e.target.value)}
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
-              >
-                <option value="encouraging">Encouraging</option>
-                <option value="friendly">Warm &amp; Friendly</option>
-                <option value="direct">Direct &amp; Concise</option>
-                <option value="rigorous">Rigorous / Academic</option>
-              </select>
+          {/* AI Tutor Preferences */}
+          <Card>
+            <div className="flex items-center gap-3 border-b border-border pb-4 mb-4">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold text-foreground">AI Tutor Preferences</h2>
             </div>
+            <form onSubmit={handleSaveTutorSettings} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="tutor-tone"
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    Tutor Tone
+                  </label>
+                  <select
+                    id="tutor-tone"
+                    value={tutorTone}
+                    onChange={(e) => setTutorTone(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+                  >
+                    <option value="encouraging">Encouraging</option>
+                    <option value="friendly">Warm &amp; Friendly</option>
+                    <option value="direct">Direct &amp; Concise</option>
+                    <option value="rigorous">Rigorous / Academic</option>
+                  </select>
+                </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="tutor-style" className="block text-xs font-semibold text-foreground">
-                Teaching Style
-              </label>
-              <select
-                id="tutor-style"
-                value={tutorStyle}
-                onChange={(e) => setTutorStyle(e.target.value)}
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
-              >
-                <option value="socratic">Socratic (Guided)</option>
-                <option value="explanatory">Step-by-Step Explanations</option>
-                <option value="inquiry-based">Inquiry-Based</option>
-              </select>
-            </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="tutor-style"
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    Teaching Style
+                  </label>
+                  <select
+                    id="tutor-style"
+                    value={tutorStyle}
+                    onChange={(e) => setTutorStyle(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+                  >
+                    <option value="socratic">Socratic (Guided)</option>
+                    <option value="explanatory">Step-by-Step Explanations</option>
+                    <option value="inquiry-based">Inquiry-Based</option>
+                  </select>
+                </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="tutor-depth" className="block text-xs font-semibold text-foreground">
-                Explanation Depth
-              </label>
-              <select
-                id="tutor-depth"
-                value={tutorDepth}
-                onChange={(e) => setTutorDepth(e.target.value)}
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
-              >
-                <option value="foundational">Foundational (Basics)</option>
-                <option value="standard">Standard</option>
-                <option value="advanced">Advanced / Derivations</option>
-                <option value="exam_prep">Exam Prep (Mark Scheme)</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button type="submit" size="sm" disabled={savingTutor}>
-              {savingTutor ? "Saving..." : "Save Tutor Preferences"}
-            </Button>
-          </div>
-        </form>
-      </Card>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="tutor-depth"
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    Explanation Depth
+                  </label>
+                  <select
+                    id="tutor-depth"
+                    value={tutorDepth}
+                    onChange={(e) => setTutorDepth(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+                  >
+                    <option value="foundational">Foundational (Basics)</option>
+                    <option value="standard">Standard</option>
+                    <option value="advanced">Advanced / Derivations</option>
+                    <option value="exam_prep">Exam Prep (Mark Scheme)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" disabled={savingTutor}>
+                  {savingTutor ? "Saving..." : "Save Tutor Preferences"}
+                </Button>
+              </div>
+            </form>
+          </Card>
         </>
       )}
 
@@ -325,7 +334,7 @@ export const SettingsPage: React.FC = () => {
               onClick={() => setTheme(opt.value)}
               aria-pressed={theme === opt.value}
               className={cn(
-                "flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-4 text-xs font-semibold transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                "flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-4 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 theme === opt.value
                   ? "border-primary bg-primary/8 text-primary shadow-xs"
                   : "border-border text-foreground-muted hover:border-primary/40 hover:text-foreground",
@@ -348,7 +357,8 @@ export const SettingsPage: React.FC = () => {
           <div className="min-w-0">
             <p className="text-xs font-semibold text-foreground">Revision reminders</p>
             <p className="mt-1 text-xs text-foreground-muted">
-              Get an in-app reminder when a topic is due. Browser push is sent only when enabled below.
+              Get an in-app reminder when a topic is due. Browser push is sent only when enabled
+              below.
             </p>
           </div>
           <input
@@ -416,8 +426,8 @@ export const SettingsPage: React.FC = () => {
           <div className="space-y-4">
             <p className="text-xs text-foreground-muted">
               We will send a one-time code to your registered email. Your profile and learning data
-              will be erased after confirmation. Required financial and audit records may be retained
-              without your direct account identifiers.
+              will be erased after confirmation. Required financial and audit records may be
+              retained without your direct account identifiers.
             </p>
             <div className="flex gap-2">
               <Button
