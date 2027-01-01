@@ -13,6 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from api.core.errors import ServiceUnavailableError
+from api.db.models.audit import AuditLog
 from api.db.models.commerce import (
     Payment,
     PaymentFulfilment,
@@ -22,7 +23,7 @@ from api.db.models.commerce import (
 )
 from api.db.models.identity import User
 from api.db.repositories.commerce_repository import CommerceRepository
-from api.db.session import set_rls_user_context
+from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.commerce import MpesaCallbackPayload
 from api.services.payment_service import PaymentService
 
@@ -256,6 +257,8 @@ async def test_concurrent_callback_and_admin_reconciliation_serialize_cleanly() 
 
         async def run_callback() -> str:
             async with AsyncSession(engine, expire_on_commit=False) as session:
+                await session.execute(text("SET ROLE gilani_runtime"))
+                await set_rls_service_context(session, "payments_callback")
                 svc = PaymentService(session, mpesa_client=cast(Any, VerifiedMpesa()))
                 res = await svc.process_callback(callback_payload)
                 return str(res.get("ResultDesc"))
@@ -295,6 +298,16 @@ async def test_concurrent_callback_and_admin_reconciliation_serialize_cleanly() 
             assert payment.provider_receipt == receipt
             assert fulfilment_count == 1
             assert sub_count == 1
+            evidence_count = await verify_session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(
+                    AuditLog.subject_id == payment_id,
+                    AuditLog.action == "payment.provider_callback.verified",
+                    AuditLog.metadata_.contains({"checkout_request_id": checkout_id}),
+                )
+            )
+            assert evidence_count >= 1
     finally:
         await engine.dispose()
 
