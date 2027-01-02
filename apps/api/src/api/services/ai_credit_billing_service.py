@@ -77,7 +77,13 @@ class AICreditBillingService:
 
         for model, price in priced_candidates:
             context_window = model.context_window_tokens
-            output_cap = model.max_output_tokens or policy_max_output_tokens
+            if model.max_output_tokens is not None and policy_max_output_tokens is not None:
+                per_step_policy_cap = max(
+                    1, policy_max_output_tokens // (max_tool_steps * len(priced_candidates))
+                )
+                output_cap = min(model.max_output_tokens, per_step_policy_cap)
+            else:
+                output_cap = model.max_output_tokens or policy_max_output_tokens
             if context_window is None or output_cap is None:
                 raise AppError(
                     "AI_BILLING_NOT_CONFIGURED",
@@ -1007,9 +1013,7 @@ class AICreditBillingService:
                 provider_cost_unknown = True
             else:
                 provider_cost_total += Decimal(event_provider_cost)
-            total_input_tokens += getattr(event, "input_tokens", 0) + getattr(
-                event, "cached_input_tokens", 0
-            )
+            total_input_tokens += getattr(event, "input_tokens", 0)
             total_output_tokens += getattr(event, "output_tokens", 0) + getattr(
                 event, "reasoning_tokens", 0
             )
