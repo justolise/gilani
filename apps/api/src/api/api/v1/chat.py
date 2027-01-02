@@ -1935,6 +1935,8 @@ async def _stream_chat(
                         user_id=principal.user_id,
                         operation_id=operation_id,
                     )
+            if not full_text.strip() and not provider_call_completed:
+                await RateLimiterService(redis).refund(principal.user_id, "messages")
         except Exception:
             logger.exception("[chat] Could not persist cancelled partial response")
         raise
@@ -1989,6 +1991,8 @@ async def _stream_chat(
                         user_id=principal.user_id,
                         operation_id=operation_id,
                     )
+            if not full_text.strip() and not provider_call_completed:
+                await RateLimiterService(redis).refund(principal.user_id, "messages")
         except Exception:
             logger.exception("[chat] Could not persist failed partial response")
         err_msg = str(exc)

@@ -49,6 +49,7 @@ export const BillingPage: React.FC = () => {
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItem[]>([]);
   const [monthlySpend, setMonthlySpend] = useState<AIMonthlySpendStatus | null>(null);
   const [plans, setPlans] = useState<PlanDetailsResponse[]>([]);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const [quota, setQuota] = useState<RateLimitStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -194,6 +195,25 @@ export const BillingPage: React.FC = () => {
       toast.error(msg);
     } finally {
       setInitiating(false);
+    }
+  };
+
+  const handleDownloadInvoice = async (paymentId: string) => {
+    setDownloadingInvoiceId(paymentId);
+    try {
+      const blob = await api.downloadPaymentInvoice(paymentId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `GilaniAI-Invoice-${paymentId.slice(0, 8).toUpperCase()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to download invoice."));
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   };
 
@@ -485,6 +505,7 @@ export const BillingPage: React.FC = () => {
                     <th className="p-2">Credits</th>
                     <th className="p-2">Status</th>
                     <th className="p-2">Receipt</th>
+                    <th className="p-2">Invoice</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -514,11 +535,25 @@ export const BillingPage: React.FC = () => {
                         </Badge>
                       </td>
                       <td className="p-2 font-mono">{item.provider_receipt || "—"}</td>
+                      <td className="p-2">
+                        {item.status === "completed" ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={downloadingInvoiceId === item.id}
+                            onClick={() => void handleDownloadInvoice(item.id)}
+                          >
+                            {downloadingInvoiceId === item.id ? "Downloading..." : "PDF"}
+                          </Button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   ))}
                   {paymentHistory.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="p-4 text-center text-foreground-muted">
+                      <td colSpan={7} className="p-4 text-center text-foreground-muted">
                         No payment transactions yet.
                       </td>
                     </tr>

@@ -122,6 +122,7 @@ export const API_ENDPOINTS = {
     aiUsage: "/v1/payments/ai-usage",
     plans: "/v1/payments/plans",
     status: (id: string) => `/v1/payments/${id}`,
+    invoice: (id: string) => `/v1/payments/${id}/invoice`,
   },
   rateLimits: { status: "/v1/rate-limits/status" },
   resources: {

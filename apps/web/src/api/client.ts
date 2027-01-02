@@ -1227,6 +1227,7 @@ export interface ApiClientOptions {
 // ─── GilaniApiClient ─────────────────────────────────────────────────────────
 
 export class GilaniApiClient {
+  [x: string]: unknown;
   private readonly baseUrl: string;
   private readonly getAccessToken: () => Promise<string | null> | string | null;
   private readonly onRateLimit?: (action: RateLimitAction) => void;
@@ -1839,10 +1840,10 @@ export class GilaniApiClient {
     return this.request<unknown>(API_ENDPOINTS.settings.export, { method: "GET" });
   }
 
-  async exportDataArchive(): Promise<Blob> {
+  private async downloadBlob(path: string, accept: string): Promise<Blob> {
     const headers = await this.authHeaders();
-    headers.set("Accept", "application/zip");
-    const response = await fetch(`${this.baseUrl}${API_ENDPOINTS.settings.exportArchive}`, {
+    headers.set("Accept", accept);
+    const response = await fetch(`${this.baseUrl}${path}`, {
       method: "GET",
       headers,
     });
@@ -1872,6 +1873,14 @@ export class GilaniApiClient {
       throw new ApiClientError(response.status, detail);
     }
     return response.blob();
+  }
+
+  exportDataArchive(): Promise<Blob> {
+    return this.downloadBlob(API_ENDPOINTS.settings.exportArchive, "application/zip");
+  }
+
+  downloadPaymentInvoice(paymentId: string): Promise<Blob> {
+    return this.downloadBlob(API_ENDPOINTS.payments.invoice(paymentId), "application/pdf");
   }
 
   requestAccountDeletion(): Promise<unknown> {

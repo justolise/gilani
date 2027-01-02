@@ -16,7 +16,7 @@ import ipaddress
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -273,3 +273,25 @@ async def get_payment_status(
     service: PaymentService = Depends(get_payment_service),
 ) -> Any:
     return await service.get_payment_status(payment_id=payment_id, user_id=principal.user_id)
+
+
+@router.get(
+    "/{payment_id}/invoice",
+    status_code=status.HTTP_200_OK,
+    summary="Download branded PDF invoice for a completed payment",
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download_payment_invoice(
+    payment_id: uuid.UUID,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: PaymentService = Depends(get_payment_service),
+) -> Response:
+    pdf_bytes, filename = await service.get_payment_invoice_pdf(
+        payment_id=payment_id,
+        user_id=principal.user_id,
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

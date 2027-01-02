@@ -725,7 +725,7 @@ class KnowledgeService:
         ordered_ids = [policy.primary_model_id]
         if policy.allow_fallback:
             ordered_ids.extend(
-                uuid.UUID(str(model_id)) for model_id in (policy.fallback_model_ids or [])
+                uuid.UUID(model_id) for model_id in (policy.fallback_model_ids or [])
             )
         model_result = await db.execute(
             select(AIModelCatalog).where(
@@ -898,6 +898,20 @@ class KnowledgeService:
                             for field in ("prompt_token_count", "total_token_count")
                             if (value := getattr(usage_metadata, field, None)) is not None
                         }
+                        if not raw_usage:
+                            stat_tokens = sum(
+                                int(
+                                    getattr(getattr(item, "statistics", None), "token_count", 0)
+                                    or 0
+                                )
+                                for item in raw_embeddings
+                            )
+                            if stat_tokens > 0:
+                                raw_usage = {
+                                    "prompt_token_count": stat_tokens,
+                                    "total_token_count": stat_tokens,
+                                }
+                        estimated_tokens = max(1, sum(len(text) for text in batch) // 4)
                         await AIUsageService(db).record_provider_call(
                             operation_id=usage_operation_id,
                             provider_call_index=call_index,
@@ -907,6 +921,7 @@ class KnowledgeService:
                             provider_key=provider_key,
                             model_key=model_key,
                             raw_usage=raw_usage or None,
+                            fallback_total_tokens=0 if raw_usage else estimated_tokens,
                             status="completed",
                             latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
                             routing_policy_version=routing_policy_version,

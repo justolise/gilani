@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import settings
@@ -25,6 +26,7 @@ from api.core.errors import BadRequestError, ConflictError, NotFoundError, Servi
 from api.core.http_client import get_http_client
 from api.core.logging import request_id_ctx
 from api.db.models.audit import AuditLog
+from api.db.models.identity import User, UserProfile
 from api.db.repositories.commerce_repository import CommerceRepository
 from api.db.session import set_rls_service_context
 from api.schemas.commerce import (
@@ -37,6 +39,7 @@ from api.schemas.commerce import (
     PaymentStatusResponse,
     WalletBalanceResponse,
 )
+from api.services.invoice_service import format_invoice_number, generate_payment_invoice_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -629,7 +632,17 @@ class PaymentService:
             )
             await self._repo.add_outbox_event(
                 event_type="subscription.activated",
-                payload={"user_id": str(payment.user_id), "plan": "pro"},
+                payload={
+                    "user_id": str(payment.user_id),
+                    "payment_id": str(payment.id),
+                    "plan": "pro",
+                    "amount_kes": payment.amount_kes,
+                    "currency": getattr(payment, "currency", None) or "KES",
+                    "mpesa_receipt": payment.provider_receipt,
+                    "phone": payment.phone_number,
+                    "paid_at": datetime.now(UTC).isoformat(),
+                    "expiry_date": expires_at.isoformat(),
+                },
             )
         elif payment.plan_key == "topup":
             tokens_to_credit = payment.topup_credits
@@ -644,7 +657,16 @@ class PaymentService:
             )
             await self._repo.add_outbox_event(
                 event_type="wallet.tokens_credited",
-                payload={"user_id": str(payment.user_id), "tokens": tokens_to_credit},
+                payload={
+                    "user_id": str(payment.user_id),
+                    "payment_id": str(payment.id),
+                    "tokens": tokens_to_credit,
+                    "amount_kes": payment.amount_kes,
+                    "currency": getattr(payment, "currency", None) or "KES",
+                    "mpesa_receipt": payment.provider_receipt,
+                    "phone": payment.phone_number,
+                    "paid_at": datetime.now(UTC).isoformat(),
+                },
             )
 
         await self._db.commit()
@@ -660,6 +682,48 @@ class PaymentService:
         if not payment or payment.user_id != user_id:
             raise NotFoundError("Payment not found.")
         return PaymentStatusResponse.model_validate(payment)
+
+    async def get_payment_invoice_pdf(
+        self,
+        payment_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> tuple[bytes, str]:
+        """Generate a GilaniAI-branded PDF invoice for a completed payment."""
+        payment = await self._repo.get_payment_by_id(payment_id)
+        if not payment or payment.user_id != user_id:
+            raise NotFoundError("Payment not found.")
+        if payment.status != "completed":
+            raise ConflictError("Invoices are available for completed payments only.")
+
+        user_row = (
+            await self._db.execute(
+                select(User.email, UserProfile.display_name)
+                .outerjoin(UserProfile, UserProfile.user_id == User.id)
+                .where(User.id == user_id)
+            )
+        ).first()
+        user_email = (user_row[0] if user_row and user_row[0] else "") or "Learner"
+        user_name = (user_row[1] if user_row and user_row[1] else None) or (
+            user_email.split("@")[0] if "@" in user_email else "GilaniAI Learner"
+        )
+        invoice_no = format_invoice_number(payment.id, payment.created_at)
+        paid_at = payment.updated_at or payment.created_at
+        expires_at = (paid_at + timedelta(days=30)) if payment.plan_key == "pro" else None
+        pdf_bytes = generate_payment_invoice_pdf(
+            invoice_number=invoice_no,
+            payment_id=payment.id,
+            user_name=user_name,
+            user_email=user_email,
+            phone=payment.phone_number,
+            plan_key=payment.plan_key or "topup",
+            amount_kes=payment.amount_kes,
+            currency=getattr(payment, "currency", None) or "KES",
+            mpesa_receipt=payment.provider_receipt or "CONFIRMED",
+            paid_at=paid_at,
+            topup_credits=payment.topup_credits,
+            expires_at=expires_at,
+        )
+        return pdf_bytes, f"GilaniAI-Invoice-{invoice_no}.pdf"
 
     async def list_user_payments(
         self,
@@ -1006,7 +1070,17 @@ class PaymentService:
             )
             await self._repo.add_outbox_event(
                 event_type="subscription.activated",
-                payload={"user_id": str(payment.user_id), "plan": "pro"},
+                payload={
+                    "user_id": str(payment.user_id),
+                    "payment_id": str(payment.id),
+                    "plan": "pro",
+                    "amount_kes": payment.amount_kes,
+                    "currency": getattr(payment, "currency", None) or "KES",
+                    "mpesa_receipt": payment.provider_receipt,
+                    "phone": payment.phone_number,
+                    "paid_at": now.isoformat(),
+                    "expiry_date": expires_at.isoformat(),
+                },
             )
         elif payment.plan_key == "topup":
             if payment.topup_credits <= 0:
@@ -1020,7 +1094,16 @@ class PaymentService:
             )
             await self._repo.add_outbox_event(
                 event_type="wallet.tokens_credited",
-                payload={"user_id": str(payment.user_id), "tokens": payment.topup_credits},
+                payload={
+                    "user_id": str(payment.user_id),
+                    "payment_id": str(payment.id),
+                    "tokens": payment.topup_credits,
+                    "amount_kes": payment.amount_kes,
+                    "currency": getattr(payment, "currency", None) or "KES",
+                    "mpesa_receipt": payment.provider_receipt,
+                    "phone": payment.phone_number,
+                    "paid_at": now.isoformat(),
+                },
             )
 
         self._db.add(

@@ -6,6 +6,7 @@ transactional emails via EmailService, and updates event status.
 
 from __future__ import annotations
 
+import base64
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from api.db.models.communications import Notification
 from api.db.models.identity import AccountDeletionRequest, User
 from api.db.session import create_outbox_worker_session_factory
 from api.email.templates import (
+    base_email_template,
     contact_admin_notification_email,
     contact_auto_reply_email,
     escalation_created_email,
@@ -35,6 +37,11 @@ from api.email.templates import (
     newsletter_welcome_email,
 )
 from api.services.email_service import EmailService
+from api.services.invoice_service import (
+    format_invoice_number,
+    generate_payment_invoice_pdf,
+    mask_phone_number,
+)
 from api.services.settings_service import SettingsService
 from api.storage.factory import get_storage_adapter
 
@@ -293,14 +300,20 @@ async def process_outbox_events(
                 delivered = await email_service.send_email(
                     to=settings.email_admin_address,
                     subject="GilaniAI account deletion job needs attention",
-                    html_content=(
-                        "<p>An account-deletion background job has repeatedly failed.</p>"
-                        f"<p>Job: <code>{event_id}</code><br>"
-                        f"Attempts: {attempts}<br>"
-                        f"Stage: {stage}<br>"
-                        f"Last error category: {error_category}</p>"
-                        "<p>Open the administrator console to inspect the job and retry it "
-                        "after investigating the cause. No learner content is included.</p>"
+                    html_content=base_email_template(
+                        heading="Account deletion job needs attention",
+                        body=(
+                            "<p>An account-deletion background job has repeatedly failed.</p>"
+                            f"<p><strong>Job:</strong> <code>{escape(event_id)}</code><br>"
+                            f"<strong>Attempts:</strong> {attempts}<br>"
+                            f"<strong>Stage:</strong> {escape(stage)}<br>"
+                            f"<strong>Last error category:</strong> "
+                            f"{escape(error_category)}</p>"
+                            "<p>Open the administrator console to inspect the job and retry it "
+                            "after investigating the cause. No learner content is included.</p>"
+                        ),
+                        button_text="Open Admin Console",
+                        button_url=f"{settings.app_url.rstrip('/')}/admin",
                     ),
                     plain_text=(
                         "A GilaniAI account-deletion job has repeatedly failed. "
@@ -355,14 +368,23 @@ async def process_outbox_events(
                     email_service,
                     to=settings.email_admin_address,
                     subject="GilaniAI AI provider invoice reconciliation needs review",
-                    html_content=(
-                        "<p>Provider invoice reconciliation found cost variances "
-                        "or unpriced usage.</p>"
-                        f"<p>Provider: {escape(provider)}<br>"
-                        f"Invoice: {escape(invoice_reference)}<br>"
-                        f"Period: {escape(period_start)} to {escape(period_end)}</p>"
-                        f"<pre>{html_summary}</pre>"
-                        "<p>Review the immutable invoice and metered usage in Admin AI Billing.</p>"
+                    html_content=base_email_template(
+                        heading="AI provider invoice reconciliation needs review",
+                        body=(
+                            "<p>Provider invoice reconciliation found cost variances "
+                            "or unpriced usage.</p>"
+                            f"<p><strong>Provider:</strong> {escape(provider)}<br>"
+                            f"<strong>Invoice:</strong> {escape(invoice_reference)}<br>"
+                            f"<strong>Period:</strong> {escape(period_start)} to "
+                            f"{escape(period_end)}</p>"
+                            f'<pre style="white-space:pre-wrap;color:#e5e7eb;'
+                            f'background:#0f1117;padding:12px;border-radius:8px">'
+                            f"{html_summary}</pre>"
+                            "<p>Review the immutable invoice and metered usage in "
+                            "Admin AI Billing.</p>"
+                        ),
+                        button_text="Open AI Billing",
+                        button_url=f"{settings.app_url.rstrip('/')}/admin/ai-billing",
                     ),
                     plain_text=(
                         "Provider invoice reconciliation found cost variances or unpriced usage.\n"
@@ -487,16 +509,26 @@ async def process_outbox_events(
                         "Account deletion event has no identity for the configured Auth issuer."
                     )
 
-            elif event_type == "subscription.activated":
+            elif event_type in ("subscription.activated", "wallet.tokens_credited"):
                 raw_user_id = payload.get("user_id")
                 if not raw_user_id:
-                    raise ValueError("Subscription activation event is missing user_id.")
+                    raise ValueError(f"{event_type} event is missing user_id.")
+                uid = uuid.UUID(str(raw_user_id))
+                is_pro = event_type == "subscription.activated"
+                tokens = int(payload.get("tokens", 0))
+                if not is_pro and tokens <= 0:
+                    raise ValueError("Wallet credit event must contain a positive token amount.")
+
                 session.add(
                     Notification(
                         id=uuid.uuid4(),
-                        user_id=uuid.UUID(str(raw_user_id)),
-                        title="Subscription activated",
-                        body="Your GilaniAI Pro subscription is now active.",
+                        user_id=uid,
+                        title="Subscription activated" if is_pro else "Wallet credited",
+                        body=(
+                            "Your GilaniAI Pro subscription is now active."
+                            if is_pro
+                            else f"Your wallet was credited with {tokens:,} tokens."
+                        ),
                         type="billing",
                         link="/billing",
                         read=False,
@@ -504,30 +536,148 @@ async def process_outbox_events(
                     )
                 )
 
-            elif event_type == "wallet.tokens_credited":
-                raw_user_id = payload.get("user_id")
-                if not raw_user_id:
-                    raise ValueError("Wallet credit event is missing user_id.")
-                tokens = int(payload.get("tokens", 0))
-                if tokens <= 0:
-                    raise ValueError("Wallet credit event must contain a positive token amount.")
-                session.add(
-                    Notification(
-                        id=uuid.uuid4(),
-                        user_id=uuid.UUID(str(raw_user_id)),
-                        title="Wallet credited",
-                        body=f"Your wallet was credited with {tokens:,} tokens.",
-                        type="billing",
-                        link="/billing",
-                        read=False,
-                        created_at=datetime.now(UTC),
-                    )
-                )
+                raw_payment_id = payload.get("payment_id")
+                if raw_payment_id:
+                    user_email = (
+                        await session.execute(select(User.email).where(User.id == uid))
+                    ).scalar_one_or_none()
+                    if user_email:
+                        payment_uuid = uuid.UUID(str(raw_payment_id))
+                        amount_kes = int(payload.get("amount_kes", 0))
+                        currency = str(payload.get("currency") or "KES")
+                        mpesa_receipt = str(payload.get("mpesa_receipt") or "CONFIRMED")
+                        phone = mask_phone_number(str(payload.get("phone") or ""))
+                        paid_at_raw = payload.get("paid_at")
+                        paid_at = (
+                            datetime.fromisoformat(str(paid_at_raw))
+                            if paid_at_raw
+                            else datetime.now(UTC)
+                        )
+                        expiry_raw = payload.get("expiry_date")
+                        expires_at = datetime.fromisoformat(str(expiry_raw)) if expiry_raw else None
+                        user_name = user_email.split("@")[0] if "@" in user_email else "Learner"
+                        invoice_no = format_invoice_number(payment_uuid, paid_at)
+                        plan_label = (
+                            "GilaniAI Pro (30 Days)"
+                            if is_pro
+                            else f"GilaniAI Credit Top-up (+{tokens:,} credits)"
+                        )
+                        pdf_bytes = generate_payment_invoice_pdf(
+                            invoice_number=invoice_no,
+                            payment_id=payment_uuid,
+                            user_name=user_name,
+                            user_email=user_email,
+                            phone=phone,
+                            plan_key="pro" if is_pro else "topup",
+                            amount_kes=amount_kes,
+                            currency=currency,
+                            mpesa_receipt=mpesa_receipt,
+                            paid_at=paid_at,
+                            topup_credits=0 if is_pro else tokens,
+                            expires_at=expires_at,
+                        )
+                        pay_sub, pay_html, pay_text = mpesa_receipt_email(
+                            user_name=user_name,
+                            plan_label=plan_label,
+                            amount_kes=amount_kes,
+                            mpesa_receipt=mpesa_receipt,
+                            phone=phone,
+                            expiry_date=(
+                                expires_at.astimezone(UTC).strftime("%b %d, %Y")
+                                if expires_at
+                                else None
+                            ),
+                            invoice_number=invoice_no,
+                            topup_credits=None if is_pro else tokens,
+                        )
+                        await _send_email_or_raise(
+                            email_service,
+                            to=user_email,
+                            subject=pay_sub,
+                            html_content=pay_html,
+                            plain_text=pay_text,
+                            user_id=uid,
+                            attachments=[
+                                {
+                                    "filename": f"GilaniAI-Invoice-{invoice_no}.pdf",
+                                    "content": base64.b64encode(pdf_bytes).decode("ascii"),
+                                }
+                            ],
+                        )
+
+                raw_payment_id = payload.get("payment_id")
+                if raw_payment_id:
+                    user_email = (
+                        await session.execute(select(User.email).where(User.id == uid))
+                    ).scalar_one_or_none()
+                    if user_email:
+                        payment_uuid = uuid.UUID(str(raw_payment_id))
+                        amount_kes = int(payload.get("amount_kes", 0))
+                        currency = str(payload.get("currency") or "KES")
+                        mpesa_receipt = str(payload.get("mpesa_receipt") or "CONFIRMED")
+                        phone = mask_phone_number(str(payload.get("phone") or ""))
+                        paid_at_raw = payload.get("paid_at")
+                        paid_at = (
+                            datetime.fromisoformat(str(paid_at_raw))
+                            if paid_at_raw
+                            else datetime.now(UTC)
+                        )
+                        expiry_raw = payload.get("expiry_date")
+                        expires_at = datetime.fromisoformat(str(expiry_raw)) if expiry_raw else None
+                        user_name = user_email.split("@")[0] if "@" in user_email else "Learner"
+                        invoice_no = format_invoice_number(payment_uuid, paid_at)
+                        plan_label = (
+                            "GilaniAI Pro (30 Days)"
+                            if is_pro
+                            else f"GilaniAI Credit Top-up (+{tokens:,} credits)"
+                        )
+                        pdf_bytes = generate_payment_invoice_pdf(
+                            invoice_number=invoice_no,
+                            payment_id=payment_uuid,
+                            user_name=user_name,
+                            user_email=user_email,
+                            phone=phone,
+                            plan_key="pro" if is_pro else "topup",
+                            amount_kes=amount_kes,
+                            currency=currency,
+                            mpesa_receipt=mpesa_receipt,
+                            paid_at=paid_at,
+                            topup_credits=0 if is_pro else tokens,
+                            expires_at=expires_at,
+                        )
+                        pay_sub, pay_html, pay_text = mpesa_receipt_email(
+                            user_name=user_name,
+                            plan_label=plan_label,
+                            amount_kes=amount_kes,
+                            mpesa_receipt=mpesa_receipt,
+                            phone=phone,
+                            expiry_date=(
+                                expires_at.astimezone(UTC).strftime("%b %d, %Y")
+                                if expires_at
+                                else None
+                            ),
+                            invoice_number=invoice_no,
+                            topup_credits=None if is_pro else tokens,
+                        )
+                        await _send_email_or_raise(
+                            email_service,
+                            to=user_email,
+                            subject=pay_sub,
+                            html_content=pay_html,
+                            plain_text=pay_text,
+                            user_id=uid,
+                            attachments=[
+                                {
+                                    "filename": f"GilaniAI-Invoice-{invoice_no}.pdf",
+                                    "content": base64.b64encode(pdf_bytes).decode("ascii"),
+                                }
+                            ],
+                        )
 
             elif event_type == "admin.ai_model_price_version_created":
                 provider = str(payload.get("provider_key", "unknown"))
                 model_key = str(payload.get("model_key", "unknown"))
-                display_name = str(payload.get("display_name", model_key))
+                display_name = str(payload.get("display_name") or "Configured AI Model")
                 version = int(payload.get("version", 0))
                 currency = str(payload.get("currency", "USD"))
                 input_price = str(payload.get("input_usd_per_million", "unknown"))
@@ -539,7 +689,7 @@ async def process_outbox_events(
                 if not source_reference.startswith(("https://", "http://")):
                     raise ValueError("AI model price alert contains an invalid source reference.")
                 summary = (
-                    f"{display_name} ({provider}/{model_key}), version {version}, "
+                    f"{display_name}, version {version}, "
                     f"effective {effective_from}; input {currency} {input_price} per million, "
                     f"output {currency} {output_price} per million."
                 )
@@ -547,16 +697,23 @@ async def process_outbox_events(
                     email_service,
                     to=settings.email_admin_address,
                     subject="GilaniAI AI model pricing schedule updated",
-                    html_content=(
-                        "<p>An administrator created a new immutable AI provider price version.</p>"
-                        f"<p>{escape(summary)}</p>"
-                        f'<p>Source: <a href="{escape(source_reference, quote=True)}">'
-                        f"{escape(source_reference)}</a></p>"
-                        "<p>This is an informational notice. It does not change existing "
-                        "learner balances or historical usage charges.</p>"
+                    html_content=base_email_template(
+                        heading="AI model pricing schedule updated",
+                        body=(
+                            "<p>An administrator created a new immutable AI model "
+                            "price version.</p>"
+                            f"<p>{escape(summary)}</p>"
+                            f'<p>Source: <a href="{escape(source_reference, quote=True)}" '
+                            'style="color:#C96A3D">'
+                            f"{escape(source_reference)}</a></p>"
+                            "<p>This is an informational notice. It does not change existing "
+                            "learner balances or historical usage charges.</p>"
+                        ),
+                        button_text="Open AI Billing",
+                        button_url=f"{settings.app_url.rstrip('/')}/admin/ai-billing",
                     ),
                     plain_text=(
-                        "An administrator created a new immutable AI provider price version.\n"
+                        "An administrator created a new immutable AI model price version.\n"
                         f"{summary}\nSource: {source_reference}\n"
                         "This notice does not change existing learner balances or historical "
                         "usage charges."

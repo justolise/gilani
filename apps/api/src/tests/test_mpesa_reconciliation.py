@@ -686,6 +686,7 @@ async def test_reconcile_recorded_checkout_rejects_status_only_and_admin_receipt
             evidence={"source": "daraja_stk_query"},
             provider_receipt="ADMIN_TYPED_RECEIPT",
         )
+    # pyrefly: ignore[unnecessary-comparison]
     assert repo.fulfilled is False
 
 
@@ -814,6 +815,7 @@ async def test_reconcile_unrecorded_checkout_requires_full_provider_evidence() -
         provider_receipt="RCPT999",
     )
     assert ok_resp.status == "completed"
+    # pyrefly: ignore[unnecessary-comparison]
     assert repo.fulfilled is True
     assert repo.subscription_activated is True
 
@@ -932,9 +934,14 @@ async def test_duplicate_callbacks_and_atomic_pro_subscription_activation(
     assert repo.payment.status == "completed"
     assert repo.payment.provider_receipt == "QWE123RTY"
     assert repo.activated_plans == ["pro"]
-    assert repo.outbox_events == [
-        ("subscription.activated", {"user_id": str(user_id), "plan": "pro"})
-    ]
+    assert len(repo.outbox_events) == 1
+    outbox_type, outbox_payload = repo.outbox_events[0]
+    assert outbox_type == "subscription.activated"
+    assert outbox_payload["user_id"] == str(user_id)
+    assert outbox_payload["plan"] == "pro"
+    assert outbox_payload["payment_id"] == str(payment_id)
+    assert outbox_payload["amount_kes"] == 500
+    assert outbox_payload["mpesa_receipt"] == "QWE123RTY"
     persisted_evidence = [
         item
         for item in session.added

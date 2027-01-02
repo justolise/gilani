@@ -38,6 +38,7 @@ class EmailService:
         reply_to: str | None = None,
         user_id: uuid.UUID | None = None,
         include_newsletter_unsubscribe: bool = False,
+        attachments: list[dict[str, str]] | None = None,
     ) -> bool:
         """
         Send a transactional email. If RESEND_API_KEY is configured, delivers
@@ -104,6 +105,8 @@ class EmailService:
                 payload["text"] = plain_text
             if reply_to:
                 payload["reply_to"] = reply_to
+            if attachments:
+                payload["attachments"] = attachments
 
             headers = {
                 "Authorization": f"Bearer {settings.resend_api_key}",

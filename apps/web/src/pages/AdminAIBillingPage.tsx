@@ -1489,7 +1489,7 @@ export const AdminAIBillingPage: React.FC = () => {
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">Provider usage and cost report</h2>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-xs">
+            <table className="w-full min-w-180 text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-foreground-muted">
                   <th className="p-2">Provider / model</th>
@@ -1683,7 +1683,7 @@ export const AdminAIBillingPage: React.FC = () => {
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-xs">
+                <table className="w-full min-w-170 text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-foreground-muted">
                       <th className="p-2">Model</th>

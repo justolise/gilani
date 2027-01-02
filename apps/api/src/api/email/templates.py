@@ -340,11 +340,36 @@ def mpesa_receipt_email(
     phone: str,
     expiry_date: str | None = None,
     app_url: str | None = None,
+    invoice_number: str | None = None,
+    topup_credits: int | None = None,
 ) -> tuple[str, str, str]:
     url = app_url or settings.app_url
-    subject = f"M-Pesa Payment Received — {mpesa_receipt} ({plan_label})"
+    subject = f"GilaniAI Payment Receipt — {mpesa_receipt} ({plan_label})"
     name = escape_html(user_name or "there")
     now_str = datetime.now(UTC).strftime("%b %d, %Y, %I:%M %p UTC")
+    mono_style = (
+        "font-size:13px;color:#f9fafb;font-weight:700;padding-bottom:8px;font-family:monospace"
+    )
+
+    invoice_row = ""
+    if invoice_number:
+        invoice_row = f"""
+      <tr>
+        <td style="font-size:12px;color:#6b7280;padding-bottom:8px;width:120px">Invoice No.</td>
+        <td style="{mono_style}">
+          {escape_html(invoice_number)}
+        </td>
+      </tr>"""
+
+    credits_row = ""
+    if topup_credits and topup_credits > 0:
+        credits_row = f"""
+      <tr>
+        <td style="font-size:12px;color:#6b7280;padding-bottom:8px">Credits Added</td>
+        <td style="font-size:13px;color:#f9fafb;font-weight:600;padding-bottom:8px">
+          +{topup_credits:,} credits
+        </td>
+      </tr>"""
 
     expiry_row = ""
     if expiry_date:
@@ -360,16 +385,15 @@ def mpesa_receipt_email(
         "margin-bottom:20px;background:#0f1117;border:1px solid #2a2d3a;"
         "border-radius:10px;padding:16px 20px"
     )
-    mono_style = (
-        "font-size:13px;color:#f9fafb;font-weight:700;padding-bottom:8px;font-family:monospace"
-    )
 
     body = f"""
     <p style="margin:0 0 14px">Hi <strong>{name}</strong>,</p>
     <p style="margin:0 0 18px">
       Your M-Pesa payment of <strong>KES {amount_kes:,}</strong> was successfully received.
+      Your official GilaniAI PDF invoice is attached and also available in your Billing page.
     </p>
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="{tbl_style}">
+      {invoice_row}
       <tr>
         <td style="font-size:12px;color:#6b7280;padding-bottom:8px;width:120px">Receipt No.</td>
         <td style="{mono_style}">
@@ -382,6 +406,7 @@ def mpesa_receipt_email(
           {escape_html(plan_label)}
         </td>
       </tr>
+      {credits_row}
       <tr>
         <td style="font-size:12px;color:#6b7280;padding-bottom:8px">Amount</td>
         <td style="font-size:13px;color:#10b981;font-weight:700;padding-bottom:8px">
@@ -398,17 +423,21 @@ def mpesa_receipt_email(
       </tr>
       {expiry_row}
     </table>
-    <p style="margin:0">Thank you for supporting GilaniAI!</p>"""
+    <p style="margin:0">Thank you for learning with GilaniAI!</p>"""
 
     html_content = base_email_template(
         heading="Payment Confirmed",
         body=body,
-        button_text="Go to Dashboard",
-        button_url=f"{url}/tutor",
-        footer_note="Retain this receipt for your records.",
+        button_text="View & Download Invoice",
+        button_url=f"{url.rstrip('/')}/billing",
+        footer_note="Retain this invoice & receipt for your records.",
         app_url=url,
     )
-    plain_text = f"Payment Confirmed: KES {amount_kes:,} for {plan_label}. Receipt: {mpesa_receipt}"
+    inv_part = f" Invoice: {invoice_number}." if invoice_number else ""
+    plain_text = (
+        f"Payment Confirmed: KES {amount_kes:,} for {plan_label}. "
+        f"Receipt: {mpesa_receipt}.{inv_part} Download your invoice at {url.rstrip('/')}/billing"
+    )
     return subject, html_content, plain_text
 
 
