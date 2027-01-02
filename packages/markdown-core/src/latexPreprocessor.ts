@@ -1,4 +1,3 @@
-/* eslint-disable no-useless-escape, no-control-regex */
 // Map of digit → Unicode subscript character
 const SUBSCRIPT: Record<string, string> = {
   "0": "₀",
@@ -278,9 +277,11 @@ export const MATH_MACROS: Record<string, string> = {
  * Repair pmatrix/bmatrix blocks where the AI omitted \\ row separators.
  */
 export function repairMatrix(math: string): string {
-  // Recover a common generation typo: a matrix closer emitted as `\\end{pmatrix}`.
-  // The LaTeX row break is `\\\\`, but the environment closer is `\\end{...}`.
-  const normalized = math.replace(/\\\\end\{([bBpvV]?matrix)\}/g, "\\end{$1}");
+  // Recover a common generation typo: a matrix closer emitted as `\\end{pmatrix}`,
+  // or a stray unclosed `\text{` before `\end{pmatrix}`.
+  const normalized = math
+    .replace(/\\\\end\{([bBpvV]?matrix)\}/g, "\\end{$1}")
+    .replace(/\\text\{\s*(?=\\end\{[bBpvV]?matrix\})/g, "");
   return normalized.replace(
     /(\\begin\{[bBpvV]?matrix\})([ \t\S]*?)(\\end\{[bBpvV]?matrix\})/g,
     (_m, open, inner, close) => {

@@ -1,11 +1,16 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/contrib/mhchem";
-import { MARKDOWN_KATEX_OPTIONS, parseMarkdownDocument, prepareMarkdownContent, type MarkdownContentKind } from "@gilaniai/markdown-core";
+import {
+  MARKDOWN_KATEX_OPTIONS,
+  parseMarkdownDocument,
+  prepareMarkdownContent,
+  type MarkdownContentKind,
+} from "@gilaniai/markdown-core";
 
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { CalloutCard } from "./markdown/CalloutCards";
@@ -85,18 +90,61 @@ function remarkDisableIndentedCode(this: { data: () => Record<string, unknown> }
 }
 
 export const StreamingMarkdown: React.FC<StreamingMarkdownProps> = React.memo(
-  ({ content, isStreaming = false, className = "", disableLinks = false, contentKind = "tutor" }) => {
+  ({
+    content,
+    isStreaming = false,
+    className = "",
+    disableLinks = false,
+    contentKind = "tutor",
+  }) => {
     // Parsing Markdown + KaTeX on every token delta is expensive on low-end phones.
-    // During generation, render the latest accumulated text at most every 80 ms.
+    // Throttle (do not debounce) updates to ~60 ms so tokens render smoothly without freezing.
     const [streamingContent, setStreamingContent] = useState(content);
+    const latestContentRef = useRef(content);
+    const lastFlushAtRef = useRef(0);
+    const throttleTimerRef = useRef<number | null>(null);
+    latestContentRef.current = content;
+
     useEffect(() => {
       if (!isStreaming) {
+        if (throttleTimerRef.current !== null) {
+          window.clearTimeout(throttleTimerRef.current);
+          throttleTimerRef.current = null;
+        }
+        setStreamingContent(content);
+        lastFlushAtRef.current = Date.now();
+        return;
+      }
+
+      const now = Date.now();
+      const elapsed = now - lastFlushAtRef.current;
+      if (elapsed >= 60) {
+        if (throttleTimerRef.current !== null) {
+          window.clearTimeout(throttleTimerRef.current);
+          throttleTimerRef.current = null;
+        }
+        lastFlushAtRef.current = now;
         setStreamingContent(content);
         return;
       }
-      const timer = window.setTimeout(() => setStreamingContent(content), 80);
-      return () => window.clearTimeout(timer);
+
+      if (throttleTimerRef.current === null) {
+        throttleTimerRef.current = window.setTimeout(() => {
+          throttleTimerRef.current = null;
+          lastFlushAtRef.current = Date.now();
+          setStreamingContent(latestContentRef.current);
+        }, 60 - elapsed);
+      }
     }, [content, isStreaming]);
+
+    useEffect(
+      () => () => {
+        if (throttleTimerRef.current !== null) {
+          window.clearTimeout(throttleTimerRef.current);
+        }
+      },
+      [],
+    );
 
     const renderContent = isStreaming ? streamingContent : content;
     const processed = useMemo(() => {

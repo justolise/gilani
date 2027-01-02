@@ -186,10 +186,14 @@ async def generate_thread_title(
             if credit_reservation is not None and db is not None and user_id is not None:
                 from api.services.ai_credit_billing_service import AICreditBillingService
 
-                await AICreditBillingService(db).settle_from_usage(
-                    user_id=user_id,
-                    operation_id=operation_id,
-                )
+                billing = AICreditBillingService(db)
+                if provider_total_tokens == 0 and not provider_usage:
+                    await billing.release(user_id=user_id, operation_id=operation_id)
+                else:
+                    await billing.settle_from_usage(
+                        user_id=user_id,
+                        operation_id=operation_id,
+                    )
         except Exception:
             logger.exception("[title_generator] Could not persist provider usage")
 

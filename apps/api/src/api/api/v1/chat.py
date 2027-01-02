@@ -1620,6 +1620,7 @@ async def _stream_chat(
                 }
             )
         yield _sse_message_id(str(assistant_msg.id))
+        provider_call_started = True
         provider_call_started_at = time.perf_counter()
         provider_call_completed = False
         async with chat_bulkhead.acquire():
@@ -1807,6 +1808,7 @@ async def _stream_chat(
                         ),
                     ),
                 ]
+                provider_call_started = True
                 provider_call_started_at = time.perf_counter()
                 provider_call_completed = False
                 async for cont_chunk in _stream_with_keepalives(
