@@ -187,7 +187,10 @@ class FallbackChainProvider(LLMProvider):
             except Exception as exc:
                 last_error = exc
                 attempt_record["status"] = "failed"
-                attempt_record["error_code"] = getattr(exc, "code", type(exc).__name__)
+                raw_code = getattr(exc, "code", None)
+                attempt_record["error_code"] = (
+                    str(raw_code) if raw_code is not None else type(exc).__name__
+                )
                 logger.warning(
                     "Provider %s failed (yielded_any=%s): %s",
                     name,

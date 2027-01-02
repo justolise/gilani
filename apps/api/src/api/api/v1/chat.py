@@ -1586,6 +1586,7 @@ async def _stream_chat(
         content="",
         status="streaming",
     )
+    assistant_msg_id = assistant_msg.id
     await db.commit()
     last_checkpoint_length = 0
     provider = None
@@ -1623,7 +1624,7 @@ async def _stream_chat(
                 operation_id=operation_id,
                 provider_call_index=call["provider_call_index"],
                 user_id=principal.user_id,
-                assistant_message_id=assistant_msg.id,
+                assistant_message_id=assistant_msg_id,
                 request_id=call.get("request_id") or request_id_ctx.get() or None,
                 task_type="chat",
                 provider_key=call["provider_key"],

@@ -132,7 +132,7 @@ class AIUsageService:
             "price_version_id": price.id if price else None,
             "routing_policy_version": routing_policy_version,
             "latency_ms": max(latency_ms, 0) if latency_ms is not None else None,
-            "error_code": error_code,
+            "error_code": error_code[:64] if error_code is not None else None,
             "metadata_": metadata or {},
             "created_at": now,
         }
