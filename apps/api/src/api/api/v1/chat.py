@@ -2186,10 +2186,12 @@ async def _stream_chat(
             }
         )
 
-        # 7. Queue title generation outside the response stream. A deterministic
-        # fallback is used only if Redis cannot accept the durable job.
+        # 7. Queue title generation only on the first user message of a thread
+        # whose title is still generic. Subsequent messages on the same thread
+        # keep the existing title.
+        is_first_user_message = sum(1 for item in history if item.role == "user") <= 1
         normalized_title = (thread.title or "").strip().lower()
-        if normalized_title in {
+        if is_first_user_message and normalized_title in {
             "",
             "new chat",
             "untitled",

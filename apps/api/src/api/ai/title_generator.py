@@ -82,6 +82,7 @@ async def generate_thread_title(
         return FALLBACK_DEFAULT_TITLE
 
     provider = None
+    provider_call_started = False
     operation_id = uuid.uuid4()
     credit_reservation = None
     provider_usage: dict[str, object] | None = None
@@ -89,7 +90,7 @@ async def generate_thread_title(
     provider_started_at = time.perf_counter()
 
     async def persist_usage(status: str, error_code: str | None = None) -> None:
-        if db is None or user_id is None or provider is None:
+        if db is None or user_id is None or provider is None or not provider_call_started:
             return
         from api.services.ai_usage_service import AIUsageService
 
@@ -155,6 +156,7 @@ async def generate_thread_title(
         ]
 
         full_text = ""
+        provider_call_started = True
         async for chunk in provider.stream(
             messages,
             model=provider_model,

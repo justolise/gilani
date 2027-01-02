@@ -1007,10 +1007,19 @@ class AICreditBillingService:
         provider_cost_unknown = False
         total_input_tokens = 0
         total_output_tokens = 0
+        has_priced_event = any(
+            getattr(event, "provider_cost_usd", None) is not None for event in events
+        )
         for event in events:
             event_provider_cost = getattr(event, "provider_cost_usd", None)
             if event_provider_cost is None:
-                provider_cost_unknown = True
+                is_zero_token_failed_fallback = (
+                    has_priced_event
+                    and getattr(event, "status", None) == "failed"
+                    and getattr(event, "total_tokens", 0) == 0
+                )
+                if not is_zero_token_failed_fallback:
+                    provider_cost_unknown = True
             else:
                 provider_cost_total += Decimal(event_provider_cost)
             total_input_tokens += getattr(event, "input_tokens", 0)
