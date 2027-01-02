@@ -311,7 +311,7 @@ async def get_ai_usage_report(
         )
         .order_by(AIUsageEvent.provider_key, AIUsageEvent.model_key, AIUsageEvent.task_type)
     )
-    return [AIUsageReportRow(**row._mapping) for row in result.all()]
+    return [AIUsageReportRow.model_validate(row._mapping) for row in result.all()]
 
 
 @router.get("/reservations/review", response_model=list[AIReservationReviewItem])
@@ -340,7 +340,7 @@ async def list_ai_reservations_for_review(
         )
         .group_by(AIUsageEvent.operation_id)
     )
-    usage_counts = {operation_id: int(count) for operation_id, count in usage_result.all()}
+    usage_counts = {operation_id: count for operation_id, count in usage_result.all()}
     return [
         AIReservationReviewItem.model_validate(reservation).model_copy(
             update={"usage_event_count": usage_counts.get(reservation.operation_id, 0)}
@@ -369,6 +369,33 @@ async def release_unused_ai_reservation(
     if reservation is None:
         raise NotFoundError("AI credit reservation not found.")
     return await AICreditBillingService(db).release_reviewed_unused(
+        user_id=reservation.user_id,
+        operation_id=reservation.operation_id,
+        admin_actor_id=principal.user_id,
+        reason=payload.reason,
+    )
+
+
+@router.post(
+    "/reservations/{reservation_id}/resolve-review",
+    response_model=AIReservationReviewItem,
+)
+async def resolve_reviewed_ai_reservation(
+    reservation_id: uuid.UUID,
+    payload: AIReservationReleaseRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> AICreditReservation:
+    await _admin_context(db, principal)
+    result = await db.execute(
+        select(AICreditReservation)
+        .where(AICreditReservation.id == reservation_id)
+        .with_for_update()
+    )
+    reservation = result.scalar_one_or_none()
+    if reservation is None:
+        raise NotFoundError("AI credit reservation not found.")
+    return await AICreditBillingService(db).resolve_reviewed_reservation(
         user_id=reservation.user_id,
         operation_id=reservation.operation_id,
         admin_actor_id=principal.user_id,

@@ -2275,6 +2275,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai-billing/reservations/{reservation_id}/resolve-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Reviewed Ai Reservation */
+        post: operations["resolve_reviewed_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__resolve_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/ai-billing/reservations/{reservation_id}/write-off": {
         parameters: {
             query?: never;
@@ -10792,6 +10809,41 @@ export interface operations {
         };
     };
     release_unused_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__release_unused_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIReservationReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReservationReviewItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_reviewed_ai_reservation_v1_admin_ai_billing_reservations__reservation_id__resolve_review_post: {
         parameters: {
             query?: never;
             header?: never;

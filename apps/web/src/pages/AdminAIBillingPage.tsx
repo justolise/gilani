@@ -516,6 +516,23 @@ export const AdminAIBillingPage: React.FC = () => {
     }
   };
 
+  const resolveReview = async (reservation: AIReservationReviewItem) => {
+    const reason = window.prompt(
+      "Enter a review resolution note to clear the hold (at least 10 characters).",
+    );
+    if (!reason || reason.trim().length < 10) return;
+    setSaving(true);
+    try {
+      await api.resolveReviewedAIReservation(reservation.id, { reason: reason.trim() });
+      toast.success("Reservation review resolved and billing hold cleared.");
+      await loadAll();
+    } catch (err: unknown) {
+      toast.error(getFriendlyErrorMessage(err, "Unable to resolve reservation review."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const importProviderInvoice = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const lines = invoiceLinesText
@@ -1756,6 +1773,18 @@ export const AdminAIBillingPage: React.FC = () => {
                     onClick={() => void releaseUnused(reservation)}
                   >
                     Release unused credits
+                  </Button>
+                )}
+              {reservation.unpaid_credits === 0 &&
+                reservation.usage_event_count > 0 &&
+                reservation.status === "needs_review" && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={() => void resolveReview(reservation)}
+                  >
+                    Resolve &amp; clear hold
                   </Button>
                 )}
             </div>

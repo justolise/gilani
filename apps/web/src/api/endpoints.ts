@@ -144,6 +144,8 @@ export const API_ENDPOINTS = {
       writeOffReservation: (id: string) => `/v1/admin/ai-billing/reservations/${id}/write-off`,
       releaseUnusedReservation: (id: string) =>
         `/v1/admin/ai-billing/reservations/${id}/release-unused`,
+      resolveReviewedReservation: (id: string) =>
+        `/v1/admin/ai-billing/reservations/${id}/resolve-review`,
       routingPolicies: "/v1/admin/ai/routing-policies",
       providerInvoices: "/v1/admin/ai-billing/provider-invoices",
       providerSpendLimits: "/v1/admin/ai-billing/spend-limits",

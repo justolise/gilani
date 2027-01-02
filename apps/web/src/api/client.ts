@@ -2430,6 +2430,16 @@ export class GilaniApiClient {
     );
   }
 
+  resolveReviewedAIReservation(
+    id: string,
+    payload: { reason: string },
+  ): Promise<AIReservationReviewItem> {
+    return this.request<AIReservationReviewItem>(
+      API_ENDPOINTS.admin.aiBilling.resolveReviewedReservation(id),
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  }
+
   writeOffAIReservation(id: string, payload: { reason: string }): Promise<AIReservationReviewItem> {
     return this.request<AIReservationReviewItem>(
       API_ENDPOINTS.admin.aiBilling.writeOffReservation(id),

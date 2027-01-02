@@ -528,7 +528,7 @@ class AICreditBillingService:
             policy_model_ids = [routing_policy.primary_model_id]
             if routing_policy.allow_fallback:
                 policy_model_ids.extend(
-                    uuid.UUID(str(model_id))
+                    uuid.UUID(model_id)
                     for model_id in (routing_policy.fallback_model_ids or [])
                 )
             policy_models_result = await self._db.execute(
@@ -1008,12 +1008,8 @@ class AICreditBillingService:
                 provider_cost_unknown = True
             else:
                 provider_cost_total += Decimal(event_provider_cost)
-            total_input_tokens += int(getattr(event, "input_tokens", 0)) + int(
-                getattr(event, "cached_input_tokens", 0)
-            )
-            total_output_tokens += int(getattr(event, "output_tokens", 0)) + int(
-                getattr(event, "reasoning_tokens", 0)
-            )
+            total_input_tokens += getattr(event, "input_tokens", 0) + getattr(event, "cached_input_tokens", 0)
+            total_output_tokens += getattr(event, "output_tokens", 0) + getattr(event, "reasoning_tokens", 0)
 
         policy_version_mismatch = bool(
             reservation.routing_policy_version
@@ -1226,7 +1222,7 @@ class AICreditBillingService:
                 AICreditReservation.id != reservation.id,
             )
         )
-        if int(other_review_result.scalar_one() or 0) == 0:
+        if (other_review_result.scalar_one() or 0) == 0:
             wallet.billing_hold = False
 
         self._db.add(
@@ -1240,6 +1236,103 @@ class AICreditBillingService:
                     "user_id": str(user_id),
                     "operation_id": str(operation_id),
                     "reserved_credits": reservation.reserved_credits,
+                    "included_refunded": included_refund,
+                    "purchased_refunded": purchased_refund,
+                    "reason": normalized_reason,
+                },
+                created_at=now,
+            )
+        )
+        await self._db.commit()
+        return reservation
+
+    async def resolve_reviewed_reservation(
+        self,
+        *,
+        user_id: uuid.UUID,
+        operation_id: uuid.UUID,
+        admin_actor_id: uuid.UUID,
+        reason: str,
+    ) -> AICreditReservation:
+        """Resolve a reviewed reservation with no unpaid shortfall and clear wallet hold."""
+        normalized_reason = reason.strip()
+        if len(normalized_reason) < 10:
+            raise BadRequestError(
+                "A meaningful review reason is required to resolve this reservation."
+            )
+
+        await self._set_user_context(user_id)
+        result = await self._db.execute(
+            select(AICreditReservation)
+            .where(AICreditReservation.operation_id == operation_id)
+            .with_for_update()
+        )
+        reservation = result.scalar_one_or_none()
+        if reservation is None or reservation.user_id != user_id:
+            raise NotFoundError("AI credit reservation not found.")
+        if reservation.status == "settled":
+            return reservation
+        if reservation.status != "needs_review" or reservation.unpaid_credits > 0:
+            raise ConflictError(
+                "Only a reviewed reservation without an unpaid shortfall can be resolved here."
+            )
+
+        wallet = await self._wallet_for_update(user_id)
+        now = datetime.now(UTC)
+        included_refund = 0
+        purchased_refund = 0
+        if reservation.settled_credits == 0:
+            included_period_active = (
+                reservation.included_period_end is not None
+                and reservation.included_period_end == wallet.included_period_end
+                and reservation.included_period_start == wallet.included_period_start
+                and reservation.included_period_end > now.date()
+            )
+            included_refund = reservation.included_credits if included_period_active else 0
+            purchased_refund = reservation.purchased_credits
+            if included_refund:
+                wallet.included_credits_remaining += included_refund
+                self._add_ledger_entry(
+                    user_id=user_id,
+                    reservation_id=reservation.id,
+                    delta=included_refund,
+                    entry_type="ai_reservation_release_included",
+                    idempotency_key=f"ai-review-resolve:{operation_id}:included",
+                )
+            if purchased_refund:
+                wallet.balance_tokens += purchased_refund
+                self._add_ledger_entry(
+                    user_id=user_id,
+                    reservation_id=reservation.id,
+                    delta=purchased_refund,
+                    entry_type="ai_reservation_release_purchased",
+                    idempotency_key=f"ai-review-resolve:{operation_id}:purchased",
+                )
+
+        reservation.status = "settled"
+        reservation.settled_at = now
+        other_review_result = await self._db.execute(
+            select(func.count(AICreditReservation.id)).where(
+                AICreditReservation.user_id == user_id,
+                AICreditReservation.status == "needs_review",
+                AICreditReservation.id != reservation.id,
+            )
+        )
+        if (other_review_result.scalar_one() or 0) == 0:
+            wallet.billing_hold = False
+
+        self._db.add(
+            AuditLog(
+                id=uuid.uuid4(),
+                actor_id=admin_actor_id,
+                action="ai_billing.reservation_review_resolved",
+                subject_id=reservation.id,
+                request_id=request_id_ctx.get() or None,
+                metadata_={
+                    "user_id": str(user_id),
+                    "operation_id": str(operation_id),
+                    "reserved_credits": reservation.reserved_credits,
+                    "settled_credits": reservation.settled_credits,
                     "included_refunded": included_refund,
                     "purchased_refunded": purchased_refund,
                     "reason": normalized_reason,
