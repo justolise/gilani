@@ -2269,7 +2269,7 @@ async def send_message(
                 await asyncio.gather(renewal_task, return_exceptions=True)
                 try:
                     # pyrefly: ignore[unused-coroutine]
-                    if lock.owned():
+                    if await lock.owned():
                         await lock.release()
                 except Exception:
                     logger.exception("[chat] failed to release conversation lock")
