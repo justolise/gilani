@@ -7,4 +7,5 @@ package-lock.json
 bun.lock
 routeTree.gen.ts
 android/app/src/main/assets/
+apps/web/src/api/schema.d.ts
 
