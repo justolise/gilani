@@ -2208,10 +2208,23 @@ async def _stream_chat(
                 await db.commit()
                 yield _sse_thread_header(fallback_title)
     except Exception as persist_exc:
-        # Stream already delivered — log but don't re-raise
+        # Stream already delivered — log and still settle/release any credit reservation.
         import logging
 
         logging.getLogger(__name__).error("[chat] persist_failed: %s", persist_exc, exc_info=True)
+        try:
+            await db.rollback()
+            if credit_reservation is not None:
+                from api.services.ai_credit_billing_service import AICreditBillingService
+
+                await persist_provider_usage(status="completed")
+                await db.commit()
+                await AICreditBillingService(db).settle_from_usage(
+                    user_id=principal.user_id,
+                    operation_id=operation_id,
+                )
+        except Exception:
+            logger.exception("[chat] fallback settlement after persist_failed also failed")
 
     yield _sse_done()
 
