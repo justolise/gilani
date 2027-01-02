@@ -9551,6 +9551,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 search?: string | null;
+                role?: string | null;
             };
             header?: never;
             path?: never;

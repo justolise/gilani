@@ -87,7 +87,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => window.clearTimeout(timeout);
   }, [query]);
 
-  const loadUsers = async (targetPage = page, search = debouncedQuery) => {
+  const loadUsers = async (targetPage = page, search = debouncedQuery, role = roleFilter) => {
     setLoading(true);
     setError(null);
     try {
@@ -95,6 +95,7 @@ export const AdminUsersPage: React.FC = () => {
         limit: PAGE_SIZE,
         offset: (targetPage - 1) * PAGE_SIZE,
         search,
+        role: role === "all" ? undefined : role,
       });
       setUsers(res.users || []);
       setTotal(res.total || 0);
@@ -116,6 +117,7 @@ export const AdminUsersPage: React.FC = () => {
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
           search: debouncedQuery,
+          role: roleFilter === "all" ? undefined : roleFilter,
         });
         if (!ignore) {
           setUsers(res.users || []);
@@ -135,7 +137,7 @@ export const AdminUsersPage: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [api, toast, page, debouncedQuery]);
+  }, [api, toast, page, debouncedQuery, roleFilter]);
 
   const openRoleModal = (profile: AdminUserProfile) => {
     setRoleTarget(profile);
@@ -428,7 +430,10 @@ export const AdminUsersPage: React.FC = () => {
             <button
               key={r}
               type="button"
-              onClick={() => setRoleFilter(r)}
+              onClick={() => {
+                setRoleFilter(r);
+                setPage(1);
+              }}
               className={`rounded-lg px-3 py-1 text-xs font-semibold capitalize transition-colors cursor-pointer ${
                 roleFilter === r
                   ? "bg-primary text-primary-foreground"

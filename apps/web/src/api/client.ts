@@ -2451,11 +2451,13 @@ export class GilaniApiClient {
     limit?: number;
     offset?: number;
     search?: string;
+    role?: "student" | "teacher" | "admin";
   }): Promise<AdminUserListResponse> {
     const qs = new URLSearchParams();
     if (params?.limit !== undefined) qs.set("limit", String(params.limit));
     if (params?.offset !== undefined) qs.set("offset", String(params.offset));
     if (params?.search?.trim()) qs.set("search", params.search.trim());
+    if (params?.role) qs.set("role", params.role);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<AdminUserListResponse>(`${API_ENDPOINTS.admin.users}${suffix}`, {
       method: "GET",

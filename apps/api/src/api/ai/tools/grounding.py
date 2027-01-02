@@ -317,6 +317,18 @@ def should_pre_search_web(user_prompt: str) -> bool:
     )
 
 
+def should_pre_run_code(user_prompt: str) -> bool:
+    """Return True if pre-stream sandboxed code execution will trigger for this prompt."""
+    prompt_clean = user_prompt.strip()
+    has_key = bool(settings.e2b_api_key.strip() or settings.judge0_api_key.strip())
+    has_snippet = bool(re.search(r"```(?:python)?\s*(.*?)```", prompt_clean, re.DOTALL))
+    return (
+        has_key
+        and has_snippet
+        and any(re.search(pat, prompt_clean, re.IGNORECASE) for pat in _CODE_CALC_TRIGGER_PATTERNS)
+    )
+
+
 async def run_pre_stream_grounding(
     *,
     user_prompt: str,
@@ -351,7 +363,11 @@ async def run_pre_stream_grounding(
     )
     # Check if prompt includes explicit code snippet
     code_snippet_match = re.search(r"```(?:python)?\s*(.*?)```", prompt_clean, re.DOTALL)
-    if should_run_code and code_snippet_match and settings.judge0_api_key:
+    if (
+        should_run_code
+        and code_snippet_match
+        and (settings.e2b_api_key.strip() or settings.judge0_api_key.strip())
+    ):
         code_to_run = code_snippet_match.group(1).strip()
         tasks.append(asyncio.create_task(execute_code_sandboxed(code_to_run, "python")))
     else:

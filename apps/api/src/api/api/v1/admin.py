@@ -148,6 +148,7 @@ async def list_admin_users(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     search: str | None = Query(default=None, max_length=120),
+    role: str | None = Query(default=None, pattern="^(student|teacher|admin)$"),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     search_term = search.strip() if search else ""
@@ -163,6 +164,32 @@ async def list_admin_users(
         )
         total_stmt = total_stmt.where(search_filter)
         users_stmt = users_stmt.where(search_filter)
+
+    if role == "admin":
+        admin_ids = select(UserRole.user_id).where(
+            UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None),
+        )
+        total_stmt = total_stmt.where(User.id.in_(admin_ids))
+        users_stmt = users_stmt.where(User.id.in_(admin_ids))
+    elif role == "teacher":
+        teacher_ids = select(UserRole.user_id).where(
+            UserRole.role_key == "teacher",
+            UserRole.revoked_at.is_(None),
+        )
+        admin_ids = select(UserRole.user_id).where(
+            UserRole.role_key == "admin",
+            UserRole.revoked_at.is_(None),
+        )
+        total_stmt = total_stmt.where(User.id.in_(teacher_ids), ~User.id.in_(admin_ids))
+        users_stmt = users_stmt.where(User.id.in_(teacher_ids), ~User.id.in_(admin_ids))
+    elif role == "student":
+        elevated_ids = select(UserRole.user_id).where(
+            UserRole.role_key.in_(("admin", "teacher")),
+            UserRole.revoked_at.is_(None),
+        )
+        total_stmt = total_stmt.where(~User.id.in_(elevated_ids))
+        users_stmt = users_stmt.where(~User.id.in_(elevated_ids))
 
     total_users = (await db.execute(total_stmt)).scalar() or 0
     users_stmt = users_stmt.order_by(User.created_at.desc()).limit(limit).offset(offset)

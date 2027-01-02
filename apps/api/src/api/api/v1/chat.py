@@ -1130,18 +1130,70 @@ async def _stream_chat(
         return
 
     # 4. Pre-stream grounding & tools: Load profile, RAG notes, web search / code verification
-    from api.ai.tools.grounding import run_pre_stream_grounding, should_pre_search_web
+    from api.ai.tools.grounding import (
+        run_pre_stream_grounding,
+        should_pre_run_code,
+        should_pre_search_web,
+    )
 
     identity_repo = IdentityRepository(db)
     knowledge_svc = KnowledgeService(db)
     last_user_text = safety_assessment.sanitized_text
-    yield _sse_activity("context", "Preparing your study context…", "active")
+    prompt_lower = last_user_text.lower()
+    references_learning_context = bool(payload.attachment_url) or any(
+        kw in prompt_lower
+        for kw in (
+            "note",
+            "notes",
+            "syllabus",
+            "curriculum",
+            "kcse",
+            "cbc",
+            "igcse",
+            "my study",
+            "study plan",
+            "past paper",
+        )
+    )
+    non_context_tool_query = (
+        should_pre_search_web(last_user_text)
+        or should_pre_run_code(last_user_text)
+        or any(
+            kw in prompt_lower
+            for kw in (
+                "python",
+                "javascript",
+                "typescript",
+                "code",
+                "function",
+                "script",
+                "algorithm",
+                "debug",
+                "search web",
+                "search the web",
+                "look up",
+                "balance",
+                "solve",
+                "calculate",
+                "compute",
+                "derivative",
+                "integral",
+            )
+        )
+    )
+    skip_study_context_ui = non_context_tool_query and not references_learning_context
+    if not skip_study_context_ui:
+        yield _sse_activity("context", "Preparing your study context…", "active")
     context_started_at = time.perf_counter()
 
     async def load_context():
         # AsyncSession is not safe for concurrent use; keep these queries sequential.
         profile = await identity_repo.get_profile(principal.user_id)
         has_notes = await knowledge_svc.has_user_notes(principal.user_id)
+        if skip_study_context_ui and not has_notes:
+            from api.services.knowledge_service import RAGContext
+
+            return profile, has_notes, RAGContext.empty()
         rag_ctx = await knowledge_svc.retrieve_context(
             user_id=principal.user_id,
             query=last_user_text,
@@ -1175,7 +1227,8 @@ async def _stream_chat(
         yield _sse_done()
         return
 
-    yield _sse_activity("context", "Study context ready", "completed")
+    if not skip_study_context_ui:
+        yield _sse_activity("context", "Study context ready", "completed")
     student_name = profile.display_name if profile else None
 
     # Expose source metadata to the client and persist it with the assistant turn.
@@ -1231,6 +1284,16 @@ async def _stream_chat(
                 "toolName": "searchWeb",
             }
         )
+    pre_code_id: str | None = None
+    if should_pre_run_code(last_user_text):
+        pre_code_id = f"pre_code_{uuid.uuid4().hex[:8]}"
+        yield _sse_data(
+            {
+                "type": "tool-call",
+                "toolCallId": pre_code_id,
+                "toolName": "evaluateCode",
+            }
+        )
 
     # Proactively run pre-stream tools (web search, sandboxed code calculation) before first token
     grounding_started_at = time.perf_counter()
@@ -1267,6 +1330,15 @@ async def _stream_chat(
                 "toolCallId": pre_search_id,
                 "toolName": "searchWeb",
                 "ok": bool(grounding.sources),
+            }
+        )
+    if pre_code_id is not None:
+        yield _sse_data(
+            {
+                "type": "tool-result",
+                "toolCallId": pre_code_id,
+                "toolName": "evaluateCode",
+                "ok": bool(grounding.code_execution),
             }
         )
     grounded_context = grounding.formatted_context()
@@ -1620,6 +1692,7 @@ async def _stream_chat(
                 }
             )
         yield _sse_message_id(str(assistant_msg.id))
+        yield _sse_activity("thinking", "Thinking…", "active")
         provider_call_started = True
         provider_call_started_at = time.perf_counter()
         provider_call_completed = False
