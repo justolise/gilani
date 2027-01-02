@@ -1228,6 +1228,7 @@ class AICreditBillingService:
         if (other_review_result.scalar_one() or 0) == 0:
             wallet.billing_hold = False
 
+        await self._set_user_context(admin_actor_id)
         self._db.add(
             AuditLog(
                 id=uuid.uuid4(),
@@ -1324,6 +1325,7 @@ class AICreditBillingService:
         if (other_review_result.scalar_one() or 0) == 0:
             wallet.billing_hold = False
 
+        await self._set_user_context(admin_actor_id)
         self._db.add(
             AuditLog(
                 id=uuid.uuid4(),
