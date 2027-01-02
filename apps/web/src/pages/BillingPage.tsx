@@ -25,6 +25,22 @@ import type {
   AIMonthlySpendStatus,
 } from "../api/client";
 
+const AI_TASK_LABELS: Record<string, string> = {
+  chat: "Chats",
+  rag_query_embedding: "Embeddings",
+  quiz_rag_embedding: "Embeddings",
+  global_resource_embedding: "Embeddings",
+  note_embedding: "Notes",
+  study_plan_generation: "Planner",
+  quiz_generation: "Quizzes",
+  thread_title: "Title",
+  audio_transcription: "Audio",
+};
+
+function formatAITaskLabel(taskType: string): string {
+  return AI_TASK_LABELS[taskType] ?? taskType.replaceAll("_", " ");
+}
+
 export const BillingPage: React.FC = () => {
   const { api } = useAuth();
   const toast = useToast();
@@ -397,18 +413,16 @@ export const BillingPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {aiUsage.map((item) => (
+                  {aiUsage.map((item, index) => (
                     <tr
-                      key={`${item.operation_id}:${item.created_at}:${item.model_key}`}
+                      key={`${item.operation_id}:${item.created_at}:${index}`}
                       className="border-b border-border/60"
                     >
                       <td className="p-2 whitespace-nowrap">
                         {new Date(item.created_at).toLocaleString()}
                       </td>
-                      <td className="p-2">{item.task_type.replaceAll("_", " ")}</td>
-                      <td className="p-2">
-                        {item.provider_key}/{item.model_key}
-                      </td>
+                      <td className="p-2">{formatAITaskLabel(item.task_type)}</td>
+                      <td className="p-2">{item.display_name ?? "—"}</td>
                       <td className="p-2">{item.total_tokens.toLocaleString()}</td>
                       <td className="p-2 capitalize">
                         {item.status} · {item.usage_source.replaceAll("_", " ")}

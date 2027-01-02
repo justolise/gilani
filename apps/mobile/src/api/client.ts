@@ -229,8 +229,7 @@ export interface AIUsageHistoryItem {
   operation_id: string;
   created_at: string;
   task_type: string;
-  provider_key: string;
-  model_key: string;
+  display_name?: string | null;
   status: "completed" | "interrupted" | "failed" | "partial" | string;
   usage_source: "provider" | "provider_total_only" | "estimated" | "unknown" | string;
   input_tokens: number;

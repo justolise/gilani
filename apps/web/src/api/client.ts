@@ -243,8 +243,7 @@ export interface AIUsageHistoryItem {
   operation_id: string;
   created_at: string;
   task_type: string;
-  provider_key: string;
-  model_key: string;
+  display_name: string | null;
   status: string;
   usage_source: string;
   input_tokens: number;

@@ -6,11 +6,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db.models.ai_billing import AIModelCatalog, AIModelPriceVersion, AIUsageEvent
+from api.schemas.ai_billing import AIUsageHistoryItem
 from api.services.ai_usage_metering import calculate_usage_cost, normalize_provider_usage
 
 
@@ -206,3 +207,48 @@ class AIUsageService:
                 )
             )
         return events
+
+
+async def list_user_ai_usage_history(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+) -> list[AIUsageHistoryItem]:
+    """Return learner-safe AI usage history using configured catalog display names."""
+    result = await db.execute(
+        select(AIUsageEvent, AIModelCatalog.display_name)
+        .outerjoin(
+            AIModelCatalog,
+            and_(
+                AIModelCatalog.provider_key == AIUsageEvent.provider_key,
+                AIModelCatalog.model_key == AIUsageEvent.model_key,
+            ),
+        )
+        .where(
+            AIUsageEvent.user_id == user_id,
+            AIUsageEvent.billing_scope == "user",
+        )
+        .order_by(AIUsageEvent.created_at.desc(), AIUsageEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        AIUsageHistoryItem(
+            operation_id=event.operation_id,
+            created_at=event.created_at,
+            task_type=event.task_type,
+            display_name=display_name,
+            status=event.status,
+            usage_source=event.usage_source,
+            input_tokens=event.input_tokens,
+            output_tokens=event.output_tokens,
+            cached_input_tokens=event.cached_input_tokens,
+            reasoning_tokens=event.reasoning_tokens,
+            total_tokens=event.total_tokens,
+            quoted_customer_charge_credits=event.quoted_customer_charge_credits,
+            quoted_customer_charge_exact=event.quoted_customer_charge_exact,
+        )
+        for event, display_name in result.all()
+    ]

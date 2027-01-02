@@ -17,7 +17,6 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth.dependencies import get_current_principal
@@ -25,7 +24,6 @@ from api.auth.provisioning import AuthenticatedPrincipal
 from api.core.config import settings
 from api.core.dependencies import get_db
 from api.core.errors import ForbiddenError
-from api.db.models.ai_billing import AIUsageEvent
 from api.db.session import set_rls_service_context, set_rls_user_context
 from api.schemas.ai_billing import AIUsageHistoryItem
 from api.schemas.commerce import (
@@ -37,6 +35,7 @@ from api.schemas.commerce import (
     PlanDetailsResponse,
     WalletBalanceResponse,
 )
+from api.services.ai_usage_service import list_user_ai_usage_history
 from api.services.payment_service import PaymentService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -176,35 +175,12 @@ async def get_ai_usage_history(
     db: AsyncSession = Depends(get_db),
 ) -> list[AIUsageHistoryItem]:
     await set_rls_user_context(db, principal.user_id)
-    result = await db.execute(
-        select(AIUsageEvent)
-        .where(
-            AIUsageEvent.user_id == principal.user_id,
-            AIUsageEvent.billing_scope == "user",
-        )
-        .order_by(AIUsageEvent.created_at.desc())
-        .limit(limit)
-        .offset(offset)
+    return await list_user_ai_usage_history(
+        db,
+        user_id=principal.user_id,
+        limit=limit,
+        offset=offset,
     )
-    return [
-        AIUsageHistoryItem(
-            operation_id=event.operation_id,
-            created_at=event.created_at,
-            task_type=event.task_type,
-            provider_key=event.provider_key,
-            model_key=event.model_key,
-            status=event.status,
-            usage_source=event.usage_source,
-            input_tokens=event.input_tokens,
-            output_tokens=event.output_tokens,
-            cached_input_tokens=event.cached_input_tokens,
-            reasoning_tokens=event.reasoning_tokens,
-            total_tokens=event.total_tokens,
-            quoted_customer_charge_credits=event.quoted_customer_charge_credits,
-            quoted_customer_charge_exact=event.quoted_customer_charge_exact,
-        )
-        for event in result.scalars().all()
-    ]
 
 
 @router.get(

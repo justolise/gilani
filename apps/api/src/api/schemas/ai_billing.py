@@ -396,8 +396,7 @@ class AIUsageHistoryItem(BaseModel):
     operation_id: uuid.UUID
     created_at: datetime
     task_type: str
-    provider_key: str
-    model_key: str
+    display_name: str | None = None
     status: str
     usage_source: str
     input_tokens: int

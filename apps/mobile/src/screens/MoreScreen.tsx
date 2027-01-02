@@ -760,9 +760,20 @@ export function MoreScreen({
                         }}
                       >
                         <Text style={styles.cardSub}>
-                          {item.task_type.replaceAll("_", " ")} · {item.status}
+                          {{
+                            chat: "Chats",
+                            rag_query_embedding: "Embeddings",
+                            quiz_rag_embedding: "Embeddings",
+                            global_resource_embedding: "Embeddings",
+                            note_embedding: "Notes",
+                            study_plan_generation: "Planner",
+                            quiz_generation: "Quizzes",
+                            thread_title: "Title",
+                            audio_transcription: "Audio",
+                          }[item.task_type] ?? item.task_type.replaceAll("_", " ")}{" "}
+                          · {item.status}
                         </Text>
-                        <Text style={styles.cardTitle}>{item.model_key}</Text>
+                        <Text style={styles.cardTitle}>{item.display_name || "—"}</Text>
                         <Text style={styles.cardSub}>
                           {item.total_tokens.toLocaleString()} tokens
                           {item.quoted_customer_charge_credits != null
