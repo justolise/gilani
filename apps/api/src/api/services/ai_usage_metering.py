@@ -269,7 +269,16 @@ def calculate_usage_cost(
             customer_charge_exact=customer_charge_exact,
         )
 
-    if usage.usage_source != "provider" or usage.total_tokens <= 0:
+    is_embedding_task = task_type in {
+        "rag_query_embedding",
+        "quiz_rag_embedding",
+        "note_embedding",
+        "global_resource_embedding",
+    }
+    if (
+        usage.usage_source != "provider"
+        and not (is_embedding_task and usage.usage_source == "provider_total_only")
+    ) or usage.total_tokens <= 0:
         if usage.total_tokens == 0 and _has_explicit_zero_token_usage(usage):
             return UsageCost(
                 provider_cost_usd=Decimal("0"),
@@ -282,13 +291,17 @@ def calculate_usage_cost(
             customer_charge_exact=None,
         )
 
-    regular_input = max(
-        usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
-        0,
-    )
-    # Normalization has already removed OpenAI's reasoning subset from output. Gemini
-    # reports thoughts separately, so its candidate output must remain untouched.
-    regular_output = usage.output_tokens
+    if is_embedding_task and usage.usage_source == "provider_total_only":
+        regular_input = usage.total_tokens
+        regular_output = 0
+    else:
+        regular_input = max(
+            usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
+            0,
+        )
+        # Normalization has already removed OpenAI's reasoning subset from output. Gemini
+        # reports thoughts separately, so its candidate output must remain untouched.
+        regular_output = usage.output_tokens
 
     input_rate = Decimal(price.input_usd_per_million)
     output_rate = Decimal(price.output_usd_per_million)

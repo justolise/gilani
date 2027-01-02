@@ -906,12 +906,12 @@ class KnowledgeService:
                                 )
                                 for item in raw_embeddings
                             )
-                            if stat_tokens > 0:
-                                raw_usage = {
-                                    "prompt_token_count": stat_tokens,
-                                    "total_token_count": stat_tokens,
-                                }
-                        estimated_tokens = max(1, sum(len(text) for text in batch) // 4)
+                            estimated_tokens = max(1, sum(len(text) for text in batch) // 4)
+                            input_tokens = stat_tokens if stat_tokens > 0 else estimated_tokens
+                            raw_usage = {
+                                "prompt_token_count": input_tokens,
+                                "total_token_count": input_tokens,
+                            }
                         await AIUsageService(db).record_provider_call(
                             operation_id=usage_operation_id,
                             provider_call_index=call_index,
@@ -920,8 +920,7 @@ class KnowledgeService:
                             task_type=billing_task_type,
                             provider_key=provider_key,
                             model_key=model_key,
-                            raw_usage=raw_usage or None,
-                            fallback_total_tokens=0 if raw_usage else estimated_tokens,
+                            raw_usage=raw_usage,
                             status="completed",
                             latency_ms=int((time.perf_counter() - provider_started_at) * 1000),
                             routing_policy_version=routing_policy_version,

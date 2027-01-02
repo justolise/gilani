@@ -2194,7 +2194,7 @@ async def send_message(
     except Exception:
         try:
             # pyrefly: ignore[unused-coroutine]
-            if lock.owned():
+            if await lock.owned():
                 await lock.release()
         except Exception:
             logger.exception("[chat] failed to release conversation lock after rejection")
