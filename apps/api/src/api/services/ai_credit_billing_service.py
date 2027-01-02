@@ -528,8 +528,7 @@ class AICreditBillingService:
             policy_model_ids = [routing_policy.primary_model_id]
             if routing_policy.allow_fallback:
                 policy_model_ids.extend(
-                    uuid.UUID(model_id)
-                    for model_id in (routing_policy.fallback_model_ids or [])
+                    uuid.UUID(model_id) for model_id in (routing_policy.fallback_model_ids or [])
                 )
             policy_models_result = await self._db.execute(
                 select(AIModelCatalog).where(AIModelCatalog.id.in_(policy_model_ids))
@@ -1008,8 +1007,12 @@ class AICreditBillingService:
                 provider_cost_unknown = True
             else:
                 provider_cost_total += Decimal(event_provider_cost)
-            total_input_tokens += getattr(event, "input_tokens", 0) + getattr(event, "cached_input_tokens", 0)
-            total_output_tokens += getattr(event, "output_tokens", 0) + getattr(event, "reasoning_tokens", 0)
+            total_input_tokens += getattr(event, "input_tokens", 0) + getattr(
+                event, "cached_input_tokens", 0
+            )
+            total_output_tokens += getattr(event, "output_tokens", 0) + getattr(
+                event, "reasoning_tokens", 0
+            )
 
         policy_version_mismatch = bool(
             reservation.routing_policy_version
