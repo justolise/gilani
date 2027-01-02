@@ -20,6 +20,7 @@ file — only the LLMProvider protocol and its factory.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
@@ -2193,8 +2194,8 @@ async def send_message(
         _log_chat_timing("quota_check", quota_started_at, plan=plan_key)
     except Exception:
         try:
-            # pyrefly: ignore[unused-coroutine]
-            if await lock.owned():
+            owned_result = lock.owned()
+            if await owned_result if inspect.isawaitable(owned_result) else owned_result:
                 await lock.release()
         except Exception:
             logger.exception("[chat] failed to release conversation lock after rejection")
@@ -2268,8 +2269,8 @@ async def send_message(
                 renewal_task.cancel()
                 await asyncio.gather(renewal_task, return_exceptions=True)
                 try:
-                    # pyrefly: ignore[unused-coroutine]
-                    if await lock.owned():
+                    owned_result = lock.owned()
+                    if await owned_result if inspect.isawaitable(owned_result) else owned_result:
                         await lock.release()
                 except Exception:
                     logger.exception("[chat] failed to release conversation lock")
